@@ -12,7 +12,7 @@
     <a href="{{ route('page-profile') }}">← Профиль</a>
     <h1>Уведомления</h1>
     <button type="button" data-tris-copy-page>Скопировать ссылку</button>
-    <small>TRIS DEV · PUSH 0.1</small>
+    <small>TRIS DEV · PUSH 0.2</small>
     <p id="tris-push-status" role="status">Проверяем Android…</p>
     <button id="tris-push-enable" type="button" disabled>Включить на этом устройстве</button>
     <button id="tris-push-disable" type="button" disabled>Отключить на этом устройстве</button>
@@ -20,7 +20,7 @@
     <h2>История</h2>
     @forelse($history as $item)
         <section>
-            <strong>Тестовое уведомление</strong>
+            <strong>Уведомление</strong>
             <p>{{ $item->created_at }} · {{ ['pending'=>'В обработке','accepted'=>'Принято Firebase','failed'=>'Ошибка отправки'][$item->status] ?? $item->status }}</p>
             @if($item->received_at)<small>Получено в приложении: {{ $item->received_at }}</small><br>@endif
             @if($item->opened_at)<small>Открыто: {{ $item->opened_at }}</small>@endif
