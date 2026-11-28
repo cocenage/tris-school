@@ -31,20 +31,28 @@
     }
     let enabled = meta()?.content === 'enabled';
     let registering = false;
-    const show = () => {
+    const show = (message, path) => {
         const toast = document.createElement('button');
-        toast.textContent = 'TRIS DEV · Получено тестовое уведомление';
+        toast.textContent = message;
         Object.assign(toast.style, { position: 'fixed', top: '20px', left: '16px', right: '16px', zIndex: '999999', padding: '16px', border: '1px solid #ddd', borderRadius: '12px', background: '#fff', color: '#111' });
-        toast.onclick = () => location.assign('/profile/push');
+        toast.onclick = () => location.assign(path);
         document.body.append(toast);
         setTimeout(() => toast.remove(), 6000);
     };
     async function event(notification, name) {
         const data = notification?.data;
-        if (!meta() || data?.kind !== 'tris_test' || !/^[0-9a-f-]{36}$/i.test(data.notification_id ?? '')) return;
+        if (!meta() || !/^[0-9a-f-]{36}$/i.test(data?.notification_id ?? '')) return;
+        const requestKinds = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback'];
+        let path = '/profile/push';
+        let message = 'TRIS DEV · Получено тестовое уведомление';
+        if (data.kind === 'tris_request') {
+            if (!requestKinds.includes(data.request_kind) || !/^[1-9][0-9]{0,17}$/.test(data.request_id ?? '')) return;
+            path = '/applications?request=' + encodeURIComponent(data.request_kind + ':' + data.request_id);
+            message = 'TRIS Academy · Новый ответ на заявку';
+        } else if (data.kind !== 'tris_test') return;
         try { await post('event', { id: data.notification_id, event: name }); } catch { /* Delivery telemetry is best effort. */ }
-        if (name === 'opened') location.assign('/profile/push');
-        else { status('Тестовое уведомление получено. Обновите историю.'); show(); }
+        if (name === 'opened') location.assign(path);
+        else { status('Уведомление получено. Обновите историю.'); show(message, path); }
     }
     async function register(ask = false) {
         if (registering || !meta()) return;
