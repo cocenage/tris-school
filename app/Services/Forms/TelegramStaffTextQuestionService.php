@@ -228,7 +228,11 @@ abstract class TelegramStaffTextQuestionService
     {
         $question->refresh();
         $decision = $question->decisions()->where('version', $question->decision_version)->first();
-        if (! $decision || ! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
+        if (! $decision) {
+            return false;
+        }
+        if (! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
+            $decision->update(['card_sync_status' => 'superseded']);
             return false;
         }
         // Never edit a different chat/topic after a configuration change.
