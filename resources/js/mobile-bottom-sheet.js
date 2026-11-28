@@ -37,7 +37,7 @@ export function mobileBottomSheet() {
             this.$dispatch('tris-sheet-state', { open: false });
         },
         startDrag(event) {
-            if (this.state !== 'open' || !event.isPrimary || event.button !== 0) return;
+            if (!this.$el.open || this.state === 'closing' || this.state === 'dragging' || !event.isPrimary || event.button !== 0) return;
             this.drag = { id: event.pointerId, y: event.clientY, time: performance.now() };
             this.state = 'dragging';
             event.currentTarget.setPointerCapture(event.pointerId);
