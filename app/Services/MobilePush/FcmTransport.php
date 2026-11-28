@@ -9,6 +9,15 @@ class FcmTransport
 {
     public function send(string $token, string $id): array
     {
+        return $this->sendNotification($token, $id, [
+            'title' => 'TRIS DEV',
+            'body' => 'Тестовое уведомление. Нажмите, чтобы открыть историю.',
+            'data' => ['kind' => 'tris_test'],
+        ]);
+    }
+
+    public function sendNotification(string $token, string $id, array $payload): array
+    {
         try {
             $project = config('mobile_push.project_id');
             $path = config('mobile_push.credentials');
@@ -46,11 +55,11 @@ class FcmTransport
                     'message' => [
                         'token' => $token,
                         'notification' => [
-                            'title' => 'TRIS DEV',
-                            'body' => 'Тестовое уведомление. Нажмите, чтобы открыть историю.',
+                            'title' => $payload['title'],
+                            'body' => $payload['body'],
                         ],
-                        'data' => ['kind' => 'tris_test', 'notification_id' => $id],
-                        'android' => ['priority' => 'high', 'ttl' => '300s'],
+                        'data' => [...$payload['data'], 'notification_id' => $id],
+                        'android' => ['priority' => 'high', 'ttl' => ($payload['data']['kind'] ?? null) === 'tris_test' ? '300s' : '86400s'],
                     ],
                 ]);
             if ($response->successful() && is_string($response->json('name'))) {
