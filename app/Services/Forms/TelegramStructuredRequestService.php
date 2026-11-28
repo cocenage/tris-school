@@ -127,6 +127,7 @@ class TelegramStructuredRequestService
         $bot = trim((string) config('services.telegram.bot_username'), ' @');
         if ($pending && preg_match('/^[a-z][a-z0-9_]{4,31}$/iD', $bot)) {
             $buttons[] = [['text' => 'Рассмотреть заявку', 'url' => 'https://t.me/'.$bot.'?startapp=review_'.$kind.'_'.$id.'&mode=compact']];
+            return ['inline_keyboard' => $buttons];
         }
         $buttons[] = [['text' => 'Открыть заявку', 'url' => $this->review->resourceUrl($kind, $id)]];
         return ['inline_keyboard' => $buttons];
