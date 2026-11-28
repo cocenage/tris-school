@@ -48,6 +48,7 @@ final class RequestNotification
             return false;
         }
 
+        $accepted = false;
         try {
             if (! User::query()->activeStaff()->whereKey($userId)->exists()) {
                 return false;
@@ -56,8 +57,6 @@ final class RequestNotification
             $devices = DB::table('mobile_push_devices')->where('user_id', $userId)
                 ->whereNull('revoked_at')->where('last_seen_at', '>=', now()->subDay())->get();
             $payload = self::payload($kind, $requestId, $status);
-            $accepted = false;
-
             foreach ($devices as $device) {
                 // Same decision/device/token gets the same ID on retries.
                 $id = Uuid::uuid5(Uuid::NAMESPACE_URL, 'tris:request:'.$eventKey.':'.$userId.':'.$device->id.':'.$device->token_hash)->toString();
@@ -103,7 +102,7 @@ final class RequestNotification
             return $accepted;
         } catch (\Throwable $exception) {
             Log::warning('Request push could not be attempted.', ['exception' => class_basename($exception)]);
-            return false;
+            return $accepted;
         }
     }
 }
