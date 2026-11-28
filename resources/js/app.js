@@ -1,8 +1,9 @@
 import './bootstrap';
 import { controlMediaGallery } from './control-media-gallery';
-import { mobileBottomSheet } from './mobile-bottom-sheet';
+import { installMobileBottomSheets } from './mobile-bottom-sheet';
+
+installMobileBottomSheets();
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('controlMediaGallery', controlMediaGallery);
-    window.Alpine.data('mobileBottomSheet', mobileBottomSheet);
 });
