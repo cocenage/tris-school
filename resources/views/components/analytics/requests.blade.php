@@ -21,12 +21,17 @@
     <p class="mt-3 text-xs text-[#42556B]">Согласование инвентаря не означает выдачу. Рассмотрение обратной связи не означает реализацию предложения.</p>
     <h3 class="mt-5 text-sm font-semibold">По категориям</h3>
     <div class="mt-2 space-y-3">
-        @foreach($requests['categories'] as $category)
+        @foreach($requests['categories'] as $kind => $category)
             <div>
                 <div class="flex flex-wrap items-baseline justify-between gap-1 text-sm">
                     <span class="font-medium">{{ $category['label'] }}</span>
                     <span class="text-xs tabular-nums text-[#42556B]">{{ $category['completed'] }} из {{ $category['received'] }} завершено · {{ $category['active'] }} активно</span>
                 </div>
+                @if($kind === 'inventory')
+                    <div class="mt-1 text-xs text-[#42556B]">
+                        Согласовано: {{ $category['result_statuses']['approved'] ?? 0 }} · Частично согласовано: {{ $category['result_statuses']['partially_approved'] ?? 0 }} · Выдано: {{ $category['result_statuses']['issued'] ?? 0 }} · Частично выдано: {{ $category['result_statuses']['partially_issued'] ?? 0 }}
+                    </div>
+                @endif
                 <div class="mt-1 h-2 overflow-hidden rounded-full bg-[#E4EBF2]" aria-hidden="true">
                     <div class="h-full rounded-full bg-[#5289B5]" style="width: {{ $category['received'] ? 100 * $category['completed'] / $category['received'] : 0 }}%"></div>
                 </div>
