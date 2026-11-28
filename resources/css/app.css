@@ -275,24 +275,29 @@ p {
     box-shadow: 0 0 0 2px #F5F5F5;
 }
 .tris-mobile-bottom-sheet {
-    transform: translateY(100%);
+    transform: translateY(0);
     transition: transform 280ms cubic-bezier(.22,.61,.36,1);
     overscroll-behavior: contain;
 }
-.tris-mobile-bottom-sheet[open]:not([data-state="closing"]) {
+.tris-mobile-bottom-sheet:not([open]) { display: none; }
+.tris-mobile-bottom-sheet[open] {
+    display: block;
     transform: translateY(var(--sheet-offset, 0px));
 }
+.tris-mobile-bottom-sheet[open]:not([data-state]):not([data-sheet-entered]) {
+    animation: tris-sheet-enter 280ms cubic-bezier(.22,.61,.36,1);
+}
 .tris-mobile-bottom-sheet[data-state="dragging"] { transition: none; }
+.tris-mobile-bottom-sheet[open][data-state="closing"] { transform: translateY(100%); }
 .tris-mobile-bottom-sheet::backdrop {
     background: rgba(0,0,0,.35);
-    opacity: 0;
+    opacity: 1;
     transition: opacity 280ms ease;
 }
-.tris-mobile-bottom-sheet[open]:not([data-state="closing"])::backdrop { opacity: 1; }
-@starting-style {
-    .tris-mobile-bottom-sheet[open]:not([data-state="closing"]) { transform: translateY(100%); }
-    .tris-mobile-bottom-sheet[open]:not([data-state="closing"])::backdrop { opacity: 0; }
-}
+.tris-mobile-bottom-sheet[open]::backdrop { animation: tris-sheet-backdrop-in 280ms ease; }
+.tris-mobile-bottom-sheet[data-state="closing"]::backdrop { opacity: 0; animation: none; }
+@keyframes tris-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes tris-sheet-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 .tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]) .tris-mobile-filter-button {
     background-color: #2A1F1A;
     color: #FFFFFF;
@@ -304,6 +309,7 @@ p {
 }
 @media (prefers-reduced-motion: reduce) {
     .tris-mobile-bottom-sheet,
-    .tris-mobile-bottom-sheet::backdrop { transition: none; }
+    .tris-mobile-bottom-sheet::backdrop { transition: none; animation: none; }
+    .tris-mobile-bottom-sheet[open]:not([data-state]), .tris-mobile-bottom-sheet[open]::backdrop { animation: none; }
     .tris-media-viewer[open] { animation: none; }
 }
