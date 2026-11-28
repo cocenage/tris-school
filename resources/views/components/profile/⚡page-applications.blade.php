@@ -437,9 +437,7 @@ new class extends Component
     $filterCount = count($categories);
 @endphp
 
-<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]"
-    x-data="{ filtersOpen: false }"
-    x-on:tris-sheet-state="filtersOpen = $event.detail.open">
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
     @php
         $total = $requests->count();
         $totalLabel = $total.' '.match(true) {
@@ -451,7 +449,7 @@ new class extends Component
     <x-mobile.page-header title="Заявки" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
-        <x-mobile.filter-button x-on:click="const sheet = $el.closest('.tris-mobile-requests').querySelector('[data-sheet-ref=requestFilters]'); if (sheet && !sheet.open) { sheet.showModal(); filtersOpen = true; }" x-bind:aria-expanded="filtersOpen.toString()" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные '.$activeCount, 'completed' => 'Завершённые']"
         :selected="$tab" model="tab" label="Раздел заявок" class="mt-[15px] mb-[26px]" />
