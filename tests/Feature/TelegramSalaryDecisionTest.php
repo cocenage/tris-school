@@ -223,3 +223,25 @@ it('prefers accepted FCM to the Telegram DM while updating the forum card', func
         ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
         ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(0);
 });
+
+
+it('falls back to one Telegram DM if FCM explicitly rejects the request notification', function (): void {
+    config(['mobile_push.enabled' => true, 'mobile_push.request_notifications' => true]);
+    (require database_path('migrations/2026_11_28_000200_create_mobile_push_tables.php'))->up();
+    DB::table('mobile_push_devices')->insert([
+        'user_id' => $this->employee->id, 'token_hash' => hash('sha256', 'employee-token'),
+        'token' => \Illuminate\Support\Facades\Crypt::encryptString('employee-token'),
+        'session_hash' => str_repeat('b', 64), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $this->mock(\App\Services\MobilePush\FcmTransport::class, function ($mock) {
+        $mock->shouldReceive('sendNotification')->once()->andReturn(['status' => 'failed', 'error' => 'UNREGISTERED']);
+    });
+    $this->telegram->sendCreated($this->question);
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Начисления проверены.', 0, 'telegram');
+    $job = new DeliverSalaryQuestionDecision($decision->id);
+    $job->handle($this->telegram);
+    $job->handle($this->telegram);
+    expect($decision->fresh()->delivery_status)->toBe('sent')
+        ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
+        ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
+});
