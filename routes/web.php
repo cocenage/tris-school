@@ -132,11 +132,11 @@ Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
 
 Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'show'])
-        ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work')->name('salary.decision.show');
+        ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work|review')->name('salary.decision.show');
     Route::post('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'store'])
         ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work')->middleware('throttle:20,1')->name('salary.decision.store');
     Route::get('/requests/text/{kind}/{questionId}/{action}', [\App\Http\Controllers\TelegramStaffTextDecisionController::class, 'show'])
-        ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply')->name('staff-text.decision.show');
+        ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply|review')->name('staff-text.decision.show');
     Route::post('/requests/text/{kind}/{questionId}/{action}', [\App\Http\Controllers\TelegramStaffTextDecisionController::class, 'store'])
         ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply')->middleware('throttle:20,1')->name('staff-text.decision.store');
     Route::get('/requests/structured/{kind}/{requestId}', [\App\Http\Controllers\TelegramStructuredDecisionController::class, 'show'])
