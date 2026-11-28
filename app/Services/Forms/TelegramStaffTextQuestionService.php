@@ -6,6 +6,7 @@ use App\Models\StaffTextQuestion;
 use App\Models\StaffTextQuestionDecision;
 use App\Models\TelegramOutboundOperation;
 use App\Models\User;
+use App\Services\MobilePush\RequestNotification;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOutboundMonitor;
 use App\Services\Telegram\TelegramRequestNotSent;
@@ -97,7 +98,8 @@ abstract class TelegramStaffTextQuestionService
                 .$this->short($this->employeeName($question->reviewer), 120);
             $lines[] = $decision->created_at->timezone('Europe/Rome')->format('d.m.Y · H:i');
             $lines[] = match ($decision->delivery_status) {
-                'sent' => '✓ Ответ отправлен сотруднику',
+                'sent' => '✓ Ответ отправлен в Telegram',
+                'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
                 'failed' => '⚠️ Ответ сохранён, но не доставлен',
                 'uncertain' => '⚠️ Результат доставки не подтверждён',
                 default => '⏳ Ответ ожидает отправки',
@@ -180,6 +182,10 @@ abstract class TelegramStaffTextQuestionService
         if ($decision->delivery_status !== 'pending') {
             return;
         }
+        if (app(RequestNotification::class)->deliver((int) $question->user_id, static::KIND, (int) $question->id, $decision->status, $key)) {
+            $decision->update(['delivery_status' => 'push_accepted']);
+            return;
+        }
         $chat = (string) $question->user?->telegram_id;
         if ($chat === '' || ! filled(config('services.telegram.bot_token'))) {
             $decision->update(['delivery_status' => 'failed']);
@@ -205,7 +211,7 @@ abstract class TelegramStaffTextQuestionService
 
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
-                $chat, $text, replyMarkup: ['inline_keyboard' => [[['text' => 'Мои заявки', 'url' => route('page-profile.applications')]]]],
+                $chat, $text, replyMarkup: ['inline_keyboard' => [[['text' => 'Открыть заявку', 'url' => route('page-applications', ['request' => static::KIND.':'.$question->id])]]]],
             ));
             if ($id) {
                 $decision->update(['delivery_status' => 'sent', 'telegram_message_id' => $id]);
