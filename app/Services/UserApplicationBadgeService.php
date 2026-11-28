@@ -34,6 +34,7 @@ class UserApplicationBadgeService
                     ->whereNotNull('answered_at')
                     ->orWhereNotNull('admin_comment')
                     ->orWhereIn('status', [
+                        'in_progress',
                         'approved',
                         'rejected',
                         'partially_approved',
