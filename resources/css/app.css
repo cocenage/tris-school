@@ -300,8 +300,7 @@ p {
     transition: transform 280ms cubic-bezier(.22,.61,.36,1);
     overscroll-behavior: contain;
 }
-.tris-mobile-bottom-sheet[data-state="open"],
-.tris-mobile-bottom-sheet[data-state="dragging"] {
+.tris-mobile-bottom-sheet[open]:not([data-state="closing"]) {
     transform: translateY(var(--sheet-offset, 0px));
 }
 .tris-mobile-bottom-sheet[data-state="dragging"] { transition: none; }
@@ -310,8 +309,15 @@ p {
     opacity: 0;
     transition: opacity 280ms ease;
 }
-.tris-mobile-bottom-sheet[data-state="open"]::backdrop,
-.tris-mobile-bottom-sheet[data-state="dragging"]::backdrop { opacity: 1; }
+.tris-mobile-bottom-sheet[open]:not([data-state="closing"])::backdrop { opacity: 1; }
+@starting-style {
+    .tris-mobile-bottom-sheet[open]:not([data-state="closing"]) { transform: translateY(100%); }
+    .tris-mobile-bottom-sheet[open]:not([data-state="closing"])::backdrop { opacity: 0; }
+}
+.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]) .tris-mobile-filter-button {
+    background-color: #2A1F1A;
+    color: #FFFFFF;
+}
 .tris-media-viewer[open] { animation: tris-media-in 180ms ease both; }
 @keyframes tris-media-in {
     from { opacity: 0; }
