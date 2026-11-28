@@ -85,6 +85,7 @@ if ((Test-Path $env:APP_CONFIG_CACHE) -or (Test-Path $env:APP_ROUTES_CACHE)) {
 $firebase = Join-Path $mobile 'android\app\google-services.json'
 $credentials = Join-Path $directory 'firebase-service-account.json'
 $env:TRIS_PUSH_ENABLED = 'false'
+$env:TRIS_PUSH_REQUESTS_ENABLED = 'false'
 if ((Test-Path $firebase) -and (Test-Path $credentials)) {
     $google = Get-Content $firebase -Raw | ConvertFrom-Json
     $service = Get-Content $credentials -Raw | ConvertFrom-Json
@@ -96,11 +97,12 @@ if ((Test-Path $firebase) -and (Test-Path $credentials)) {
     }
     $env:TRIS_PUSH_PROJECT_ID = $google.project_info.project_id
     $env:TRIS_PUSH_ENABLED = 'true'
+    $env:TRIS_PUSH_REQUESTS_ENABLED = 'true'
     Run { composer install --working-dir=tools/mobile/fcm --no-interaction }
     Set-Location $mobile
     Run { npm.cmd install @capacitor/push-notifications@8 }
     Set-Location $root
-    Write-Host 'PUSH 0.1 enabled for this isolated DEV project.'
+    Write-Host 'PUSH 0.2 (requests) enabled for this isolated DEV project.'
 } else {
     Write-Host 'Push disabled: both DEV Firebase files are required.'
 }
