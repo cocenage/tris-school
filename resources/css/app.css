@@ -294,7 +294,7 @@ p {
     opacity: 1;
     transition: opacity 280ms ease;
 }
-.tris-mobile-bottom-sheet[open]::backdrop { animation: tris-sheet-backdrop-in 280ms ease; }
+.tris-mobile-bottom-sheet[open]:not([data-sheet-entered]):not([data-state])::backdrop { animation: tris-sheet-backdrop-in 280ms ease; }
 .tris-mobile-bottom-sheet[data-state="closing"]::backdrop { opacity: 0; animation: none; }
 @keyframes tris-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes tris-sheet-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
