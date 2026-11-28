@@ -10,6 +10,7 @@ use App\Services\Forms\RequestLifecycle;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 
 new class extends Component
 {
@@ -17,38 +18,41 @@ new class extends Component
     public string $tab = 'all';
     public array $categories = [];
 
+    #[Locked]
+    public ?string $openRequest = null;
+
     public function mount(): void
     {
-        foreach ([
-            DayOffRequest::class,
-            VacationRequest::class,
-            InventoryRequest::class,
-            SalaryQuestion::class,
-            ScheduleQuestion::class,
-            FeedbackSuggestion::class,
-        ] as $model) {
-            $model::query()
-                ->where('user_id', auth()->id())
-                ->whereNull('answer_seen_at')
-                ->where(function ($query) {
-                    $query
-                        ->whereNotNull('answered_at')
-                        ->orWhereNotNull('admin_comment')
-                        ->orWhereIn('status', [
-                            'approved',
-                            'rejected',
-                            'partially_approved',
-                            'issued',
-                            'partially_issued',
-                            'cancelled',
-                            'reviewed',
-                            'closed',
-                        ]);
-                })
-                ->update([
-                    'answer_seen_at' => now(),
-                ]);
+        $target = request()->query('request');
+        if (! is_string($target) || ! preg_match('/^(inventory|salary|day_off|vacation|schedule|feedback):([1-9][0-9]{0,17})$/D', $target, $matches)) {
+            return;
         }
+        $model = RequestLifecycle::TYPES[$matches[1]][0];
+        if ($model::query()->where('user_id', auth()->id())->whereKey($matches[2])->exists()) {
+            $this->openRequest = $target;
+        }
+    }
+
+    public function markRequestSeen(string $kind, int $id): void
+    {
+        app(\App\Services\RolePreviewContext::class)->assertWritable();
+        if (! isset(RequestLifecycle::TYPES[$kind])) {
+            return;
+        }
+        $model = RequestLifecycle::TYPES[$kind][0];
+        $model::query()->whereKey($id)->where('user_id', auth()->id())->whereNull('answer_seen_at')
+            ->where(function ($query) {
+                $query->whereNotNull('answered_at')->orWhereNotNull('admin_comment')
+                    ->orWhereIn('status', ['in_progress', 'approved', 'rejected', 'partially_approved', 'issued', 'partially_issued', 'cancelled', 'reviewed', 'closed']);
+            })->toBase()->update(['answer_seen_at' => now()]);
+    }
+
+    public function hasUnreadAnswer(object $request): bool
+    {
+        return $request->answer_seen_at === null && (
+            filled($request->answered_at) || filled($request->admin_comment)
+            || in_array($request->status, ['in_progress', 'approved', 'rejected', 'partially_approved', 'issued', 'partially_issued', 'cancelled', 'reviewed', 'closed'], true)
+        );
     }
 
     public function getRequestsProperty(): Collection
@@ -436,6 +440,8 @@ new class extends Component
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $request)
             <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
+                :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$this->hasUnreadAnswer($request)"
+                x-on:tris-card-opened="$wire.markRequestSeen('{{ $request->request_type }}', {{ $request->id }})"
                 :title="$this->titleFor($request->request_type)" :subtitle="$this->subtitleFor($request)"
                 :status="$request->request_lifecycle['label']"
                 :tone="$request->request_lifecycle['tone']" :date="$request->request_lifecycle['submitted_at']?->timezone('Europe/Rome')->translatedFormat('j M, H:i')">
