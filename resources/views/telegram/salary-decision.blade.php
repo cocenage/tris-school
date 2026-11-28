@@ -32,7 +32,7 @@
         <div class="card" role="status">
             <strong>{{ $question::STATUS_LABELS[$question->status] ?? $question->status }}</strong>
             <p>{{ $savedComment }}</p>
-            <small>Ответ сохранён в Academy. Доставка в Telegram обрабатывается отдельно.</small>
+            <small>Ответ сохранён в Academy. Уведомление сотруднику отправляется отдельно.</small>
         </div>
         <button id="close-app" type="button">Закрыть</button>
     @else
