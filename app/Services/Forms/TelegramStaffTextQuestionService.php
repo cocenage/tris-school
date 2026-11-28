@@ -50,15 +50,9 @@ abstract class TelegramStaffTextQuestionService
         if ($this->decisions->enabled() && preg_match('/^[a-z][a-z0-9_]{4,31}$/iD', $bot)
             && in_array($question->status, ['pending', 'in_progress'], true)) {
             $link = fn (string $action): string => 'https://t.me/'.$bot.'?startapp='.static::KIND.'_'.$question->id.'_'.$action.'&mode=compact';
-            if (static::KIND === 'feedback') {
-                $rows[] = [['text' => '✍️ Ответить', 'url' => $link('reply')]];
-            } else {
-            $rows[] = [
-                ['text' => '✅ Одобрить', 'url' => $link('approve')],
-                ['text' => '❌ Отказать', 'url' => $link('reject')],
-            ];
-            $rows[] = [['text' => '🔵 В работу', 'url' => $link('work')]];
-            }
+            $rows[] = [['text' => static::KIND === 'feedback' ? '✍️ Ответить' : ($question->status === 'in_progress' ? 'Продолжить рассмотрение' : 'Рассмотреть заявку'),
+                'url' => $link(static::KIND === 'feedback' ? 'reply' : 'review')]];
+            return ['inline_keyboard' => $rows];
         }
         $rows[] = [['text' => 'Открыть заявку', 'url' => url('/admin/'.static::RESOURCE.'/'.$question->id.'/edit')]];
 
