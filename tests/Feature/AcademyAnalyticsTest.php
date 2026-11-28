@@ -242,3 +242,15 @@ it('renders the compact Antigoccia admin overview with empty and populated obser
         ->call('selectApartment', $id)->assertOk()->assertSee('История проверок')
         ->assertSee('Fixture');
 });
+
+
+it('exposes request analytics only to administrators', function () {
+    $this->actingAs($this->admin)->get('/analytics?tab=requests')
+        ->assertOk()->assertSee('Обработка заявок')->assertSee('До первого ответа')->assertSee('По категориям');
+
+    $this->actingAs($this->supervisor)->get('/analytics?tab=requests')
+        ->assertOk()->assertDontSee('Обработка заявок');
+
+    $this->actingAs($this->cleaner)->get('/analytics?tab=requests')
+        ->assertForbidden();
+});
