@@ -77,3 +77,34 @@ it('refuses sends to disabled employees', function () {
     $this->mock(FcmTransport::class, fn ($mock) => $mock->shouldNotReceive('send'));
     $this->actingAs($admin)->postJson(route('mobile.push.send'), ['device_id' => $device->id])->assertStatus(409);
 });
+
+
+it('sends the same request event once per active opted-in device without leaking the response', function () {
+    config(['mobile_push.request_notifications' => true]);
+    $user = User::factory()->create(['status' => 'approved', 'is_active' => true, 'role' => 'cleaner']);
+    $token = str_repeat('f', 80);
+    $this->actingAs($user)->postJson(route('mobile.push.register'), ['token' => $token])->assertOk();
+    $this->mock(FcmTransport::class, function ($mock) use ($token) {
+        $mock->shouldReceive('sendNotification')->once()->with($token, Mockery::on(fn ($id) => Str::isUuid($id)),
+            Mockery::on(fn ($payload) => $payload['data'] === ['kind' => 'tris_request', 'request_kind' => 'salary', 'request_id' => '42']
+                && $payload['title'] === 'Заявка рассмотрена'))->andReturn(['status' => 'accepted', 'error' => null]);
+    });
+    $service = app(\App\Services\MobilePush\RequestNotification::class);
+    expect($service->deliver($user->id, 'salary', 42, 'approved', 'salary:42:decision:1'))->toBeTrue()
+        ->and($service->deliver($user->id, 'salary', 42, 'approved', 'salary:42:decision:1'))->toBeTrue()
+        ->and(DB::table('mobile_push_notifications')->count())->toBe(1);
+    $user->update(['is_active' => false]);
+    expect($service->deliver($user->id, 'salary', 42, 'approved', 'salary:42:decision:2'))->toBeFalse();
+});
+
+it('leaves Telegram available after FCM rejection and revokes invalid tokens', function () {
+    config(['mobile_push.request_notifications' => true]);
+    $user = User::factory()->create(['status' => 'approved', 'is_active' => true, 'role' => 'cleaner']);
+    $this->actingAs($user)->postJson(route('mobile.push.register'), ['token' => str_repeat('g', 80)])->assertOk();
+    $this->mock(FcmTransport::class, fn ($mock) => $mock->shouldReceive('sendNotification')->once()
+        ->andReturn(['status' => 'failed', 'error' => 'UNREGISTERED']));
+    $service = app(\App\Services\MobilePush\RequestNotification::class);
+    expect($service->deliver($user->id, 'schedule', 7, 'approved', 'schedule:7:1'))->toBeFalse()
+        ->and(DB::table('mobile_push_devices')->whereNull('revoked_at')->count())->toBe(0)
+        ->and(DB::table('mobile_push_notifications')->first()->status)->toBe('failed');
+});
