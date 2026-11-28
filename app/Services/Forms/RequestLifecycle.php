@@ -86,7 +86,8 @@ final class RequestLifecycle
                 }
             }
         } else {
-            $firstResponse = self::date($history->first()?->created_at);
+            $firstResponse = (int) $history->first()?->version === 1
+                ? self::date($history->first()->created_at) : null;
             $started = self::date($history->firstWhere('status', 'in_progress')?->created_at);
             $latestResponse = self::date($request->answered_at ?? $request->reviewed_at);
             $last = $history->last();
@@ -128,6 +129,7 @@ final class RequestLifecycle
             'stage' => $stage,
             'completed' => $completed,
             'resolution' => $outcome,
+            'result_status' => $completed ? $status : null,
             'label' => $label,
             'tone' => match ($outcome) {
                 'positive' => 'green', 'partial' => 'orange', 'negative' => 'red',
@@ -187,6 +189,7 @@ final class RequestLifecycle
             'completed' => $completed->count(),
             'active' => $records->count() - $completed->count(),
             'outcomes' => $completed->countBy('resolution')->all(),
+            'result_statuses' => $completed->countBy('result_status')->all(),
             'first_response' => $duration($records, 'first_response_at'),
             'resolution_time' => $duration($completed, 'resolved_at'),
         ];
