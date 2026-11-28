@@ -112,7 +112,7 @@ it('handles schedule decisions via the shared service and preserves a single del
 it('uses a single reply action for feedback and rejects approval', function (): void {
     $question = \App\Models\FeedbackSuggestion::create(['user_id' => $this->employee->id, 'type' => 'Предложение', 'comment' => 'Нужны ключи.'])->fresh();
     app(StaffFormTelegramService::class)->sendFeedbackSuggestion($question);
-    Http::assertSent(fn ($r) => $r['reply_markup']['inline_keyboard'][0][0]['text'] === '✍️ Ответить' && count($r['reply_markup']['inline_keyboard']) === 2);
+    Http::assertSent(fn ($r) => $r['reply_markup']['inline_keyboard'][0][0]['text'] === '✍️ Ответить' && count($r['reply_markup']['inline_keyboard']) === 1);
     $service = app(\App\Services\Forms\FeedbackSuggestionDecisionService::class);
     expect(fn () => $service->decide($question, $this->manager, 'approved', 'Принято', 0, 'telegram'))->toThrow(ValidationException::class);
     $this->postJson(route('telegram.auth'), ['init_data' => staffTextMiniAppInitData($this->manager, 'feedback_'.$question->id.'_approve')])->assertForbidden();
