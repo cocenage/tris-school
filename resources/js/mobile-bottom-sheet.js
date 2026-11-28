@@ -18,6 +18,7 @@ export function installMobileBottomSheets(root = document) {
         state.timer = null;
         state.drag = null;
         delete sheet.dataset.state;
+        delete sheet.dataset.sheetEntered;
         sheet.style.removeProperty('--sheet-offset');
         sync(sheet);
     };
@@ -62,6 +63,11 @@ export function installMobileBottomSheets(root = document) {
     root.addEventListener('tris-sheet-open', event => {
         if (event.target.matches?.(selector)) open(event.target);
     }, true);
+    root.addEventListener('animationend', event => {
+        if (event.target.matches?.(selector) && event.animationName === 'tris-sheet-enter') {
+            event.target.dataset.sheetEntered = 'true';
+        }
+    });
     root.addEventListener('cancel', event => {
         if (!event.target.matches?.(selector)) return;
         event.preventDefault();
@@ -76,6 +82,7 @@ export function installMobileBottomSheets(root = document) {
         if (!sheet?.open || sheet.dataset.state === 'closing' || !event.isPrimary || event.button !== 0) return;
         const state = stateFor(sheet);
         state.drag = { id: event.pointerId, y: event.clientY, time: performance.now(), offset: 0 };
+        sheet.dataset.sheetEntered = 'true';
         sheet.dataset.state = 'dragging';
         handle.setPointerCapture(event.pointerId);
     });
