@@ -6,6 +6,7 @@ use App\Models\InventoryRequest;
 use App\Models\SalaryQuestion;
 use App\Models\ScheduleQuestion;
 use App\Models\VacationRequest;
+use App\Services\Forms\RequestLifecycle;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Component;
@@ -86,6 +87,7 @@ new class extends Component
             });
 
         $salaryQuestions = SalaryQuestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -96,6 +98,7 @@ new class extends Component
             });
 
         $scheduleQuestions = ScheduleQuestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -106,6 +109,7 @@ new class extends Component
             });
 
         $feedbackSuggestions = FeedbackSuggestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -121,7 +125,8 @@ new class extends Component
             ->concat($salaryQuestions)
             ->concat($scheduleQuestions)
             ->concat($feedbackSuggestions)
-            ->sortByDesc(fn ($request) => $request->created_at)
+            ->each(fn ($request) => $request->request_lifecycle = app(RequestLifecycle::class)->describe($request, $request->request_type))
+            ->sortByDesc(fn ($request) => $request->request_lifecycle['submitted_at'])
             ->values();
     }
 
@@ -149,17 +154,6 @@ new class extends Component
             'partially_approved', 'partially_issued' => 'bg-[#FFF4E5] text-[#B76A16]',
             default => 'bg-[#EEF4FF] text-[#2457A5]',
         };
-    }
-
-    public function decisionAt(object $request): ?Carbon
-    {
-        foreach (['reviewed_at', 'processed_at', 'answered_at'] as $field) {
-            if (! empty($request->{$field})) {
-                return Carbon::parse($request->{$field});
-            }
-        }
-
-        return null;
     }
 
     public function dayStatusLabel(?string $status): string
@@ -341,22 +335,7 @@ new class extends Component
 
     public function isActive(object $request): bool
     {
-        $status = $this->statusGroup($request->status);
-        if (in_array($status, ['pending', 'in_progress'], true)) {
-            return true;
-        }
-
-        if ($status === 'partial') {
-            $items = match ($request->request_type) {
-                'inventory' => $request->lines,
-                'day_off', 'vacation' => $request->days,
-                default => collect(),
-            };
-
-            return $items->contains(fn ($item) => in_array($this->statusGroup($item->status), ['pending', 'in_progress'], true));
-        }
-
-        return false;
+        return ! $request->request_lifecycle['completed'];
     }
 
     public function toggleCategory(string $category): void
@@ -389,7 +368,7 @@ new class extends Component
     {
         $parts = [
             $this->titleFor($request->request_type), $this->subtitleFor($request),
-            $this->statusLabel($request->status, $request->request_type),
+            $this->statusLabel($request->status, $request->request_type), $request->request_lifecycle['label'],
             $request->comment, $request->reason, $request->admin_comment,
             $request->created_at?->translatedFormat('d F Y H:i'),
             $request->created_at?->format('d.m.Y'),
@@ -458,8 +437,8 @@ new class extends Component
         @forelse($visible as $request)
             <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
                 :title="$this->titleFor($request->request_type)" :subtitle="$this->subtitleFor($request)"
-                :status="$this->label($this->statusLabel($request->status, $request->request_type))"
-                :tone="$this->tone($request->status)" :date="$request->created_at?->translatedFormat('j M, H:i')">
+                :status="$request->request_lifecycle['label']"
+                :tone="$request->request_lifecycle['tone']" :date="$request->request_lifecycle['submitted_at']?->timezone('Europe/Rome')->translatedFormat('j M, H:i')">
                 <x-slot:icon><x-mobile.request-icon :type="$request->request_type" /></x-slot:icon>
                 @if($request->request_type === 'inventory')
                     @if(filled($request->comment))
@@ -495,11 +474,7 @@ new class extends Component
                         <x-mobile.request-attachments :kind="$request->request_type" :request-id="$request->id" :attachments="$request->attachments" />
                     @endif
                 @endif
-                @if(filled($request->admin_comment))
-                    <x-mobile.response-block :comment="$request->admin_comment" :date="$this->decisionAt($request)?->translatedFormat('j F Y, H:i')" />
-                @elseif($this->decisionAt($request))
-                    <div class="text-xs text-[#737373]">Решение: {{ $this->decisionAt($request)->translatedFormat('j F Y, H:i') }}</div>
-                @endif
+                <x-mobile.request-result :lifecycle="$request->request_lifecycle" :comment="$request->admin_comment" />
             </x-mobile.expandable-card>
         @empty
             @php
