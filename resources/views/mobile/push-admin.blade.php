@@ -7,7 +7,7 @@
     <a href="{{ url('/admin') }}">← Админ-панель</a>
     <h1>Устройства и уведомления</h1>
     <button type="button" data-tris-copy-page>Скопировать ссылку</button>
-    <p>TRIS DEV · Только тестовые уведомления. Статус «Принято Firebase» не гарантирует доставку.</p>
+    <p>TRIS DEV · Тестовые и рабочие уведомления в изолированной DEV-среде. Статус «Принято Firebase» не гарантирует доставку.</p>
     @if(session('push_result'))<p role="status">{{ session('push_result') === 'accepted' ? 'Firebase принял сообщение' : 'Ошибка отправки. Смотрите историю.' }}</p>@endif
     <h2>Активные регистрации (за 24 часа)</h2>
     @forelse($devices as $device)
