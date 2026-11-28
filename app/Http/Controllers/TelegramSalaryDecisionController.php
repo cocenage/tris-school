@@ -26,9 +26,9 @@ class TelegramSalaryDecisionController extends Controller
         abort_unless(is_array($grant)
             && (int) ($grant['question_id'] ?? 0) === (int) $question->id
             && (int) ($grant['actor_id'] ?? 0) === (int) $request->user()->id
-            && ($grant['action'] ?? null) === $action
+            && (($grant['action'] ?? null) === $action || ($grant['action'] ?? null) === 'review')
             && ($grant['expires_at'] ?? 0) >= now()->timestamp
-            && isset(SalaryQuestionDecisionService::ACTIONS[$action]), 403, 'Откройте кнопку заявки в Telegram заново.');
+            && ($action === 'review' || isset(SalaryQuestionDecisionService::ACTIONS[$action])), 403, 'Откройте кнопку заявки в Telegram заново.');
 
         return $grant;
     }
@@ -39,11 +39,24 @@ class TelegramSalaryDecisionController extends Controller
         abort_unless($this->decisions->canOpenTelegram($salaryQuestion, $request->user())
             && (int) $salaryQuestion->decision_version === (int) $grant['version'], 409, 'Заявка уже изменена. Откройте её заново.');
 
+        if ($action === 'review') {
+            $salaryQuestion->loadMissing(['user', 'reviewer']);
+            return response()->view('telegram.request-review-choices', [
+                'question' => $salaryQuestion,
+                'requestLabel' => 'Вопрос по зарплате',
+                'employeeName' => $this->telegram->employeeName($salaryQuestion->user),
+                'actions' => collect(['approve', 'work', 'reject'])->mapWithKeys(fn ($choice) => [
+                    $choice => route('salary.decision.show', [$salaryQuestion, $choice]),
+                ])->all(),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
         return $this->page($salaryQuestion, $action, (int) $grant['version']);
     }
 
     public function store(Request $request, SalaryQuestion $salaryQuestion, string $action): Response
     {
+        abort_unless(isset(SalaryQuestionDecisionService::ACTIONS[$action]), 403);
         $grant = $this->grant($request, $salaryQuestion, $action);
         $validated = $request->validate(['comment' => ['required', 'string', 'max:1800'], 'version' => ['required', 'integer', 'min:0']]);
         if ((int) $validated['version'] !== (int) $grant['version']) {
