@@ -43,6 +43,11 @@ Schedule::command('telegram:scheduled-messages-send')
     ->everyMinute()
     ->withoutOverlapping();
 
+Schedule::call(fn () => app(\App\Services\Telegram\TelegramOksControlCards::class)->reconcileCurrentDay())
+    ->name('oks-card-reconciliation')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 Schedule::command('telegram:scheduled-poll')
     ->everyFiveMinutes()
     ->withoutOverlapping();
