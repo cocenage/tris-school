@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\InstructionCategories\Schemas;
 
+use App\Models\InstructionCategory;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -30,6 +32,21 @@ class InstructionCategoryForm
                             ->required()
                             ->unique(ignoreRecord: true),
                     ]),
+
+                    Select::make('parent_id')
+                        ->label('Родительская категория')
+                        ->placeholder('Самостоятельная категория')
+                        ->options(fn (?InstructionCategory $record): array => InstructionCategory::query()
+                            ->whereNull('parent_id')
+                            ->when($record?->exists, fn ($query) => $query->whereKeyNot($record->getKey()))
+                            ->orderBy('sort_order')
+                            ->orderBy('title')
+                            ->pluck('title', 'id')
+                            ->all())
+                        ->disabled(fn (?InstructionCategory $record): bool => $record?->exists && $record->children()->exists())
+                        ->searchable()
+                        ->helperText('Оставьте пустым для основной категории. Вложенность ограничена одним уровнем.')
+                        ->columnSpanFull(),
 
                     Textarea::make('description')
                         ->label('Описание')
