@@ -286,13 +286,10 @@ new class extends Component
 
     public function getCategoryTabsProperty(): array
     {
-        $options = ['all' => 'Все', 'cart' => 'В корзине'];
+        $options = ['all' => 'Все'];
         $categories = collect($this->catalog)->pluck('category')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE);
         foreach ($categories as $category) {
             $options['category_'.sha1($category)] = $category;
-        }
-        if ($categories->isNotEmpty() && collect($this->catalog)->contains(fn ($product) => blank($product['category']))) {
-            $options['uncategorized'] = 'Без категории';
         }
 
         return $options;
@@ -302,12 +299,6 @@ new class extends Component
     {
         $search = mb_strtolower(trim($this->search));
         $products = collect($this->catalog)->filter(function (array $product) use ($search): bool {
-            if ($this->tab === 'cart' && ! collect($product['variants'])->contains(fn ($variant) => (int) ($this->selected[$variant['key']]['requested_qty'] ?? 0) > 0)) {
-                return false;
-            }
-            if ($this->tab === 'uncategorized' && filled($product['category'])) {
-                return false;
-            }
             if (str_starts_with($this->tab, 'category_') && 'category_'.sha1($product['category']) !== $this->tab) {
                 return false;
             }
@@ -480,102 +471,8 @@ new class extends Component
 
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     data-back-url="{{ route('page-applications') }}"
-    x-data="{
-        screen: 'catalog', product: null, choice: null, quantity: 1, busy: false, scrollPosition: 0,
-        get variants() { return this.product?.variants ?? [] },
-        get groups() {
-            const keys = [...new Set(this.variants.flatMap(v => Object.keys(v.attributes || {})))];
-            return keys.map(key => ({key, values: [...new Set(this.variants.map(v => v.attributes?.[key]).filter(Boolean))]}));
-        },
-        get currentVariant() { return this.variants.find(v => v.key === this.choice) },
-        changeOption(key, value) {
-            const candidates = this.variants.filter(v => v.attributes?.[key] === value);
-            if (!candidates.length) return;
-            const previous = this.currentVariant?.attributes || {};
-            const score = v => Object.keys(previous).filter(k => k !== key && previous[k] === v.attributes?.[k]).length;
-            candidates.sort((a,b) => score(b) - score(a));
-            this.choice = candidates[0].key;
-        },
-        async move(next, item = null) {
-            if (this.busy || this.screen === next) return;
-            this.busy = true;
-            const previous = this.screen;
-            const main = this.$el.closest('main');
-            const id = item?.id ?? this.product?.id;
-            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-            const shared = !reduced && id && ((previous === 'catalog' && next === 'product') || (previous === 'product' && next === 'catalog'));
-            const findCard = screen => {
-                const panel = this.$el.querySelector('[data-inventory-panel=' + screen + ']');
-                return [...(panel?.querySelectorAll('[data-inventory-card]') || [])].find(node => node.dataset.inventoryCard === String(id));
-            };
-            let flight = null, target = null, panel = null;
-            const waitFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
-            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-            if (previous === 'catalog') this.scrollPosition = main?.scrollTop || 0;
-            try {
-                const source = shared ? findCard(previous) : null;
-                const sourceRect = source?.getBoundingClientRect();
-                if (sourceRect?.width && sourceRect?.height) {
-                    flight = source.cloneNode(true);
-                    for (const element of [flight, ...flight.querySelectorAll('*')]) {
-                        for (const attr of [...element.attributes]) {
-                            if (/^(wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','data-inventory-card','data-inventory-product','tabindex'].includes(attr.name)) element.removeAttribute(attr.name);
-                        }
-                        if (element.tagName === 'IMG') element.loading = 'eager';
-                    }
-                    flight.classList.add('tris-inventory-flight');
-                    flight.classList.toggle('tris-inventory-flight-expanded',previous === 'product');
-                    flight.setAttribute('aria-hidden','true');
-                    flight.inert = true;
-                    Object.assign(flight.style,{left:sourceRect.left+'px',top:sourceRect.top+'px',width:sourceRect.width+'px',height:sourceRect.height+'px'});
-                    document.body.appendChild(flight);
-                }
-                if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
-                this.screen = next;
-                await this.$nextTick();
-                await waitFrame();
-                await waitFrame();
-                if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
-                panel = this.$el.querySelector('[data-inventory-panel=' + next + ']');
-                target = shared ? findCard(next) : null;
-                const rect = target?.getBoundingClientRect();
-                const duration = next === 'catalog' ? 350 : 450;
-                if (flight && rect?.width && rect?.height) {
-                    target.style.visibility = 'hidden';
-                    const detail = panel?.querySelector('[data-inventory-details]');
-                    const others = next === 'catalog' ? [...panel.querySelectorAll('[data-inventory-card]')].filter(el=>el!==target) : detail ? [detail] : [];
-                    for (const element of others) element.animate?.([{opacity:0,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,delay:next==='product'?120:0,easing:'ease-out',fill:'backwards'});
-                    flight.classList.toggle('tris-inventory-flight-expanded',next === 'product');
-                    flight.style.transition = 'left '+duration+'ms cubic-bezier(.22,.75,.22,1),top '+duration+'ms cubic-bezier(.22,.75,.22,1),width '+duration+'ms cubic-bezier(.22,.75,.22,1),height '+duration+'ms cubic-bezier(.22,.75,.22,1)';
-                    await waitFrame();
-                    Object.assign(flight.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
-                    await pause(duration+35);
-                } else if (!reduced && panel) {
-                    const animation = panel.animate?.([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:280,easing:'ease-out'});
-                    if (animation) await animation.finished.catch(()=>{});
-                }
-            } catch (error) {
-                console.warn('TRIS inventory animation skipped', error);
-                if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
-                this.screen = next;
-                await this.$nextTick();
-                if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
-            } finally {
-                if (target) target.style.visibility = '';
-                flight?.remove();
-                this.busy = false;
-            }
-        },
-        async add() {
-            if (!this.currentVariant || this.busy) return;
-            this.busy = true;
-            try { await this.$wire.addToCart(this.choice, this.quantity); }
-            finally { this.busy = false; }
-            await this.move('catalog');
-        },
-        back() { if (this.screen !== 'catalog') this.move('catalog'); else window.location.href = this.$el.dataset.backUrl; }
-    }">
-    <section x-show.immediate="screen === 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
+    x-data="trisInventory">
+    <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
         @php
             $total = count($catalog);
             $countLabel = $total.' '.match(true) {
@@ -591,10 +488,10 @@ new class extends Component
                 aria-expanded="false" aria-controls="tris-sheet-inventoryFilters" aria-haspopup="dialog"
                 :count="$sort === 'default' ? 0 : 1" label="Сортировка" />
         </div>
-        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" class="mt-[15px] mb-[26px]" />
-        <div class="grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
+        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" :scrollable="true" class="mt-[15px] mb-[26px]" />
+        <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
             @forelse($this->filteredCatalog as $product)
-                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="move('product', JSON.parse($event.currentTarget.dataset.inventoryProduct))"
+                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"
                     data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
                     <div class="tris-inventory-card-photo">
                         @if($product['photo'])
@@ -607,13 +504,13 @@ new class extends Component
                 </button>
             @empty
                 <div class="col-span-2">
-                    <x-mobile.empty-state :title="$tab === 'cart' && blank($search) ? 'В корзине пока пусто' : 'Ничего не найдено'" :description="$tab === 'cart' && blank($search) ? 'Добавьте нужные товары из каталога.' : 'Попробуйте изменить запрос или выбрать другую категорию.'" />
+                    <x-mobile.empty-state title="Ничего не найдено" description="Попробуйте изменить запрос или выбрать другую категорию." />
                 </div>
             @endforelse
         </div>
     </section>
 
-    <section x-cloak x-show.immediate="screen === 'product'" data-inventory-panel="product" class="mx-auto max-w-[640px]">
+    <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">
         <template x-if="product">
             <div>
                 <div :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-card-expanded overflow-hidden rounded-[24px] bg-white text-[#171717]">
@@ -653,7 +550,7 @@ new class extends Component
         </template>
     </section>
 
-    <section x-cloak x-show.immediate="screen === 'cart'" data-inventory-panel="cart" class="mx-auto max-w-[640px]">
+    <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]">
         <x-mobile.page-header title="Корзина" :subtitle="$this->totalSelectedLines.' поз.'" class="mb-5"/>
         <div class="space-y-3">
             @forelse($this->selectedSummary as $line)
@@ -686,13 +583,13 @@ new class extends Component
 
     <x-mobile.page-action-bar class="tris-inventory-actions">
         <button type="button" @click="back()" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
-        <button x-show.immediate="screen === 'catalog'" type="button" @click="move('cart')" class="tris-action-primary" data-guide-target="inventory-submit">
+        <button x-show="screen === 'catalog'" type="button" @click="move('cart')" class="tris-action-primary" data-guide-target="inventory-submit">
             <x-heroicon-o-shopping-bag class="size-5"/> Корзина · {{ $this->totalSelectedLines }}
         </button>
-        <button x-cloak x-show.immediate="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
+        <button x-cloak x-show="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
             В корзину <span x-text="'· ' + quantity"></span>
         </button>
-        <button x-cloak x-show.immediate="screen === 'cart'" type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
+        <button x-cloak x-show="screen === 'cart'" type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
             @disabled(empty($this->selectedSummary)) class="tris-action-primary">
             <span wire:loading.remove wire:target="submit">Отправить заявку</span><span wire:loading wire:target="submit">Отправляем…</span>
         </button>
@@ -707,23 +604,7 @@ new class extends Component
         </x-slot:footer>
     </x-mobile.bottom-sheet>
 
-    <style>
-        .tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
-        .tris-inventory-card-photo { display:grid; place-items:center; width:100%; aspect-ratio:1/1; min-height:0; overflow:hidden; }
-        .tris-inventory-card-title { font-size:16px; font-weight:600; line-height:22px; overflow-wrap:anywhere; padding-top:8px; }
-        .tris-inventory-card-expanded { padding:20px; }
-        .tris-inventory-card-expanded .tris-inventory-card-photo { aspect-ratio:5/3; }
-        .tris-inventory-card-expanded .tris-inventory-card-title { font-size:32px; line-height:1.2; letter-spacing:-.045em; }
-        .tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; pointer-events:none!important; transform:none!important; overflow:hidden; will-change:left,top,width,height; }
-        .tris-inventory-flight .tris-inventory-card-photo { flex:1; aspect-ratio:auto; }
-        .tris-inventory-flight .tris-inventory-card-title { transition:font-size 300ms ease,line-height 300ms ease; }
-        .tris-inventory-flight:not(.tris-inventory-flight-expanded) .tris-inventory-card-title { font-size:16px; line-height:22px; }
-        .tris-inventory-flight-expanded .tris-inventory-card-title { font-size:32px; line-height:1.2; letter-spacing:-.045em; }
-        .tris-inventory-actions .tris-action-primary { white-space:nowrap; }
-        body:not(:has(.tris-app-shell)) .tris-inventory-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
-        body:not(:has(.tris-app-shell)) .tris-inventory-actions .tris-page-actions-content { display:flex; gap:8px; }
-        body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; }
-    </style>
+
     <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
         <x-ui.bottom-sheet x-model="sheetOpen">
             <div class="p-5 text-center">

@@ -54,8 +54,8 @@
 @media(max-width:410px){.tris-dock-pill{min-width:56px;padding-inline:10px}}
 @media(max-width:360px){.tris-dock-pill{min-width:50px;padding-inline:8px}.tris-dock-track{gap:2px}}
 
-.tris-app-shell>main:has(>.tris-mobile-requests){padding-bottom:0;background:#F5F5F5}
-.tris-app-shell .tris-mobile-requests{padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell>main:has(>.tris-mobile-requests),.tris-app-shell>main:has(>.tris-inventory){padding-bottom:0;background:#F5F5F5}
+.tris-app-shell :is(.tris-mobile-requests,.tris-inventory){padding-bottom:calc(112px + var(--tris-dock-bottom))}
 .tris-app-shell>main{overscroll-behavior-y:contain}
 
 /* Knowledge pages use the shared shell and floating icon-only context row. */

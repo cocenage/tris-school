@@ -1,4 +1,5 @@
 import './bootstrap';
+import { trisInventory } from './tris-inventory';
 import { controlMediaGallery } from './control-media-gallery';
 import { installMobileBottomSheets } from './mobile-bottom-sheet';
 
@@ -6,6 +7,7 @@ installMobileBottomSheets();
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('controlMediaGallery', controlMediaGallery);
+    window.Alpine.data('trisInventory', trisInventory);
 });
 
 // Mount the Vue island only on pages which own a Pulse root.

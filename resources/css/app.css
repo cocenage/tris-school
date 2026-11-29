@@ -152,11 +152,11 @@ p {
 
 
 /* TRIS 1.0 mobile controls — scoped to the new mobile UI. */
-:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction) {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) {
     font-family: "Manrope", "Akt", sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
-:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction) :is(button, input, select, textarea) {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) :is(button, input, select, textarea) {
     font-family: inherit;
 }
 .tris-mobile-press {
@@ -298,7 +298,7 @@ p {
 .tris-mobile-bottom-sheet[data-state="closing"]::backdrop { opacity: 0; animation: none; }
 @keyframes tris-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes tris-sheet-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-:is(.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]), .tris-mobile-knowledge:has(dialog[data-sheet-ref="knowledgeFilters"][open])) .tris-mobile-filter-button {
+:is(.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]), .tris-mobile-knowledge:has(dialog[data-sheet-ref="knowledgeFilters"][open]), .tris-inventory:has(dialog[data-sheet-ref="inventoryFilters"][open])) .tris-mobile-filter-button {
     background-color: #2A1F1A;
     color: #FFFFFF;
 }
@@ -364,3 +364,22 @@ p {
 @media (prefers-reduced-motion: no-preference) {
     .tris-app-shell h1:not(.sr-only) { transition: opacity 120ms ease; }
 }
+
+
+/* Inventory uses the same page surface, type and interaction system as requests. */
+.tris-scroll-tabs { scrollbar-width:none; overscroll-behavior-x:contain; touch-action:pan-x pan-y; }
+.tris-scroll-tabs::-webkit-scrollbar { display:none; }
+.tris-inventory [data-inventory-panel][hidden] { display:none!important; }
+.tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
+.tris-inventory-card-photo { display:grid; place-items:center; width:100%; aspect-ratio:1/1; min-height:0; overflow:hidden; }
+.tris-inventory-card-title { font-size:16px; font-weight:600; line-height:22px; overflow-wrap:anywhere; padding-top:8px; }
+.tris-inventory-card-expanded { padding:20px; }
+.tris-inventory-card-expanded .tris-inventory-card-photo { aspect-ratio:5/3; }
+.tris-inventory-card-expanded .tris-inventory-card-title { font-size:32px; line-height:1.2; letter-spacing:-.045em; }
+.tris-inventory-actions .tris-action-primary { white-space:nowrap; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions .tris-page-actions-content { display:flex; gap:8px; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+.tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; pointer-events:none!important; overflow:hidden; box-sizing:border-box; transform-origin:top left; font-family:"Manrope","Akt",sans-serif; will-change:transform; }
+.tris-inventory-flight .tris-inventory-card-photo { flex:1; aspect-ratio:auto; }
+.tris-inventory-veil { position:fixed; z-index:999; pointer-events:none; overflow:hidden; background:#F5F5F5; font-family:"Manrope","Akt",sans-serif; }
