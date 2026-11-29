@@ -84,3 +84,6 @@
     .tris-bottom-fade::before { content:""; position:absolute; inset:0; pointer-events:none; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); mask-image:linear-gradient(to bottom,transparent 0%,#000 82%); -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 82%); }
 }
 .tris-app-shell[data-keyboard-open="true"]>.tris-bottom-fade,.tris-app-shell[data-dock-hidden="true"]>.tris-bottom-fade { display:none; }
+
+.tris-app-shell[data-bottom-fade="check-history"] { --tris-fade-color:#F5F6F8; }
+.tris-app-shell[data-bottom-fade="check-history"]>main { background:#F5F6F8; }
