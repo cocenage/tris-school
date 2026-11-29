@@ -9,7 +9,7 @@
     let mountedMain = null;
     const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     function pageState() {
-        return document.querySelector('.tris-app-shell') ? {path:location.pathname} : null;
+        return document.querySelector('.tris-app-shell') ? {path:location.pathname,url:location.pathname+location.search} : null;
     }
 
     // Reveal the incoming content without changing its layout or stacking context.
@@ -77,6 +77,29 @@
         const size = parseFloat(getComputedStyle(node).fontSize);
         return r.width && size ? {left:r.left,top:r.top,size} : null;
     }
+    // Capture only visible pieces of the category, not the entire SPA or its
+    // Livewire state. The temporary layer is inert and contains no live forms.
+    function staticCopy(node) {
+        const copy = node.cloneNode(true);
+        copy.querySelectorAll('script,style,template,dialog,iframe,video,audio,form').forEach(el=>el.remove());
+        for (const el of [copy,...copy.querySelectorAll('*')]) {
+            for (const attr of [...el.attributes]) {
+                if (/^(?:wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','name','href','for','autofocus','tabindex','data-tris-doc'].includes(attr.name)) el.removeAttribute(attr.name);
+            }
+            if (el.tagName === 'IMG') el.loading='eager';
+        }
+        return copy;
+    }
+    function captureGrid(main, category, nodes) {
+        const viewport = bounds(main);
+        const wrapper = category.firstElementChild;
+        const header = wrapper ? [...wrapper.children].filter(el=>!el.querySelector('[data-tris-doc-mode="card"]') && visibleDocument(el,main)) : [];
+        const pieces = [...header,...nodes.slice(0,12)].map(node=>({
+            id:node.dataset.trisDoc || null,
+            rect:bounds(node), copy:staticCopy(node)
+        }));
+        return {viewport,pieces};
+    }
     function captureDocuments() {
         if (reducedMotion()) return null;
         const main = document.querySelector('.tris-app-shell > main');
@@ -86,10 +109,31 @@
             const title = reader.querySelector('h1');
             return title && visibleDocument(title,main) ? {reader:{id:reader.dataset.trisDocReader,title:titleGeometry(title)}} : null;
         }
-        const nodes = [...main.querySelectorAll('[data-tris-doc-mode="card"]')].filter(node => visibleDocument(node,main));
-        return nodes.length ? {path:location.pathname+location.search,scrollTop:main.scrollTop,docs:nodes.map(node => ({
-            id:node.dataset.trisDoc, rect:bounds(node), title:titleGeometry(node.querySelector('.tris-document-title'))
-        }))} : null;
+        const category = main.querySelector('[data-tris-knowledge-category]');
+        if (!category) return null;
+        const nodes = [...category.querySelectorAll('[data-tris-doc-mode="card"]')].filter(node=>visibleDocument(node,main));
+        if (!nodes.length) return null;
+        const path = pendingPage?.from?.url || location.pathname+location.search;
+        return {path,scrollTop:main.scrollTop,grid:captureGrid(main,category,nodes),docs:nodes.map(node=>({
+            id:node.dataset.trisDoc,rect:bounds(node),title:titleGeometry(node.querySelector('.tris-document-title'))
+        }))};
+    }
+    function gridBackdrop(shell,main,grid,selectedId) {
+        if (!grid) return null;
+        const v=grid.viewport, sr=bounds(shell);
+        const layer=document.createElement('div');
+        layer.className='tris-document-grid-backdrop';
+        layer.setAttribute('aria-hidden','true');
+        layer.inert=true;
+        Object.assign(layer.style,{left:(v.left-sr.left)+'px',top:(v.top-sr.top)+'px',width:v.width+'px',height:v.height+'px'});
+        for (const piece of grid.pieces) {
+            if (piece.id===selectedId) continue;
+            const r=piece.rect, copy=piece.copy;
+            Object.assign(copy.style,{position:'absolute',margin:'0',left:(r.left-v.left)+'px',top:(r.top-v.top)+'px',width:r.width+'px',height:r.height+'px',transform:'none'});
+            layer.append(copy);
+        }
+        shell.append(layer);
+        return layer;
     }
     function trackMotion(animations, cleanup) {
         let done = false;
@@ -105,7 +149,7 @@
         Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
         return true;
     }
-    function openDocument(shell, main, reader, source) {
+    function openDocument(shell, main, reader, source, grid) {
         const viewport = bounds(main), article = bounds(reader);
         const title = titleGeometry(reader.querySelector('h1'));
         if (!source.title || !title || !viewport.width || !viewport.height) return false;
@@ -115,14 +159,25 @@
         const y = source.title.top - article.top - (title.top-article.top)*scale;
         const r = source.rect;
         const clip = 'inset('+Math.max(0,r.top-viewport.top)+'px '+Math.max(0,viewport.right-r.right)+'px '+Math.max(0,viewport.bottom-r.bottom)+'px '+Math.max(0,r.left-viewport.left)+'px round '+Math.round(r.width*.08)+'px)';
-        const oldBackground = shell.style.backgroundColor;
-        shell.style.backgroundColor = '#F5F5F5';
-        const options = {duration:360,easing:docEasing,fill:'both'};
-        const animations = [
+        const layer=gridBackdrop(shell,main,grid,source.id);
+        const oldBackground=shell.style.backgroundColor;
+        const oldPosition=main.style.position, oldZ=main.style.zIndex;
+        shell.style.backgroundColor='#F5F5F5';
+        if (layer) {main.style.position='relative'; main.style.zIndex='29';}
+        const options={duration:440,easing:'cubic-bezier(.2,.8,.2,1)',fill:'both'};
+        const animations=[
             main.animate([{clipPath:clip},{clipPath:'inset(0px 0px 0px 0px round 0px)'}],options),
             reader.animate([{transformOrigin:'top left',transform:'translate('+x+'px,'+y+'px) scale('+scale+')'},{transformOrigin:'top left',transform:'none'}],options)
         ];
-        return trackMotion(animations,()=>{shell.style.backgroundColor=oldBackground;});
+        if (layer) animations.push(layer.animate([
+            {transform:'scale(1)',opacity:1},
+            {transform:'scale(.965)',opacity:.82,offset:.38},
+            {transform:'scale(.94)',opacity:0}
+        ],options));
+        return trackMotion(animations,()=>{
+            layer?.remove();shell.style.backgroundColor=oldBackground;
+            main.style.position=oldPosition;main.style.zIndex=oldZ;
+        });
     }
     function closeDocument(shell, main, target, source) {
         const dest = bounds(target), title = titleGeometry(target.querySelector('.tris-document-title'));
@@ -143,10 +198,10 @@
         const oldVisibility = target.style.visibility;
         target.style.visibility = 'hidden';
         shell.append(flight);
-        const options = {duration:320,easing:docEasing,fill:'both'};
+        const options = {duration:380,easing:docEasing,fill:'both'};
         const animations = [
             flight.animate([{transform:'translate('+(left-dest.left)+'px,'+(top-dest.top)+'px) scale('+scale+')'},{transform:'none'}],options),
-            main.animate([{opacity:.3},{opacity:1}],{duration:320,easing:'ease-out',fill:'both'})
+            main.animate([{opacity:.72,transform:'scale(.965)'},{opacity:1,transform:'none'}],{duration:380,easing:docEasing,fill:'both'})
         ];
         return trackMotion(animations,()=>{flight.remove();target.style.visibility=oldVisibility;});
     }
@@ -157,7 +212,13 @@
             const source = snapshot.docs.find(doc => doc.id === reader.dataset.trisDocReader);
             if (source) {
                 docReturn = {id:source.id,path:snapshot.path,scrollTop:snapshot.scrollTop};
-                return openDocument(shell,main,reader,source);
+                // Preserve the exact category URL (tab, sort) for the floating Back button.
+                const back=shell.querySelector('[data-tris-page-actions] a[aria-label="Назад"]');
+                if (back) {
+                    const original=new URL(back.href,location.href), saved=new URL(snapshot.path,location.origin);
+                    if (saved.origin===location.origin && original.pathname===saved.pathname) back.href=saved.pathname+saved.search;
+                }
+                return openDocument(shell,main,reader,source,snapshot.grid);
             }
         }
         if (snapshot.reader) {
@@ -267,14 +328,14 @@
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
-        pendingPage = {from:previousPage || pendingPage?.from || pageState()};
+        pendingPage = {from:pendingPage?.from || previousPage || pageState()};
         clearDocumentFlights();
         docSnapshot = captureDocuments();
         clearPageReveal();
         dispose(); mountedMain = null;
     });
     document.addEventListener('livewire:navigate', () => {
-        pendingPage = {from:previousPage || pageState()};
+        pendingPage = {from:pageState() || previousPage};
     });
     document.addEventListener('livewire:navigated',mount);
 })();
