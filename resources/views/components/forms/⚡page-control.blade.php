@@ -2854,7 +2854,7 @@ protected function getDraftPayload(?array $media = null): array
             </div>
         </div>
 
-        <div class="shrink-0 border-t border-[#E7ECE8] bg-white/95 px-[16px] pt-[10px] backdrop-blur" style="padding-bottom: calc(10px + env(safe-area-inset-bottom))">
+        <div class="shrink-0 border-t border-[#E7ECE8] bg-white/95 px-[16px] pt-[10px] backdrop-blur {{ app()->environment('mobiledev') ? 'tris-page-actions tris-control-actions' : '' }}" @if(app()->environment('mobiledev')) data-tris-page-actions @endif style="padding-bottom: calc(10px + env(safe-area-inset-bottom))">
             <div class="grid grid-cols-3 gap-[10px]">
                 <div class="col-span-1">
                     <x-ui.button
