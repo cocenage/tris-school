@@ -12,7 +12,7 @@ use Throwable;
  */
 class TelegramWorkCallbackFeedback
 {
-    public function answer(array $callback, string $text, string $url, ?int $callbackStartedAt = null): bool
+    public function answer(array $callback, string $text, string $url, ?int $callbackStartedAt = null, bool $showAlert = false): bool
     {
         $callbackId = $callback['id'] ?? null;
         if (! is_string($callbackId) || $callbackId === '') {
@@ -32,12 +32,17 @@ class TelegramWorkCallbackFeedback
                 'callback_query_id' => $callbackId,
                 'text' => mb_substr($text, 0, 200),
                 'cache_time' => 0,
-            ]);
+            ] + ($showAlert ? ['show_alert' => true] : []));
 
             $status = $response->status();
             $accepted = $response->successful() && data_get($response->json(), 'ok') !== false;
             if (! $accepted) {
-                $failure = 'telegram_rejected';
+                $description = strtolower((string) data_get($response->json(), 'description', ''));
+                $failure = match (true) {
+                    str_contains($description, 'query is too old'), str_contains($description, 'response timeout expired') => 'callback_expired',
+                    str_contains($description, 'query id is invalid'), str_contains($description, 'query_id_invalid') => 'callback_invalid',
+                    default => 'telegram_rejected',
+                };
             }
         } catch (Throwable $exception) {
             $failure = class_basename($exception);
@@ -50,7 +55,12 @@ class TelegramWorkCallbackFeedback
             'ack_duration_ms' => $ackMs,
             'callback_duration_ms' => $totalMs,
             'ack_accepted' => $accepted,
+            'show_alert' => $showAlert,
         ];
+
+        if ($type === 'oksc' && preg_match('/^oksc:(\d+):(check|start|late|next):([a-z]+):(yes|skip|note)$/D', (string) ($callback['data'] ?? ''), $parts)) {
+            $metadata += ['delivery_id' => (int) $parts[1], 'question' => $parts[2], 'district' => $parts[3], 'action' => $parts[4]];
+        }
 
         if (! $accepted) {
             Log::warning('Telegram Work callback acknowledgement failed.', $metadata + [

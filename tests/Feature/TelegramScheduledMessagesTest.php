@@ -1303,8 +1303,17 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     Queue::assertPushed(RefreshTelegramOksCard::class, 1);
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
         && $request['callback_query_id'] === 'fast-oks-1'
-        && $request['text'] === 'Ответ сохранён.');
+        && $request['text'] === 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.'
+        && ! ($request['show_alert'] ?? false));
     Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText'));
+
+    // Unauthorized OKS actions open the native error dialog, without saving an answer.
+    $click('fast-oks-denied', 'oksc:'.$oks->id.':check:lambrate:yes', 501);
+    expect($oks->responses()->count())->toBe(1);
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
+        && $request['callback_query_id'] === 'fast-oks-denied'
+        && $request['show_alert'] === true
+        && $request['text'] === 'Ответить может дежурный этого района.');
 
     // Re-delivering the same callback does not duplicate the stored answer.
     $click('fast-oks-1', 'oksc:'.$oks->id.':check:navigli:yes', 501);
@@ -1347,6 +1356,33 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     );
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && in_array((int) $request['message_id'], [501, 502, 503], true));
+
+    // A rejected Telegram acknowledgement must not undo a saved partial answer.
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(['ok' => false, 'description' => 'Bad Request: query is too old and response timeout expired'], 400)]);
+    $partial = $anchor->deliveries()->create([
+        'control_type' => 'oks_start_ten', 'bot_type' => 'work', 'status' => 'sent',
+        'scheduled_for' => now()->startOfMinute()->addMinutes(2), 'sent_at' => now(),
+        'telegram_message_id' => 504, 'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['oks_assignments' => ['navigli' => $duty->id], 'oks_rich_card' => true],
+    ]);
+    $cards = app(TelegramOksControlCards::class);
+    $partial->update(['render_hash' => $cards->payload($partial)['render_hash']]);
+    $click('partial-oks-1', 'oksc:'.$partial->id.':start:navigli:yes', 504);
+    expect($partial->responses()->count())->toBe(1);
+    $partial->refresh();
+    $payload = $cards->payload($partial);
+    expect($payload['text'])->toContain('✅ Уборки начались', 'Поздние выезды — ждём ответа')
+        ->and($partial->render_hash)->not->toBe($payload['render_hash']);
+    $click('partial-oks-2', 'oksc:'.$partial->id.':start:navigli:yes', 504);
+    expect($partial->responses()->count())->toBe(1);
+
+    // The periodic reconciliation requeues a stale card even after the original jobs are lost.
+    Queue::fake();
+    expect($cards->reconcileCurrentDay())->toBe(1)
+        ->and($cards->reconcileCurrentDay())->toBe(0);
+    Queue::assertPushed(RefreshTelegramOksCard::class, fn ($job): bool => $job->deliveryId === $partial->id);
 });
 
 

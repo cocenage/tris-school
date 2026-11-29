@@ -45,18 +45,24 @@ class TelegramOksControlCards
                     ];
                     $reply = $responses->get($key.'|'.$district);
                     if ($reply === null) {
+                        if (count($questions) > 1) {
+                            $statuses[] = '▫️ '.($key === 'late' ? 'Поздние выезды' : $question['title']).' — ждём ответа';
+                        }
                         continue;
                     }
                     $answered++;
                     $problem = $problem || $reply->classification === 'problem';
-                    $statuses[] = $this->shortStatus($delivery->control_type, $key, $question, $reply);
+                    $status = $this->shortStatus($delivery->control_type, $key, $question, $reply);
+                    $statuses[] = count($questions) > 1
+                        ? (self::isSkipped($reply) ? '— ' : ($reply->classification === 'problem' ? '🔴 ' : '✅ ')).$status
+                        : $status;
                     if ($reply->classification === 'problem' && filled($reply->text)) {
                         $notes[] = $reply->text;
                     }
                 }
                 $complete = $answered === count($questions);
-                if (! $complete) {
-                    $statuses[] = $answered === 0 ? 'Ждём ответа' : 'Есть ещё вопрос';
+                if (! $complete && count($questions) === 1) {
+                    $statuses[] = 'Ждём ответа';
                 }
                 $rows[] = ['name' => $name, 'status' => implode(' · ', $statuses), 'icon' => $problem ? '🔴' : ($complete ? '✅' : '▫️'), 'notes' => $notes];
                 $sections[] = ['name' => $name, 'questions' => $actions];
@@ -178,7 +184,19 @@ class TelegramOksControlCards
 
         $synced = $this->save($delivery, $key, $district, $actor, $action, $action === 'skip' ? $question['skip'] : $question['yes'], $callbackId, deferSync: true);
 
-        return $synced ? 'Ответ сохранён.' : 'Ответ сохранён. Карточка пока не обновилась.';
+        $queued = config('services.telegram.work_fast_callbacks_enabled', true)
+            && config('queue.connections.'.config('queue.default').'.driver') !== 'sync';
+        Log::info('OKS answer saved.', [
+            'delivery_id' => $delivery->id, 'district' => $district, 'question' => $key,
+            'action' => $action, 'refresh' => $synced ? ($queued ? 'queued' : 'synced') : 'pending',
+        ]);
+
+        if (! $synced) {
+            return 'Ответ сохранён, но сводку пока не удалось обновить. Повторно отвечать не нужно.';
+        }
+
+        return $queued ? 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.'
+            : 'Ответ сохранён. Сводка обновлена.';
     }
 
     public function canAnswer(TelegramScheduledMessageDelivery $delivery, string $key, string $district, User $user): bool
@@ -350,6 +368,42 @@ class TelegramOksControlCards
         }
 
         return $waiting;
+    }
+
+    /** Requeue stale current-day production cards after a lost or exhausted edit job. */
+    public function reconcileCurrentDay(): int
+    {
+        if (config('queue.connections.'.config('queue.default').'.driver') === 'sync') {
+            return 0;
+        }
+
+        $day = CarbonImmutable::now('Europe/Rome')->startOfDay();
+        $queued = 0;
+        $deliveries = TelegramScheduledMessageDelivery::query()
+            ->where('bot_type', 'work')->where('status', 'sent')
+            ->whereIn('control_type', array_keys(OksControlSchedule::LABELS))
+            ->whereNotNull('telegram_message_id')
+            ->where('scheduled_for', '>=', $day->format('Y-m-d H:i:s'))
+            ->where('scheduled_for', '<', $day->addDay()->format('Y-m-d H:i:s'))
+            ->get();
+
+        foreach ($deliveries as $delivery) {
+            $key = 'oks_card_reconcile:'.$delivery->id;
+            try {
+                if ($delivery->render_hash === $this->payload($delivery)['render_hash']
+                    || ! Cache::add($key, true, now()->addMinutes(5))) {
+                    continue;
+                }
+                RefreshTelegramOksCard::dispatch((int) $delivery->id);
+                $queued++;
+            } catch (Throwable $exception) {
+                Log::warning('OKS card reconciliation failed.', [
+                    'delivery_id' => $delivery->id, 'exception' => class_basename($exception),
+                ]);
+            }
+        }
+
+        return $queued;
     }
 
     public function sync(TelegramScheduledMessageDelivery $delivery): bool

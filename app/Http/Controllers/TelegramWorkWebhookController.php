@@ -273,7 +273,12 @@ class TelegramWorkWebhookController extends Controller
             }
 
             if (str_starts_with($data, 'oksc:')) {
-                $this->answerCallback($callbackQuery, app(TelegramOksControlCards::class)->callback($callbackQuery));
+                $feedback = app(TelegramOksControlCards::class)->callback($callbackQuery);
+                $this->answerCallback($callbackQuery, $feedback, showAlert: ! in_array($feedback, [
+                    'Ответ сохранён. Сводка обновлена.',
+                    'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.',
+                    'Карточка обновлена. Нажми кнопку отрицательного ответа ещё раз.',
+                ], true));
 
                 return response()->json(['ok' => true]);
             }
@@ -288,7 +293,7 @@ class TelegramWorkWebhookController extends Controller
                 return $this->handleScheduledControlCallback($callbackQuery);
             }
         } catch (\Throwable $e) {
-            $this->answerCallback($callbackQuery, 'Не удалось обработать действие. Попробуйте ещё раз.');
+            $this->answerCallback($callbackQuery, 'Не удалось обработать действие. Попробуйте ещё раз.', showAlert: str_starts_with($data, 'oksc:'));
             Log::error('Telegram callback handler failed', [
                 'callback_received' => true,
                 'callback_type' => $parts[0] ?? 'unknown',
@@ -946,13 +951,14 @@ class TelegramWorkWebhookController extends Controller
         ));
     }
 
-    private function answerCallback(array $callbackQuery, string $text): void
+    private function answerCallback(array $callbackQuery, string $text, bool $showAlert = false): void
     {
         app(TelegramWorkCallbackFeedback::class)->answer(
             $callbackQuery,
             $text,
             $this->telegramApiUrl('answerCallbackQuery'),
             $this->callbackStartedAt,
+            $showAlert,
         );
     }
 
