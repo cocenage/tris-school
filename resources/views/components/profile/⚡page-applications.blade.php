@@ -501,6 +501,15 @@ new class extends Component
         @endforelse
     </div>
 
+    @if(app()->environment('mobiledev'))
+        <x-mobile.page-action-bar>
+            <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-requestCreate"
+                aria-controls="tris-sheet-requestCreate" aria-expanded="false" aria-haspopup="dialog">
+                <x-heroicon-o-plus class="size-4" /> Создать заявку
+            </button>
+        </x-mobile.page-action-bar>
+    @endif
+
     <x-mobile.bottom-sheet title="Новая заявка" ref="requestCreate" wire:ignore.self>
         <div class="divide-y divide-[#EAEAEA]">
             @foreach([
