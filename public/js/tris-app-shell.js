@@ -107,7 +107,7 @@
         const reader = main.querySelector('[data-tris-doc-reader]');
         if (reader) {
             const title = reader.querySelector('h1');
-            return title && visibleDocument(title,main) ? {reader:{id:reader.dataset.trisDocReader,title:titleGeometry(title)}} : null;
+            return {reader:{id:reader.dataset.trisDocReader,title:title && visibleDocument(title,main) ? titleGeometry(title) : null}};
         }
         const category = main.querySelector('[data-tris-knowledge-category]');
         if (!category) return null;
@@ -225,7 +225,7 @@
             if (docReturn?.id === snapshot.reader.id && docReturn.path === location.pathname+location.search) main.scrollTop=docReturn.scrollTop;
             const target = [...main.querySelectorAll('[data-tris-doc-mode="card"]')].find(node=>node.dataset.trisDoc === snapshot.reader.id && visibleDocument(node,main));
             docReturn = null;
-            if (target) return closeDocument(shell,main,target,snapshot.reader);
+            if (target && snapshot.reader.title) return closeDocument(shell,main,target,snapshot.reader);
         }
         return false;
     }
