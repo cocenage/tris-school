@@ -19,6 +19,9 @@ new class extends Component {
     #[Url(as: 'tab', except: '')]
     public string $tab = '';
 
+    #[Url(as: 'sort', except: 'default')]
+    public string $sort = 'default';
+
     public function mount(?string $categorySlug = null): void
     {
         $this->categorySlug = $categorySlug;
@@ -59,7 +62,10 @@ new class extends Component {
             ->orderBy('sort_order')->orderBy('id')->get()->map(function ($category) {
                 $ids = $category->children->pluck('id')->push($category->id);
                 return ['category' => $category, 'articles' => $this->articles->whereIn('instruction_category_id', $ids)->values()];
-            })->filter(fn ($group) => $group['articles']->isNotEmpty())->values();
+            })->filter(fn ($group) => $group['articles']->isNotEmpty())
+            ->when($this->sort === 'name', fn ($groups) => $groups->sortBy(fn ($group) => Str::lower($group['category']->title)))
+            ->when($this->sort === 'newest', fn ($groups) => $groups->sortByDesc(fn ($group) => $group['articles']->max('updated_at')))
+            ->values();
     }
 
     #[Computed]
@@ -82,42 +88,48 @@ new class extends Component {
             }
         }
 
-        return app(\App\Services\AcademySearch::class)->rankInstructions($articles, $this->search);
+        $results = app(\App\Services\AcademySearch::class)->rankInstructions($articles, $this->search);
+
+        return match ($this->sort) {
+            'name' => $results->sortBy(fn ($article) => Str::lower($article->title))->values(),
+            'newest' => $results->sortByDesc('updated_at')->values(),
+            default => $results,
+        };
     }
 };
 ?>
 
 <x-slot:header><span class="sr-only">База знаний</span></x-slot:header>
 
-<section data-tris-knowledge class="min-h-full bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#2A1F1A]">
-    <div class="mx-auto max-w-[640px] space-y-4">
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 class="text-[32px] font-semibold leading-[38px] tracking-[-0.02em]">{{ $this->category?->title ?? 'База знаний' }}</h1>
-            @if (!$this->category)
-                <span class="text-[13px] text-[#858585]">{{ $this->collections->count() }} кат.</span>
-            @elseif ($this->subcategories->isNotEmpty())
-                <span class="text-[13px] text-[#858585]">{{ $this->subcategories->count() }} подкат.</span>
-            @endif
+<section data-tris-knowledge class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
+    <div class="mx-auto max-w-[640px]">
+        @php
+            $count = $this->category ? $this->articles->count() : $this->collections->count();
+            $words = $this->category ? ['запись', 'записи', 'записей'] : ['категория', 'категории', 'категорий'];
+            $countLabel = $count.' '.match (true) {
+                $count % 10 === 1 && $count % 100 !== 11 => $words[0],
+                in_array($count % 10, [2, 3, 4]) && !in_array($count % 100, [12, 13, 14]) => $words[1],
+                default => $words[2],
+            };
+        @endphp
+        <x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" class="mb-5" />
+
+        <div class="flex items-center gap-2.5">
+            <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск инструкций" maxlength="200" />
+            <x-mobile.filter-button data-sheet-open="tris-sheet-knowledgeFilters"
+                onclick="document.getElementById('tris-sheet-knowledgeFilters').showModal(); this.setAttribute('aria-expanded', 'true')"
+                aria-expanded="false" aria-controls="tris-sheet-knowledgeFilters" aria-haspopup="dialog"
+                :count="in_array($sort, ['name', 'newest'], true) ? 1 : 0" label="Сортировка" />
         </div>
 
-        <label class="flex min-h-12 items-center gap-3 rounded-full bg-white px-4">
-            <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#858585]" />
-            <input type="search" maxlength="200" wire:model.live.debounce.300ms="search" placeholder="Поиск инструкций"
-                aria-label="Поиск инструкций" class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] outline-none placeholder:text-[#858585] focus:ring-0">
-            @if ($search !== '')
-                <button type="button" wire:click="$set('search', '')" aria-label="Очистить поиск"><x-heroicon-o-x-mark class="size-5 text-[#858585]" /></button>
-            @endif
-        </label>
-
         @if ($this->category && $this->subcategories->isNotEmpty())
-            <div class="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" aria-label="Подкатегории" data-no-page-swipe>
-                <button type="button" wire:click="$set('tab', '')" @class(['shrink-0 rounded-full px-4 py-2 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $tab === '', 'bg-[#E4E4E4] text-[#777777]' => $tab !== ''])>Все</button>
-                @foreach ($this->subcategories as $child)
-                    <button type="button" wire:key="tab-{{ $child->id }}" wire:click="$set('tab', @js($child->slug))" @class(['shrink-0 rounded-full px-4 py-2 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $tab === $child->slug, 'bg-[#E4E4E4] text-[#777777]' => $tab !== $child->slug])>{{ $child->title }}</button>
-                @endforeach
-            </div>
+            <x-mobile.segmented-tabs :options="['' => 'Все'] + $this->subcategories->pluck('title', 'slug')->all()"
+                :selected="$tab" model="tab" label="Подкатегории" class="mt-[15px] mb-[26px]" />
+        @else
+            <div class="h-[26px]"></div>
         @endif
 
+        <div class="space-y-[12px]">
         @if (trim($search) !== '')
             <p class="text-[13px] text-[#858585]">Найдено: {{ $this->results->count() }}</p>
             <div class="space-y-3">
@@ -153,25 +165,7 @@ new class extends Component {
             </div>
         @else
             @foreach ($this->collections as $group)
-                <a wire:key="collection-{{ $group['category']->id }}" wire:navigate href="{{ route('page-home.instructions.category', $group['category']->slug) }}"
-                    class="relative isolate block overflow-hidden rounded-[28px] bg-white px-4 pt-5 pb-4 text-center transition-transform duration-200 active:scale-[.985]">
-                    <h2 class="relative z-10 text-[20px] font-semibold leading-[26px] tracking-[-0.015em]">{{ $group['category']->title }}</h2>
-                    <div class="relative mx-auto flex h-[124px] max-w-[290px] items-center justify-center gap-1.5 px-3" aria-hidden="true">
-                        <div class="pointer-events-none absolute inset-x-0 inset-y-2 -z-10 opacity-30"
-                            style="background-image:radial-gradient(circle,#D4D4D4 .7px,transparent .8px);background-size:12px 12px;mask-image:radial-gradient(ellipse,black 25%,transparent 76%)"></div>
-                        @foreach ($group['articles']->take(3) as $instruction)
-                            <div @class([
-                                'relative h-[100px] w-[29%] max-w-[83px] shrink-0 overflow-hidden rounded-[9px] border border-[#EEEEEE] bg-white',
-                                '-rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->first,
-                                'rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->last,
-                                'z-10' => !$loop->first && !$loop->last,
-                            ])>
-                                <x-knowledge.document-preview :instruction="$instruction" :compact="true" />
-                            </div>
-                        @endforeach
-                    </div>
-                    <p class="text-[19px] font-medium tabular-nums leading-6 text-[#858585]"><span class="sr-only">Записей: </span>{{ $group['articles']->count() }}</p>
-                </a>
+                <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
             @endforeach
             @if ($this->articles->whereNull('instruction_category_id')->isNotEmpty())
                 <h2 class="text-[20px] font-semibold">Без категории</h2>
@@ -185,8 +179,14 @@ new class extends Component {
                 </div>
             @endif
             @if ($this->articles->isEmpty())
-                <p class="rounded-[24px] bg-white p-6 text-center text-[14px] text-[#858585]">В базе знаний пока нет опубликованных материалов.</p>
+                <x-mobile.empty-state title="Пока нет материалов" description="Здесь появятся опубликованные инструкции." />
             @endif
         @endif
+        </div>
     </div>
+
+    <x-mobile.bottom-sheet title="Сортировка" ref="knowledgeFilters" wire:ignore.self>
+        <x-mobile.segmented-tabs :options="['default' => 'По умолчанию', 'name' => 'По названию', 'newest' => 'Недавно обновлённые']"
+            :selected="$sort" model="sort" label="Порядок записей" />
+    </x-mobile.bottom-sheet>
 </section>
