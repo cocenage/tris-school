@@ -41,13 +41,7 @@ new class extends Component {
     #[Computed]
     public function articles()
     {
-        $query = Instruction::query()->with('category')
-            ->where('status', 'published')->where('is_public', true)
-            ->where(fn (Builder $query) => $query->whereNull('instruction_category_id')
-                ->orWhereHas('category', fn (Builder $category) => $category->where('is_active', true)
-                    ->where(fn (Builder $category) => $category->whereNull('parent_id')
-                        ->orWhereHas('parent', fn (Builder $parent) => $parent->where('is_active', true)))))
-            ->orderByDesc('is_featured')->orderBy('sort_order')->orderByDesc('published_at');
+        $query = app(\App\Services\AcademySearch::class)->instructions();
 
         if ($this->category) {
             $ids = $this->category->children()->where('is_active', true)->pluck('id')->push($this->category->id);
@@ -88,33 +82,7 @@ new class extends Component {
             }
         }
 
-        $needle = Str::lower(trim(Str::limit($this->search, 200, '')));
-        if ($needle === '') {
-            return $articles->values();
-        }
-
-        $normalize = fn ($value) => str_replace('ё', 'е', Str::lower(html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-        $needle = $normalize($needle);
-        if ($needle === '') {
-            return $articles->values();
-        }
-
-        return $articles->map(function ($article) use ($normalize, $needle) {
-            $score = 0;
-            foreach ([[$article->title, 10], [$article->telegram_keywords, 8], [$article->short_description, 4], [$article->category?->title, 2]] as [$value, $weight]) {
-                if (str_contains($normalize($value), $needle)) {
-                    $score += $weight;
-                }
-            }
-            foreach ($article->blocks ?? [] as $block) {
-                $texts = collect($block['data'] ?? [])->flatten()->filter(fn ($value) => is_string($value));
-                if ($texts->contains(fn ($value) => str_contains($normalize($value), $needle))) {
-                    $score += 3;
-                    break;
-                }
-            }
-            return ['article' => $article, 'score' => $score];
-        })->filter(fn ($row) => $row['score'] > 0)->sortByDesc('score')->pluck('article')->values();
+        return app(\App\Services\AcademySearch::class)->rankInstructions($articles, $this->search);
     }
 };
 ?>
