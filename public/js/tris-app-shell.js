@@ -115,12 +115,6 @@
         const y = source.title.top - article.top - (title.top-article.top)*scale;
         const r = source.rect;
         const clip = 'inset('+Math.max(0,r.top-viewport.top)+'px '+Math.max(0,viewport.right-r.right)+'px '+Math.max(0,viewport.bottom-r.bottom)+'px '+Math.max(0,r.left-viewport.left)+'px round '+Math.round(r.width*.08)+'px)';
-        const backdrop = document.createElement('div');
-        backdrop.className = 'tris-document-backdrop';
-        backdrop.setAttribute('aria-hidden','true');
-        const sr = bounds(shell);
-        Object.assign(backdrop.style,{left:(viewport.left-sr.left)+'px',top:(viewport.top-sr.top)+'px',width:viewport.width+'px',height:viewport.height+'px'});
-        shell.insertBefore(backdrop,main);
         const oldBackground = shell.style.backgroundColor;
         shell.style.backgroundColor = '#F5F5F5';
         const options = {duration:360,easing:docEasing,fill:'both'};
@@ -128,7 +122,7 @@
             main.animate([{clipPath:clip},{clipPath:'inset(0px 0px 0px 0px round 0px)'}],options),
             reader.animate([{transformOrigin:'top left',transform:'translate('+x+'px,'+y+'px) scale('+scale+')'},{transformOrigin:'top left',transform:'none'}],options)
         ];
-        return trackMotion(animations,()=>{backdrop.remove();shell.style.backgroundColor=oldBackground;});
+        return trackMotion(animations,()=>{shell.style.backgroundColor=oldBackground;});
     }
     function closeDocument(shell, main, target, source) {
         const dest = bounds(target), title = titleGeometry(target.querySelector('.tris-document-title'));
