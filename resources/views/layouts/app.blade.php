@@ -1,6 +1,13 @@
 @php
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
+    $trisBottomFade = match (true) {
+        request()->routeIs('page-applications') => 'requests',
+        request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
+        request()->routeIs('page-menu') => 'menu',
+        request()->routeIs('page-checks', 'page-profile.checks', 'page-profile.all-checks') => 'checks',
+        default => null,
+    };
     $rolePreview = app(\App\Services\RolePreviewContext::class);
     $previewRoleLabel = match ($rolePreview->previewRole()) {
         'supervisor' => 'Супервайзер',
@@ -76,7 +83,7 @@
             <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
         </div>
 
-    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" @endif>
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" @if($trisBottomFade) data-bottom-fade="{{ $trisBottomFade }}" @endif @endif>
 
         <header class="relative shrink-0">
             @if(auth()->user()?->isApproved() && ! $trisMobileShell)
@@ -132,6 +139,9 @@
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
             <x-mobile.page-action-bar :back="route('page-apartments')" />
+        @endif
+        @if($trisMobileShell && $trisBottomFade)
+            <div class="tris-bottom-fade" aria-hidden="true"></div>
         @endif
         <footer class="shrink-0">
             @if($trisMobileShell)
