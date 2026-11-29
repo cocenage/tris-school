@@ -1,4 +1,12 @@
-@php($trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved())
+@php
+    $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
+    $rolePreview = app(\App\Services\RolePreviewContext::class);
+    $previewRoleLabel = match ($rolePreview->previewRole()) {
+        'supervisor' => 'Супервайзер',
+        'cleaner' => 'Клинер',
+        default => null,
+    };
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
@@ -78,14 +86,6 @@
             ])
         </header>
 
-        @php
-            $rolePreview = app(\App\Services\RolePreviewContext::class);
-            $previewRoleLabel = match ($rolePreview->previewRole()) {
-                'supervisor' => 'Супервайзер',
-                'cleaner' => 'Клинер',
-                default => null,
-            };
-        @endphp
         @if($previewRoleLabel)
             <div class="flex shrink-0 items-center justify-between gap-3 border-y border-[#E7EBF2] bg-[#F4F7FB] px-4 py-2 text-sm text-[#213259]" role="status">
                 <span class="min-w-0 truncate font-medium">Предпросмотр: {{ $previewRoleLabel }}</span>
