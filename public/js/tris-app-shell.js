@@ -3,11 +3,13 @@
     if (window.__trisDockInstalled) return;
     window.__trisDockInstalled = true;
     let dispose = () => {};
+    let swipeDirection = null;
     function mount() {
         dispose();
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
         if (!main) return;
+        if (swipeDirection) { shell.dataset.swipeEnter = swipeDirection; swipeDirection = null; main.addEventListener('animationend', () => { delete shell.dataset.swipeEnter; }, {once:true}); }
         const controller = new AbortController();
         const opts = {passive:true,signal:controller.signal};
         let surface = main.querySelector('#control-scroll-area') || main;
@@ -19,6 +21,7 @@
             const movement = y - last;
             last = y;
             if (y <= 8 || surface.scrollHeight <= surface.clientHeight + 32) { show(); return; }
+            if (shell.dataset.dockAutohide !== 'true') { show(); return; }
             if (!movement || shell.querySelector('dialog[open]') || shell.dataset.keyboardOpen === 'true') return;
             const next = Math.sign(movement);
             if (next !== direction) { delta = 0; direction = next; }
@@ -44,6 +47,43 @@
         document.addEventListener('focusin', keyboard, opts);
         document.addEventListener('focusout', () => requestAnimationFrame(keyboard), opts);
         shell.addEventListener('focusin', e => { if(e.target.closest?.('.tris-dock')) show(); }, opts);
+        // A horizontal swipe changes top-level sections only, never a form or article.
+        // The menu is a sheet, not a page, so it is not a swipe destination.
+        let gesture = null;
+        const excluded = 'input,textarea,select,button,a,[contenteditable],dialog,[data-no-page-swipe],[role=slider],[role=tablist],video';
+        const horizontallyScrollable = node => {
+            for (let el = node; el && el !== main; el = el.parentElement) {
+                if (el.scrollWidth > el.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+            }
+            return false;
+        };
+        main.addEventListener('touchstart', e => {
+            gesture = null;
+            if (shell.dataset.pageSwipe !== 'true' || e.touches.length !== 1 || shell.querySelector('dialog[open]')) return;
+            const t = e.touches[0];
+            if (t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest?.(excluded) || horizontallyScrollable(e.target)) return;
+            gesture = {x:t.clientX,y:t.clientY,at:performance.now()};
+        }, opts);
+        main.addEventListener('touchmove', e => {
+            if (!gesture || e.touches.length !== 1) { gesture = null; return; }
+            const t=e.touches[0], dx=Math.abs(t.clientX-gesture.x), dy=Math.abs(t.clientY-gesture.y);
+            if (dy > 14 && dy > dx) gesture = null;
+        }, opts);
+        main.addEventListener('touchcancel', () => { gesture=null; }, opts);
+        main.addEventListener('touchend', e => {
+            const g=gesture; gesture=null;
+            if(!g || !e.changedTouches.length || shell.querySelector('dialog[open]')) return;
+            const t=e.changedTouches[0], dx=t.clientX-g.x, dy=t.clientY-g.y;
+            const threshold=performance.now()-g.at<280?52:82;
+            if(Math.abs(dx)<threshold || Math.abs(dx)<Math.abs(dy)*1.7) return;
+            const pages=[...shell.querySelectorAll('[data-dock-route]')];
+            const index=pages.findIndex(a=>a.getAttribute('aria-current')==='page');
+            const dest=index<0?null:pages[index+(dx<0?1:-1)];
+            if(!dest)return;
+            swipeDirection=dx<0?'left':'right';
+            if(window.Livewire?.navigate) window.Livewire.navigate(dest.href);
+            else location.assign(dest.href);
+        }, opts);
         const selected = shell.querySelector('.tris-dock [aria-current=page]');
         const scroll = shell.querySelector('.tris-dock-scroll');
         if (selected && scroll && scroll.scrollWidth > scroll.clientWidth) {
