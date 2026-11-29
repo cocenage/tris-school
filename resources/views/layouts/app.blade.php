@@ -2,7 +2,7 @@
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
     $trisBottomFade = match (true) {
-        request()->routeIs('page-applications', 'page-applications.inventory', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
+        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',
@@ -115,7 +115,7 @@
 
         <x-ui.toast />
 
-        @if($trisMobileShell && request()->routeIs('page-applications.*') && !request()->routeIs('page-applications.inventory'))
+        @if($trisMobileShell && request()->routeIs('page-applications.*') && !request()->routeIs('page-applications.inventory', 'page-applications.salary', 'page-applications.schedule', 'page-applications.feedback', 'page-applications.vacation', 'page-applications.weekend'))
             <x-mobile.page-action-bar :back="route('page-applications')" />
         @elseif($trisMobileShell && request()->routeIs('page-home.instructions.category'))
             <x-mobile.page-action-bar :back="route('page-home.instructions')" />

@@ -107,3 +107,6 @@
 .tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:first-of-type{translate:-3px -2px}
 .tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:last-of-type{translate:3px -2px}
 @media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-folder-cover{display:none}.tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:none}.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:none}}
+
+.tris-app-shell>main:has(>.tris-request-form){padding-bottom:0;background:#F5F5F5}
+.tris-app-shell .tris-request-form{padding-bottom:calc(112px + var(--tris-dock-bottom))}

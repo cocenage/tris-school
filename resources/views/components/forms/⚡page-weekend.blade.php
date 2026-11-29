@@ -693,138 +693,37 @@ public function getFormButtonTextProperty(): string
 
 ?>
 
-<x-slot:header>
-    <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
-   <button
-    type="button"
-    onclick="history.back()"
-    class="group flex h-[40px] min-w-[40px] items-center justify-center rounded-full cursor-pointer bg-[#E1E1E1] text-white backdrop-blur-md transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#7D7D7D] hover:scale-[1.04] active:scale-[0.92]"
->
-    <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.08]" />
-</button>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-        <span class="text-[18px] leading-none flex items-center justify-center">
-            Запрос выходного
-        </span>
-
-
-
-<button type="button" onclick="window.dispatchEvent(new CustomEvent('open-guide'))" class="rounded-full bg-[#E1E1E1] px-3 py-2 text-[13px] font-medium text-[#213259]">Как заполнить?</button>
-
-    </div>
-</x-slot:header>
-
-<div
-    x-data="{
-        lastScrollTop: 0,
-        buttonsHidden: false,
-        nearBottom: false,
-
-        init() {
-            const el = this.$refs.scrollArea;
-            if (!el) return;
-
-            const onScroll = () => {
-                const current = el.scrollTop;
-                const maxScroll = el.scrollHeight - el.clientHeight;
-
-                this.nearBottom = current >= (maxScroll - 140);
-
-                if (this.nearBottom) {
-                    this.buttonsHidden = false;
-                    this.lastScrollTop = current;
-                    return;
-                }
-
-                if (current <= 8) {
-                    this.buttonsHidden = false;
-                    this.lastScrollTop = current;
-                    return;
-                }
-
-                if (current > this.lastScrollTop + 8) {
-                    this.buttonsHidden = true;
-                } else if (current < this.lastScrollTop - 8) {
-                    this.buttonsHidden = false;
-                }
-
-                this.lastScrollTop = current;
-            };
-
-            onScroll();
-            el.addEventListener('scroll', onScroll, { passive: true });
-        },
-
-scrollToNextRequired(hasRanges, hasComment) {
-    this.buttonsHidden = false;
-
-    this.$nextTick(() => {
-        const scrollArea = this.$refs.scrollArea;
-
-        if (!scrollArea) return;
-
-        let target = null;
-
-        if (!hasRanges) {
-            target = this.$refs.calendarBlock;
-        } else if (!hasComment) {
-            target = this.$refs.reasonBlock;
-        }
-
-        if (!target) return;
-
-        const top =
-            target.offsetTop
-            - scrollArea.offsetTop
-            - 16;
-
-        scrollArea.scrollTo({
-            top: Math.max(top, 0),
-            behavior: 'smooth'
-        });
-
-        if (target === this.$refs.reasonBlock) {
-            setTimeout(() => {
-                this.$refs.reasonInput?.focus();
-            }, 500);
-        }
-    });
-},
-
-    }"
-    class="flex h-full min-h-0 flex-col bg-[#F4F7FB]"
-    @guide-step-target.window="if ($event.detail === 'submit') buttonsHidden = false"
->
-    <form wire:submit="submit" class="flex h-full min-h-0 flex-col">
-        <div
-            x-ref="scrollArea"
-            class="flex-1 min-h-0 overflow-y-auto"
-        >
-            <div class="min-h-full rounded-t-[38px] bg-white">
-              <div class="p-[20px] pb-[82px]">
-                    <div class="mb-[24px]" x-ref="calendarBlock" data-guide-target="calendar">
-                        <h2 class="mb-[14px] text-[16px] font-medium text-[#213259]">
+<div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]" x-data="{}">
+    <form wire:submit="submit" class="mx-auto max-w-[640px]">
+        <div class="mb-[26px] flex items-start justify-between gap-2">
+            <x-mobile.page-header title="Запрос выходного" />
+            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
+        </div>
+        <div class="mb-[24px]" x-ref="calendarBlock" data-guide-target="calendar">
+                        <h2 class="mb-[14px] text-[16px] font-semibold text-[#2A1F1A]">
                            Когда нужен выходной?
                         </h2>
 
-                        <div class="rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] py-[20px]">
+                        <div class="rounded-[24px] bg-white py-4 px-2">
                             <div class="mb-[18px] flex items-center justify-between">
                           <button
     type="button"
     wire:click="prevMonth"
-    class="ml-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#213259] transition-all duration-200 cursor-pointer active:scale-[0.96]"
+    class="ml-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#2A1F1A] transition-all duration-200 cursor-pointer active:scale-[0.96]"
 >
     <x-heroicon-o-chevron-left class="h-[20px] w-[20px] stroke-[2.5px] transition-transform duration-200 group-hover:-translate-x-[2px]" />
 </button>
 
-                                <div class="text-[17px] tracking-[-0.02em] text-[#213259] capitalize">
+                                <div class="text-[17px] tracking-[-0.02em] text-[#2A1F1A] capitalize">
                                     {{ $month->translatedFormat('F Y') }}
                                 </div>
 
                      <button
     type="button"
     wire:click="nextMonth"
-        class="mr-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#213259] transition-all duration-200 cursor-pointer active:scale-[0.96]"
+        class="mr-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#2A1F1A] transition-all duration-200 cursor-pointer active:scale-[0.96]"
 >
     <x-heroicon-o-chevron-right class="h-[20px] w-[20px] stroke-[2.5px] transition-transform duration-200 group-hover:translate-x-[2px]" />
 </button>
@@ -832,36 +731,36 @@ scrollToNextRequired(hasRanges, hasComment) {
 
                             <div class="mb-[12px] grid grid-cols-7">
                                 @foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $weekday)
-                                    <div class="text-center text-[11px] font-semibold uppercase tracking-[0.04em] text-[#7D8CA3]">
+                                    <div class="text-center text-[11px] font-semibold uppercase tracking-[0.04em] text-[#777777]">
                                         {{ $weekday }}
                                     </div>
                                 @endforeach
                             </div>
 
-                            <div class="grid grid-cols-7 gap-y-[10px]">
+                            <div class="grid grid-cols-7 gap-y-1">
                                 @foreach ($this->calendarDays() as $day)
                                     @php
                                         $style = 'opacity:' . ($day['current'] ? '1' : '.28') . ';';
-                                        $class = 'relative mx-auto flex h-[42px] w-[42px] items-center justify-center rounded-full text-[15px] transition duration-150';
+                                        $class = 'relative mx-auto flex aspect-square w-full max-w-[42px] items-center justify-center rounded-full text-[15px] transition duration-150';
 
                                         if ($day['past']) {
-                                            $style .= 'color:#C3CDD8;';
+                                            $style .= 'color:#B7B7B7;';
                                             $class .= ' cursor-not-allowed';
                                         } elseif (!empty($day['peak'])) {
                                             $style .= 'background:#FDE2E2;color:#B42318;';
                                             $class .= ' cursor-pointer font-semibold ring-1 ring-[#F3A6A0]';
                                         } elseif (!empty($day['draft_start'])) {
-                                            $style .= 'background:#213259;color:#FFFFFF;';
+                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
                                             $class .= ' font-semibold ';
                                         } elseif (!empty($day['selected'])) {
-                                            $style .= 'background:#213259;color:#FFFFFF;';
+                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
                                             $class .= ' font-semibold ';
                                         } elseif (!empty($day['inside'])) {
-                                            $style .= 'background:#DDE8F5;color:#213259;';
+                                            $style .= 'background:#EAEAEA;color:#2A1F1A;';
                                         } elseif (!empty($day['preview_inside'])) {
-                                            $style .= 'background:#EAF2FB;color:#35527A;';
+                                            $style .= 'background:#F2F2F2;color:#666666;';
                                         } elseif (!empty($day['preview_end'])) {
-                                            $style .= 'background:#D8E6F7;color:#213259;';
+                                            $style .= 'background:#E4E4E4;color:#2A1F1A;';
                                             $class .= ' font-medium';
                                         } elseif (!empty($day['approved'])) {
                                             $style .= 'background:#ECFDF3;color:#027A48;';
@@ -870,7 +769,7 @@ scrollToNextRequired(hasRanges, hasComment) {
                                         } elseif (!empty($day['rejected'])) {
                                             $style .= 'background:#FDECEC;color:#C74A4A;';
                                         } else {
-                                            $style .= 'color:#213259;';
+                                            $style .= 'color:#2A1F1A;';
                                             $class .= ' hover:bg-white active:scale-[0.96]';
                                         }
                                     @endphp
@@ -900,91 +799,32 @@ scrollToNextRequired(hasRanges, hasComment) {
 
                         </div>
                     </div>
-
-                    <div class="mb-[8px]" x-ref="reasonBlock" data-guide-target="reason">
-                        <h2 class="mb-[14px] text-[16px] font-semibold text-[#213259]">
-                         Опишите причину
-                        </h2>
-
-                        <x-ui.textarea
-                                x-ref="reasonInput"
-    wire:model.live.debounce.500ms="comment"
-                            rows="4"
-                            maxlength="500"
-                            placeholder="Например: нужен выходной в выбранные даты"
-                        />
-
-                        @error('comment')
-                            <div class="mt-[8px] px-[4px] text-[15px] text-[#D92D20]">
-                                {{ $message }}
-                            </div>
-                        @enderror
-                    </div>
-
-                    @error('form')
-                        <div class="mt-[14px] rounded-[23px] bg-[#FDF2F2] px-[16px] py-[14px] text-[15px] text-[#9B1C1C]">
-                            ⚠️ {{ $message }}
-                        </div>
-                    @enderror
-                </div>
-            </div>
+                @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+        <div class="mt-5 mb-4 flex flex-wrap gap-x-3 gap-y-2 text-[12px] text-[#777777]">
+            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#2A1F1A]"></span>Выбрано</span>
+            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#EAF7EF] border border-[#1F7A45]"></span>Одобрено</span>
+            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FFF4E5] border border-[#B76A16]"></span>На рассмотрении</span>
+            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FDE2E2] border border-[#B42318]"></span>Пиковая нагрузка</span>
         </div>
+        <section x-ref="reasonBlock" data-guide-target="reason" class="mt-[26px]">
+            <label for="tris-request-comment" class="mb-3 block text-[16px] font-semibold">Причина</label>
+            <textarea id="tris-request-comment" x-ref="reasonInput" wire:model.live.debounce.500ms="comment" rows="5" maxlength="500" placeholder="Например: нужен выходной в выбранные даты" class="tris-form-textarea"></textarea>
+            <p class="mt-2 text-right text-[12px] text-[#777777]">{{ mb_strlen($comment) }}/500</p>
+                    @error('comment')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+        @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+        </section>
+        <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
+            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
+            <button type="submit" class="tris-action-primary" data-guide-target="submit"
+                x-on:click="if (!{{ $this->formReady ? 'true' : 'false' }}) { $event.preventDefault(); const target = {{ empty($this->ranges) ? 'true' : 'false' }} ? $refs.calendarBlock : $refs.reasonBlock; target?.scrollIntoView({behavior:'smooth',block:'center'}); }"
+                wire:loading.attr="disabled" wire:target="submit">
+                <span wire:loading.remove wire:target="submit">{{ $this->formReady ? 'Отправить заявку' : $this->formButtonText }}</span>
+                <span wire:loading wire:target="submit">Отправляем…</span>
+            </button>
+        </x-mobile.page-action-bar>
 
-<div
-    x-ref="footerBar"
-    class="shrink-0 overflow-hidden bg-transparent"
-    :class="buttonsHidden ? 'max-h-0' : 'max-h-[82px]'"
-    style="transition: max-height 300ms ease;"
->
-           <div class="border-t border-[#E3EAF0] bg-white/95 px-5 pb-5 pt-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/80">
-                <div class="grid grid-cols-3 gap-[10px]">
-                    <div class="col-span-1">
-                        <x-ui.button
-                            type="button"
-                            variant="secondary"
-                            wire:click="resetForm"
-                        >
-                            Сбросить
-                        </x-ui.button>
-                    </div>
-
-                    <div class="col-span-2" data-guide-target="submit">
-                     <x-ui.button
-    type="submit"
-    variant="primary"
-    :progress="$this->formProgress"
-    wire:loading.attr="disabled"
-    wire:target="submit"
-    x-on:click="
-        if (!{{ $this->formReady ? 'true' : 'false' }}) {
-            $event.preventDefault();
-
-            scrollToNextRequired(
-                {{ ! empty($this->ranges) ? 'true' : 'false' }},
-                {{ mb_strlen(trim($this->comment)) >= 5 ? 'true' : 'false' }}
-            );
-        }
-    "
->
-    <span wire:loading.remove wire:target="submit">
-        {{ $this->formButtonText }}
-    </span>
-
-    <span wire:loading wire:target="submit" class="inline-flex items-center gap-[2px]">
-        <span>Сохраняем</span>
-
-        <span class="inline-flex items-end leading-none">
-            <span class="animate-[dotFade_1.4s_infinite]">.</span>
-            <span class="animate-[dotFade_1.4s_infinite_0.2s]">.</span>
-            <span class="animate-[dotFade_1.4s_infinite_0.4s]">.</span>
-        </span>
-    </span>
-</x-ui.button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </form>
+
 
     <div x-data="{ modalOpen: @entangle('policyModalOpen').live }">
         <x-ui.modal x-model="modalOpen">
@@ -1055,6 +895,7 @@ scrollToNextRequired(hasRanges, hasComment) {
 >
     Понятно
 </x-ui.button>
+            </div>
             </div>
         </x-ui.bottom-sheet>
 

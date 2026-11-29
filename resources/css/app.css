@@ -384,3 +384,19 @@ body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.t
 .tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; padding:0!important; background:transparent!important; border:0!important; border-radius:0!important; box-shadow:none!important; pointer-events:none!important; overflow:visible; box-sizing:border-box; transform-origin:0 0; will-change:transform; }
 .tris-inventory-flight img { width:100%; height:100%; object-fit:contain; display:block; }
 .tris-inventory-veil { position:fixed; z-index:999; pointer-events:none; overflow:hidden; background:#F5F5F5; font-family:"Manrope","Akt",sans-serif; }
+
+
+/* Shared request creation form; keep the main scroll and existing mobile dock. */
+.tris-request-form { font-family:"Manrope","Akt",sans-serif; -webkit-tap-highlight-color:transparent; }
+.tris-request-form :is(button,input,textarea) { font-family:inherit; }
+.tris-form-textarea { display:block; width:100%; min-height:136px; resize:vertical; border:0; outline:none; border-radius:24px; background:white; padding:16px; color:#2A1F1A; font-size:15px; line-height:1.5; }
+.tris-form-textarea::placeholder { color:#858585; }
+.tris-form-textarea:focus { box-shadow:0 0 0 1px #D0CBC8; }
+.tris-form-error { margin-top:8px; font-size:13px; color:#C53B32; }
+.tris-form-actions .tris-action-primary { white-space:nowrap; }
+body:not(:has(.tris-app-shell)) .tris-form-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-inner,body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-content { display:flex; align-items:center; gap:6px; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-content { margin-left:auto; }
+body:not(:has(.tris-app-shell)) .tris-form-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; background:white; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary { background:#2A1F1A; color:white; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled { background:#EAEAEA; color:#777; }

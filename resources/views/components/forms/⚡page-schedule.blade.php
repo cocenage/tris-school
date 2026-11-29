@@ -193,304 +193,48 @@ public function resetForm(): void
 
 ?>
 
-<x-slot:header>
-    <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
-        <button
-            type="button"
-            onclick="history.back()"
-            class="flex h-[40px] min-w-[40px] items-center justify-center rounded-full group cursor-pointer bg-[#E1E1E1] backdrop-blur-md text-white transition-all duration-300 hover:bg-[#7D7D7D]"
-        >
-            <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4] group-active:scale-[0.95]" />
-        </button>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-        <span class="flex items-center justify-center text-[18px] leading-none">
-            Вопрос по графику
-        </span>
-
-        <x-ui.guide-trigger />
-    </div>
-</x-slot:header>
-
-<div
+<div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     x-data="{
-        lastScrollTop: 0,
-        buttonsHidden: false,
-        nearBottom: false,
-
         storageKey: 'schedule-question-draft',
-
         init() {
-            const saved = localStorage.getItem(this.storageKey);
-
-            if (saved) {
-                try {
-                    const draft = JSON.parse(saved);
-
-                    if (draft.type) {
-                        $wire.set('type', draft.type);
-                    }
-
-                    if (draft.comment) {
-                        $wire.set('comment', draft.comment);
-                    }
-                } catch (e) {}
-            }
-
+            try {
+                const draft = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
+                if (draft?.type) $wire.$set('type', draft.type, false);
+                if (draft?.comment) $wire.$set('comment', draft.comment, false);
+            } catch(e) {}
             this.$watch('$wire.type', () => this.saveDraft());
             this.$watch('$wire.comment', () => this.saveDraft());
-
-            const el = this.$refs.scrollArea;
-            if (!el) return;
-
-            const onScroll = () => {
-                const current = el.scrollTop;
-                const maxScroll = el.scrollHeight - el.clientHeight;
-
-                this.nearBottom = current >= (maxScroll - 140);
-
-                if (this.nearBottom || current <= 8) {
-                    this.buttonsHidden = false;
-                    this.lastScrollTop = current;
-                    return;
-                }
-
-                if (current > this.lastScrollTop + 8) {
-                    this.buttonsHidden = true;
-                } else if (current < this.lastScrollTop - 8) {
-                    this.buttonsHidden = false;
-                }
-
-                this.lastScrollTop = current;
-            };
-
-            onScroll();
-            el.addEventListener('scroll', onScroll, { passive: true });
         },
-
         saveDraft() {
-            localStorage.setItem(this.storageKey, JSON.stringify({
-                type: $wire.type,
-                comment: $wire.comment,
-                savedAt: Date.now(),
-            }));
+            try {
+                if (!$wire.type && !$wire.comment) { this.clearDraft(); return; }
+                localStorage.setItem(this.storageKey, JSON.stringify({type:$wire.type,comment:$wire.comment,savedAt:Date.now()}));
+            } catch(e) {}
         },
-
-        clearDraft() {
-            localStorage.removeItem(this.storageKey);
-        }
-    }"
-    x-on:schedule-question-clear-draft.window="clearDraft()"
-    class="flex h-full min-h-0 flex-col bg-[#F4F7FB]"
->
-    <form wire:submit="submit" class="flex h-full min-h-0 flex-col">
-        <div
-            x-ref="scrollArea"
-            class="flex-1 min-h-0 overflow-y-auto"
-        >
-            <div class="min-h-full rounded-t-[38px] bg-white">
-                <div class="p-[20px] pb-[82px]">
-                    <div class="mb-[24px] relative z-20" x-data="{ open: false }">
-                        <h2 class="mb-[14px] text-[16px] font-medium text-[#213259]">
-                            Выберите тему вопроса
-                        </h2>
-
-                        <button
-                            type="button"
-                            @click="open = !open"
-                            class="w-full flex items-center justify-between rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] px-[18px] py-[14px] text-left transition duration-200 hover:bg-white"
-                        >
-                            <span class="text-[15px] text-[#213259]">
-                                {{ $type ?: 'Выберите тип вопроса' }}
-                            </span>
-
-                            <div
-                                class="transition-transform duration-200"
-                                :class="open ? 'rotate-180' : ''"
-                            >
-                                <x-heroicon-o-chevron-down class="w-[18px] h-[18px] text-[#213259]" />
-                            </div>
-                        </button>
-
-                        <div
-                            x-show="open"
-                            x-transition.origin.top
-                            @click.outside="open = false"
-                            class="absolute left-0 right-0 top-full mt-[8px] overflow-hidden rounded-[20px] border border-[#E7E7E7] bg-white shadow-[0_10px_24px_rgba(33,50,89,0.08)]"
-                            style="display: none;"
-                        >
-                            @foreach ([
-                                'Не могу выйти',
-                                'Хочу поменять смену',
-                                'Вопрос по расписанию',
-                                'Хочу больше смен',
-                                'Хочу меньше смен',
-                                'Другое',
-                            ] as $option)
-                                <button
-                                    type="button"
-                                    wire:click="$set('type', '{{ $option }}')"
-                                    @click="open = false"
-                                    class="w-full px-[18px] py-[14px] text-left text-[15px] text-[#213259] transition duration-150 {{ $type === $option ? 'bg-[#F4F7FB] font-medium' : 'hover:bg-[#F8F8F8]' }}"
-                                >
-                                    {{ $option }}
-                                </button>
-                            @endforeach
-                        </div>
-
-                        @error('type')
-                            <div class="mt-[8px] px-[4px] text-[15px] text-[#D92D20]">
-                                {{ $message }}
-                            </div>
-                        @enderror
-                    </div>
-
-                    <div class="mb-[18px]">
-                        <h2 class="mb-[14px] text-[16px] font-medium text-[#213259]">
-                            Опишите ваш вопрос
-                        </h2>
-
-                        <x-ui.textarea
-                            wire:model.live.debounce.400ms="comment"
-                            rows="6"
-                            maxlength="2000"
-                            placeholder="Например: не получается выйти в смену или нужно обсудить изменение графика"
-                        />
-
-                    </div>
-
-         <div class="mb-[8px]">
-    <h2 class="mb-[14px] text-[16px] font-medium text-[#213259]">
-        Прикрепите файлы
-    </h2>
-
-    <label class="block cursor-pointer rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] px-[18px] py-[14px] transition duration-200 hover:bg-white">
-        <input
-            type="file"
-            wire:model="attachments"
-            multiple
-            accept="image/*,video/*"
-            class="hidden"
-        >
-
-        <div class="flex items-center justify-between">
-            <span class="text-[15px] text-[#213259] inline-flex items-center">
-                <span wire:loading.remove wire:target="attachments">
-                    {{ empty($attachments)
-                        ? 'Прикрепите фото или видео'
-                        : 'Добавлено файлов: ' . count($attachments) }}
-                </span>
-
-                <span wire:loading wire:target="attachments" class="inline-flex items-center gap-[2px]">
-                    <span>Загружаем файлы</span>
-
-                    <span class="inline-flex items-end leading-none">
-                        <span class="animate-[dotFade_1.4s_infinite]">.</span>
-                        <span class="animate-[dotFade_1.4s_infinite_0.2s]">.</span>
-                        <span class="animate-[dotFade_1.4s_infinite_0.4s]">.</span>
-                    </span>
-                </span>
-            </span>
-
-            <x-heroicon-o-arrow-up-tray class="h-[18px] w-[18px] text-[#213259]" />
+        clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
+    }" x-on:schedule-question-clear-draft.window="clearDraft()">
+    <form wire:submit="submit" class="mx-auto max-w-[640px]">
+        <div class="mb-[26px] flex items-start justify-between gap-2">
+            <x-mobile.page-header title="Вопрос по графику работы" />
+            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
+        <x-mobile.request-text-fields :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
+            subject="Тема вопроса" comment-label="Опишите ситуацию" placeholder="Например: не получается выйти в смену или нужно обсудить изменение графика" />
+        @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+        <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
+            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
+            <button type="submit" class="tris-action-primary" data-guide-target="submit"
+                @disabled(! $this->formReady)
+                wire:loading.attr="disabled" wire:target="submit,attachments">
+                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
+                <span wire:loading wire:target="submit">Отправляем…</span>
+            </button>
+        </x-mobile.page-action-bar>
 
-        @if (! empty($attachments))
-            <div class="mt-[14px] flex gap-[10px] overflow-x-auto pb-[2px] no-scrollbar">
-                @foreach ($attachments as $index => $file)
-                    <div class="relative h-[132px] w-[112px] shrink-0 overflow-hidden rounded-[16px] border border-[#E7E7E7] bg-white">
-                        @if (str_starts_with((string) $file->getMimeType(), 'image/'))
-                            <img
-                                src="{{ $file->temporaryUrl() }}"
-                                alt="{{ $file->getClientOriginalName() }}"
-                                class="h-[96px] w-full object-cover"
-                            >
-                        @else
-                            <div class="flex h-[96px] items-center justify-center text-[12px] text-black/40">
-                                Видео
-                            </div>
-                        @endif
-
-                        <div class="border-t border-[#E7E7E7] px-[8px] py-[7px]">
-                            <div class="truncate text-[12px] font-medium text-[#213259]">
-                                {{ $file->getClientOriginalName() }}
-                            </div>
-                        </div>
-
-                        <button
-                            type="button"
-                            wire:click.prevent="removeAttachment({{ $index }})"
-                            class="absolute right-[6px] top-[6px] flex h-[24px] w-[24px] items-center justify-center rounded-full bg-white/95 text-[#213259]"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                @endforeach
-            </div>
-        @endif
-    </label>
-
-    @error('attachments.*')
-        <div class="mt-[8px] px-[4px] text-[15px] text-[#D92D20]">
-            {{ $message }}
-        </div>
-    @enderror
-</div>
-
-                    @error('form')
-                        <div class="mt-[14px] rounded-[23px] bg-[#FDF2F2] px-[16px] py-[14px] text-[15px] text-[#9B1C1C]">
-                            ⚠️ {{ $message }}
-                        </div>
-                    @enderror
-                </div>
-            </div>
-        </div>
-
-        <div
-            x-ref="footerBar"
-            class="shrink-0 overflow-hidden bg-transparent"
-            :class="buttonsHidden ? 'max-h-0' : 'max-h-[82px]'"
-            style="transition: max-height 300ms ease;"
-        >
-            <div class="border-t border-[#E3EAF0] bg-white/95 px-5 pb-5 pt-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/80">
-                <div class="grid grid-cols-3 gap-[10px]">
-                    <div class="col-span-1">
-                        <x-ui.button
-                            type="button"
-                            variant="secondary"
-                            wire:click="resetForm"
-                        >
-                            Сбросить
-                        </x-ui.button>
-                    </div>
-
-                    <div class="col-span-2">
-                       <x-ui.button
-    type="submit"
-    variant="primary"
-    :progress="$this->formProgress"
-    :disabled="! $this->formReady"
-    wire:loading.attr="disabled"
-    wire:target="submit"
->
-    <span wire:loading.remove wire:target="submit">
-        {{ $this->formButtonText }}
-    </span>
-
-    <span wire:loading wire:target="submit" class="inline-flex items-center gap-[2px]">
-        <span>Сохраняем</span>
-
-        <span class="inline-flex items-end leading-none">
-            <span class="animate-[dotFade_1.4s_infinite]">.</span>
-            <span class="animate-[dotFade_1.4s_infinite_0.2s]">.</span>
-            <span class="animate-[dotFade_1.4s_infinite_0.4s]">.</span>
-        </span>
-    </span>
-</x-ui.button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </form>
+
 
     <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
         <x-ui.bottom-sheet x-model="sheetOpen">
