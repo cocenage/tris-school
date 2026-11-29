@@ -45,11 +45,20 @@
             backgroundColor: background
         });
         shell.appendChild(veil);
-        const animation = veil.animate([
+        // Soft focus: blur the content behind the veil rather than the main
+        // itself, so fixed controls and dialogs keep their positioning.
+        const blur = CSS.supports('backdrop-filter', 'blur(4px)');
+        if (blur) veil.style.backgroundColor = 'color-mix(in srgb, ' + background + ' 42%, transparent)';
+        const frames = blur ? [
+            {opacity:1, backdropFilter:'blur(4px)', offset:0},
+            {opacity:.8, backdropFilter:'blur(2px)', offset:.42},
+            {opacity:0, backdropFilter:'blur(0px)', offset:1}
+        ] : [
             {opacity:.84, offset:0},
             {opacity:.36, offset:.42},
             {opacity:0, offset:1}
-        ], {duration:260, easing:'cubic-bezier(.25,.46,.45,.94)', fill:'both'});
+        ];
+        const animation = veil.animate(frames, {duration:380, easing:'cubic-bezier(.25,.46,.45,.94)', fill:'both'});
         pageReveal = {veil, animation};
         const clean = () => {
             veil.remove();
