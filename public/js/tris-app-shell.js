@@ -48,43 +48,86 @@
         document.addEventListener('focusin', keyboard, opts);
         document.addEventListener('focusout', () => requestAnimationFrame(keyboard), opts);
         shell.addEventListener('focusin', e => { if(e.target.closest?.('.tris-dock')) show(); }, opts);
-        // A horizontal swipe changes top-level sections only, never a form or article.
-        // The menu is a sheet, not a page, so it is not a swipe destination.
-        let gesture = null;
-        const excluded = 'input,textarea,select,button,a,[contenteditable],dialog,[data-no-page-swipe],[role=slider],[role=tablist],video';
+        // Recognize horizontal swipes over ordinary cards and links, without
+        // intercepting vertical scroll, text input, carousels or system edge gestures.
+        let gesture = null, suppressClickUntil = 0;
+        const excluded = 'input,textarea,select,[contenteditable=true],dialog,[data-no-page-swipe],[role=slider],[role=tablist],video';
+        const pages = [...shell.querySelectorAll('[data-dock-route]')];
+        const currentIndex = pages.findIndex(a => a.getAttribute('aria-current') === 'page');
+        const destination = dx => currentIndex < 0 ? null : pages[currentIndex + (dx < 0 ? 1 : -1)];
         const horizontallyScrollable = node => {
             for (let el = node; el && el !== main; el = el.parentElement) {
                 if (el.scrollWidth > el.clientWidth + 8 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
             }
             return false;
         };
-        main.addEventListener('touchstart', e => {
+        const available = () => shell.dataset.pageSwipe === 'true' && shell.dataset.keyboardOpen !== 'true'
+            && !shell.querySelector('dialog[open]') && currentIndex >= 0;
+        const start = (x, y, target, id) => {
             gesture = null;
-            if (shell.dataset.pageSwipe !== 'true' || e.touches.length !== 1 || shell.querySelector('dialog[open]')) return;
-            const t = e.touches[0];
-            if (t.clientX < 24 || t.clientX > innerWidth - 24 || e.target.closest?.(excluded) || horizontallyScrollable(e.target)) return;
-            gesture = {x:t.clientX,y:t.clientY,at:performance.now()};
-        }, opts);
-        main.addEventListener('touchmove', e => {
-            if (!gesture || e.touches.length !== 1) { gesture = null; return; }
-            const t=e.touches[0], dx=Math.abs(t.clientX-gesture.x), dy=Math.abs(t.clientY-gesture.y);
-            if (dy > 14 && dy > dx) gesture = null;
-        }, opts);
-        main.addEventListener('touchcancel', () => { gesture=null; }, opts);
-        main.addEventListener('touchend', e => {
+            if (!available() || !main.contains(target) || x < 18 || x > innerWidth - 18) return;
+            if (target.closest?.(excluded) || horizontallyScrollable(target)) return;
+            gesture = {x,y,id,at:performance.now(),axis:null};
+        };
+        const move = (x,y,event) => {
+            if (!gesture) return;
+            const dx=x-gesture.x, dy=y-gesture.y, ax=Math.abs(dx), ay=Math.abs(dy);
+            if (!gesture.axis && Math.max(ax,ay)>9) {
+                if (ax>ay*1.25) gesture.axis='x';
+                else if (ay>ax*1.1) gesture.axis='y';
+            }
+            if (gesture.axis==='y') { gesture=null; return; }
+            if (gesture.axis==='x' && event.cancelable) event.preventDefault();
+        };
+        const finish = (x,y,event) => {
             const g=gesture; gesture=null;
-            if(!g || !e.changedTouches.length || shell.querySelector('dialog[open]')) return;
-            const t=e.changedTouches[0], dx=t.clientX-g.x, dy=t.clientY-g.y;
-            const threshold=performance.now()-g.at<280?52:82;
-            if(Math.abs(dx)<threshold || Math.abs(dx)<Math.abs(dy)*1.7) return;
-            const pages=[...shell.querySelectorAll('[data-dock-route]')];
-            const index=pages.findIndex(a=>a.getAttribute('aria-current')==='page');
-            const dest=index<0?null:pages[index+(dx<0?1:-1)];
+            if (!g || !available()) return;
+            const dx=x-g.x, dy=y-g.y;
+            const threshold=performance.now()-g.at<350?40:64;
+            if (g.axis!=='x' || Math.abs(dx)<threshold || Math.abs(dx)<Math.abs(dy)*1.35) return;
+            if(event.cancelable) event.preventDefault();
+            suppressClickUntil=performance.now()+450;
+            const dest=destination(dx);
             if(!dest)return;
             swipeDirection=dx<0?'left':'right';
-            if(window.Livewire?.navigate) window.Livewire.navigate(dest.href);
+            if(typeof window.Livewire?.navigate==='function') window.Livewire.navigate(dest.href);
             else location.assign(dest.href);
-        }, opts);
+        };
+        // Capture document-level events: a gesture may start on a link, or end
+        // outside the original card. Keep touch listeners non-passive on movement.
+        const capture={capture:true,signal:controller.signal,passive:false};
+        document.addEventListener('touchstart',e=>{
+            if(e.touches.length!==1){gesture=null;return;}
+            const t=e.touches[0]; start(t.clientX,t.clientY,e.target,t.identifier);
+        },{...capture,passive:true});
+        document.addEventListener('touchmove',e=>{
+            if(!gesture)return;
+            if(e.touches.length!==1){gesture=null;return;}
+            const t=e.touches[0]; if(t.identifier===gesture.id)move(t.clientX,t.clientY,e);
+        },capture);
+        document.addEventListener('touchend',e=>{
+            if(!gesture)return;
+            const t=[...e.changedTouches].find(t=>t.identifier===gesture.id);
+            if(t)finish(t.clientX,t.clientY,e);
+        },capture);
+        document.addEventListener('touchcancel',()=>{gesture=null;},capture);
+        // Also support mouse/pen drags in desktop device testing.
+        document.addEventListener('pointerdown',e=>{
+            if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
+            start(e.clientX,e.clientY,e.target,e.pointerId);
+        },capture);
+        document.addEventListener('pointermove',e=>{
+            if(e.pointerType!=='touch'&&gesture?.id===e.pointerId)move(e.clientX,e.clientY,e);
+        },capture);
+        document.addEventListener('pointerup',e=>{
+            if(e.pointerType!=='touch'&&gesture?.id===e.pointerId)finish(e.clientX,e.clientY,e);
+        },capture);
+        document.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')gesture=null;},capture);
+        document.addEventListener('click',e=>{
+            if(performance.now()<suppressClickUntil&&main.contains(e.target)){
+                e.preventDefault();e.stopImmediatePropagation();
+            }
+        },capture);
         const selected = shell.querySelector('.tris-dock [aria-current=page]');
         const section = selected?.getAttribute('aria-label');
         if (selected && section !== previousSection && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
