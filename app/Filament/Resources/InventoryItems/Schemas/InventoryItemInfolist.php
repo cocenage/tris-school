@@ -41,7 +41,7 @@ class InventoryItemInfolist
                                         $size = trim((string) ($variant['size'] ?? ''));
                                         $quantity = (int) ($variant['quantity'] ?? 0);
 
-                                        $parts = array_values(array_filter([$type, $size]));
+                                        $parts = array_values(array_filter([$type, $variant['material'] ?? null, $size, ...array_values((array) ($variant['attributes'] ?? []))]));
 
                                         $label = ! empty($parts)
                                             ? implode(' • ', $parts)
