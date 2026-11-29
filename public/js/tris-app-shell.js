@@ -99,12 +99,12 @@
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
-        pendingPage = {from:pageState(), history:!!pendingPage?.history};
+        pendingPage = {from:previousPage || pendingPage?.from || pageState(), history:!!pendingPage?.history};
         dispose(); mountedMain = null;
     });
     document.addEventListener('livewire:navigate', event => {
         // Record history direction, but never cancel or delay Livewire navigation.
-        pendingPage = {from:pageState(), history:!!event.detail?.history};
+        pendingPage = {from:previousPage || pageState(), history:!!event.detail?.history};
     });
     document.addEventListener('livewire:navigated',mount);
 })();
