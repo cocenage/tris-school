@@ -35,3 +35,11 @@
 .tris-app-shell .tris-mobile-bottom-sheet[open]:not([data-state]):not([data-sheet-entered]){animation-name:tris-sheet-enter}
 .tris-app-shell .tris-dock-scroll:has(.tris-dock-pill:focus-visible){overflow-x:auto}
 @media(prefers-reduced-motion:reduce){.tris-app-shell :is(.tris-dock,.tris-dock-pill,.tris-page-actions,.tris-action-primary,.tris-action-back){transition:none;animation:none}.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:none}}
+
+/* Classic control retains its existing save/progress/validation actions. */
+.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(144px + var(--tris-safe-bottom));scroll-padding-bottom:calc(144px + var(--tris-safe-bottom))}
+.tris-app-shell .tris-control-actions{padding:0 12px!important;background:transparent;border:0;backdrop-filter:none}
+.tris-app-shell .tris-control-actions>.grid{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.tris-app-shell .tris-control-actions>.grid>div{flex:0 1 auto;min-width:0;pointer-events:auto}
+.tris-app-shell .tris-control-actions>.grid button{width:auto;max-width:100%;height:44px;min-height:44px;padding-inline:14px;font-size:13px;white-space:normal}
+.tris-app-shell .tris-control-actions>[role="status"]{pointer-events:none;margin-top:3px}
