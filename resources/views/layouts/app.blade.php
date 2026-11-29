@@ -5,7 +5,8 @@
         request()->routeIs('page-applications') => 'requests',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
-        request()->routeIs('page-checks', 'page-profile.checks', 'page-profile.all-checks') => 'checks',
+        request()->routeIs('page-checks') => 'checks',
+        request()->routeIs('page-profile.checks', 'page-profile.all-checks') => 'check-history',
         default => null,
     };
     $rolePreview = app(\App\Services\RolePreviewContext::class);
