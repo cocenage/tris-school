@@ -53,10 +53,10 @@
         animation.finished.then(clean, clean);
     }
 
-    // Only a single article opens as a shared surface. Collection/category
-    // navigation keeps the normal page reveal, regardless of preview count.
+    // Shared surfaces: a whole collection opens as a folder, then a single article opens as paper.
     let docSnapshot = null;
     let docReturn = null;
+    let collectionReturn = null;
     let docMotion = null;
     const docEasing = 'cubic-bezier(.22,.75,.22,1)';
     function clearDocumentFlights() {
@@ -84,7 +84,7 @@
         copy.querySelectorAll('script,style,template,dialog,iframe,video,audio,form').forEach(el=>el.remove());
         for (const el of [copy,...copy.querySelectorAll('*')]) {
             for (const attr of [...el.attributes]) {
-                if (/^(?:wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','name','href','for','autofocus','tabindex','data-tris-doc'].includes(attr.name)) el.removeAttribute(attr.name);
+                if (/^(?:wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','name','href','for','autofocus','tabindex','data-tris-doc','data-tris-collection','data-tris-doc-mode'].includes(attr.name)) el.removeAttribute(attr.name);
             }
             if (el.tagName === 'IMG') el.loading='eager';
         }
@@ -93,12 +93,18 @@
     function captureGrid(main, category, nodes) {
         const viewport = bounds(main);
         const wrapper = category.firstElementChild;
-        const header = wrapper ? [...wrapper.children].filter(el=>!el.querySelector('[data-tris-doc-mode="card"]') && visibleDocument(el,main)) : [];
+        const header = wrapper ? [...wrapper.children].filter(el=>!el.querySelector('[data-tris-doc-mode="card"], [data-tris-collection]') && visibleDocument(el,main)) : [];
         const pieces = [...header,...nodes.slice(0,12)].map(node=>({
-            id:node.dataset.trisDoc || null,
+            id:node.dataset.trisDoc || node.dataset.trisCollection || null,
             rect:bounds(node), copy:staticCopy(node)
         }));
         return {viewport,pieces};
+    }
+    function captureCollections(main,root) {
+        const cards=[...root.querySelectorAll('[data-tris-collection]')].filter(node=>visibleDocument(node,main));
+        return {path:pendingPage?.from?.url || location.pathname+location.search,scrollTop:main.scrollTop,
+            collections:cards.map(node=>({id:node.dataset.trisCollection,rect:bounds(node),copy:staticCopy(node)})),
+            grid:captureGrid(main,root,cards)};
     }
     function captureDocuments() {
         if (reducedMotion()) return null;
@@ -109,12 +115,13 @@
             const title = reader.querySelector('h1');
             return {reader:{id:reader.dataset.trisDocReader,title:title && visibleDocument(title,main) ? titleGeometry(title) : null}};
         }
+        const root = main.querySelector('[data-tris-knowledge-root]');
+        if (root) return captureCollections(main,root);
         const category = main.querySelector('[data-tris-knowledge-category]');
         if (!category) return null;
         const nodes = [...category.querySelectorAll('[data-tris-doc-mode="card"]')].filter(node=>visibleDocument(node,main));
-        if (!nodes.length) return null;
         const path = pendingPage?.from?.url || location.pathname+location.search;
-        return {path,scrollTop:main.scrollTop,grid:captureGrid(main,category,nodes),docs:nodes.map(node=>({
+        return {categoryId:category.dataset.trisKnowledgeCategory,path,scrollTop:main.scrollTop,grid:captureGrid(main,category,nodes),docs:nodes.map(node=>({
             id:node.dataset.trisDoc,rect:bounds(node),title:titleGeometry(node.querySelector('.tris-document-title'))
         }))};
     }
@@ -205,8 +212,89 @@
         ];
         return trackMotion(animations,()=>{flight.remove();target.style.visibility=oldVisibility;});
     }
+    function folderClip(rect,viewport,radius=24) {
+        return 'inset('+Math.max(0,rect.top-viewport.top)+'px '+Math.max(0,viewport.right-rect.right)+'px '+Math.max(0,viewport.bottom-rect.bottom)+'px '+Math.max(0,rect.left-viewport.left)+'px round '+radius+'px)';
+    }
+    function folderOpen(shell,main,category,source,grid) {
+        const viewport=bounds(main);
+        if (!viewport.width || !source.rect.width) return false;
+        const layer=gridBackdrop(shell,main,grid,source.id);
+        const oldPosition=main.style.position, oldZ=main.style.zIndex;
+        main.style.position='relative';main.style.zIndex='29';
+        const oldBackground=shell.style.backgroundColor;
+        shell.style.backgroundColor='#F5F5F5';
+        const options={duration:460,easing:docEasing,fill:'both'};
+        const animations=[main.animate([
+            {clipPath:folderClip(source.rect,viewport)},
+            {clipPath:'inset(0px 0px 0px 0px round 0px)'}
+        ],options)];
+        if (layer) animations.push(layer.animate([{transform:'scale(1)',opacity:1},{transform:'scale(.965)',opacity:0}],options));
+        const r=source.rect,sr=bounds(shell);
+        const cover=document.createElement('div');
+        cover.className='tris-folder-cover';
+        cover.setAttribute('aria-hidden','true');cover.inert=true;
+        Object.assign(cover.style,{left:(r.left-sr.left)+'px',top:(r.top-sr.top)+'px',width:r.width+'px',height:r.height+'px'});
+        Object.assign(source.copy.style,{width:'100%',height:'100%',margin:'0',transform:'none'});
+        cover.append(source.copy);shell.append(cover);
+        animations.push(cover.animate([
+            {opacity:1,transform:'scale(1)'},
+            {opacity:0,transform:'scale(1.035)',offset:.55},
+            {opacity:0,transform:'scale(1.035)'}
+        ],options));
+        const wrapper=category.firstElementChild;
+        if (wrapper) for (const el of [...wrapper.children].filter(el=>!el.querySelector('[data-tris-doc-mode="card"]'))) {
+            animations.push(el.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:280,delay:55,easing:docEasing,fill:'both'}));
+        }
+        const cards=[...category.querySelectorAll('[data-tris-doc-mode="card"]')].filter(el=>visibleDocument(el,main));
+        cards.forEach((el,i)=>{
+            animations.push(el.animate([{opacity:0,transform:'translateY(18px) scale(.94)'},{opacity:1,transform:'none'}],
+                {duration:300,delay:80+Math.min(i*22,88),easing:docEasing,fill:'both'}));
+        });
+        return trackMotion(animations,()=>{layer?.remove();cover.remove();main.style.position=oldPosition;main.style.zIndex=oldZ;shell.style.backgroundColor=oldBackground;});
+    }
+    function folderClose(shell,main,target,snapshot) {
+        if (!snapshot.grid) return false;
+        const viewport=bounds(main), r=bounds(target);
+        const layer=gridBackdrop(shell,main,snapshot.grid,null);
+        if (!layer) return false;
+        // Keep the outgoing page as one surface, not three independently flying documents.
+        const oldZ=layer.style.zIndex;
+        layer.style.zIndex='29';
+        const options={duration:360,easing:docEasing,fill:'both'};
+        const animations=[
+            layer.animate([{clipPath:'inset(0px 0px 0px 0px round 0px)',opacity:1},
+                {clipPath:folderClip(r,snapshot.grid.viewport),opacity:1,offset:.7},
+                {clipPath:folderClip(r,snapshot.grid.viewport),opacity:0}],options),
+            target.animate([{opacity:0,transform:'scale(.96)'},{opacity:0,transform:'scale(.96)',offset:.35},{opacity:1,transform:'none'}],options)
+        ];
+        return trackMotion(animations,()=>{layer.style.zIndex=oldZ;layer.remove();});
+    }
+    function revealFolders(shell,main,snapshot) {
+        const category=main.querySelector('[data-tris-knowledge-category]');
+        const root=main.querySelector('[data-tris-knowledge-root]');
+        if (category && snapshot?.collections) {
+            const source=snapshot.collections.find(item=>item.id===category.dataset.trisKnowledgeCategory);
+            if (source) {
+                collectionReturn={id:source.id,path:snapshot.path,scrollTop:snapshot.scrollTop};
+                const back=shell.querySelector('[data-tris-page-actions] a[aria-label="Назад"]');
+                if (back) {
+                    const saved=new URL(snapshot.path,location.origin), original=new URL(back.href,location.href);
+                    if (saved.origin===location.origin && saved.pathname===original.pathname) back.href=saved.pathname+saved.search;
+                }
+                return folderOpen(shell,main,category,source,snapshot.grid);
+            }
+        }
+        if (root && snapshot?.categoryId) {
+            if(collectionReturn?.id===snapshot.categoryId && collectionReturn.path===location.pathname+location.search) main.scrollTop=collectionReturn.scrollTop;
+            const target=[...root.querySelectorAll('[data-tris-collection]')].find(el=>el.dataset.trisCollection===snapshot.categoryId && visibleDocument(el,main));
+            collectionReturn=null;
+            if(target) return folderClose(shell,main,target,snapshot);
+        }
+        return false;
+    }
     function revealDocuments(shell, main, snapshot) {
         if (!snapshot || reducedMotion() || typeof main.animate !== 'function') return false;
+        if (revealFolders(shell,main,snapshot)) return true;
         const reader = main.querySelector('[data-tris-doc-reader]');
         if (reader && snapshot.docs) {
             const source = snapshot.docs.find(doc => doc.id === reader.dataset.trisDocReader);
@@ -233,7 +321,7 @@
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
-        if (!main) { clearDocumentFlights(); docSnapshot = null; docReturn = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
+        if (!main) { clearDocumentFlights(); docSnapshot = null; docReturn = null; collectionReturn = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
         if (main === mountedMain) return;
         dispose();
         mountedMain = main;
