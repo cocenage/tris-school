@@ -191,8 +191,12 @@ class TelegramOksControlCards
             'action' => $action, 'refresh' => $synced ? ($queued ? 'queued' : 'synced') : 'pending',
         ]);
 
-        return $synced && ! $queued ? 'Ответ сохранён. Сводка обновлена.'
-            : 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.';
+        if (! $synced) {
+            return 'Ответ сохранён, но сводку пока не удалось обновить. Повторно отвечать не нужно.';
+        }
+
+        return $queued ? 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.'
+            : 'Ответ сохранён. Сводка обновлена.';
     }
 
     public function canAnswer(TelegramScheduledMessageDelivery $delivery, string $key, string $district, User $user): bool
