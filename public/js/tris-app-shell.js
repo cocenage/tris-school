@@ -12,51 +12,76 @@
         return document.querySelector('.tris-app-shell') ? {path:location.pathname,url:location.pathname+location.search} : null;
     }
 
-    // Reveal the incoming content without changing its layout or stacking context.
-    // In particular, fixed page actions, native dialogs and the dock remain stable.
-    // Livewire owns the swap; never hold up the request for an exit animation.
+    // Focus motion: only the page title changes optical focus. Content gets
+    // a short, light reveal below the header/search; the dock never moves.
+    // Livewire owns the swap; animations never delay or block interaction.
     let pageReveal = null;
     function clearPageReveal() {
-        if (!pageReveal) return;
-        const {veil, animation} = pageReveal;
+        pageReveal?.cancel();
         pageReveal = null;
-        animation.cancel();
-        veil.remove();
     }
     function revealPage(shell, main) {
         clearPageReveal();
         if (reducedMotion() || typeof main.animate !== 'function') return;
-        const bounds = main.getBoundingClientRect();
+        const viewport = main.getBoundingClientRect();
         const shellBounds = shell.getBoundingClientRect();
-        if (!bounds.width || !bounds.height) return;
-        // Fade through the actual page surface, not a white flash on gray pages.
-        const first = main.firstElementChild;
-        const surface = first ? getComputedStyle(first).backgroundColor : '';
-        const background = surface && surface !== 'transparent' && surface !== 'rgba(0, 0, 0, 0)'
-            ? surface : getComputedStyle(main).backgroundColor;
-        const veil = document.createElement('div');
-        veil.className = 'tris-page-reveal';
-        veil.setAttribute('aria-hidden', 'true');
-        Object.assign(veil.style, {
-            top: (bounds.top - shellBounds.top) + 'px',
-            left: (bounds.left - shellBounds.left) + 'px',
-            width: bounds.width + 'px',
-            height: bounds.height + 'px',
-            backgroundColor: background
-        });
-        shell.appendChild(veil);
-        // Keep frequent navigation nearly instant: no blur, no movement,
-        // no delay to Livewire's actual page swap.
-        const animation = veil.animate([
-            {opacity:.32},
-            {opacity:0}
-        ], {duration:140, easing:'ease-out', fill:'both'});
-        pageReveal = {veil, animation};
+        if (!viewport.width || !viewport.height) return;
+        const animations = [];
+        let veil = null;
+        let revealTop = viewport.top;
+        const title = [...main.querySelectorAll('h1:not(.sr-only)')].find(node =>
+            !node.closest('[aria-hidden="true"], [inert], dialog, .article-body') && visibleDocument(node, main)
+        );
+        if (title) {
+            const header = title.parentElement;
+            const headerRect = header && header.matches('.flex.items-baseline') ? header.getBoundingClientRect() : title.getBoundingClientRect();
+            revealTop = Math.max(revealTop, headerRect.bottom);
+            animations.push(title.animate([
+                {opacity:.35, filter:'blur(4px)'},
+                {opacity:1, filter:'blur(0px)'}
+            ], {duration:280, easing:'cubic-bezier(.22,.61,.36,1)', fill:'both'}));
+        }
+        const search = [...main.querySelectorAll('input[type="search"]')].find(node =>
+            !node.closest('dialog, [aria-hidden="true"], [inert]') && visibleDocument(node, main)
+        );
+        if (search) {
+            const row = search.closest('.tris-mobile-search') || search.parentElement || search;
+            revealTop = Math.max(revealTop, row.getBoundingClientRect().bottom);
+        }
+        if (revealTop < viewport.bottom) {
+            const first = main.firstElementChild;
+            const surface = first ? getComputedStyle(first).backgroundColor : '';
+            const background = surface && surface !== 'transparent' && surface !== 'rgba(0, 0, 0, 0)'
+                ? surface : getComputedStyle(main).backgroundColor;
+            veil = document.createElement('div');
+            veil.className = 'tris-page-reveal';
+            veil.setAttribute('aria-hidden', 'true');
+            Object.assign(veil.style, {
+                top: (revealTop - shellBounds.top) + 'px',
+                left: (viewport.left - shellBounds.left) + 'px',
+                width: viewport.width + 'px',
+                height: (viewport.bottom - revealTop) + 'px',
+                backgroundColor: background
+            });
+            shell.appendChild(veil);
+            const fade = veil.animate([{opacity:.32},{opacity:0}], {
+                duration:120, easing:'ease-out', fill:'both'
+            });
+            animations.push(fade);
+            fade.finished.then(()=>veil?.remove(),()=>veil?.remove());
+        }
+        if (!animations.length) return;
+        let done = false;
         const clean = () => {
-            veil.remove();
-            if (pageReveal?.animation === animation) pageReveal = null;
+            if (done) return;
+            done = true;
+            animations.forEach(animation=>animation.cancel());
+            veil?.remove();
+            if (pageReveal === handle) pageReveal = null;
         };
-        animation.finished.then(clean, clean);
+        const handle = {cancel:clean};
+        pageReveal = handle;
+        Promise.allSettled(animations.map(animation=>animation.finished)).then(clean);
     }
 
     // Shared surfaces: a whole collection opens as a folder, then a single article opens as paper.
