@@ -29,6 +29,11 @@
         const bounds = main.getBoundingClientRect();
         const shellBounds = shell.getBoundingClientRect();
         if (!bounds.width || !bounds.height) return;
+        // Fade through the actual page surface, not a white flash on gray pages.
+        const first = main.firstElementChild;
+        const surface = first ? getComputedStyle(first).backgroundColor : '';
+        const background = surface && surface !== 'transparent' && surface !== 'rgba(0, 0, 0, 0)'
+            ? surface : getComputedStyle(main).backgroundColor;
         const veil = document.createElement('div');
         veil.className = 'tris-page-reveal';
         veil.setAttribute('aria-hidden', 'true');
@@ -37,14 +42,14 @@
             left: (bounds.left - shellBounds.left) + 'px',
             width: bounds.width + 'px',
             height: bounds.height + 'px',
-            backgroundColor: getComputedStyle(main).backgroundColor
+            backgroundColor: background
         });
         shell.appendChild(veil);
         const animation = veil.animate([
-            {opacity:.58, offset:0},
-            {opacity:.18, offset:.44},
+            {opacity:.84, offset:0},
+            {opacity:.36, offset:.42},
             {opacity:0, offset:1}
-        ], {duration:210, easing:'cubic-bezier(.22,.61,.36,1)', fill:'both'});
+        ], {duration:260, easing:'cubic-bezier(.25,.46,.45,.94)', fill:'both'});
         pageReveal = {veil, animation};
         const clean = () => {
             veil.remove();
