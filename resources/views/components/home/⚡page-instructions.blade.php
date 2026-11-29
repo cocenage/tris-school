@@ -154,16 +154,23 @@ new class extends Component {
         @else
             @foreach ($this->collections as $group)
                 <a wire:key="collection-{{ $group['category']->id }}" wire:navigate href="{{ route('page-home.instructions.category', $group['category']->slug) }}"
-                    class="block rounded-[24px] bg-white p-3 text-center transition-transform active:scale-[.985]">
-                    <h2 class="px-1 text-[20px] font-semibold leading-[26px]">{{ $group['category']->title }}</h2>
-                    <div class="mt-3 flex h-[106px] items-center justify-center overflow-hidden rounded-[16px] bg-[#F2F2F2] px-4">
+                    class="relative isolate block overflow-hidden rounded-[28px] bg-white px-4 pt-5 pb-4 text-center transition-transform duration-200 active:scale-[.985]">
+                    <h2 class="relative z-10 text-[20px] font-semibold leading-[26px] tracking-[-0.015em]">{{ $group['category']->title }}</h2>
+                    <div class="relative mx-auto flex h-[124px] max-w-[290px] items-center justify-center gap-1.5 px-3" aria-hidden="true">
+                        <div class="pointer-events-none absolute inset-x-0 inset-y-2 -z-10 opacity-30"
+                            style="background-image:radial-gradient(circle,#D4D4D4 .7px,transparent .8px);background-size:12px 12px;mask-image:radial-gradient(ellipse,black 25%,transparent 76%)"></div>
                         @foreach ($group['articles']->take(3) as $instruction)
-                            <div @class(['h-[85px] w-[79px] shrink-0 overflow-hidden rounded-[8px] shadow-sm', '-rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->first, 'rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->last, 'z-10 -mx-2' => !$loop->first && !$loop->last])>
+                            <div @class([
+                                'relative h-[100px] w-[29%] max-w-[83px] shrink-0 overflow-hidden rounded-[9px] border border-[#EEEEEE] bg-white',
+                                '-rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->first,
+                                'rotate-[8deg] translate-y-1' => $loop->count > 1 && $loop->last,
+                                'z-10' => !$loop->first && !$loop->last,
+                            ])>
                                 <x-knowledge.document-preview :instruction="$instruction" :compact="true" />
                             </div>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-[13px] leading-[18px] text-[#858585]">Записей: {{ $group['articles']->count() }}</p>
+                    <p class="text-[19px] font-medium tabular-nums leading-6 text-[#858585]"><span class="sr-only">Записей: </span>{{ $group['articles']->count() }}</p>
                 </a>
             @endforeach
             @if ($this->articles->whereNull('instruction_category_id')->isNotEmpty())
