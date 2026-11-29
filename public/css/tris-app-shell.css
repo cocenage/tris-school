@@ -1,23 +1,23 @@
 /* TRIS Android DEV shell; deliberately scoped, not a production redesign. */
-.tris-app-shell{--tris-dock-lift:54px;--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
+.tris-app-shell{--tris-dock-lift:56px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
 .tris-app-shell[data-dock-hidden="true"]{--tris-dock-lift:0px}
-.tris-app-shell>main{border-radius:0;padding-bottom:calc(64px + var(--tris-safe-bottom));scroll-padding-bottom:calc(64px + var(--tris-safe-bottom))}
-.tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(118px + var(--tris-safe-bottom));scroll-padding-bottom:calc(118px + var(--tris-safe-bottom))}
+.tris-app-shell>main{border-radius:0;padding-bottom:calc(56px + var(--tris-dock-bottom));scroll-padding-bottom:calc(56px + var(--tris-dock-bottom))}
+.tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(108px + var(--tris-dock-bottom));scroll-padding-bottom:calc(108px + var(--tris-dock-bottom))}
 .tris-app-shell>footer{height:0;flex-shrink:0}
-.tris-dock{position:absolute;z-index:35;bottom:calc(6px + var(--tris-safe-bottom));left:0;right:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
-.tris-dock-scroll{overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 3px;pointer-events:auto}
+.tris-dock{position:absolute;z-index:35;bottom:var(--tris-dock-bottom);left:0;right:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
+.tris-dock-scroll{overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:0 4px 0;pointer-events:auto}
 .tris-dock-scroll::-webkit-scrollbar{display:none}
-.tris-dock-track{display:flex;align-items:center;gap:5px;width:max-content;margin-inline:auto}
-.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:3px;height:40px;padding:0 5px;border:0;border-radius:999px;background:#fff;color:#767676;box-shadow:0 2px 10px #0000000a;font-family:inherit;font-size:11px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1),box-shadow 200ms ease;touch-action:manipulation}
-.tris-dock-pill svg{width:24px;height:24px;flex:none;display:block}
+.tris-dock-track{display:flex;align-items:center;gap:3px;width:max-content;margin-inline:auto}
+.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:0;height:46px;min-width:46px;padding:0 11px;border:0;border-radius:999px;background:#fff;color:#767676;box-shadow:0 2px 10px #0000000a;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1),box-shadow 200ms ease;touch-action:manipulation}
+.tris-dock-pill svg{width:23px;height:23px;flex:none;display:block}
 .tris-dock-pill[aria-current="page"],.tris-dock-pill[aria-expanded="true"]{color:#202020;box-shadow:0 2px 12px #00000012}
 .tris-dock-brand[aria-current="page"] svg{color:#286da3}
 .tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
 .tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
-.tris-dock-badge{position:absolute;top:-3px;right:1px;background:#286da3;color:white;border-radius:999px;padding:2px 4px;font-size:9px;line-height:1.1;border:1px solid white}
-.tris-app-shell[data-dock-hidden="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-safe-bottom) + 8px));opacity:0;pointer-events:none;visibility:hidden;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease,visibility 0s 250ms}
+.tris-dock-badge{position:absolute;top:1px;right:1px;background:#286da3;color:white;border-radius:999px;padding:2px 4px;font-size:9px;line-height:1.1;border:1px solid white}
+.tris-app-shell[data-dock-hidden="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));opacity:0;pointer-events:none;visibility:hidden;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease,visibility 0s 250ms}
 .tris-app-shell[data-dock-hidden="true"] .tris-dock-scroll{pointer-events:none}
-.tris-page-actions{position:fixed;z-index:34;bottom:calc(6px + var(--tris-safe-bottom) + var(--tris-dock-lift));left:50%;width:min(100%,768px);transform:translateX(-50%);pointer-events:none;transition:bottom 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-page-actions{position:fixed;z-index:34;bottom:calc(var(--tris-dock-bottom) + var(--tris-dock-lift));left:50%;width:min(100%,768px);transform:translateX(-50%);pointer-events:none;transition:bottom 250ms cubic-bezier(.22,.61,.36,1)}
 .tris-page-actions-inner{display:flex;align-items:center;gap:6px;padding:0 12px;min-height:44px}
 .tris-page-actions-content{margin-left:auto;display:flex;gap:6px;align-items:center;pointer-events:auto}
 .tris-action-primary,.tris-action-back{min-height:44px;border:0;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 16px;font-size:14px;font-weight:600;cursor:pointer;pointer-events:auto;transition:transform 180ms ease,background 180ms ease;touch-action:manipulation}
@@ -27,19 +27,38 @@
 .tris-app-shell[data-keyboard-open="true"] :is(.tris-dock,.tris-page-actions){visibility:hidden;pointer-events:none;opacity:0}
 .tris-app-shell .tris-mobile-bottom-sheet::backdrop{background:rgba(20,20,24,.22);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .tris-app-shell .tris-mobile-bottom-sheet{background:transparent;overflow:visible;max-height:calc(85dvh + 20px)}
-.tris-app-shell .tris-mobile-bottom-sheet>div{background:#fff;border-radius:28px 28px 0 0;overflow:hidden;max-height:85dvh}
-.tris-app-shell .tris-mobile-bottom-sheet [data-sheet-handle]{position:absolute;top:-22px;left:calc(50% - 44px);width:88px;height:22px;z-index:2}
+.tris-app-shell .tris-mobile-bottom-sheet>div.tris-sheet-panel{background:#fff;border-radius:28px 28px 0 0;overflow:hidden;max-height:85dvh}
+.tris-app-shell .tris-mobile-bottom-sheet [data-sheet-handle]{position:absolute;top:0;left:0;width:100%;height:22px;z-index:2}
 .tris-app-shell .tris-mobile-bottom-sheet [data-sheet-handle]>div{background:rgba(255,255,255,.86);width:38px;height:4px}
-.tris-app-shell .tris-mobile-bottom-sheet>div>div:first-child{padding-top:16px}
+.tris-app-shell .tris-mobile-bottom-sheet>div.tris-sheet-panel>div:first-child{padding-top:16px}
+.tris-app-shell .tris-mobile-bottom-sheet{padding-top:22px!important;border-radius:0}
+.tris-app-shell .tris-mobile-bottom-sheet[data-state="dragging"]::backdrop{transition:none;opacity:var(--sheet-backdrop-opacity,1)}
 .tris-app-shell .tris-mobile-bottom-sheet[open][data-state="closing"]{transform:translateY(calc(100% + 24px))}
 .tris-app-shell .tris-mobile-bottom-sheet[open]:not([data-state]):not([data-sheet-entered]){animation-name:tris-sheet-enter}
 .tris-app-shell .tris-dock-scroll:has(.tris-dock-pill:focus-visible){overflow-x:auto}
 @media(prefers-reduced-motion:reduce){.tris-app-shell :is(.tris-dock,.tris-dock-pill,.tris-page-actions,.tris-action-primary,.tris-action-back){transition:none;animation:none}.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:none}}
 
 /* Classic control retains its existing save/progress/validation actions. */
-.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(144px + var(--tris-safe-bottom));scroll-padding-bottom:calc(144px + var(--tris-safe-bottom))}
+.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(132px + var(--tris-dock-bottom));scroll-padding-bottom:calc(132px + var(--tris-dock-bottom))}
 .tris-app-shell .tris-control-actions{padding:0 12px!important;background:transparent;border:0;backdrop-filter:none}
 .tris-app-shell .tris-control-actions>.grid{display:flex;align-items:center;justify-content:flex-end;gap:6px}
 .tris-app-shell .tris-control-actions>.grid>div{flex:0 1 auto;min-width:0;pointer-events:auto}
 .tris-app-shell .tris-control-actions>.grid button{width:auto;max-width:100%;height:44px;min-height:44px;padding-inline:14px;font-size:13px;white-space:normal}
 .tris-app-shell .tris-control-actions>[role="status"]{pointer-events:none;margin-top:3px}
+
+/* The reference uses round idle buttons, with the current section opening into a pill. */
+.tris-dock-label{display:grid;grid-template-columns:0fr;opacity:0;transition:grid-template-columns 250ms cubic-bezier(.22,.61,.36,1),opacity 160ms ease,margin 250ms cubic-bezier(.22,.61,.36,1);margin-left:0;overflow:hidden}
+.tris-dock-label>span{min-width:0;white-space:nowrap;overflow:hidden}
+.tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{grid-template-columns:1fr;opacity:1;margin-left:5px}
+.tris-dock:has([aria-expanded="true"]) .tris-dock-pill[aria-current="page"]:not([aria-expanded="true"])>.tris-dock-label{grid-template-columns:0fr;opacity:0;margin-left:0}
+.tris-dock-pill{box-shadow:0 2px 12px #0000000c}
+.tris-dock-brand[aria-current="page"] svg{color:#286da3}
+.tris-app-shell>main:has(>.tris-mobile-requests){padding-bottom:0;background:#F5F5F5}
+.tris-app-shell .tris-mobile-requests{padding-bottom:calc(108px + var(--tris-dock-bottom))}
+.tris-app-shell>main{overscroll-behavior-y:contain}
+.tris-app-shell[data-page-swipe="true"]>main{touch-action:pan-y pinch-zoom}
+.tris-app-shell[data-swipe-enter="left"]>main{animation:tris-page-in-left 240ms cubic-bezier(.22,.61,.36,1) both}
+.tris-app-shell[data-swipe-enter="right"]>main{animation:tris-page-in-right 240ms cubic-bezier(.22,.61,.36,1) both}
+@keyframes tris-page-in-left{from{translate:24px 0;opacity:.65}to{translate:0 0;opacity:1}}
+@keyframes tris-page-in-right{from{translate:-24px 0;opacity:.65}to{translate:0 0;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tris-dock-label,.tris-app-shell[data-swipe-enter]>main{transition:none;animation:none}}
