@@ -1,16 +1,16 @@
 /* TRIS Android DEV shell; deliberately scoped, not a production redesign. */
-.tris-app-shell{--tris-dock-lift:60px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
+.tris-app-shell{--tris-dock-lift:68px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
 .tris-app-shell[data-dock-hidden="true"]{--tris-dock-lift:0px}
-.tris-app-shell>main{border-radius:0;padding-bottom:calc(60px + var(--tris-dock-bottom));scroll-padding-bottom:calc(60px + var(--tris-dock-bottom))}
-.tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(112px + var(--tris-dock-bottom));scroll-padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell>main{border-radius:0;padding-bottom:calc(68px + var(--tris-dock-bottom));scroll-padding-bottom:calc(68px + var(--tris-dock-bottom))}
+.tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(120px + var(--tris-dock-bottom));scroll-padding-bottom:calc(120px + var(--tris-dock-bottom))}
 .tris-app-shell>footer{height:0;flex-shrink:0}
 .tris-dock{position:absolute;z-index:35;bottom:var(--tris-dock-bottom);left:0;right:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
-.tris-dock-scroll{overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:0 4px 0;pointer-events:auto}
+.tris-dock-scroll{width:max-content;max-width:calc(100% - 16px);margin-inline:auto;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:999px;pointer-events:auto;background:rgba(24,24,27,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .tris-dock-scroll::-webkit-scrollbar{display:none}
-.tris-dock-track{display:flex;align-items:center;gap:3px;width:max-content;margin-inline:auto}
-.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:0;height:50px;min-width:65px;padding:0 12px;border:0;border-radius:999px;background:#fff;color:#767676;box-shadow:none;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1);touch-action:manipulation}
+.tris-dock-track{position:relative;isolation:isolate;display:flex;align-items:center;gap:3px;width:max-content;margin-inline:auto;padding:4px}
+.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:0;height:50px;min-width:65px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#BDBDC2;box-shadow:none;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1);touch-action:manipulation}
 .tris-dock-pill svg{width:26px;height:26px;flex:none;display:block}
-.tris-dock-pill[aria-current="page"],.tris-dock-pill[aria-expanded="true"]{color:#202020;box-shadow:none}
+.tris-dock-pill[aria-current="page"],.tris-dock-pill[aria-expanded="true"]{background:#fff;color:#202024;box-shadow:none}
 
 .tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
 .tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
@@ -39,22 +39,27 @@
 @media(prefers-reduced-motion:reduce){.tris-app-shell :is(.tris-dock,.tris-dock-pill,.tris-page-actions,.tris-action-primary,.tris-action-back){transition:none;animation:none}.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:none}}
 
 /* Classic control retains its existing save/progress/validation actions. */
-.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(136px + var(--tris-dock-bottom));scroll-padding-bottom:calc(136px + var(--tris-dock-bottom))}
+.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(144px + var(--tris-dock-bottom));scroll-padding-bottom:calc(144px + var(--tris-dock-bottom))}
 .tris-app-shell .tris-control-actions{padding:0 12px!important;background:transparent;border:0;backdrop-filter:none}
 .tris-app-shell .tris-control-actions>.grid{display:flex;align-items:center;justify-content:flex-end;gap:6px}
 .tris-app-shell .tris-control-actions>.grid>div{flex:0 1 auto;min-width:0;pointer-events:auto}
 .tris-app-shell .tris-control-actions>.grid button{width:auto;max-width:100%;height:44px;min-height:44px;padding-inline:14px;font-size:13px;white-space:normal}
 .tris-app-shell .tris-control-actions>[role="status"]{pointer-events:none;margin-top:3px}
 
-/* Fixed-height oblong capsules; the active label expands without flex growth. */
-.tris-dock-label{display:grid;grid-template-columns:0fr;opacity:0;transition:grid-template-columns 180ms cubic-bezier(.16,1,.3,1),opacity 140ms ease,margin 180ms cubic-bezier(.16,1,.3,1);margin-left:0;overflow:hidden}
-.tris-dock-label>span{min-width:0;white-space:nowrap;overflow:hidden}
-.tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{grid-template-columns:1fr;opacity:1;margin-left:5px}
-.tris-dock:has([aria-expanded="true"]) .tris-dock-pill[aria-current="page"]:not([aria-expanded="true"])>.tris-dock-label{grid-template-columns:0fr;opacity:0;margin-left:0}
-.tris-dock-pill{box-shadow:none}
+/* Explicit measured label widths avoid intrinsic grid-track jumps on SPA swaps. */
+.tris-dock-label{display:block;flex:none;width:0;opacity:0;margin-left:0;overflow:hidden;white-space:nowrap}
+.tris-dock-label>span{display:inline-block;width:max-content;white-space:nowrap}
+.tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{width:var(--tris-label-width,auto);opacity:1;margin-left:5px}
+.tris-dock-track[data-indicator-ready="true"]::before{content:"";position:absolute;z-index:-1;top:4px;height:50px;left:0;width:var(--tris-indicator-width,65px);transform:translateX(var(--tris-indicator-x,4px));border-radius:999px;background:#fff;pointer-events:none}
+.tris-dock-track[data-indicator-ready="true"]>.tris-dock-pill{background:transparent}
+.tris-dock-pill{box-shadow:none;z-index:0}
+.tris-dock-badge{background:#E9E9EB;color:#202024;border-color:#18181B}
+.tris-dock-pill[aria-current="page"] .tris-dock-badge{background:#303030;color:#fff;border-color:#fff}
+@media(max-width:410px){.tris-dock-pill{min-width:56px;padding-inline:10px}}
+@media(max-width:360px){.tris-dock-pill{min-width:50px;padding-inline:8px}.tris-dock-track{gap:2px}}
 
 .tris-app-shell>main:has(>.tris-mobile-requests){padding-bottom:0;background:#F5F5F5}
-.tris-app-shell .tris-mobile-requests{padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell .tris-mobile-requests{padding-bottom:calc(120px + var(--tris-dock-bottom))}
 .tris-app-shell>main{overscroll-behavior-y:contain}
 
 /* Knowledge pages use the shared shell and floating icon-only context row. */
