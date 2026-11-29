@@ -15,8 +15,9 @@
     $author = $isAnti ? ($record->user?->name ?? $record->cleaner_name) : $record->supervisor?->name;
     $manager = auth()->user()?->canViewAllStaffActivity() ?? false;
     $apartment = $record->apartment?->name ?? 'Квартира не указана';
-    $title = $manager && ! $isAnti ? ($record->cleaner?->name ?? 'Сотрудник не указан') : $apartment;
-    $subtitle = $isAnti ? 'Антикапля' : ($manager ? $apartment : ($author ?: 'Супервайзер не указан'));
+    $employee = $isAnti ? $author : $record->cleaner?->name;
+    $title = $manager ? ($employee ?: 'Сотрудник не указан') : $apartment;
+    $subtitle = $manager ? $apartment : ($isAnti ? 'Антикапля' : ($author ?: 'Супервайзер не указан'));
 @endphp
 <a href="{{ $href }}" @if(app()->environment('mobiledev')) wire:navigate @endif
     {{ $attributes->class(['tris-mobile-card-press block rounded-[24px] px-4 pt-4 pb-[14px] text-[#171717]', $background]) }}>
@@ -29,7 +30,7 @@
             </div>
             <div class="mt-1 break-words text-[14px] font-normal leading-5 text-[#777777]">{{ $subtitle }}</div>
             <div class="mt-1 flex items-baseline justify-end gap-2 border-t border-dashed border-[#DADADA] pt-[5px]">
-                @if($manager)
+                @if($manager && ! $isAnti)
                     <span class="mr-auto min-w-0 break-words text-[12px] font-normal leading-4 text-[#777777]">{{ $author ?: '—' }}</span>
                 @endif
                 <span class="shrink-0 text-[12px] font-normal leading-4 text-[#777777]">{{ $record->history_date?->format('d.m.Y') ?? 'Дата не указана' }}</span>
