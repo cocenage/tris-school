@@ -301,3 +301,24 @@ it('filters the apartment directory by explicitly assigned district without expa
         ->assertDontSee('Allowed Lodi Home')
         ->assertDontSee('Hidden Navigli Home');
 });
+
+
+it('creates one pending access request and applies an authorized decision without exposing apartment contents', function () {
+    (require database_path('migrations/2026_11_30_010100_create_apartment_access_requests_table.php'))->up();
+    config(['services.telegram.bot_token' => null, 'mobile_push.enabled' => false]);
+    $admin = apartmentTestUser('admin', 'Access admin');
+    $cleaner = apartmentTestUser('cleaner', 'Access cleaner');
+    $apartment = apartmentTestRecord('Requestable home');
+    $service = app(\App\Services\Apartments\ApartmentAccessRequests::class);
+    $this->actingAs($cleaner);
+    expect($service->catalog($cleaner)->whereKey($apartment->id)->exists())->toBeTrue()
+        ->and(app(ApartmentAccessService::class)->canView($cleaner, $apartment))->toBeFalse();
+    $request = $service->submit($cleaner, $apartment->id, 'Назначена уборка');
+    expect($service->submit($cleaner, $apartment->id, 'Назначена уборка')->id)->toBe($request->id);
+    $this->get(route('page-apartments.show', $apartment))->assertForbidden();
+    expect(fn () => $service->decide($cleaner, $request->id, 'forever'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->actingAs($admin);
+    expect($service->decide($admin, $request->id, 'week')->status)->toBe('approved')
+        ->and(app(ApartmentAccessService::class)->canView($cleaner, $apartment))->toBeTrue()
+        ->and($service->decide($admin, $request->id, 'reject')->status)->toBe('approved');
+});

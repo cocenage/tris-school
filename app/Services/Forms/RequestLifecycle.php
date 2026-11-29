@@ -46,6 +46,21 @@ final class RequestLifecycle
 
     public function describe(Model $request, string $kind): array
     {
+        if ($kind === 'apartment_access') {
+            $completed = in_array($request->status, ['approved', 'rejected'], true);
+            $answered = self::date($request->answered_at);
+            return [
+                'stage' => $completed ? 'completed' : 'pending', 'completed' => $completed,
+                'resolution' => $completed ? ($request->status === 'approved' ? 'positive' : 'negative') : null,
+                'result_status' => $completed ? $request->status : null,
+                'label' => match ($request->status) {'approved' => 'Доступ одобрен', 'rejected' => 'Отказано', default => 'На рассмотрении'},
+                'tone' => match ($request->status) {'approved' => 'green', 'rejected' => 'red', default => 'blue'},
+                'submitted_at' => self::date($request->created_at), 'first_response_at' => $answered,
+                'started_at' => null, 'resolved_at' => $completed ? $answered : null,
+                'resolved_by' => $request->reviewed_by, 'latest_response_at' => $answered,
+                'total_rows' => 0, 'approved_rows' => 0, 'processed_rows' => 0,
+            ];
+        }
         $status = (string) $request->status;
         $submitted = self::date($request->submitted_at ?? $request->created_at);
         $structured = !($request instanceof StaffTextQuestion);

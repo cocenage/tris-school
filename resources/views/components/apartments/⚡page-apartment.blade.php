@@ -18,6 +18,7 @@ new class extends Component {
 
     public function getSectionsProperty(): Collection
     {
+        abort_unless(app(ApartmentAccessService::class)->canView(auth()->user(), $this->apartment), 403);
         $query = $this->apartment->informationSections()->with('attachments');
 
         if (! auth()->user()?->isAdmin()) {
@@ -29,6 +30,7 @@ new class extends Component {
 
     public function getUnassignedAttachmentsProperty(): Collection
     {
+        abort_unless(app(ApartmentAccessService::class)->canView(auth()->user(), $this->apartment), 403);
         return $this->apartment->informationAttachments()
             ->whereNull('information_section_id')
             ->get();

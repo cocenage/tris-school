@@ -283,7 +283,8 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber(['requestId', 'index'])
         ->name('staff-request.attachment');
 
-    Route::livewire('/apartments', 'apartments.page-apartments')->name('page-apartments');
+    Route::livewire('/apartments', 'apartments.page-apartments')->middleware(SafeguardRolePreviewData::class)->name('page-apartments');
+    Route::livewire('/apartments/access-requests', 'apartments.page-access-review')->middleware(SafeguardRolePreviewData::class)->name('apartment-access.review');
     Route::livewire('/antigoccia', 'antigoccia.page-antigoccia')->middleware(SafeguardRolePreviewData::class)->name('antigoccia.index');
     Route::livewire('/antigoccia/result/{report}', 'antigoccia.page-antigoccia-result')->middleware(SafeguardRolePreviewData::class)->whereNumber('report')->name('antigoccia.show');
     Route::get('/antigoccia/photo/{report}/{surface}', AntigocciaPhotoController::class)->middleware(SafeguardRolePreviewData::class)->name('antigoccia.photo');

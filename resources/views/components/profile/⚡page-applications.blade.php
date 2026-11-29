@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\DayOffRequest;
+use App\Models\ApartmentAccessRequest;
+use App\Services\Apartments\ApartmentAccessRequests;
 use App\Models\FeedbackSuggestion;
 use App\Models\InventoryRequest;
 use App\Models\SalaryQuestion;
@@ -24,10 +26,11 @@ new class extends Component
     public function mount(): void
     {
         $target = request()->query('request');
-        if (! is_string($target) || ! preg_match('/^(inventory|salary|day_off|vacation|schedule|feedback):([1-9][0-9]{0,17})$/D', $target, $matches)) {
+        if (! is_string($target) || ! preg_match('/^(inventory|salary|day_off|vacation|schedule|feedback|apartment_access):([1-9][0-9]{0,17})$/D', $target, $matches)) {
             return;
         }
-        $model = RequestLifecycle::TYPES[$matches[1]][0];
+        $model = $matches[1] === 'apartment_access' ? ApartmentAccessRequest::class : RequestLifecycle::TYPES[$matches[1]][0];
+        if ($matches[1] === 'apartment_access' && ! ApartmentAccessRequests::available()) return;
         if ($model::query()->where('user_id', auth()->id())->whereKey($matches[2])->exists()) {
             $this->openRequest = $target;
         }
@@ -36,10 +39,13 @@ new class extends Component
     public function markRequestSeen(string $kind, int $id): void
     {
         app(\App\Services\RolePreviewContext::class)->assertWritable();
-        if (! isset(RequestLifecycle::TYPES[$kind])) {
+        if ($kind === 'apartment_access' && ApartmentAccessRequests::available()) {
+            $model = ApartmentAccessRequest::class;
+        } elseif (isset(RequestLifecycle::TYPES[$kind])) {
+            $model = RequestLifecycle::TYPES[$kind][0];
+        } else {
             return;
         }
-        $model = RequestLifecycle::TYPES[$kind][0];
         $model::query()->whereKey($id)->where('user_id', auth()->id())->whereNull('answer_seen_at')
             ->where(function ($query) {
                 $query->whereNotNull('answered_at')->orWhereNotNull('admin_comment')
@@ -123,7 +129,13 @@ new class extends Component
                 return $request;
             });
 
+        $accessRequests = ApartmentAccessRequests::available() ? ApartmentAccessRequest::query()->where('user_id', auth()->id())->get()->each(function ($record) {
+            $record->request_type = 'apartment_access';
+            $record->request_type_label = 'Доступ к квартире';
+        }) : collect();
+
         return $dayOffs
+            ->concat($accessRequests)
             ->concat($vacations)
             ->concat($inventories)
             ->concat($salaryQuestions)
@@ -287,6 +299,7 @@ new class extends Component
             'vacation' => 'Отпуск',
             'schedule' => 'График',
             'feedback' => 'Обратная связь',
+            'apartment_access' => 'Доступ к квартире',
         ];
     }
 
@@ -299,6 +312,7 @@ new class extends Component
             'vacation' => 'Заявка на отпуск',
             'schedule' => 'Вопрос по графику работы',
             'feedback' => 'Обратная связь',
+            'apartment_access' => 'Запрос доступа к квартире',
             default => 'Заявка',
         };
     }
@@ -308,6 +322,7 @@ new class extends Component
         return match ($request->request_type) {
             'inventory' => $request->lines->count().' '.$this->positionsWord($request->lines->count()),
             'day_off', 'vacation' => $this->requestRange($request).' · '.$request->days->count().' '.$this->daysWord($request->days->count()),
+            'apartment_access' => $request->apartment_name,
             default => $request->type ?: 'Без категории',
         };
     }
@@ -446,7 +461,15 @@ new class extends Component
                 :status="$request->request_lifecycle['label']"
                 :tone="$request->request_lifecycle['tone']" :date="$request->request_lifecycle['submitted_at']?->timezone('Europe/Rome')->translatedFormat('j M, H:i')">
                 <x-slot:icon><x-mobile.request-icon :type="$request->request_type" /></x-slot:icon>
-                @if($request->request_type === 'inventory')
+                @if($request->request_type === 'apartment_access')
+                    <p class="text-sm break-words">{{ $request->comment }}</p>
+                    @if($request->status === 'approved')
+                        <p class="text-sm text-[#777777]">{{ $request->expires_at ? 'Доступ до '.$request->expires_at->timezone('Europe/Rome')->format('d.m.Y H:i') : 'Бессрочный доступ' }}</p>
+                        @if(AppModelsApartment::find($request->apartment_id) && app(AppServicesApartmentsApartmentAccessService::class)->visibleQuery(auth()->user())->whereKey($request->apartment_id)->exists())
+                            <a href="{{ route('page-apartments.show', $request->apartment_id) }}" wire:navigate class="block text-sm font-semibold">Открыть квартиру →</a>
+                        @endif
+                    @endif
+                @elseif($request->request_type === 'inventory')
                     @if(filled($request->comment))
                         <div class="text-sm"><div class="mb-1 text-xs text-[#737373]">Комментарий</div><div class="whitespace-pre-wrap break-words">{{ $request->comment }}</div></div>
                     @endif

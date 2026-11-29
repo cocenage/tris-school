@@ -42,7 +42,7 @@
     async function event(notification, name) {
         const data = notification?.data;
         if (!meta() || !/^[0-9a-f-]{36}$/i.test(data?.notification_id ?? '')) return;
-        const requestKinds = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback'];
+        const requestKinds = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback', 'apartment_access'];
         let path = '/profile/push';
         let message = 'TRIS DEV · Получено тестовое уведомление';
         if (data.kind === 'tris_request') {

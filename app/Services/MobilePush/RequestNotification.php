@@ -10,7 +10,7 @@ use Ramsey\Uuid\Uuid;
 
 final class RequestNotification
 {
-    public const KINDS = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback'];
+    public const KINDS = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback', 'apartment_access'];
 
     public function __construct(private readonly FcmTransport $transport) {}
 
