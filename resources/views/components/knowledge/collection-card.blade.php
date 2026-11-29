@@ -23,7 +23,7 @@
         default => [5, -3, 3, -5],
     };
 @endphp
-<a href="{{ route('page-home.instructions.category', $category->slug) }}" wire:navigate
+<a href="{{ route('page-home.instructions.category', $category->slug) }}" wire:navigate data-tris-collection="{{ $category->slug }}"
     {{ $attributes->class(['tris-mobile-press relative isolate block overflow-hidden rounded-[24px] bg-white px-4 pt-4 pb-[14px] text-center text-[#171717]']) }}>
     <div class="relative z-10 text-[16px] font-semibold leading-[22px]">{{ $category->title }}</div>
     <div class="relative mx-auto flex h-[140px] max-w-[320px] items-center justify-center" aria-hidden="true">
