@@ -1303,7 +1303,7 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     Queue::assertPushed(RefreshTelegramOksCard::class, 1);
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
         && $request['callback_query_id'] === 'fast-oks-1'
-        && $request['text'] === 'Ответ сохранён.');
+        && $request['text'] === 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.');
     Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText'));
 
     // Re-delivering the same callback does not duplicate the stored answer.
