@@ -10,21 +10,30 @@
         if (!main) return;
         const controller = new AbortController();
         const opts = {passive:true,signal:controller.signal};
-        let last = main.scrollTop, delta = 0, direction = 0, frame = 0;
+        let surface = main.querySelector('#control-scroll-area') || main;
+        let last = surface.scrollTop, delta = 0, direction = 0, frame = 0;
         const show = () => { shell.dataset.dockHidden = 'false'; delta = 0; };
         const tick = () => {
             frame = 0;
-            const y = Math.max(0, main.scrollTop);
+            const y = Math.max(0, surface.scrollTop);
             const movement = y - last;
             last = y;
-            if (y <= 8 || main.scrollHeight <= main.clientHeight + 32) { show(); return; }
+            if (y <= 8 || surface.scrollHeight <= surface.clientHeight + 32) { show(); return; }
             if (!movement || shell.querySelector('dialog[open]') || shell.dataset.keyboardOpen === 'true') return;
             const next = Math.sign(movement);
             if (next !== direction) { delta = 0; direction = next; }
             delta += Math.abs(movement);
             if (delta >= 24) { shell.dataset.dockHidden = String(next > 0); delta = 0; }
         };
-        main.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(tick); }, opts);
+        main.addEventListener('scroll', event => {
+            const target = event.target;
+            if (target !== main && target.id !== 'control-scroll-area') return;
+            if (target !== surface) {
+                surface = target; last = Math.max(0, surface.scrollTop);
+                delta = 0; direction = 0;
+            }
+            if (!frame) frame = requestAnimationFrame(tick);
+        }, {...opts,capture:true});
         const viewport = window.visualViewport;
         function keyboard() {
             const input = document.activeElement;
