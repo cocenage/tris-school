@@ -1,4 +1,4 @@
-// Same-page shared surface transition for inventory, without View Transition API.
+// Same-page shared image transition for transparent product cutouts.
 const easing = 'cubic-bezier(.22,.75,.22,1)';
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -63,7 +63,8 @@ export function trisInventory() {
             const duration = next === 'catalog' ? 350 : 450;
             const shared = !reduced && id && ((previous === 'catalog' && next === 'product') || (previous === 'product' && next === 'catalog'));
             if (previous === 'catalog') this.scrollPosition = main?.scrollTop ?? 0;
-            let target, oldRect;
+            let targetPhoto, oldRect;
+            const photoIn = card => card?.querySelector('[data-inventory-photo]');
             const switchScreen = async () => {
                 if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
                 this.screen = next;
@@ -73,9 +74,9 @@ export function trisInventory() {
             try {
                 if (shared) {
                     const source = clickedCard || findCard(previous);
-                    oldRect = source?.getBoundingClientRect();
+                    const sourcePhoto = photoIn(source);
+                    oldRect = sourcePhoto?.getBoundingClientRect();
                     if (oldRect?.width && oldRect?.height && main) {
-                        // Freeze the visible outgoing panel, then fly a separate copy above it.
                         const before = panel(previous);
                         const viewport = main.getBoundingClientRect();
                         const panelRect = before.getBoundingClientRect();
@@ -85,65 +86,61 @@ export function trisInventory() {
                         Object.assign(veil.style,{left:viewport.left+'px',top:viewport.top+'px',width:viewport.width+'px',height:viewport.height+'px'});
                         const old = staticCopy(before);
                         Object.assign(old.style,{position:'absolute',margin:0,left:(panelRect.left-viewport.left)+'px',top:(panelRect.top-viewport.top)+'px',width:panelRect.width+'px'});
-                        // The separate flying card must not also remain in the outgoing snapshot.
-                        const oldCards = [...before.querySelectorAll('[data-inventory-card]')];
-                        const copyCards = [...old.querySelectorAll('.tris-inventory-card')];
-                        const index = oldCards.indexOf(source);
-                        if (index >= 0 && copyCards[index]) copyCards[index].style.visibility = 'hidden';
+                        // Only the product image is shared. The old card, title and grid stay put.
+                        const sourcePhotos = [...before.querySelectorAll('[data-inventory-photo]')];
+                        const copyPhotos = [...old.querySelectorAll('[data-inventory-photo]')];
+                        const index = sourcePhotos.indexOf(sourcePhoto);
+                        if (index >= 0 && copyPhotos[index]) copyPhotos[index].style.visibility = 'hidden';
                         veil.appendChild(old);
                         document.body.appendChild(veil);
                         activeVeil = veil;
-                        const flight = staticCopy(source);
+                        const flight = staticCopy(sourcePhoto);
                         flight.classList.add('tris-inventory-flight');
-                        Object.assign(flight.style,{left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px'});
+                        Object.assign(flight.style,{left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px',aspectRatio:'auto'});
                         document.body.appendChild(flight);
                         activeFlight = flight;
                     }
                 }
                 await switchScreen();
                 if (disposed) return;
-                target = shared ? findCard(next) : null;
-                let rect = target?.getBoundingClientRect();
+                targetPhoto = shared ? photoIn(findCard(next)) : null;
+                let rect = targetPhoto?.getBoundingClientRect();
                 if (activeFlight && (!rect?.width || !rect?.height)) {
                     await frame();
-                    target = findCard(next);
-                    rect = target?.getBoundingClientRect();
+                    targetPhoto = photoIn(findCard(next));
+                    rect = targetPhoto?.getBoundingClientRect();
                 }
                 if (activeFlight && rect?.width && rect?.height) {
-                    target.style.visibility = 'hidden';
+                    targetPhoto.style.visibility = 'hidden';
                     const flight = activeFlight;
-                    // Animate actual dimensions to avoid stretching the product image.
-                    const from = {left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px'};
-                    const to = {left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'};
-                    const title = flight.querySelector('.tris-inventory-card-title');
-                    const targetTitle = target.querySelector('.tris-inventory-card-title');
-                    if (title && targetTitle) {
-                        const start = getComputedStyle(title), end = getComputedStyle(targetTitle);
-                        animate(title,[{fontSize:start.fontSize,lineHeight:start.lineHeight},{fontSize:end.fontSize,lineHeight:end.lineHeight}],{duration,easing,fill:'forwards'});
-                    }
-                    const motion = animate(flight,[from,to],{duration,easing,fill:'forwards'});
-                    const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration:duration-40,easing:'ease-out',fill:'forwards'});
+                    // Both photo slots are square. Uniform scale keeps the PNG proportions unchanged.
+                    const scale = Math.min(rect.width/oldRect.width, rect.height/oldRect.height);
+                    const dx = rect.left + (rect.width-oldRect.width*scale)/2-oldRect.left;
+                    const dy = rect.top + (rect.height-oldRect.height*scale)/2-oldRect.top;
+                    const destination = 'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
+                    const motion = animate(flight,[{transform:'translate3d(0,0,0) scale(1)'},{transform:destination}],{duration,easing,fill:'forwards'});
+                    const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration:Math.round(duration*.75),easing:'ease-out',fill:'forwards'});
                     const details = panel(next)?.querySelector('[data-inventory-details]');
-                    if (details) animate(details,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,delay:120,easing,fill:'backwards'});
+                    if (details) animate(details,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:280,delay:140,easing,fill:'backwards'});
                     if (motion) await motion.finished.catch(()=>{});
                     else {
-                        flight.style.transition = 'all '+duration+'ms '+easing;
+                        flight.style.transition = 'transform '+duration+'ms '+easing;
                         await frame();
-                        Object.assign(flight.style,to);
+                        flight.style.transform = destination;
                         if (activeVeil) { activeVeil.style.transition = 'opacity 300ms'; activeVeil.style.opacity = '0'; }
                         await delay(duration);
                     }
                     fade?.cancel();
                 } else if (!reduced) {
                     cleanup();
-                    const motion = animate(panel(next),[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,easing});
+                    const motion = animate(panel(next),[{opacity:0},{opacity:1}],{duration:240,easing});
                     if (motion) await motion.finished.catch(()=>{});
                 }
             } catch(error) {
                 console.warn('TRIS inventory transition skipped',error);
                 if (this.screen !== next && !disposed) await switchScreen();
             } finally {
-                if (target) target.style.visibility = '';
+                if (targetPhoto) targetPhoto.style.visibility = '';
                 cleanup();
                 this.busy = false;
             }

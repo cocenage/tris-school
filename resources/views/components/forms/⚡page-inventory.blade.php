@@ -493,7 +493,7 @@ new class extends Component
             @forelse($this->filteredCatalog as $product)
                 <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"
                     data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
-                    <div class="tris-inventory-card-photo">
+                    <div class="tris-inventory-card-photo" data-inventory-photo>
                         @if($product['photo'])
                             <img src="{{ $product['photo'] }}" alt="" class="h-full w-full object-contain" loading="lazy">
                         @else
@@ -513,15 +513,15 @@ new class extends Component
     <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">
         <template x-if="product">
             <div>
-                <div :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-card-expanded overflow-hidden rounded-[24px] bg-white text-[#171717]">
-                    <div class="tris-inventory-card-photo">
+                <div :data-inventory-card="product.id" class="tris-inventory-hero">
+                    <div class="tris-inventory-card-photo tris-inventory-hero-photo" data-inventory-photo>
                         <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
                         <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
                     </div>
-                    <h1 class="tris-inventory-card-title" x-text="product.name"></h1>
                 </div>
                 <div data-inventory-details>
-                <p x-show="product.description" class="mt-2 whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
+                <h1 class="tris-inventory-hero-title" x-text="product.name"></h1>
+                <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
                 <div class="mt-5 space-y-4 rounded-[24px] bg-white p-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
                         <div>

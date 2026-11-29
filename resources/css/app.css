@@ -373,13 +373,14 @@ p {
 .tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
 .tris-inventory-card-photo { display:grid; place-items:center; width:100%; aspect-ratio:1/1; min-height:0; overflow:hidden; }
 .tris-inventory-card-title { font-size:16px; font-weight:600; line-height:22px; overflow-wrap:anywhere; padding-top:8px; }
-.tris-inventory-card-expanded { padding:20px; }
-.tris-inventory-card-expanded .tris-inventory-card-photo { aspect-ratio:5/3; }
-.tris-inventory-card-expanded .tris-inventory-card-title { font-size:32px; line-height:1.2; letter-spacing:-.045em; }
+.tris-inventory-hero { display:flex; justify-content:center; padding:6px 0 20px; }
+.tris-inventory-hero-photo { width:min(68vw,248px); height:auto; aspect-ratio:1; overflow:visible; flex:none; }
+.tris-inventory-hero-title { max-width:100%; margin:0; text-align:center; font-size:32px; font-weight:600; line-height:1.12; letter-spacing:-.045em; overflow-wrap:anywhere; }
+.tris-inventory-card-photo img { display:block; }
 .tris-inventory-actions .tris-action-primary { white-space:nowrap; }
 body:not(:has(.tris-app-shell)) .tris-inventory-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
 body:not(:has(.tris-app-shell)) .tris-inventory-actions .tris-page-actions-content { display:flex; gap:8px; }
 body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; }
-.tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; pointer-events:none!important; overflow:hidden; box-sizing:border-box; transform-origin:top left; font-family:"Manrope","Akt",sans-serif; will-change:transform; }
-.tris-inventory-flight .tris-inventory-card-photo { flex:1; aspect-ratio:auto; }
+.tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; padding:0!important; background:transparent!important; border:0!important; border-radius:0!important; box-shadow:none!important; pointer-events:none!important; overflow:visible; box-sizing:border-box; transform-origin:0 0; will-change:transform; }
+.tris-inventory-flight img { width:100%; height:100%; object-fit:contain; display:block; }
 .tris-inventory-veil { position:fixed; z-index:999; pointer-events:none; overflow:hidden; background:#F5F5F5; font-family:"Manrope","Akt",sans-serif; }
