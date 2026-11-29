@@ -152,11 +152,11 @@ p {
 
 
 /* TRIS 1.0 mobile controls — scoped to the new mobile UI. */
-.tris-mobile-requests {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction) {
     font-family: "Manrope", "Akt", sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
-.tris-mobile-requests :is(button, input, select, textarea) {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction) :is(button, input, select, textarea) {
     font-family: inherit;
 }
 .tris-mobile-press {
@@ -298,7 +298,7 @@ p {
 .tris-mobile-bottom-sheet[data-state="closing"]::backdrop { opacity: 0; animation: none; }
 @keyframes tris-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes tris-sheet-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]) .tris-mobile-filter-button {
+:is(.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]), .tris-mobile-knowledge:has(dialog[data-sheet-ref="knowledgeFilters"][open])) .tris-mobile-filter-button {
     background-color: #2A1F1A;
     color: #FFFFFF;
 }
