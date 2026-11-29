@@ -71,7 +71,8 @@ new class extends Component {
         destroy() { clearTimeout(this.timer); },
         startTyping() {
             clearTimeout(this.timer);
-            if (this.focused || this.query.trim() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            if (this.focused || this.query.trim()) return;
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.hint = 'Найти в Академии'; return; }
             this.word = 0; this.length = this.words[0].length; this.deleting = true;
             this.hint = this.words[0];
             this.timer = setTimeout(() => this.tick(), 2300);
@@ -179,15 +180,15 @@ new class extends Component {
                                 <div class="flex min-w-0 shrink items-center justify-end pr-0.5" aria-hidden="true">
                                     @foreach($item['photos'] as $photo)
                                         <div @class([
-                                            'relative h-[38px] w-[34px] shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4] sm:h-[46px] sm:w-[42px]',
-                                            'rounded-full' => $isPeople,
-                                            'rounded-[10px]' => !$isPeople,
+                                            'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
+                                            'size-[38px] rounded-full sm:size-[46px]' => $isPeople,
+                                            'h-[42px] w-[34px] rounded-[10px] sm:h-[48px] sm:w-[42px]' => !$isPeople,
                                             '-ml-[15px]' => !$loop->first,
                                             'rotate-[-8deg]' => !$isPeople && $loop->first && $loop->count > 1,
                                             'rotate-[8deg]' => !$isPeople && $loop->last && $loop->count > 1,
                                         ])>
                                             <div class="absolute inset-0 grid place-items-center text-[#858585]"><x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/></div>
-                                            <img src="{{ $photo }}" alt="" loading="lazy" class="relative h-full w-full object-cover" x-on:error="$el.hidden = true">
+                                            <img src="{{ $photo }}" alt="" loading="lazy" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
                                         </div>
                                     @endforeach
                                     @if(empty($item['photos']))
