@@ -1,45 +1,132 @@
 <?php
 
 use App\Services\Apartments\ApartmentAccessService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 new class extends Component {
     use WithPagination;
 
+    #[Url(except: '')]
     public string $search = '';
+
+    #[Url(except: 'all')]
+    public string $tab = 'all';
+
+    #[Url(except: [])]
+    public array $categories = [];
+
+    protected function visibleQuery(): Builder
+    {
+        $user = auth()->user();
+
+        return app(ApartmentAccessService::class)->visibleQuery($user)
+            ->when(! $user?->isAdmin(), fn (Builder $query) => $query->where('information_status', 'published'));
+    }
+
+    public function tabs(): array
+    {
+        return auth()->user()?->isAdmin()
+            ? ['all' => 'Все', 'published' => 'Опубликованные', 'draft' => 'Черновики', 'archived' => 'Архив']
+            : ['all' => 'Все'];
+    }
+
+    public function categoryLabels(): array
+    {
+        return ['with_sections' => 'С инструкциями', 'without_sections' => 'Без инструкций'];
+    }
+
+    public function selectedCategories(): array
+    {
+        return array_values(array_unique(array_intersect(array_keys($this->categoryLabels()), $this->categories)));
+    }
+
+    public function toggleCategory(string $category): void
+    {
+        if (! array_key_exists($category, $this->categoryLabels())) {
+            return;
+        }
+        $selected = $this->selectedCategories();
+        $this->categories = in_array($category, $selected, true)
+            ? array_values(array_diff($selected, [$category]))
+            : [...$selected, $category];
+        if (count($this->categories) === count($this->categoryLabels())) {
+            $this->categories = [];
+        }
+        $this->resetPage();
+    }
+
+    public function resetCategories(): void
+    {
+        $this->reset('categories');
+        $this->resetPage();
+    }
+
+    public function resetListFilters(): void
+    {
+        $this->reset('search', 'tab', 'categories');
+        $this->resetPage();
+    }
 
     public function updatedSearch(): void
     {
         $this->resetPage();
     }
 
-    public function getApartmentsProperty()
+    public function updatedTab(): void
     {
-        $query = app(ApartmentAccessService::class)
-            ->visibleQuery(auth()->user())
-            ->withCount(['informationSections as visible_sections_count' => function ($sections): void {
-                if (! auth()->user()?->isAdmin()) {
-                    $sections->where('is_visible', true);
-                }
-            }])
-            ->when(trim($this->search) !== '', function ($query): void {
-                $search = '%' . addcslashes(mb_strtolower(trim($this->search)), '%_') . '%';
+        $this->resetPage();
+    }
 
-                $query->where(function ($nested) use ($search): void {
-                    $nested->whereRaw('LOWER(name) LIKE ? ESCAPE \'\\\'', [$search])
-                        ->orWhereRaw('LOWER(COALESCE(address, \'\')) LIKE ? ESCAPE \'\\\'', [$search]);
-                });
-            });
+    public function updatedCategories(): void
+    {
+        $this->resetPage();
+    }
 
-        if (! auth()->user()?->isAdmin()) {
-            $query->where('information_status', 'published');
+    #[Computed]
+    public function total(): int
+    {
+        return $this->visibleQuery()->count();
+    }
+
+    #[Computed]
+    public function apartments()
+    {
+        $query = $this->visibleQuery();
+        $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'all';
+        if ($tab !== 'all') {
+            $query->where('information_status', $tab);
         }
 
-        return $query
-            ->orderBy('name')
-            ->paginate(12);
+        $selected = $this->selectedCategories();
+        $visibleSections = function (Builder $sections): void {
+            if (! auth()->user()?->isAdmin()) {
+                $sections->where('is_visible', true);
+            }
+        };
+
+        if ($selected === ['with_sections']) {
+            $query->whereHas('informationSections', $visibleSections);
+        } elseif ($selected === ['without_sections']) {
+            $query->whereDoesntHave('informationSections', $visibleSections);
+        }
+
+        $words = preg_split('/\s+/u', mb_strtolower(trim(mb_substr($this->search, 0, 200))), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($words as $word) {
+            // Use an explicit portable escape character for literal % and _.
+            $pattern = '%'.strtr($word, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function (Builder $nested) use ($pattern): void {
+                $nested->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(address, '')) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(code, '')) LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        }
+
+        return $query->orderBy('name')->orderBy('id')->paginate(12);
     }
 
     public function imageUrl(?string $path): ?string
@@ -49,85 +136,64 @@ new class extends Component {
 };
 ?>
 
-<x-slot:header>
-    <div class="flex h-[70px] w-full items-center justify-between px-[15px]">
-        <button type="button" onclick="history.back()" class="flex h-[40px] w-[40px] items-center justify-center rounded-full bg-[#E9E9E9]">
-            <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4]" />
-        </button>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-        <span class="text-[18px] leading-none">Квартиры</span>
-        <div class="h-[40px] w-[40px]"></div>
+@php
+    $apartments = $this->apartments;
+    $total = $this->total;
+    $selected = $this->selectedCategories();
+    $tabs = $this->tabs();
+    $totalLabel = $total.' '.match(true) {
+        $total % 10 === 1 && $total % 100 !== 11 => 'квартира',
+        in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'квартиры',
+        default => 'квартир',
+    };
+@endphp
+
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    <x-mobile.page-header title="Квартиры" :subtitle="$totalLabel" class="mb-5" />
+    <div class="flex items-center gap-2.5">
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск квартир" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected)" label="Фильтры квартир" />
     </div>
-</x-slot:header>
 
-<div class="flex h-full min-h-0 flex-col bg-[#F4F7FB]">
-    <div class="min-h-full flex-1 overflow-y-auto rounded-t-[38px] bg-white px-[15px] pb-[110px] pt-[20px]">
-        <div class="mb-[18px]">
-            <h1 class="text-[30px] font-semibold leading-none">Квартиры</h1>
-            <p class="mt-[8px] text-[14px] leading-[1.35] text-black/45">
-                Доступные рабочие объекты и актуальные инструкции по ним.
-            </p>
-        </div>
+    @if(count($tabs) > 1)
+        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Статус публикации" class="mt-[15px] mb-[26px]" />
+    @endif
 
-        <div class="mb-[16px]">
-            <label for="apartment-search" class="sr-only">Поиск квартир</label>
-            <div class="relative">
-                <x-heroicon-o-magnifying-glass class="pointer-events-none absolute left-[15px] top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-black/35" />
-                <input
-                    id="apartment-search"
-                    type="search"
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Название или адрес"
-                    class="h-[52px] w-full rounded-[22px] bg-[#F6F6F6] pl-[44px] pr-[15px] text-[16px] outline-none focus:ring-2 focus:ring-[#213259]/15"
-                >
-            </div>
-        </div>
-
-        <div class="space-y-[10px]">
-            @forelse($this->apartments as $apartment)
-                <a href="{{ route('page-apartments.show', $apartment) }}" class="block rounded-[28px] bg-[#F6F6F6] p-[14px] transition active:scale-[0.99]">
-                    <div class="flex items-center gap-[13px]">
-                        @if($this->imageUrl($apartment->image))
-                            <img src="{{ $this->imageUrl($apartment->image) }}" alt="" class="h-[66px] w-[66px] shrink-0 rounded-[20px] object-cover">
-                        @else
-                            <div class="flex h-[66px] w-[66px] shrink-0 items-center justify-center rounded-[20px] bg-white text-black/35">
-                                <x-heroicon-o-home-modern class="h-[27px] w-[27px]" />
-                            </div>
-                        @endif
-
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-start justify-between gap-[8px]">
-                                <h2 class="truncate text-[18px] font-semibold">{{ $apartment->name }}</h2>
-                                @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
-                                    <span class="shrink-0 rounded-full bg-white px-[8px] py-[4px] text-[11px] text-black/50">
-                                        {{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}
-                                    </span>
-                                @endif
-                            </div>
-
-                            <p class="mt-[5px] line-clamp-2 text-[13px] leading-[1.25] text-black/45">
-                                {{ $apartment->address ?: 'Адрес пока не указан' }}
-                            </p>
-
-                            <p class="mt-[8px] text-[12px] text-black/35">
-                                {{ $apartment->visible_sections_count }} {{ trans_choice('раздел|раздела|разделов', $apartment->visible_sections_count) }}
-                            </p>
-                        </div>
-
-                        <x-heroicon-o-chevron-right class="h-[19px] w-[19px] shrink-0 text-black/30" />
-                    </div>
-                </a>
-            @empty
-                <div class="rounded-[28px] bg-[#F6F6F6] px-[18px] py-[24px] text-center">
-                    <x-heroicon-o-home-modern class="mx-auto h-[29px] w-[29px] text-black/30" />
-                    <p class="mt-[10px] text-[17px] font-semibold">Квартиры не найдены</p>
-                    <p class="mt-[6px] text-[13px] leading-[1.35] text-black/45">Проверьте запрос или обратитесь к руководителю.</p>
-                </div>
-            @endforelse
-        </div>
-
-        @if($this->apartments->hasPages())
-            <div class="mt-[18px]">{{ $this->apartments->links() }}</div>
-        @endif
+    <div wire:key="apartments-tab-{{ $tab }}" @class(['tris-mobile-tab-panel space-y-[12px]', 'mt-[26px]' => count($tabs) === 1]) aria-live="polite">
+        @forelse($apartments as $apartment)
+            <a wire:key="apartment-{{ $apartment->id }}" href="{{ route('page-apartments.show', $apartment) }}" wire:navigate
+                class="tris-mobile-card-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
+                <span class="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-[14px] bg-[#E4E4E4] text-[#858585]">
+                    <x-heroicon-o-home-modern class="size-6" aria-hidden="true" />
+                    @if($this->imageUrl($apartment->image))
+                        <img src="{{ $this->imageUrl($apartment->image) }}" alt="" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" onerror="this.hidden=true">
+                    @endif
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $apartment->name }}</span>
+                    <span class="mt-1 block break-words text-[14px] font-normal leading-5 text-[#777777]">{{ $apartment->address ?: 'Адрес пока не указан' }}</span>
+                    @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
+                        <span class="mt-1 block text-[12px] text-[#777777]">{{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}</span>
+                    @endif
+                </span>
+                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" aria-hidden="true" />
+            </a>
+        @empty
+            <x-mobile.empty-state :title="$total === 0 ? 'Пока нет доступных квартир' : 'Ничего не найдено'" :description="$total === 0 ? 'Обратитесь к руководителю, если вам нужен доступ к квартире.' : 'Попробуйте другой запрос или измените фильтры.'">
+                @if($total > 0)
+                    <button type="button" wire:click="resetListFilters" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
+                @endif
+            </x-mobile.empty-state>
+        @endforelse
     </div>
+
+    @if($apartments->hasPages())
+        <div class="mt-5">{{ $apartments->links() }}</div>
+    @endif
+
+    <x-mobile.bottom-sheet title="Инструкции" ref="apartmentFilters" wire:ignore.self>
+        <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$selected" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+    </x-mobile.bottom-sheet>
 </div>
