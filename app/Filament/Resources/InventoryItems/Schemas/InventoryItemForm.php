@@ -21,6 +21,11 @@ class InventoryItemForm
                     ->required()
                     ->maxLength(255),
 
+                TextInput::make('main.category')
+                    ->label('Категория')
+                    ->placeholder('Например, Расходники')
+                    ->maxLength(100),
+
                 FileUpload::make('main.photo')
                     ->label('Фотография')
                     ->image()

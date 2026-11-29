@@ -15,6 +15,8 @@ new class extends Component
     public array $catalog = [];
     public array $selected = [];
     public string $search = '';
+    public string $tab = 'all';
+    public string $sort = 'default';
 
     public bool $successSheetOpen = false;
     public ?string $successMessage = null;
@@ -175,6 +177,7 @@ new class extends Component
                 return [
                     'id' => $item->id,
                     'name' => $productName,
+                    'category' => trim((string) ($main['category'] ?? '')),
                     'photo' => filled($main['photo'] ?? null) ? \Illuminate\Support\Facades\Storage::disk('public')->url($main['photo']) : null,
                     'description' => (string) ($main['description'] ?? ''),
                     'unit' => (string) ($main['unit'] ?? 'шт.'),
@@ -281,37 +284,49 @@ new class extends Component
         return $lines;
     }
 
+    public function getCategoryTabsProperty(): array
+    {
+        $options = ['all' => 'Все', 'cart' => 'В корзине'];
+        $categories = collect($this->catalog)->pluck('category')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($categories as $category) {
+            $options['category_'.sha1($category)] = $category;
+        }
+        if ($categories->isNotEmpty() && collect($this->catalog)->contains(fn ($product) => blank($product['category']))) {
+            $options['uncategorized'] = 'Без категории';
+        }
+
+        return $options;
+    }
+
     public function getFilteredCatalogProperty(): array
     {
         $search = mb_strtolower(trim($this->search));
+        $products = collect($this->catalog)->filter(function (array $product) use ($search): bool {
+            if ($this->tab === 'cart' && ! collect($product['variants'])->contains(fn ($variant) => (int) ($this->selected[$variant['key']]['requested_qty'] ?? 0) > 0)) {
+                return false;
+            }
+            if ($this->tab === 'uncategorized' && filled($product['category'])) {
+                return false;
+            }
+            if (str_starts_with($this->tab, 'category_') && 'category_'.sha1($product['category']) !== $this->tab) {
+                return false;
+            }
 
-        if ($search === '') {
-            return $this->catalog;
-        }
+            if ($search === '') {
+                return true;
+            }
 
-        return collect($this->catalog)
-            ->map(function (array $product) use ($search) {
-                $productName = mb_strtolower($product['name'] ?? '');
+            return str_contains(mb_strtolower($product['name'].' '.$product['category']), $search)
+                || collect($product['variants'])->contains(fn ($variant) => str_contains(mb_strtolower($variant['variant_label']), $search));
+        });
 
-                $variants = collect($product['variants'] ?? [])
-                    ->filter(function (array $variant) use ($search, $productName) {
-                        $variantText = mb_strtolower(trim((string) ($variant['variant_label'] ?? '')));
+        $products = match ($this->sort) {
+            'name' => $products->sortBy(fn ($product) => mb_strtolower($product['name']), SORT_NATURAL),
+            'name_desc' => $products->sortByDesc(fn ($product) => mb_strtolower($product['name']), SORT_NATURAL),
+            default => $products,
+        };
 
-                        return str_contains($productName, $search)
-                            || str_contains($variantText, $search);
-                    })
-                    ->values()
-                    ->all();
-
-                if (empty($variants) && ! str_contains($productName, $search)) {
-                    return null;
-                }
-
-                return $product;
-            })
-            ->filter()
-            ->values()
-            ->all();
+        return $products->values()->all();
     }
 
     public function getSelectedSummaryProperty(): array
@@ -333,6 +348,8 @@ new class extends Component
     {
         $this->selected = [];
         $this->search = '';
+        $this->tab = 'all';
+        $this->sort = 'default';
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -423,6 +440,8 @@ new class extends Component
 
         $this->selected = [];
         $this->search = '';
+        $this->tab = 'all';
+        $this->sort = 'default';
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -460,6 +479,7 @@ new class extends Component
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
+    data-back-url="{{ route('page-applications') }}"
     x-data="{
         screen: 'catalog', product: null, choice: null, quantity: 1, busy: false, scrollPosition: 0,
         get variants() { return this.product?.variants ?? [] },
@@ -484,19 +504,22 @@ new class extends Component
             const id = item?.id ?? this.product?.id;
             const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
             const shared = !reduced && id && ((previous === 'catalog' && next === 'product') || (previous === 'product' && next === 'catalog'));
-            const findCard = screen => this.$el.querySelector('[data-inventory-panel=' + screen + '] [data-inventory-card=' + id + ']');
-            const source = shared ? findCard(previous) : null;
-            const sourceRect = source?.getBoundingClientRect();
+            const findCard = screen => {
+                const panel = this.$el.querySelector('[data-inventory-panel=' + screen + ']');
+                return [...(panel?.querySelectorAll('[data-inventory-card]') || [])].find(node => node.dataset.inventoryCard === String(id));
+            };
             let flight = null, target = null, panel = null;
             const waitFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
             if (previous === 'catalog') this.scrollPosition = main?.scrollTop || 0;
             try {
+                const source = shared ? findCard(previous) : null;
+                const sourceRect = source?.getBoundingClientRect();
                 if (sourceRect?.width && sourceRect?.height) {
                     flight = source.cloneNode(true);
                     for (const element of [flight, ...flight.querySelectorAll('*')]) {
                         for (const attr of [...element.attributes]) {
-                            if (/^(wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','data-inventory-card','tabindex'].includes(attr.name)) element.removeAttribute(attr.name);
+                            if (/^(wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','data-inventory-card','data-inventory-product','tabindex'].includes(attr.name)) element.removeAttribute(attr.name);
                         }
                         if (element.tagName === 'IMG') element.loading = 'eager';
                     }
@@ -531,6 +554,12 @@ new class extends Component
                     const animation = panel.animate?.([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:280,easing:'ease-out'});
                     if (animation) await animation.finished.catch(()=>{});
                 }
+            } catch (error) {
+                console.warn('TRIS inventory animation skipped', error);
+                if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
+                this.screen = next;
+                await this.$nextTick();
+                if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
             } finally {
                 if (target) target.style.visibility = '';
                 flight?.remove();
@@ -544,7 +573,7 @@ new class extends Component
             finally { this.busy = false; }
             await this.move('catalog');
         },
-        back() { if (this.screen !== 'catalog') this.move('catalog'); else window.location.href = @js(route('page-applications')); }
+        back() { if (this.screen !== 'catalog') this.move('catalog'); else window.location.href = this.$el.dataset.backUrl; }
     }">
     <section x-show.immediate="screen === 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
         @php
@@ -558,10 +587,14 @@ new class extends Component
         <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-5" />
         <div class="flex items-center gap-2.5" data-guide-target="inventory-search">
             <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
+            <x-mobile.filter-button data-sheet-open="tris-sheet-inventoryFilters"
+                aria-expanded="false" aria-controls="tris-sheet-inventoryFilters" aria-haspopup="dialog"
+                :count="$sort === 'default' ? 0 : 1" label="Сортировка" />
         </div>
-        <div class="mt-[26px] grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
+        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" class="mt-[15px] mb-[26px]" />
+        <div class="grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
             @forelse($this->filteredCatalog as $product)
-                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" @click="move('product', @js($product))"
+                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="move('product', JSON.parse($event.currentTarget.dataset.inventoryProduct))"
                     data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
                     <div class="tris-inventory-card-photo">
                         @if($product['photo'])
@@ -573,7 +606,9 @@ new class extends Component
                     <div class="tris-inventory-card-title">{{ $product['name'] }}</div>
                 </button>
             @empty
-                <p class="col-span-2 py-10 text-center text-sm text-[#777777]">Ничего не найдено</p>
+                <div class="col-span-2">
+                    <x-mobile.empty-state :title="$tab === 'cart' && blank($search) ? 'В корзине пока пусто' : 'Ничего не найдено'" :description="$tab === 'cart' && blank($search) ? 'Добавьте нужные товары из каталога.' : 'Попробуйте изменить запрос или выбрать другую категорию.'" />
+                </div>
             @endforelse
         </div>
     </section>
@@ -662,6 +697,15 @@ new class extends Component
             <span wire:loading.remove wire:target="submit">Отправить заявку</span><span wire:loading wire:target="submit">Отправляем…</span>
         </button>
     </x-mobile.page-action-bar>
+
+    <x-mobile.bottom-sheet title="Фильтры" ref="inventoryFilters" wire:ignore.self>
+        <div class="mb-3 text-[14px] font-medium text-[#777777]">Сортировка</div>
+        <x-mobile.segmented-tabs :options="['default' => 'По умолчанию', 'name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А']"
+            :selected="$sort" model="sort" label="Порядок товаров" />
+        <x-slot:footer>
+            <button type="button" data-sheet-close class="tris-mobile-press h-11 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
+        </x-slot:footer>
+    </x-mobile.bottom-sheet>
 
     <style>
         .tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
