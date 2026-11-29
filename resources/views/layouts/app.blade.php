@@ -1,7 +1,7 @@
 @php
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
-    $trisSwipeRoot = request()->routeIs('page-home.instructions', 'page-home', 'page-applications', 'page-checks');
+    $trisSwipeRoot = request()->routeIs('page-home.instructions', 'page-home', 'page-applications', 'page-checks', 'page-menu');
     $rolePreview = app(\App\Services\RolePreviewContext::class);
     $previewRoleLabel = match ($rolePreview->previewRole()) {
         'supervisor' => 'Супервайзер',
