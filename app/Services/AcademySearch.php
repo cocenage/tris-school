@@ -79,6 +79,50 @@ final class AcademySearch
         return $rows;
     }
 
+    private function visibleApartments(User $user): Builder
+    {
+        return app(ApartmentAccessService::class)->visibleQuery($user)
+            ->when(!$user->isAdmin(), fn ($q) => $q->where('information_status', 'published'));
+    }
+
+    private function visibleEmployees(): Builder
+    {
+        return User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor']);
+    }
+
+    /**
+     * Preview counts and images are never derived from real records when
+     * an administrator is impersonating the UI of another role.
+     */
+    public function directoryCards(User $user): array
+    {
+        abort_unless($user->isApproved(), 403);
+
+        $cards = collect($this->directories($user))
+            ->whereIn('title', ['Пользователи', 'Квартиры'])->values();
+
+        if ($this->preview()) {
+            return $cards->map(fn ($item) => $item + ['count' => null, 'photos' => []])->all();
+        }
+
+        return $cards->map(function ($item) use ($user) {
+            if ($item['title'] === 'Пользователи') {
+                $query = $this->visibleEmployees();
+                $photos = (clone $query)
+                    ->where(fn ($q) => $q->whereNotNull('telegram_avatar_path')->orWhereNotNull('telegram_photo_url'))
+                    ->orderBy('id')->limit(3)->get(['id', 'telegram_avatar_path', 'telegram_photo_url'])
+                    ->map(fn ($employee) => $employee->avatar_url)->filter()->values()->all();
+            } else {
+                $query = $this->visibleApartments($user);
+                $photos = (clone $query)->whereNotNull('image')->where('image', '<>', '')
+                    ->orderBy('id')->limit(3)->pluck('image')
+                    ->map(fn ($path) => Storage::disk('public')->url($path))->all();
+            }
+
+            return $item + ['count' => $query->count(), 'photos' => $photos];
+        })->all();
+    }
+
     private function item(string $title, string $subtitle, string $route, array $params, string $icon, array $extra = []): array
     {
         return ['title' => $title, 'subtitle' => $subtitle, 'url' => route($route, $params), 'icon' => $icon] + $extra;
@@ -121,8 +165,7 @@ final class AcademySearch
             $add('actions', 'Действия', collect($actions)->filter(fn ($row) => $matches($row['title'], $row['subtitle'])));
             // Match the listing's actual apartment permissions. Do not query real
             // apartment/staff/request/control records during role preview.
-            $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)
-                ->when(!$user->isAdmin(), fn ($q) => $q->where('information_status', 'published'));
+            $visibleApartments = $this->visibleApartments($user);
             $apartments = (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'image'])
                 ->filter(fn ($a) => $matches($a->name, $a->code, $a->address));
             $add('apartments', 'Квартиры', $apartments->map(fn ($a) => $this->item($a->name, $a->address ?? '', 'page-apartments.show', [$a], 'home-modern', [
@@ -145,9 +188,9 @@ final class AcademySearch
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->canViewAllStaffActivity()) {
-                $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->orderBy('name')->get(['id', 'name', 'role'])
+                $employees = $this->visibleEmployees()->orderBy('name')->get(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'])
                     ->filter(fn ($u) => $matches($u->name));
-                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, $u->role === 'supervisor' ? 'Супервайзер' : 'Клинер', 'page-profile.employee-history', [$u], 'user-circle')));
+                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, $u->role === 'supervisor' ? 'Супервайзер' : 'Клинер', 'page-profile.employee-history', [$u], 'user-circle', ['image' => $u->avatar_url])));
             }
         }
 
