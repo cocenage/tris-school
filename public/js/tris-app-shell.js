@@ -8,37 +8,61 @@
     let pendingPage = null;
     let mountedMain = null;
     const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pageDepth = path => path.split('/').filter(Boolean).length;
     function pageState() {
-        const shell = document.querySelector('.tris-app-shell');
-        const active = shell?.querySelector('.tris-dock [aria-current=page]');
-        const items = [...(shell?.querySelectorAll('[data-dock-route]') || [])];
-        return shell ? {path:location.pathname, index:items.indexOf(active), section:active?.getAttribute('aria-label')} : null;
+        return document.querySelector('.tris-app-shell') ? {path:location.pathname} : null;
     }
-    function transitionDirection(from, to, history) {
-        if (from.index >= 0 && to.index >= 0 && from.index !== to.index) return to.index > from.index ? 1 : -1;
-        if (pageDepth(from.path) !== pageDepth(to.path)) return pageDepth(to.path) > pageDepth(from.path) ? 1 : -1;
-        return history ? -1 : 1;
+
+    // Reveal the incoming content without changing its layout or stacking context.
+    // In particular, fixed page actions, native dialogs and the dock remain stable.
+    // Livewire owns the swap; never hold up the request for an exit animation.
+    let pageReveal = null;
+    function clearPageReveal() {
+        if (!pageReveal) return;
+        const {veil, animation} = pageReveal;
+        pageReveal = null;
+        animation.cancel();
+        veil.remove();
+    }
+    function revealPage(shell, main) {
+        clearPageReveal();
+        if (reducedMotion() || typeof main.animate !== 'function') return;
+        const bounds = main.getBoundingClientRect();
+        const shellBounds = shell.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        const veil = document.createElement('div');
+        veil.className = 'tris-page-reveal';
+        veil.setAttribute('aria-hidden', 'true');
+        Object.assign(veil.style, {
+            top: (bounds.top - shellBounds.top) + 'px',
+            left: (bounds.left - shellBounds.left) + 'px',
+            width: bounds.width + 'px',
+            height: bounds.height + 'px',
+            backgroundColor: getComputedStyle(main).backgroundColor
+        });
+        shell.appendChild(veil);
+        const animation = veil.animate([
+            {opacity:.58, offset:0},
+            {opacity:.18, offset:.44},
+            {opacity:0, offset:1}
+        ], {duration:210, easing:'cubic-bezier(.22,.61,.36,1)', fill:'both'});
+        pageReveal = {veil, animation};
+        const clean = () => {
+            veil.remove();
+            if (pageReveal?.animation === animation) pageReveal = null;
+        };
+        animation.finished.then(clean, clean);
     }
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
-        if (!main) { dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
+        if (!main) { clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
         if (main === mountedMain) return;
         dispose();
         mountedMain = main;
         const currentPage = pageState();
         const from = pendingPage?.from || previousPage;
-        if (pendingPage && from && currentPage && from.path !== currentPage.path && !reducedMotion()) {
-            const direction = transitionDirection(from, currentPage, pendingPage.history);
-            // Animate layout margins rather than transform: fixed page actions
-            // and overlays must keep their viewport containing block.
-            if (typeof main.animate === 'function') {
-                main.animate([
-                    {marginLeft: direction * 14 + 'px', marginRight: -direction * 14 + 'px', opacity: .78},
-                    {marginLeft: '0px', marginRight: '0px', opacity: 1}
-                ], {duration: 180, easing: 'cubic-bezier(.16,1,.3,1)'});
-            }
+        if (pendingPage && from && currentPage && from.path !== currentPage.path) {
+            revealPage(shell, main);
         }
         previousPage = currentPage;
         pendingPage = null;
@@ -125,12 +149,12 @@
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
-        pendingPage = {from:previousPage || pendingPage?.from || pageState(), history:!!pendingPage?.history};
+        pendingPage = {from:previousPage || pendingPage?.from || pageState()};
+        clearPageReveal();
         dispose(); mountedMain = null;
     });
-    document.addEventListener('livewire:navigate', event => {
-        // Record history direction, but never cancel or delay Livewire navigation.
-        pendingPage = {from:previousPage || pageState(), history:!!event.detail?.history};
+    document.addEventListener('livewire:navigate', () => {
+        pendingPage = {from:previousPage || pageState()};
     });
     document.addEventListener('livewire:navigated',mount);
 })();
