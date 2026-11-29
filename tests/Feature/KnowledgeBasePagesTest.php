@@ -1,0 +1,80 @@
+<?php
+
+use App\Models\Instruction;
+use App\Models\InstructionCategory;
+use App\Models\User;
+use App\Services\UserApplicationBadgeService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+beforeEach(function (): void {
+    config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+    DB::purge('sqlite');
+
+    Schema::create('users', fn (Blueprint $table) => $table->id());
+    foreach ([
+        '2026_04_27_033156_create_instruction_categories_table.php',
+        '2026_04_27_033240_create_instructions_table.php',
+        '2026_05_21_104841_add_telegram_keywords_to_instructions_table.php',
+        '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
+    ] as $migration) {
+        (require database_path('migrations/'.$migration))->up();
+    }
+
+    $this->rootCategory = InstructionCategory::create(['title' => 'Стандарты уборки', 'slug' => 'standards']);
+    $this->childCategory = InstructionCategory::create(['title' => 'Кухня', 'slug' => 'kitchen', 'parent_id' => $this->rootCategory->id]);
+    $this->article = Instruction::create([
+        'title' => 'Очистка духовки',
+        'slug' => 'oven',
+        'status' => 'published',
+        'is_public' => true,
+        'instruction_category_id' => $this->childCategory->id,
+        'telegram_keywords' => 'конфорка,плита',
+        'blocks' => [['type' => 'text', 'data' => ['title' => 'Подготовка', 'content' => '<p>Съёмный противень.</p>']]],
+    ]);
+    Instruction::create([
+        'title' => 'Скрытый черновик',
+        'slug' => 'hidden-draft',
+        'status' => 'draft',
+        'instruction_category_id' => $this->childCategory->id,
+    ]);
+    $reader = new User(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $reader->id = 1;
+    $this->actingAs($reader);
+    $this->mock(UserApplicationBadgeService::class)->shouldReceive('label')->andReturnNull();
+    $this->withoutVite();
+});
+
+afterEach(function (): void {
+    DB::purge('sqlite');
+});
+
+it('shows a root collection with articles from its active subcategories', function (): void {
+    $this->get(route('page-home.instructions'))->assertOk()
+        ->assertSee('Стандарты уборки')->assertSee('Записей: 1')
+        ->assertSee(route('page-home.instructions.category', 'standards'), false)
+        ->assertDontSee('Скрытый черновик');
+});
+
+it('opens the category and its article without changing the existing article slug', function (): void {
+    $this->get(route('page-home.instructions.category', ['categorySlug' => 'standards', 'tab' => 'kitchen']))
+        ->assertOk()->assertSee('Кухня')->assertSee('Очистка духовки')
+        ->assertDontSee('Скрытый черновик');
+    $this->get(route('page-home.instructions.single', 'oven'))
+        ->assertOk()->assertSee('Подготовка')->assertSee('Съёмный противень');
+});
+
+it('excludes articles under inactive parent categories from the library and direct routes', function (): void {
+    $this->rootCategory->update(['is_active' => false]);
+    $this->get(route('page-home.instructions'))->assertOk()->assertDontSee('Очистка духовки');
+    $this->get(route('page-home.instructions.category', 'standards'))->assertNotFound();
+    $this->get(route('page-home.instructions.single', 'oven'))->assertNotFound();
+});
+
+it('finds an article using existing search keywords and document content', function (): void {
+    foreach (['конфорка', 'противень'] as $query) {
+        $this->get(route('page-home.instructions', ['q' => $query]))
+            ->assertOk()->assertSee('Очистка духовки');
+    }
+});
