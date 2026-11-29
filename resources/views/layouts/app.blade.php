@@ -1,7 +1,6 @@
 @php
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
-    $trisSwipeRoot = request()->routeIs('page-home.instructions', 'page-home', 'page-applications', 'page-checks', 'page-menu');
     $rolePreview = app(\App\Services\RolePreviewContext::class);
     $previewRoleLabel = match ($rolePreview->previewRole()) {
         'supervisor' => 'Супервайзер',
@@ -22,7 +21,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
     @if($trisMobileShell)
-        <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
     @endif
     <x-ui.page-link-runtime />
     @include('mobile.push-bridge')
@@ -77,7 +76,7 @@
             <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
         </div>
 
-    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" data-page-swipe="{{ $trisSwipeRoot ? 'true' : 'false' }}" @endif>
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" @endif>
 
         <header class="relative shrink-0">
             @if(auth()->user()?->isApproved() && ! $trisMobileShell)
@@ -146,7 +145,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
     @livewireScripts
     @if($trisMobileShell)
-        <script src="{{ asset('js/tris-app-shell.js') }}" defer data-navigate-once></script>
+        <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
     @endif
 
         <script>
