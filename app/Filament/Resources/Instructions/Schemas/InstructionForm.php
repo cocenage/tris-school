@@ -10,6 +10,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -38,17 +39,24 @@ class InstructionForm
                                             ->label('Заголовок')
                                             ->required()
                                             ->live(onBlur: true)
-                                            ->afterStateUpdated(fn ($state, callable $set) => $set('slug', Str::slug($state))),
+                                            ->afterStateUpdated(function ($state, callable $set, string $operation): void {
+                                                if ($operation === 'create') {
+                                                    $set('slug', Str::slug((string) $state));
+                                                }
+                                            }),
 
                                         TextInput::make('slug')
                                             ->label('Slug')
                                             ->required()
-                                            ->unique(ignoreRecord: true),
+                                            ->unique(ignoreRecord: true)
+                                            ->disabledOn('edit'),
                                     ]),
 
-                                    Textarea::make('telegram_keywords')
-                                        ->label('Ключевые слова')
-                                        ->rows(3)
+                                    TagsInput::make('telegram_keywords')
+                                        ->label('Поисковые слова')
+                                        ->separator(',')
+                                        ->placeholder('Введите слово или фразу')
+                                        ->helperText('Дополнительные поисковые слова для базы знаний и Telegram. Нажмите Enter, чтобы добавить.')
                                         ->columnSpanFull(),
 
                                     Textarea::make('short_description')
