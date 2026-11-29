@@ -9,16 +9,17 @@
         ? $visual->concat($articles->reject($hasPhoto))->take(4)->values()
         : $articles->take(3)->values();
     $total = $previews->count();
+    $variant = abs(crc32($category->slug)) % 3;
     $rotations = match ($total) {
         1 => [0],
         2 => [-9, 7],
-        3 => [-9, 2, 8],
+        3 => match ($variant) { 0 => [-9, 2, 8], 1 => [7, -5, 3], default => [-5, 0, -8] },
         default => [9, -7, 6, -9],
     };
     $offsets = match ($total) {
         1 => [0],
         2 => [4, -3],
-        3 => [5, -4, 3],
+        3 => match ($variant) { 0 => [5, -4, 3], 1 => [-4, 5, -3], default => [6, -7, 0] },
         default => [5, -3, 3, -5],
     };
 @endphp
@@ -30,7 +31,6 @@
             style="background-image:radial-gradient(circle,#D4D4D4 .8px,transparent .9px);background-size:13px 13px;mask-image:radial-gradient(ellipse,black 30%,transparent 78%)"></div>
         @foreach ($previews as $instruction)
             @php
-                $photo = $hasPhoto($instruction);
                 $width = match ($total) { 1 => 'w-[90px]', 2 => 'w-[86px]', 3 => 'w-[29%] max-w-[86px]', default => 'w-[25%] max-w-[78px]' };
             @endphp
             <div class="relative {{ $width }} {{ $total === 1 ? 'h-[112px]' : 'h-[104px]' }} {{ $total > 1 && !$loop->first ? '-ml-1' : '' }} shrink-0 overflow-hidden rounded-[10px] border-[2px] border-white bg-white outline outline-1 outline-[#EDEDED]"
