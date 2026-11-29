@@ -1,5 +1,7 @@
 @php
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
+    $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
+    $trisSwipeRoot = request()->routeIs('page-home.instructions', 'page-home', 'page-applications', 'page-checks');
     $rolePreview = app(\App\Services\RolePreviewContext::class);
     $previewRoleLabel = match ($rolePreview->previewRole()) {
         'supervisor' => 'Супервайзер',
@@ -75,10 +77,10 @@
             <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
         </div>
 
-    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}">
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" data-page-swipe="{{ $trisSwipeRoot ? 'true' : 'false' }}" @endif>
 
         <header class="relative shrink-0">
-            @if(auth()->user()?->isApproved())
+            @if(auth()->user()?->isApproved() && ! $trisMobileShell)
                 <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
             @endif
             @includeIf('components.partials.⚡header', [
