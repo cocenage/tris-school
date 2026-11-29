@@ -52,18 +52,101 @@
         };
         animation.finished.then(clean, clean);
     }
+
+    // Shared document flights. Snapshot before Livewire swaps the DOM, animate
+    // independent inert copies afterwards. No delay to navigation or fetch.
+    let docSnapshot = null;
+    const docFlights = new Set();
+    function clearDocumentFlights() {
+        for (const flight of [...docFlights]) flight.cancel();
+    }
+    function documentRect(node, reader = false) {
+        const r = node.getBoundingClientRect();
+        const width = reader ? r.width : node.offsetWidth;
+        const height = width * 4 / 3;
+        const angle = reader ? 0 : Number(node.closest('[data-tris-doc-angle]')?.dataset.trisDocAngle || 0);
+        return {width, height, x:r.left + r.width / 2, y:reader ? r.top + height / 2 : r.top + r.height / 2, angle};
+    }
+    function visibleDocument(node, main) {
+        const a = node.getBoundingClientRect(), b = main.getBoundingClientRect();
+        return a.width > 0 && a.height > 0 && a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right;
+    }
+    function captureDocuments() {
+        if (reducedMotion()) return null;
+        const main = document.querySelector('.tris-app-shell > main');
+        if (!main) return null;
+        const reader = main.querySelector('[data-tris-doc-reader]');
+        if (reader) return {reader:{id:reader.dataset.trisDocReader, rect:documentRect(reader,true)}};
+        const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main)).slice(0,18);
+        return {docs:nodes.map(node => ({id:node.dataset.trisDoc, mode:node.dataset.trisDocMode, rect:documentRect(node), copy:node.cloneNode(true)}))};
+    }
+    function flyDocument(shell, copy, from, to, target, kind, index = 0) {
+        if (!from.width || !to.width) return false;
+        const flight = document.createElement('div');
+        flight.className = 'tris-document-flight';
+        flight.setAttribute('aria-hidden','true');
+        flight.inert = true;
+        copy.removeAttribute('data-tris-doc');
+        copy.querySelectorAll('img').forEach(img => img.loading = 'eager');
+        flight.append(copy);
+        const base = kind === 'open' ? from : to;
+        Object.assign(flight.style,{width:base.width+'px',height:base.height+'px',left:(base.x-base.width/2)+'px',top:(base.y-base.height/2)+'px'});
+        const transform = rect => 'translate('+(rect.x-base.x)+'px,'+(rect.y-base.y)+'px) rotate('+rect.angle+'deg) scale('+(rect.width/base.width)+')';
+        // Do not hide the real reader: the enlarged paper crossfades onto it.
+        const oldVisibility = target?.style.visibility;
+        if (target && kind !== 'open') target.style.visibility = 'hidden';
+        shell.append(flight);
+        const frames = kind === 'open'
+            ? [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1,offset:.74},{transform:transform(to),opacity:0}]
+            : [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1}];
+        const animation = flight.animate(frames,{duration:kind === 'open' ? 420 : 340,delay:Math.min(index*18,54),easing:'cubic-bezier(.22,.75,.22,1)',fill:'both'});
+        let done = false;
+        const clean = () => {
+            if (done) return;
+            done = true;
+            flight.remove();
+            if (target && kind !== 'open') target.style.visibility = oldVisibility;
+            docFlights.delete(handle);
+        };
+        const handle = {cancel:()=>{animation.cancel();clean();}};
+        docFlights.add(handle);
+        animation.finished.then(clean,clean);
+        return true;
+    }
+    function revealDocuments(shell, main, snapshot) {
+        if (!snapshot || reducedMotion() || typeof main.animate !== 'function') return false;
+        const reader = main.querySelector('[data-tris-doc-reader]');
+        const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main));
+        if (reader && snapshot.docs) {
+            const source = snapshot.docs.find(doc => doc.mode === 'card' && doc.id === reader.dataset.trisDocReader);
+            return source ? flyDocument(shell,source.copy,source.rect,documentRect(reader,true),null,'open') : false;
+        }
+        if (snapshot.reader) {
+            const target = nodes.find(node=>node.dataset.trisDocMode === 'card' && node.dataset.trisDoc === snapshot.reader.id);
+            if (target) return flyDocument(shell,target.cloneNode(true),snapshot.reader.rect,documentRect(target),target,'close');
+            return false;
+        }
+        let count = 0;
+        for (const source of snapshot.docs || []) {
+            const target = nodes.find(node=>node.dataset.trisDoc === source.id && node.dataset.trisDocMode !== source.mode);
+            if (target && flyDocument(shell,source.copy,source.rect,documentRect(target),target,'sheet',count)) count++;
+        }
+        return count > 0;
+    }
+
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
-        if (!main) { clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
+        if (!main) { clearDocumentFlights(); docSnapshot = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
         if (main === mountedMain) return;
         dispose();
         mountedMain = main;
         const currentPage = pageState();
         const from = pendingPage?.from || previousPage;
         if (pendingPage && from && currentPage && from.path !== currentPage.path) {
-            revealPage(shell, main);
+            if (!revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
         }
+        docSnapshot = null;
         previousPage = currentPage;
         pendingPage = null;
         const controller = new AbortController();
@@ -150,6 +233,8 @@
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
         pendingPage = {from:previousPage || pendingPage?.from || pageState()};
+        clearDocumentFlights();
+        docSnapshot = captureDocuments();
         clearPageReveal();
         dispose(); mountedMain = null;
     });
