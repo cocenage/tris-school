@@ -53,103 +53,132 @@
         animation.finished.then(clean, clean);
     }
 
-    // Shared document flights. Snapshot before Livewire swaps the DOM, animate
-    // independent inert copies afterwards. No delay to navigation or fetch.
+    // Only a single article opens as a shared surface. Collection/category
+    // navigation keeps the normal page reveal, regardless of preview count.
     let docSnapshot = null;
-    const docFlights = new Set();
+    let docReturn = null;
+    let docMotion = null;
+    const docEasing = 'cubic-bezier(.22,.75,.22,1)';
     function clearDocumentFlights() {
-        for (const flight of [...docFlights]) flight.cancel();
+        docMotion?.cancel();
+        docMotion = null;
     }
-    function documentRect(node, reader = false) {
+    function bounds(node) {
         const r = node.getBoundingClientRect();
-        if (reader) {
-            const title = node.querySelector('h1');
-            if (title) {
-                const heading = title.getBoundingClientRect();
-                const size = parseFloat(getComputedStyle(title).fontSize);
-                const width = Math.min(r.width, size / .09);
-                const height = width * 4 / 3;
-                return {width, height, x:heading.left + width * .425, y:heading.top - width * .075 + height / 2, angle:0};
-            }
-        }
-        const width = reader ? r.width : node.offsetWidth;
-        const height = width * 4 / 3;
-        const angle = reader ? 0 : Number(node.closest('[data-tris-doc-angle]')?.dataset.trisDocAngle || 0);
-        return {width, height, x:r.left + r.width / 2, y:reader ? r.top + height / 2 : r.top + r.height / 2, angle};
+        return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height};
     }
     function visibleDocument(node, main) {
-        const a = node.getBoundingClientRect(), b = main.getBoundingClientRect();
+        const a = bounds(node), b = bounds(main);
         return a.width > 0 && a.height > 0 && a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right;
+    }
+    function titleGeometry(node) {
+        if (!node) return null;
+        const r = bounds(node);
+        const size = parseFloat(getComputedStyle(node).fontSize);
+        return r.width && size ? {left:r.left,top:r.top,size} : null;
     }
     function captureDocuments() {
         if (reducedMotion()) return null;
         const main = document.querySelector('.tris-app-shell > main');
         if (!main) return null;
         const reader = main.querySelector('[data-tris-doc-reader]');
-        if (reader) return visibleDocument(reader.querySelector('h1') || reader, main) ? {reader:{id:reader.dataset.trisDocReader, rect:documentRect(reader,true)}} : null;
-        const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main)).slice(0,18);
-        return {docs:nodes.map(node => ({id:node.dataset.trisDoc, mode:node.dataset.trisDocMode, rect:documentRect(node), copy:node.cloneNode(true)}))};
+        if (reader) {
+            const title = reader.querySelector('h1');
+            return title && visibleDocument(title,main) ? {reader:{id:reader.dataset.trisDocReader,title:titleGeometry(title)}} : null;
+        }
+        const nodes = [...main.querySelectorAll('[data-tris-doc-mode="card"]')].filter(node => visibleDocument(node,main));
+        return nodes.length ? {path:location.pathname+location.search,scrollTop:main.scrollTop,docs:nodes.map(node => ({
+            id:node.dataset.trisDoc, rect:bounds(node), title:titleGeometry(node.querySelector('.tris-document-title'))
+        }))} : null;
     }
-    function flyDocument(shell, copy, from, to, target, kind, index = 0) {
-        if (!from.width || !to.width) return false;
+    function trackMotion(animations, cleanup) {
+        let done = false;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            animations.forEach(animation => animation.cancel());
+            cleanup();
+            if (docMotion === handle) docMotion = null;
+        };
+        const handle = {cancel:finish};
+        docMotion = handle;
+        Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
+        return true;
+    }
+    function openDocument(shell, main, reader, source) {
+        const viewport = bounds(main), article = bounds(reader);
+        const title = titleGeometry(reader.querySelector('h1'));
+        if (!source.title || !title || !viewport.width || !viewport.height) return false;
+        const scale = source.title.size / title.size;
+        if (!(scale > .12 && scale < 1.05)) return false;
+        const x = source.title.left - article.left - (title.left-article.left)*scale;
+        const y = source.title.top - article.top - (title.top-article.top)*scale;
+        const r = source.rect;
+        const clip = 'inset('+Math.max(0,r.top-viewport.top)+'px '+Math.max(0,viewport.right-r.right)+'px '+Math.max(0,viewport.bottom-r.bottom)+'px '+Math.max(0,r.left-viewport.left)+'px round '+Math.round(r.width*.08)+'px)';
+        const backdrop = document.createElement('div');
+        backdrop.className = 'tris-document-backdrop';
+        backdrop.setAttribute('aria-hidden','true');
+        const sr = bounds(shell);
+        Object.assign(backdrop.style,{left:(viewport.left-sr.left)+'px',top:(viewport.top-sr.top)+'px',width:viewport.width+'px',height:viewport.height+'px'});
+        shell.insertBefore(backdrop,main);
+        const oldBackground = shell.style.backgroundColor;
+        shell.style.backgroundColor = '#F5F5F5';
+        const options = {duration:360,easing:docEasing,fill:'both'};
+        const animations = [
+            main.animate([{clipPath:clip},{clipPath:'inset(0px 0px 0px 0px round 0px)'}],options),
+            reader.animate([{transformOrigin:'top left',transform:'translate('+x+'px,'+y+'px) scale('+scale+')'},{transformOrigin:'top left',transform:'none'}],options)
+        ];
+        return trackMotion(animations,()=>{backdrop.remove();shell.style.backgroundColor=oldBackground;});
+    }
+    function closeDocument(shell, main, target, source) {
+        const dest = bounds(target), title = titleGeometry(target.querySelector('.tris-document-title'));
+        if (!source.title || !title || !dest.width) return false;
+        const scale = source.title.size/title.size;
+        if (!(scale > .95 && scale < 6)) return false;
+        const left = source.title.left-(title.left-dest.left)*scale;
+        const top = source.title.top-(title.top-dest.top)*scale;
         const flight = document.createElement('div');
         flight.className = 'tris-document-flight';
         flight.setAttribute('aria-hidden','true');
         flight.inert = true;
+        const copy = target.cloneNode(true);
         copy.removeAttribute('data-tris-doc');
-        copy.querySelectorAll('img').forEach(img => img.loading = 'eager');
+        copy.querySelectorAll('img').forEach(img => img.loading='eager');
         flight.append(copy);
-        const base = kind === 'open' ? from : to;
-        Object.assign(flight.style,{width:base.width+'px',height:base.height+'px',left:(base.x-base.width/2)+'px',top:(base.y-base.height/2)+'px'});
-        const transform = rect => 'translate('+(rect.x-base.x)+'px,'+(rect.y-base.y)+'px) rotate('+rect.angle+'deg) scale('+(rect.width/base.width)+')';
-        // Do not hide the real reader: the enlarged paper crossfades onto it.
-        const oldVisibility = target?.style.visibility;
-        if (target && kind !== 'open') target.style.visibility = 'hidden';
+        Object.assign(flight.style,{left:dest.left+'px',top:dest.top+'px',width:dest.width+'px',height:dest.height+'px',transformOrigin:'top left'});
+        const oldVisibility = target.style.visibility;
+        target.style.visibility = 'hidden';
         shell.append(flight);
-        const frames = kind === 'open'
-            ? [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1,offset:.74},{transform:transform(to),opacity:0}]
-            : [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1}];
-        const animation = flight.animate(frames,{duration:kind === 'open' ? 420 : 340,delay:Math.min(index*18,54),easing:'cubic-bezier(.22,.75,.22,1)',fill:'both'});
-        const readerReveal = kind === 'open' && target ? target.animate([{opacity:0},{opacity:0,offset:.55},{opacity:1}],{duration:420,easing:'linear',fill:'both'}) : null;
-        let done = false;
-        const clean = () => {
-            if (done) return;
-            done = true;
-            flight.remove();
-            readerReveal?.cancel();
-            if (target && kind !== 'open') target.style.visibility = oldVisibility;
-            docFlights.delete(handle);
-        };
-        const handle = {cancel:()=>{animation.cancel();clean();}};
-        docFlights.add(handle);
-        animation.finished.then(clean,clean);
-        return true;
+        const options = {duration:320,easing:docEasing,fill:'both'};
+        const animations = [
+            flight.animate([{transform:'translate('+(left-dest.left)+'px,'+(top-dest.top)+'px) scale('+scale+')'},{transform:'none'}],options),
+            main.animate([{opacity:.3},{opacity:1}],{duration:320,easing:'ease-out',fill:'both'})
+        ];
+        return trackMotion(animations,()=>{flight.remove();target.style.visibility=oldVisibility;});
     }
     function revealDocuments(shell, main, snapshot) {
         if (!snapshot || reducedMotion() || typeof main.animate !== 'function') return false;
         const reader = main.querySelector('[data-tris-doc-reader]');
-        const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main));
         if (reader && snapshot.docs) {
-            const source = snapshot.docs.find(doc => doc.mode === 'card' && doc.id === reader.dataset.trisDocReader);
-            return source ? flyDocument(shell,source.copy,source.rect,documentRect(reader,true),reader,'open') : false;
+            const source = snapshot.docs.find(doc => doc.id === reader.dataset.trisDocReader);
+            if (source) {
+                docReturn = {id:source.id,path:snapshot.path,scrollTop:snapshot.scrollTop};
+                return openDocument(shell,main,reader,source);
+            }
         }
         if (snapshot.reader) {
-            const target = nodes.find(node=>node.dataset.trisDocMode === 'card' && node.dataset.trisDoc === snapshot.reader.id);
-            if (target) return flyDocument(shell,target.cloneNode(true),snapshot.reader.rect,documentRect(target),target,'close');
-            return false;
+            if (docReturn?.id === snapshot.reader.id && docReturn.path === location.pathname+location.search) main.scrollTop=docReturn.scrollTop;
+            const target = [...main.querySelectorAll('[data-tris-doc-mode="card"]')].find(node=>node.dataset.trisDoc === snapshot.reader.id && visibleDocument(node,main));
+            docReturn = null;
+            if (target) return closeDocument(shell,main,target,snapshot.reader);
         }
-        let count = 0;
-        for (const source of snapshot.docs || []) {
-            const target = nodes.find(node=>node.dataset.trisDoc === source.id && node.dataset.trisDocMode !== source.mode);
-            if (target && flyDocument(shell,source.copy,source.rect,documentRect(target),target,'sheet',count)) count++;
-        }
-        return count > 0;
+        return false;
     }
 
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
-        if (!main) { clearDocumentFlights(); docSnapshot = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
+        if (!main) { clearDocumentFlights(); docSnapshot = null; docReturn = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
         if (main === mountedMain) return;
         dispose();
         mountedMain = main;
