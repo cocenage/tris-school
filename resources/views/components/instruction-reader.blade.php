@@ -1,10 +1,5 @@
 @props(['instruction'])
 @php
-    $toc = collect($instruction->blocks ?? [])->map(function ($block, $index) {
-        $title = trim($block['data']['title'] ?? '');
-        return $title && in_array($block['type'] ?? null, ['text', 'hero', 'steps', 'checklist', 'tips', 'faq', 'links'])
-            ? ['id' => 'section-'.$index, 'title' => $title] : null;
-    })->filter()->values()->all();
     $imageUrl = function ($image) {
         if (is_array($image)) {
             $image = collect($image)->first();
@@ -14,13 +9,64 @@
 @endphp
 <x-ui.protected-content>
 <section
-    x-data="{ imageOpen: false, imageSrc: '', imageAlt: '' }"
-    class="instruction-reader bg-white px-4 py-5 sm:px-5"
+    x-data="{
+        imageOpen: false, imageSrc: '', imageAlt: '', toc: [], active: '', tocOpen: false, scrollRoot: null, onScroll: null,
+        init() {
+            this.$nextTick(() => {
+                this.scrollRoot = this.$el.closest('main');
+                this.toc = Array.from(this.$el.querySelectorAll('.article-body h2')).map((heading, index) => {
+                    const section = heading.closest('.article-section');
+                    const id = heading.id || (section && section.querySelector('h2') === heading ? section.id : 'article-heading-' + index);
+                    if (!heading.id && (!section || section.id !== id)) heading.id = id;
+                    return { id, title: heading.textContent.trim() };
+                }).filter(item => item.title && item.id);
+                this.onScroll = () => this.syncToc();
+                (this.scrollRoot || window).addEventListener('scroll', this.onScroll, { passive: true });
+                this.syncToc();
+                if (location.hash) {
+                    const id = location.hash.slice(1);
+                    if (this.toc.some(item => item.id === id)) this.goTo(id, false);
+                }
+            });
+        },
+        destroy() { if (this.onScroll) (this.scrollRoot || window).removeEventListener('scroll', this.onScroll); },
+        syncToc() {
+            if (!this.toc.length) return;
+            const line = (this.scrollRoot?.getBoundingClientRect().top || 0) + 76;
+            let current = this.toc[0].id;
+            for (const item of this.toc) {
+                const node = document.getElementById(item.id);
+                if (node && node.getBoundingClientRect().top <= line) current = item.id;
+            }
+            if (this.active === current) return;
+            this.active = current;
+            this.$nextTick(() => {
+                const tab = Array.from(this.$refs.tabs?.children || []).find(node => node.dataset.section === current);
+                if (tab) this.$refs.tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - this.$refs.tabs.offsetLeft - 20), behavior: 'instant' });
+            });
+        },
+        goTo(id, smooth = true) {
+            this.tocOpen = false;
+            const node = document.getElementById(id);
+            if (!node) return;
+            const behavior = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
+            if (this.scrollRoot) {
+                this.scrollRoot.scrollTo({ top: this.scrollRoot.scrollTop + node.getBoundingClientRect().top - this.scrollRoot.getBoundingClientRect().top - 64, behavior });
+            } else { node.scrollIntoView({ behavior, block: 'start' }); }
+            this.active = id;
+        }
+    }"
+    @tris:article-contents.window="if (toc.length) { tocOpen = !tocOpen; if (tocOpen) $refs.tocPanel.scrollIntoView({ block: 'nearest' }) }"
+    @keydown.escape.window="tocOpen = false"
+    class="instruction-reader bg-white px-5 pt-7 pb-5"
 >
-    <article class="mx-auto w-full max-w-[768px] pb-8">
+    <article class="mx-auto w-full max-w-[640px] pb-8">
         <header>
+            @if ($instruction->instruction_category_id && $instruction->category)
+                <p class="mb-2 text-[13px] text-[#858585]">{{ $instruction->category->parent?->title ? $instruction->category->parent->title.' / ' : '' }}{{ $instruction->category->title }}</p>
+            @endif
             @if ($instruction->updated_at)
-                <div class="mb-[18px] text-[15px] leading-none text-[#4B5563]">
+                <div class="mb-3 text-[12px] leading-[18px] text-[#858585]">
                     Обновлено {{ $instruction->updated_at->translatedFormat('j F, Y') }}
                 </div>
             @endif
@@ -36,6 +82,19 @@
             @endif
         </header>
 
+        <div class="article-toc-mobile" x-show="toc.length > 1 || tocOpen" x-cloak data-article-toc>
+            <nav x-ref="tabs" aria-label="Содержание статьи" data-no-page-swipe>
+                <template x-for="item in toc" :key="item.id">
+                    <a :href="'#' + item.id" :data-section="item.id" :aria-current="active === item.id ? 'location' : null" @click.prevent="goTo(item.id)" x-text="item.title"></a>
+                </template>
+            </nav>
+            <div x-ref="tocPanel" x-show="tocOpen" x-cloak class="article-toc-panel">
+                <template x-for="item in toc" :key="item.id">
+                    <button type="button" @click="goTo(item.id)" :class="active === item.id ? 'font-semibold text-[#2A1F1A]' : 'text-[#777777]'" x-text="item.title"></button>
+                </template>
+            </div>
+        </div>
+
         @if ($instruction->cover_image)
             @php
                 $coverUrl = $imageUrl($instruction->cover_image);
@@ -46,26 +105,12 @@
                     <button
                         type="button"
                         class="article-cover-button"
-                        @click="imageOpen = true; imageSrc = '{{ $coverUrl }}'; imageAlt = '{{ e($instruction->title) }}'"
+                        @click="imageOpen = true; imageSrc = @js($coverUrl); imageAlt = @js($instruction->title)"
                     >
                         <img src="{{ $coverUrl }}" alt="{{ $instruction->title }}">
                     </button>
                 </figure>
             @endif
-        @endif
-
-        @if (count($toc))
-            <div class="article-toc-mobile">
-                <div class="article-toc-title">Содержание</div>
-
-                <nav>
-                    @foreach ($toc as $item)
-                        <a href="#{{ $item['id'] }}">
-                            {{ $item['title'] }}
-                        </a>
-                    @endforeach
-                </nav>
-            </div>
         @endif
 
         <main class="article-body">
@@ -198,7 +243,7 @@
                             <button
                                 type="button"
                                 class="article-image-frame"
-                                @click="imageOpen = true; imageSrc = '{{ $imageUrl }}'; imageAlt = '{{ e($data['caption'] ?? $instruction->title) }}'"
+                                @click="imageOpen = true; imageSrc = @js($imageUrl); imageAlt = @js($data['caption'] ?? $instruction->title)"
                             >
                                 <img
                                     src="{{ $imageUrl }}"
@@ -284,14 +329,12 @@
         display: none !important;
     }
 
-    html {
-        scroll-behavior: smooth;
-    }
+    .instruction-reader { color: #2A1F1A; }
 
     .article-title {
-        color: #111827;
-        font-size: 26px;
-        line-height: 1.25;
+        color: #2A1F1A;
+        font-size: 32px;
+        line-height: 38px;
         font-weight: 600;
         letter-spacing: -0.025em;
         overflow-wrap: anywhere;
@@ -301,7 +344,7 @@
         margin-top: 12px;
         color: #4b5563;
         font-size: 16px;
-        line-height: 1.6;
+        line-height: 26px;
         letter-spacing: 0;
         overflow-wrap: anywhere;
     }
@@ -329,47 +372,55 @@
         object-fit: contain;
     }
 
+    /* The protected wrapper previously clipped sticky descendants. */
+    div:has(> .protected-content-area > .instruction-reader) { overflow: visible; }
     .article-toc-mobile {
-        margin-top: 28px;
-        color: #374151;
+        position: sticky;
+        top: 0;
+        z-index: 15;
+        margin: 22px -20px 20px;
+        background: rgba(255,255,255,.96);
+        border-bottom: 1px solid #eeeeee;
+        backdrop-filter: blur(10px);
     }
-
-    .article-toc-title {
-        margin-bottom: 10px;
-        color: #111827;
-        font-size: 16px;
-        line-height: 1.4;
-        font-weight: 600;
-    }
-
     .article-toc-mobile nav {
-        display: grid;
-        gap: 8px;
+        position: relative;
+        display: flex;
+        gap: 22px;
+        padding: 12px 20px;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
-
     .article-toc-mobile a {
-        color: #374151;
-        font-size: 15px;
-        line-height: 1.5;
-        text-decoration: underline;
-        text-decoration-color: #d1d5db;
-        text-underline-offset: 3px;
-        overflow-wrap: anywhere;
+        flex: none;
+        max-width: 75vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #999;
+        font-size: 20px;
+        line-height: 26px;
+        font-weight: 600;
+        text-decoration: none;
     }
+    .article-toc-mobile a[aria-current="location"] { color: #2A1F1A; }
+    .article-toc-panel { display: grid; gap: 4px; max-height: 45vh; overflow-y: auto; padding: 8px 20px 16px; }
+    .article-toc-panel button { text-align: left; min-height: 44px; font-size: 15px; }
+    .article-body { margin-top: 22px; }
 
     .article-body,
     .article-content {
-        color: #1f2937;
+        color: #2A1F1A;
         font-size: 16px;
-        line-height: 1.6;
+        line-height: 26px;
         letter-spacing: 0;
         overflow-wrap: anywhere;
         word-break: normal;
     }
 
     .article-section {
-        margin-bottom: 30px;
-        scroll-margin-top: 20px;
+        margin-bottom: 24px;
+        scroll-margin-top: 68px;
     }
 
     .article-section:has(.article-no-title) {
@@ -379,7 +430,7 @@
     .article-body h1,
     .article-content h1 {
         margin: 24px 0 12px;
-        color: #111827;
+        color: #2A1F1A;
         font-size: 26px;
         line-height: 1.3;
         font-weight: 600;
@@ -390,9 +441,9 @@
     .article-body h2,
     .article-content h2 {
         margin: 0 0 12px;
-        color: #111827;
-        font-size: 21px;
-        line-height: 1.35;
+        color: #2A1F1A;
+        font-size: 24px;
+        line-height: 30px;
         font-weight: 600;
         letter-spacing: -0.015em;
         overflow-wrap: anywhere;
@@ -401,9 +452,9 @@
     .article-body h3,
     .article-content h3 {
         margin: 22px 0 8px;
-        color: #111827;
-        font-size: 18px;
-        line-height: 1.4;
+        color: #2A1F1A;
+        font-size: 20px;
+        line-height: 26px;
         font-weight: 600;
         letter-spacing: -0.01em;
         overflow-wrap: anywhere;
@@ -412,7 +463,7 @@
     .article-body h4,
     .article-content h4 {
         margin: 18px 0 8px;
-        color: #111827;
+        color: #2A1F1A;
         font-size: 16px;
         line-height: 1.5;
         font-weight: 600;
@@ -456,7 +507,7 @@
 
     .article-intro p {
         font-size: 16px;
-        line-height: 1.6;
+        line-height: 26px;
     }
 
     .article-note {
@@ -464,14 +515,14 @@
         padding: 2px 0 2px 15px;
         border-left: 2px solid #9ca3af;
         font-size: 16px;
-        line-height: 1.6;
+        line-height: 26px;
         color: #374151;
     }
 
     .article-note strong {
         display: block;
         margin-bottom: 4px;
-        color: #111827;
+        color: #2A1F1A;
         font-size: 16px;
         line-height: 1.5;
         font-weight: 600;
@@ -518,7 +569,7 @@
         overflow: hidden;
         padding: 0;
         border: 0;
-        border-radius: 8px;
+        border-radius: 16px;
         background: transparent;
         cursor: pointer;
     }
@@ -530,7 +581,7 @@
         max-height: 620px;
         height: auto;
         object-fit: contain;
-        border-radius: 8px;
+        border-radius: 16px;
     }
 
     .article-image-open {
@@ -571,7 +622,7 @@
     .article-faq summary {
         cursor: pointer;
         list-style: none;
-        color: #111827;
+        color: #2A1F1A;
         font-size: 16px;
         line-height: 1.5;
         font-weight: 600;
@@ -585,7 +636,7 @@
     .article-faq p {
         margin: 10px 0 0;
         font-size: 16px;
-        line-height: 1.6;
+        line-height: 26px;
     }
 
     .article-links {
@@ -655,7 +706,7 @@
 
     @media (max-width: 380px) {
         .article-title {
-            font-size: 25px;
+            font-size: 30px;
         }
 
         .article-body,
