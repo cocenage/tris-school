@@ -1,6 +1,6 @@
-@props(['employee', 'status' => 'unknown', 'role' => null, 'preview' => false])
+@props(['employee', 'status' => 'unknown', 'role' => '', 'preview' => false])
 @php
-    $roleLabel = \App\Services\StaffDirectory::roleLabel($role ?? $employee->role);
+    $roleLabel = \App\Services\StaffDirectory::roleLabel(($role ?? '') ?: $employee->role);
     $city = $preview ? '' : \App\Services\StaffDirectory::city($employee);
     $today = \Carbon\CarbonImmutable::now('Europe/Rome')->startOfDay();
     $started = $preview ? null : $employee->work_started_at;

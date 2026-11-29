@@ -1,4 +1,4 @@
-@props(['summary', 'history' => null', 'antigocciaHistory' => null, 'staff' => true])
+@props(['summary', 'history' => '', 'antigocciaHistory' => '', 'staff' => true])
 @if($staff)
     <div class="mb-3 flex items-baseline justify-between">
         <h2 class="text-[18px] font-semibold tracking-tight">Качество работы</h2>
@@ -29,10 +29,10 @@
             </div>
         </div>
     </div>
-    @if($history)
+    @if(filled($history ?? null))
         <a href="{{ $history }}" wire:navigate class="tris-mobile-card-press mt-3 flex min-h-14 items-center gap-3 rounded-[24px] bg-white p-4 text-[15px] font-medium"><span class="flex-1">История контролей и коучингов</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
     @endif
-    @if($antigocciaHistory)
+    @if(filled($antigocciaHistory ?? null))
         <a href="{{ $antigocciaHistory }}" wire:navigate class="tris-mobile-card-press mt-3 flex min-h-14 items-center gap-3 rounded-[24px] bg-white p-4 text-[15px] font-medium"><span class="flex-1">История Антикапли</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
     @endif
 @else

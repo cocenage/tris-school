@@ -302,7 +302,7 @@ $this->profileRequired = false;
     <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" />
 
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
-        <x-mobile.profile-quality :summary="$summary" :antigoccia-history="$staff ? route('antigoccia.index') : null" :staff="$staff" :history="$staff ? route('page-profile.checks') : null" />
+        <x-mobile.profile-quality :summary="$summary" :antigoccia-history="$staff ? route('antigoccia.index') : ''" :staff="$staff" :history="$staff ? route('page-profile.checks') : ''" />
         @if($canSeeStaffHistory)
             <div class="mt-3 rounded-[24px] bg-white px-4"><x-mobile.profile-link :href="route('page-profile.all-checks')" icon="clipboard-document-check" label="Все контроли" /></div>
         @endif
@@ -325,7 +325,7 @@ $this->profileRequired = false;
 
         <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Рабочие инструменты</h2>
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-            <x-mobile.profile-link :href="route('page-applications')" icon="clipboard-document-list" label="Мои заявки" :badge="$preview ? null : $this->applicationsBadge" />
+            <x-mobile.profile-link :href="route('page-applications')" icon="clipboard-document-list" label="Мои заявки" :badge="$preview ? '' : ($this->applicationsBadge ?? '')" />
             <x-mobile.profile-link :href="route('page-apartments')" icon="home-modern" label="Квартиры" />
             @if(in_array($effectiveUiRole, ['cleaner','supervisor'], true))
                 <x-mobile.profile-link :href="route('page-profile.calendar')" icon="calendar-days" label="Мой календарь" />
