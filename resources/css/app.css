@@ -348,7 +348,7 @@ p {
 .tris-app-shell h1:not(.sr-only, .article-body h1) {
     font-size: 38px;
     line-height: 1.14;
-    padding-block-end: 10px;
+    padding-block-start: 10px;
     overflow-wrap: anywhere;
 }
 .tris-app-shell [data-tris-knowledge-category] h1,
