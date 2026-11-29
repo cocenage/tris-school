@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\ApartmentInformationAttachment;
+use App\Models\ApartmentInformationSection;
 use App\Models\ControlResponse;
 use App\Models\Instruction;
 use App\Models\User;
@@ -119,12 +121,28 @@ final class AcademySearch
             $add('actions', 'Действия', collect($actions)->filter(fn ($row) => $matches($row['title'], $row['subtitle'])));
             // Match the listing's actual apartment permissions. Do not query real
             // apartment/staff/request/control records during role preview.
-            $apartments = app(ApartmentAccessService::class)->visibleQuery($user)
-                ->when(!$user->isAdmin(), fn ($q) => $q->where('information_status', 'published'))
-                ->orderBy('name')->get(['id', 'name', 'code', 'address', 'image'])
+            $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)
+                ->when(!$user->isAdmin(), fn ($q) => $q->where('information_status', 'published'));
+            $apartments = (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'image'])
                 ->filter(fn ($a) => $matches($a->name, $a->code, $a->address));
             $add('apartments', 'Квартиры', $apartments->map(fn ($a) => $this->item($a->name, $a->address ?? '', 'page-apartments.show', [$a], 'home-modern', [
                 'image' => filled($a->image) ? Storage::disk('public')->url($a->image) : null,
+            ])));
+            $sections = ApartmentInformationSection::query()
+                ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
+                ->when(!$user->isAdmin(), fn ($q) => $q->where('is_visible', true))
+                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'title', 'content'])
+                ->filter(fn ($s) => $matches($s->title, $s->content));
+            $add('wiki', 'Информация о квартирах', $sections->map(fn ($s) => $this->item($s->title, $s->apartment?->name ?? 'Квартира', 'page-apartments.show', [$s->apartment_id], 'document-text', ['anchor' => 'section-'.$s->id])));
+            $attachments = ApartmentInformationAttachment::query()
+                ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
+                ->when(!$user->isAdmin(), fn ($q) => $q->where(fn ($q) => $q->whereNull('information_section_id')
+                    ->orWhereHas('section', fn ($q) => $q->where('is_visible', true))))
+                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'information_section_id', 'original_name', 'caption', 'mime_type'])
+                ->filter(fn ($a) => $matches($a->original_name, $a->caption));
+            $add('attachments', 'Вложения', $attachments->map(fn ($a) => $this->item($a->original_name ?: 'Вложение', $a->apartment?->name ?? 'Квартира', 'page-apartments.show', [$a->apartment_id], 'paper-clip', [
+                'anchor' => 'attachment-'.$a->id,
+                'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->canViewAllStaffActivity()) {
                 $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->orderBy('name')->get(['id', 'name', 'role'])
@@ -161,6 +179,6 @@ final class AcademySearch
             $add('controls', 'Контроли', $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, '№ '.$c->id.' · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', ['description' => $c->result_zone_label])));
         }
 
-        return $groups;
+        return array_replace(array_intersect_key(array_flip(['pages', 'actions', 'apartments', 'users', 'instructions', 'wiki', 'requests', 'controls', 'attachments']), $groups), $groups);
     }
 }
