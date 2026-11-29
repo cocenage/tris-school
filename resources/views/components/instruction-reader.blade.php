@@ -1,6 +1,6 @@
 @props(['instruction'])
 @php
-    $imageUrl = function ($image) {
+    $resolveImageUrl = function ($image) {
         if (is_array($image)) {
             $image = collect($image)->first();
         }
@@ -97,7 +97,7 @@
 
         @if ($instruction->cover_image)
             @php
-                $coverUrl = $imageUrl($instruction->cover_image);
+                $coverUrl = $resolveImageUrl($instruction->cover_image);
             @endphp
 
             @if ($coverUrl)
@@ -235,7 +235,7 @@
 
                 @if ($type === 'image' && !empty($data['image']))
                     @php
-                        $imageUrl = $imageUrl($data['image']);
+                        $imageUrl = $resolveImageUrl($data['image']);
                     @endphp
 
                     @if ($imageUrl)
