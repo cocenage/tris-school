@@ -335,3 +335,28 @@ p {
 .tris-app-shell .instruction-reader { font-family: "Manrope", "Akt", sans-serif; }
 .tris-app-shell .instruction-reader .article-title { letter-spacing: -.045em; }
 
+
+
+/* Knowledge has its own editorial heading voice; interface text remains Manrope. */
+.tris-app-shell .tris-mobile-knowledge h1,
+.tris-app-shell .instruction-reader h1.article-title,
+.tris-app-shell .tris-document-title {
+    font-family: Georgia, "Noto Serif", serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -.035em;
+}
+.tris-app-shell [data-tris-knowledge-root] h1 { font-size: 38px; line-height: 1.14; }
+.tris-app-shell [data-tris-knowledge-category] h1,
+.tris-app-shell .instruction-reader h1.article-title { font-size: 36px; line-height: 1.14; }
+/* All actual page headings support the same hold gesture without native selection. */
+.tris-app-shell h1:not(.sr-only):not([data-tris-no-heading-copy]) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: pan-y;
+}
+.tris-app-shell h1[data-tris-heading-held="true"] { opacity: .58; }
+@media (prefers-reduced-motion: no-preference) {
+    .tris-app-shell h1:not(.sr-only) { transition: opacity 120ms ease; }
+}
