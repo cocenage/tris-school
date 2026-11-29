@@ -331,3 +331,7 @@ p {
 .tris-document-fade { position: absolute; pointer-events: none; inset: auto 1px 1px; height: 12%; background: linear-gradient(to bottom, transparent, white 85%); }
 .tris-document-flight { position: fixed; z-index: 29; pointer-events: none; transform-origin: center; will-change: transform, opacity; }
 .tris-document-flight > .tris-document-sheet { width: 100%; height: 100%; }
+/* Keep the opening document and the reader in the same typeface. */
+.tris-app-shell .instruction-reader { font-family: "Manrope", "Akt", sans-serif; }
+.tris-app-shell .instruction-reader .article-title { letter-spacing: -.045em; }
+
