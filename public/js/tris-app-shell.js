@@ -85,83 +85,43 @@
         const scroll = shell.querySelector('.tris-dock-scroll');
         const pills = [...(track?.querySelectorAll('[data-dock-route]') || [])];
         const outgoing = pills.find(item => item.getAttribute('aria-label') === previousSection);
-        const canMove = !!(track && selected && outgoing && outgoing !== selected && !reducedMotion());
         const animations = [];
-        let indicatorFrame = 0;
         const duration = 240;
         const easing = 'cubic-bezier(.22,.61,.36,1)';
-        const setIndicator = (left, width) => {
-            track.style.setProperty('--tris-indicator-x', left + 'px');
-            track.style.setProperty('--tris-indicator-width', width + 'px');
-        };
         const measure = () => {
             pills.forEach(pill => {
                 const label = pill.querySelector('.tris-dock-label');
                 if (!label?.firstElementChild) return;
-                const width = Math.ceil(label.firstElementChild.getBoundingClientRect().width);
-                label.style.setProperty('--tris-label-width', width + 'px');
+                label.style.setProperty('--tris-label-width', Math.ceil(label.firstElementChild.getBoundingClientRect().width) + 'px');
             });
         };
-        const centerSelected = (behavior = 'auto') => {
+        const centerSelected = () => {
             if (!selected || !scroll || scroll.scrollWidth <= scroll.clientWidth) return;
-            const left = Math.max(0, selected.offsetLeft + selected.offsetWidth / 2 - scroll.clientWidth / 2);
-            if (typeof scroll.scrollTo === 'function') scroll.scrollTo({left, behavior});
-            else scroll.scrollLeft = left;
+            scroll.scrollLeft = Math.max(0,selected.offsetLeft + selected.offsetWidth / 2 - scroll.clientWidth / 2);
         };
-        const settleIndicator = () => {
-            if (!track || !selected) return;
-            setIndicator(selected.offsetLeft, selected.offsetWidth);
-            delete track.dataset.indicatorMoving;
-            pills.forEach(pill => delete pill.dataset.indicatorOver);
-            track.dataset.indicatorReady = 'true';
-        };
-        if (track && selected) {
-            measure();
-            if (canMove && typeof selected.animate === 'function') {
-                // Rebuild the outgoing visual state before painting the new SPA page.
-                // A pixel width remains interpolable even when a label starts closed.
-                for (const pill of [outgoing, selected]) {
-                    const label = pill.querySelector('.tris-dock-label');
-                    if (!label?.firstElementChild || typeof label.animate !== 'function') continue;
-                    const full = Math.ceil(label.firstElementChild.getBoundingClientRect().width);
-                    const closed = {width:'0px', marginLeft:'0px', opacity:0};
-                    const opened = {width:full+'px', marginLeft:'5px', opacity:1};
-                    animations.push(label.animate(pill === outgoing ? [opened,closed] : [closed,opened],
-                        {duration,easing,fill:'backwards'}));
-                }
-                track.dataset.indicatorMoving = 'true';
-                track.dataset.indicatorReady = 'true';
-                const start = performance.now();
-                const draw = now => {
-                    const t = Math.max(0, Math.min(1,(now-start)/duration));
-                    // A smooth, non-overshooting slide between the moving capsule bounds.
-                    const progress = 1-Math.pow(1-t,3);
-                    const left = outgoing.offsetLeft + (selected.offsetLeft-outgoing.offsetLeft)*progress;
-                    const width = outgoing.offsetWidth + (selected.offsetWidth-outgoing.offsetWidth)*progress;
-                    setIndicator(left,width);
-                    pills.forEach(pill => {
-                        const middle = pill.offsetLeft + pill.offsetWidth/2;
-                        pill.dataset.indicatorOver = String(middle >= left && middle <= left+width);
-                    });
-                    if(t<1) indicatorFrame=requestAnimationFrame(draw);
-                    else { indicatorFrame=0; settleIndicator(); centerSelected(reducedMotion()?'auto':'smooth'); }
-                };
-                draw(start);
-            } else {
-                settleIndicator();
-                centerSelected();
+        measure();
+        if (outgoing && selected && outgoing !== selected && !reducedMotion()) {
+            for (const pill of [outgoing, selected]) {
+                const label = pill.querySelector('.tris-dock-label');
+                if (!label?.firstElementChild || typeof label.animate !== 'function') continue;
+                const full = Math.ceil(label.firstElementChild.getBoundingClientRect().width);
+                const closed = {width:'0px',marginLeft:'0px',opacity:0};
+                const opened = {width:full+'px',marginLeft:'5px',opacity:1};
+                animations.push(label.animate(pill===outgoing?[opened,closed]:[closed,opened],{duration,easing,fill:'backwards'}));
             }
-            // The active pill can change size after the app font loads or on rotation.
-            const refresh = () => {
-                if (controller.signal.aborted || indicatorFrame) return;
-                measure(); settleIndicator(); centerSelected();
-            };
-            window.addEventListener('resize',refresh,opts);
-            document.fonts?.ready?.then(refresh).catch(()=>{});
-        }
+            Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{
+                if(!controller.signal.aborted)centerSelected();
+            });
+        } else centerSelected();
+        const refresh = () => {
+            if(controller.signal.aborted)return;
+            measure();centerSelected();
+        };
+        window.addEventListener('resize',refresh,opts);
+        document.fonts?.ready?.then(refresh).catch(()=>{});
         previousSection = section;
         show(); keyboard();
-        dispose = () => {controller.abort(); if(frame)cancelAnimationFrame(frame); if(indicatorFrame)cancelAnimationFrame(indicatorFrame); animations.forEach(animation=>animation.cancel());};
+        dispose = () => {controller.abort(); if(frame)cancelAnimationFrame(frame); animations.forEach(animation=>animation.cancel());};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
