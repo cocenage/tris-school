@@ -35,7 +35,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="min-h-full bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#222222]"
+<section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#222222]"
     x-data="{
         active: false,
         query: '',
@@ -56,6 +56,10 @@ new class extends Component {
                 } catch {}
             }
             this.query = $wire.search;
+            if (this.allowHistory && !this.query) {
+                try { this.query = sessionStorage.getItem(this.historyKey + '-query') || ''; } catch {}
+                if (this.query) $wire.$set('search', this.query);
+            }
             this.active = !!this.query;
             this.startTyping();
         },
@@ -88,6 +92,7 @@ new class extends Component {
         },
         cancel() {
             this.active = false; this.query = '';
+            if (this.allowHistory) { try { sessionStorage.removeItem(this.historyKey + '-query'); } catch {} }
             $wire.$set('search', '');
             this.$refs.searchInput.blur();
             this.startTyping();
@@ -97,6 +102,7 @@ new class extends Component {
             const value = this.query.trim().slice(0, 200);
             this.history = [value, ...this.history.filter(v => v !== value)].slice(0, 6);
             this.persistHistory();
+            try { sessionStorage.setItem(this.historyKey + '-query', value); } catch {}
         },
         persistHistory() {
             if (!this.allowHistory) return;
@@ -106,7 +112,7 @@ new class extends Component {
             this.query = value; this.open(); $wire.$set('search', value);
         },
         clearQuery() {
-            this.query = ''; $wire.$set('search', ''); this.$refs.searchInput.focus();
+            this.query = ''; if (this.allowHistory) { try { sessionStorage.removeItem(this.historyKey + '-query'); } catch {} } $wire.$set('search', ''); this.$refs.searchInput.focus();
         },
         removeHistory(value) {
             this.history = this.history.filter(v => v !== value); this.persistHistory();
@@ -115,7 +121,7 @@ new class extends Component {
     x-on:keydown.escape.prevent="cancel()"
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
-    <div class="mx-auto flex min-h-[inherit] max-w-[640px] flex-col gap-5" :data-no-page-swipe="active ? '' : null">
+    <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="active ? '' : null">
         <h1 class="text-[32px] font-semibold leading-[38px] tracking-[-0.02em]">Меню</h1>
         <div class="flex items-center gap-3">
             <div class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-[#E4E4E4] px-4" x-on:click.self="$refs.searchInput.focus()">
@@ -203,7 +209,7 @@ new class extends Component {
                                 @endif
                             </div>
                             @foreach($group['items'] as $item)
-                                <a wire:key="global-result-{{ md5($item['url']) }}" href="{{ $item['url'] }}" wire:navigate x-on:click="saveHistory()" class="flex min-h-16 items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
+                                <a wire:key="global-result-{{ md5($item['url'].($item['anchor'] ?? '')) }}" href="{{ $item['url'].(isset($item['anchor']) ? '#'.$item['anchor'] : '') }}" @unless(isset($item['anchor'])) wire:navigate @endunless x-on:click="saveHistory()" class="flex min-h-16 items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
                                     @if($key === 'apartments' && filled($item['image'] ?? null))
                                         <img src="{{ $item['image'] }}" loading="lazy" alt="" class="size-[60px] shrink-0 rounded-[14px] object-cover">
                                     @else
