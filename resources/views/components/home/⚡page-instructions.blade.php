@@ -121,10 +121,10 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">База знаний</span></x-slot:header>
 
-<section class="min-h-full bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#2A1F1A]">
+<section data-tris-knowledge class="min-h-full bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#2A1F1A]">
     <div class="mx-auto max-w-[640px] space-y-4">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 class="text-[32px] font-semibold leading-[38px] tracking-[-0.02em]" data-page-link>{{ $this->category?->title ?? 'База знаний' }}</h1>
+            <h1 class="text-[32px] font-semibold leading-[38px] tracking-[-0.02em]">{{ $this->category?->title ?? 'База знаний' }}</h1>
             @if (!$this->category)
                 <span class="text-[13px] text-[#858585]">{{ $this->collections->count() }} кат.</span>
             @elseif ($this->subcategories->isNotEmpty())
