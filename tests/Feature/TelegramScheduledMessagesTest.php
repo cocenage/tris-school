@@ -1032,9 +1032,14 @@ it('starts the new OKS shift with individual district answers and only sends con
     $openingAttempts = 0;
     Http::fake(function ($request) use (&$openingAttempts) {
         $opening = str_contains((string) ($request['rich_message']['html'] ?? $request['text'] ?? ''), 'Открытие смены');
-        if ($opening && str_ends_with($request->url(), '/sendRichMessage') && ++$openingAttempts === 1) {
-            throw new ConnectionException('Connection refused', 0, new ConnectException(
-                'Connection refused', new GuzzleRequest('POST', $request->url()), handlerContext: ['errno' => 7],
+        if ($opening && str_ends_with($request->url(), '/sendRichMessage') && ++$openingAttempts <= 2) {
+            $context = $openingAttempts === 1 ? ['errno' => 7] : [
+                'errno' => 28, 'error' => 'Failed to connect: Timeout was reached',
+                'connect_time' => 0.0, 'pretransfer_time' => 0.0, 'request_size' => 0,
+                'size_upload' => 0.0, 'http_code' => 0,
+            ];
+            throw new ConnectionException('Connection failed', 0, new ConnectException(
+                'Connection failed', new GuzzleRequest('POST', $request->url()), handlerContext: $context,
             ));
         }
 
@@ -1045,9 +1050,12 @@ it('starts the new OKS shift with individual district answers and only sends con
     $job = Queue::pushed(DeliverScheduledTelegramMessage::class)->sole();
     expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
     expect($opening->refresh()->status)->toBe('retrying');
+    expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
+    expect($opening->refresh()->status)->toBe('retrying');
     $job->handle(app(TelegramBotService::class));
     $job->handle(app(TelegramBotService::class));
-    expect($opening->refresh()->status)->toBe('sent')->and($openingAttempts)->toBe(2);
+    expect($opening->refresh()->status)->toBe('sent')->and($openingAttempts)->toBe(3)
+        ->and($opening->failure_reason)->toBeNull();
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage'));
 
     foreach ([['lodi', 'yes', 103], ['navigli', 'yes', 102], ['como', 'no', 102], ['navigli', 'no', 102]] as $i => [$district, $choice, $actor]) {
@@ -1063,7 +1071,8 @@ it('starts the new OKS shift with individual district answers and only sends con
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
     $control = TelegramScheduledMessageDelivery::query()->where('control_type', 'oks_schedule')->sole();
     (new DeliverScheduledTelegramMessage($control->id, now()->toImmutable()->addHour()))->handle(app(TelegramBotService::class));
-    expect($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $supervisor]);
+    expect($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $supervisor])
+        ->and($control->failure_reason)->toBeNull();
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
         && str_contains((string) ($request['rich_message']['html'] ?? ''), 'Время уборок и заметки')
         && str_contains($request['rich_message']['html'], 'Navigli') && ! str_contains($request['rich_message']['html'], 'Como')
@@ -1228,6 +1237,49 @@ it('runs interactive OKS cards in the requested topic without altering the work 
         ->and($card->refresh()->render_hash)->not->toBe(str_repeat('0', 64))
         ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendRichMessage')))->toHaveCount(12);
 });
+
+it('retries only a proven pre-connect OKS timeout, never an ambiguous POST timeout', function (array $transport, bool $safe): void {
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    $delivery = $anchor->deliveries()->create([
+        'control_type' => 'oks_linen', 'bot_type' => 'work', 'status' => 'retrying', 'scheduled_for' => now(),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42', 'sequence_context' => ['oks_assignments' => ['navigli' => 11]],
+    ]);
+    config(['services.telegram.bot_token' => 'test-work', 'services.telegram.bot_username' => 'test_work_bot']);
+    $attempts = 0;
+    Http::fake(function ($request) use (&$attempts, $transport) {
+        if (++$attempts === 1) {
+            throw new ConnectionException('Timed out', 0, new ConnectException(
+                'Timed out', new GuzzleRequest('POST', $request->url()), handlerContext: $transport,
+            ));
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 900]]);
+    });
+    $job = new DeliverScheduledTelegramMessage($delivery->id, now()->toImmutable()->addHour());
+    if ($safe) {
+        expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
+        expect($delivery->fresh()->status)->toBe('retrying');
+    } else {
+        $job->handle(app(TelegramBotService::class));
+        expect($delivery->fresh()->status)->toBe('uncertain');
+    }
+    $job->handle(app(TelegramBotService::class));
+    expect($attempts)->toBe($safe ? 2 : 1)
+        ->and($delivery->fresh()->status)->toBe($safe ? 'sent' : 'uncertain');
+    if ($safe) {
+        expect($delivery->fresh()->failure_reason)->toBeNull();
+    }
+})->with([
+    'connect timeout' => [[
+        'errno' => 28, 'error' => 'Connection timed out after 3000 milliseconds',
+        'connect_time' => 0.0, 'pretransfer_time' => 0.0, 'request_size' => 0, 'size_upload' => 0.0, 'http_code' => 0,
+    ], true],
+    'response timeout after upload' => [[
+        'errno' => 28, 'error' => 'Operation timed out',
+        'connect_time' => 0.1, 'pretransfer_time' => 0.2, 'request_size' => 200, 'size_upload' => 100.0, 'http_code' => 0,
+    ], false],
+    'missing transfer statistics' => [['errno' => 28, 'error' => 'Connection timed out'], false],
+]);
 
 it('does not send an OKS card again when Telegram delivery is uncertain', function (): void {
     $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
