@@ -22,6 +22,25 @@ new class extends Component {
     #[Url(as: 'sort', except: 'default')]
     public string $sort = 'default';
 
+    #[Url(as: 'audience', except: 'all')]
+    public string $audience = 'all';
+
+    #[Computed]
+    public function canOpenSupervisorTab(): bool
+    {
+        return in_array(app(\App\Services\RolePreviewContext::class)->effectiveUiRole(), ['admin', 'supervisor'], true);
+    }
+
+    #[Computed]
+    public function selectedAudience(): string
+    {
+        return match ($this->audience) {
+            'cleaner' => 'cleaner',
+            'supervisor' => $this->canOpenSupervisorTab ? 'supervisor' : 'all',
+            default => 'all',
+        };
+    }
+
     public function mount(?string $categorySlug = null): void
     {
         $this->categorySlug = $categorySlug;
@@ -122,7 +141,11 @@ new class extends Component {
                 :count="in_array($sort, ['name', 'newest'], true) ? 1 : 0" label="Сортировка" />
         </div>
 
-        @if ($this->category && $this->subcategories->isNotEmpty())
+        @if (!$this->category)
+            <x-mobile.segmented-tabs :options="['all' => 'Все', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
+                :selected="$this->selectedAudience" model="audience" label="Материалы для сотрудников"
+                :disabled-options="$this->canOpenSupervisorTab ? [] : ['supervisor']" class="mt-[15px] mb-[26px]" />
+        @elseif ($this->subcategories->isNotEmpty())
             <x-mobile.segmented-tabs :options="['' => 'Все'] + $this->subcategories->pluck('title', 'slug')->all()"
                 :selected="$tab" model="tab" label="Подкатегории" class="mt-[15px] mb-[26px]" />
         @else
@@ -130,16 +153,18 @@ new class extends Component {
         @endif
 
         <div class="space-y-[12px]">
-        @if (trim($search) !== '')
+        @if (!$this->category && $this->selectedAudience === 'supervisor')
+            <x-mobile.empty-state title="Пока нет материалов" description="Отдельные инструкции для супервайзеров ещё не выделены." />
+        @elseif (trim($search) !== '')
             <p class="text-[13px] text-[#858585]">Найдено: {{ $this->results->count() }}</p>
             <div class="space-y-3">
                 @forelse ($this->results as $instruction)
                     <a wire:key="search-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="flex items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
                         <div class="h-[76px] w-[58px] shrink-0 rounded-[10px] bg-[#F2F2F2] p-1"><x-knowledge.document-preview :instruction="$instruction" :compact="true" /></div>
                         <div class="min-w-0 flex-1">
-                            <p class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</p>
-                            <p class="mt-1 text-[12px] text-[#858585]">{{ $instruction->category?->title }}</p>
-                            @if ($instruction->short_description)<p class="mt-1 line-clamp-2 text-[13px] leading-[18px] text-[#777777]">{{ strip_tags($instruction->short_description) }}</p>@endif
+                            <div class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</div>
+                            <div class="mt-1 text-[14px] leading-5 text-[#777777]">{{ $instruction->category?->title }}</div>
+                            @if ($instruction->short_description)<div class="mt-1 line-clamp-2 text-[14px] leading-5 text-[#777777]">{{ strip_tags($instruction->short_description) }}</div>@endif
                         </div>
                         <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#858585]" />
                     </a>
@@ -151,8 +176,8 @@ new class extends Component {
             <div class="grid grid-cols-2 gap-3">
                 @forelse ($this->results as $instruction)
                     <a wire:key="record-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="flex min-w-0 flex-col rounded-[24px] bg-white p-3 transition-transform active:scale-[.985]">
-                        <h2 class="text-[16px] font-semibold leading-[22px] break-words">{{ $instruction->title }}</h2>
-                        @if ($instruction->category && $instruction->category->id !== $this->category->id)<p class="mt-1 text-[12px] leading-4 text-[#858585]">{{ $instruction->category->title }}</p>@endif
+                        <div class="text-[16px] font-semibold leading-[22px] break-words">{{ $instruction->title }}</div>
+                        @if ($instruction->category && $instruction->category->id !== $this->category->id)<div class="mt-1 text-[14px] leading-5 text-[#777777]">{{ $instruction->category->title }}</div>@endif
                         <div class="mt-auto pt-3">
                             <div class="flex aspect-[1.08] items-center justify-center overflow-hidden rounded-[14px] bg-[#F2F2F2] p-3">
                                 <div class="h-full w-full"><x-knowledge.document-preview :instruction="$instruction" /></div>
@@ -172,7 +197,7 @@ new class extends Component {
                 <div class="grid grid-cols-2 gap-3">
                     @foreach ($this->articles->whereNull('instruction_category_id') as $instruction)
                         <a wire:key="uncategorized-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="rounded-[24px] bg-white p-3">
-                            <p class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</p>
+                            <div class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</div>
                             <div class="mt-3 aspect-[1.08] rounded-[14px] bg-[#F2F2F2] p-3"><x-knowledge.document-preview :instruction="$instruction" /></div>
                         </a>
                     @endforeach
