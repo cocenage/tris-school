@@ -62,3 +62,7 @@
 @keyframes tris-page-in-left{from{translate:24px 0;opacity:.65}to{translate:0 0;opacity:1}}
 @keyframes tris-page-in-right{from{translate:-24px 0;opacity:.65}to{translate:0 0;opacity:1}}
 @media(prefers-reduced-motion:reduce){.tris-dock-label,.tris-app-shell[data-swipe-enter]>main{transition:none;animation:none}}
+
+/* Knowledge pages use the shared shell and floating icon-only context row. */
+.tris-app-shell>main:has(>section[data-tris-knowledge]){background:#F2F2F2}
+.tris-app-shell:not(:has([data-article-toc][data-heading-count]:not([data-heading-count="0"]))) [data-article-contents-button]{display:none}
