@@ -71,17 +71,17 @@
 @media(prefers-reduced-motion:reduce){.tris-dock-label{transition:none}}
 
 /* Independent bottom content fade: never applies to the dock or page actions. */
-.tris-app-shell[data-bottom-fade] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 70px); }
-.tris-app-shell[data-bottom-fade="requests"] { --tris-fade-color:#F5F5F5; --tris-fade-height:calc(var(--tris-dock-bottom) + 116px); }
+.tris-app-shell[data-bottom-fade] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 78px); }
+.tris-app-shell[data-bottom-fade="requests"] { --tris-fade-color:#F5F5F5; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
 .tris-app-shell[data-bottom-fade="knowledge"], .tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F2F2F2; }
-.tris-app-shell[data-bottom-fade="knowledge"]:has(>[data-tris-page-actions]) { --tris-fade-height:calc(var(--tris-dock-bottom) + 116px); }
+.tris-app-shell[data-bottom-fade="knowledge"]:has(>[data-tris-page-actions]) { --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
 .tris-app-shell[data-bottom-fade="menu"]>main { background:#F2F2F2; }
-.tris-bottom-fade { position:absolute; z-index:30; inset:auto 0 0; height:var(--tris-fade-height,110px); pointer-events:none; background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--tris-fade-color) 65%,transparent) 58%,var(--tris-fade-color) 94%); }
+.tris-bottom-fade { position:absolute; z-index:30; inset:auto 0 0; height:var(--tris-fade-height,118px); pointer-events:none; background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--tris-fade-color) 76%,transparent) 52%,var(--tris-fade-color) 88%); }
 @supports not (background:color-mix(in srgb,white 65%,transparent)) {
-    .tris-bottom-fade { background:linear-gradient(to bottom,transparent,var(--tris-fade-color) 94%); }
+    .tris-bottom-fade { background:linear-gradient(to bottom,transparent,var(--tris-fade-color) 88%); }
 }
-@supports ((backdrop-filter:blur(4px)) or (-webkit-backdrop-filter:blur(4px))) {
-    .tris-bottom-fade::before { content:""; position:absolute; inset:0; pointer-events:none; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); mask-image:linear-gradient(to bottom,transparent 0%,#000 82%); -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 82%); }
+@supports ((backdrop-filter:blur(7px)) or (-webkit-backdrop-filter:blur(7px))) {
+    .tris-bottom-fade::before { content:""; position:absolute; inset:0; pointer-events:none; backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); mask-image:linear-gradient(to bottom,transparent 0%,#000 68%); -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 68%); }
 }
 .tris-app-shell[data-keyboard-open="true"]>.tris-bottom-fade,.tris-app-shell[data-dock-hidden="true"]>.tris-bottom-fade { display:none; }
 
