@@ -47,7 +47,7 @@
 .tris-app-shell .tris-control-actions>[role="status"]{pointer-events:none;margin-top:3px}
 
 /* Fixed-height oblong capsules; the active label expands without flex growth. */
-.tris-dock-label{display:grid;grid-template-columns:0fr;opacity:0;transition:grid-template-columns 250ms cubic-bezier(.22,.61,.36,1),opacity 160ms ease,margin 250ms cubic-bezier(.22,.61,.36,1);margin-left:0;overflow:hidden}
+.tris-dock-label{display:grid;grid-template-columns:0fr;opacity:0;transition:grid-template-columns 180ms cubic-bezier(.16,1,.3,1),opacity 140ms ease,margin 180ms cubic-bezier(.16,1,.3,1);margin-left:0;overflow:hidden}
 .tris-dock-label>span{min-width:0;white-space:nowrap;overflow:hidden}
 .tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{grid-template-columns:1fr;opacity:1;margin-left:5px}
 .tris-dock:has([aria-expanded="true"]) .tris-dock-pill[aria-current="page"]:not([aria-expanded="true"])>.tris-dock-label{grid-template-columns:0fr;opacity:0;margin-left:0}
@@ -56,12 +56,6 @@
 .tris-app-shell>main:has(>.tris-mobile-requests){padding-bottom:0;background:#F5F5F5}
 .tris-app-shell .tris-mobile-requests{padding-bottom:calc(112px + var(--tris-dock-bottom))}
 .tris-app-shell>main{overscroll-behavior-y:contain}
-.tris-app-shell[data-page-swipe="true"]>main{touch-action:pan-y pinch-zoom}
-.tris-app-shell[data-swipe-enter="left"]>main{animation:tris-page-in-left 240ms cubic-bezier(.22,.61,.36,1) both}
-.tris-app-shell[data-swipe-enter="right"]>main{animation:tris-page-in-right 240ms cubic-bezier(.22,.61,.36,1) both}
-@keyframes tris-page-in-left{from{translate:24px 0;opacity:.65}to{translate:0 0;opacity:1}}
-@keyframes tris-page-in-right{from{translate:-24px 0;opacity:.65}to{translate:0 0;opacity:1}}
-@media(prefers-reduced-motion:reduce){.tris-dock-label,.tris-app-shell[data-swipe-enter]>main{transition:none;animation:none}}
 
 /* Knowledge pages use the shared shell and floating icon-only context row. */
 .tris-app-shell>main:has(>section[data-tris-knowledge]){background:#F2F2F2}
@@ -72,4 +66,5 @@
 .tris-dock-brand svg{color:inherit}
 .tris-request-actions .tris-page-actions-inner{justify-content:center}
 .tris-request-actions .tris-page-actions-content{margin-left:0}
-.tris-app-shell[data-page-swipe="true"]>main{touch-action:pan-y pinch-zoom}
+
+@media(prefers-reduced-motion:reduce){.tris-dock-label{transition:none}}
