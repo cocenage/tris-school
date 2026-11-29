@@ -40,6 +40,19 @@ class Instruction extends Model
         'published_at' => 'datetime',
     ];
 
+    public function setTelegramKeywordsAttribute(?string $value): void
+    {
+        $keywords = collect(explode(',', $value ?? ''))
+            ->map(fn (string $keyword): string => trim($keyword))
+            ->filter(fn (string $keyword): bool => $keyword !== '')
+            ->unique(fn (string $keyword): string => mb_strtolower($keyword))
+            ->values();
+
+        $this->attributes['telegram_keywords'] = $keywords->isEmpty()
+            ? null
+            : $keywords->implode(',');
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(InstructionCategory::class, 'instruction_category_id');
