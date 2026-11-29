@@ -12,7 +12,7 @@ use Throwable;
  */
 class TelegramWorkCallbackFeedback
 {
-    public function answer(array $callback, string $text, string $url, ?int $callbackStartedAt = null): bool
+    public function answer(array $callback, string $text, string $url, ?int $callbackStartedAt = null, bool $showAlert = false): bool
     {
         $callbackId = $callback['id'] ?? null;
         if (! is_string($callbackId) || $callbackId === '') {
@@ -32,7 +32,7 @@ class TelegramWorkCallbackFeedback
                 'callback_query_id' => $callbackId,
                 'text' => mb_substr($text, 0, 200),
                 'cache_time' => 0,
-            ]);
+            ] + ($showAlert ? ['show_alert' => true] : []));
 
             $status = $response->status();
             $accepted = $response->successful() && data_get($response->json(), 'ok') !== false;
@@ -55,6 +55,7 @@ class TelegramWorkCallbackFeedback
             'ack_duration_ms' => $ackMs,
             'callback_duration_ms' => $totalMs,
             'ack_accepted' => $accepted,
+            'show_alert' => $showAlert,
         ];
 
         if ($type === 'oksc' && preg_match('/^oksc:(\d+):(check|start|late|next):([a-z]+):(yes|skip|note)$/D', (string) ($callback['data'] ?? ''), $parts)) {
