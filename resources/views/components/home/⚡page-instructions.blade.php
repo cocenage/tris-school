@@ -120,7 +120,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">База знаний</span></x-slot:header>
 
-<section data-tris-knowledge class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
+<section data-tris-knowledge @if($this->category) data-tris-knowledge-category @endif class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
     <div class="mx-auto max-w-[640px]">
         @php
             $count = $this->category ? $this->articles->count() : $this->collections->count();
