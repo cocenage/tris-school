@@ -98,3 +98,12 @@
 .tris-app-shell a:has(>[data-tris-doc-mode="card"]){touch-action:manipulation;transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
 .tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:scale(.97)}
 @media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-document-grid-backdrop{display:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]){transition:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:none}}
+
+
+/* Folder cover and paper grid use one coordinated transition, below the dock. */
+.tris-app-shell>.tris-folder-cover{position:absolute;z-index:29;overflow:hidden;border-radius:24px;pointer-events:none;will-change:transform,opacity;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:translate 180ms cubic-bezier(.22,.75,.22,1)}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:0 -3px}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:first-of-type{translate:-3px -2px}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:last-of-type{translate:3px -2px}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-folder-cover{display:none}.tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:none}.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:none}}
