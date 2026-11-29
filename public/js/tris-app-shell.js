@@ -4,6 +4,7 @@
     window.__trisDockInstalled = true;
     let dispose = () => {};
     let swipeDirection = null;
+    let previousSection = null;
     function mount() {
         dispose();
         const shell = document.querySelector('.tris-app-shell');
@@ -85,6 +86,14 @@
             else location.assign(dest.href);
         }, opts);
         const selected = shell.querySelector('.tris-dock [aria-current=page]');
+        const section = selected?.getAttribute('aria-label');
+        if (selected && section !== previousSection && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const label = selected.querySelector('.tris-dock-label');
+            if (label && typeof label.animate === 'function') {
+                label.animate([{gridTemplateColumns:'0fr',opacity:0,marginLeft:'0px'}, {gridTemplateColumns:'1fr',opacity:1,marginLeft:'5px'}], {duration:250,easing:'cubic-bezier(.22,.61,.36,1)'});
+            }
+        }
+        previousSection = section;
         const scroll = shell.querySelector('.tris-dock-scroll');
         if (selected && scroll && scroll.scrollWidth > scroll.clientWidth) {
             scroll.scrollLeft = Math.max(0,selected.offsetLeft + selected.offsetWidth / 2 - scroll.clientWidth / 2);
