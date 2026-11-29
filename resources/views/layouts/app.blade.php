@@ -110,8 +110,27 @@
 
         @if($trisMobileShell && request()->routeIs('page-applications.*'))
             <x-mobile.page-action-bar :back="route('page-applications')" />
-        @elseif($trisMobileShell && request()->routeIs('page-home.instructions.single'))
+        @elseif($trisMobileShell && request()->routeIs('page-home.instructions.category'))
             <x-mobile.page-action-bar :back="route('page-home.instructions')" />
+        @elseif($trisMobileShell && request()->routeIs('page-home.instructions.single'))
+            @php
+                $articleParam = request()->route('instruction');
+                $dockInstruction = $articleParam instanceof \App\Models\Instruction
+                    ? $articleParam
+                    : \App\Models\Instruction::query()->where('slug', $articleParam)->first();
+                $dockCategory = $dockInstruction?->instruction_category_id ? $dockInstruction->category : null;
+                $dockRoot = $dockCategory?->parent_id ? $dockCategory->parent : $dockCategory;
+                $articleBack = $dockRoot ? route('page-home.instructions.category', $dockRoot->slug) : route('page-home.instructions');
+            @endphp
+            <x-mobile.page-action-bar :back="$articleBack">
+                <button type="button" class="tris-action-back" data-article-contents-button aria-label="Содержание" title="Содержание"
+                    x-data @click="window.dispatchEvent(new CustomEvent('tris:article-contents'))">
+                    <x-heroicon-o-list-bullet class="size-5" />
+                </button>
+                <button type="button" class="tris-action-back" data-tris-copy-page aria-label="Скопировать ссылку" title="Скопировать ссылку">
+                    <x-heroicon-o-link class="size-5" />
+                </button>
+            </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
             <x-mobile.page-action-bar :back="route('page-apartments')" />
         @endif
