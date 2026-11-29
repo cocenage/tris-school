@@ -87,3 +87,7 @@
 
 .tris-app-shell[data-bottom-fade="check-history"] { --tris-fade-color:#F5F6F8; }
 .tris-app-shell[data-bottom-fade="check-history"]>main { background:#F5F6F8; }
+
+/* Page motion is a temporary veil above content but below the floating controls. */
+.tris-app-shell>.tris-page-reveal{position:absolute;z-index:29;pointer-events:none;opacity:0;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-page-reveal{display:none}}
