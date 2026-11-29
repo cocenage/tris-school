@@ -18,8 +18,8 @@
     <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($photo) }}" alt="" loading="lazy"
         class="h-full w-full object-cover {{ $card ? 'rounded-[14px]' : 'rounded-[8px]' }}">
 @elseif ($card)
-    <div class="flex h-full w-full items-end justify-center overflow-hidden rounded-[14px] bg-[#F2F2F2] px-3 pt-3" aria-hidden="true">
-        <div class="relative h-full w-[76%] max-w-[110px] overflow-hidden rounded-t-[9px] bg-white px-[9px] pt-[10px] text-[#2A1F1A]">
+    <div class="flex h-full w-full items-center justify-center overflow-hidden px-2 py-1" aria-hidden="true">
+        <div class="relative h-full w-[82%] max-w-[118px] overflow-hidden rounded-[9px] border border-[#EEEEEE] bg-white px-[9px] pt-[10px] text-[#2A1F1A]">
             <div class="text-[9px] font-semibold leading-[12px] tracking-[-0.02em]">{{ $instruction->title }}</div>
             @if ($excerpt !== '')
                 <div class="mt-[6px] break-words text-[7px] font-normal leading-[10px] text-[#777777]">{{ $excerpt }}</div>
