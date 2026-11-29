@@ -56,7 +56,7 @@
             this.active = id;
         }
     }"
-    @tris:article-contents.window="if (toc.length) { tocOpen = !tocOpen; if (tocOpen) $refs.tocPanel.scrollIntoView({ block: 'nearest' }) }"
+    @tris:article-contents.window="if (toc.length) { tocOpen = !tocOpen; if (tocOpen) $nextTick(() => $refs.tocPanel.scrollIntoView({ block: 'nearest' })) }"
     @keydown.escape.window="tocOpen = false"
     class="instruction-reader bg-white px-5 pt-7 pb-5"
 >
@@ -82,7 +82,7 @@
             @endif
         </header>
 
-        <div class="article-toc-mobile" x-show="toc.length > 1 || tocOpen" x-cloak data-article-toc>
+        <div class="article-toc-mobile" x-show="toc.length > 1 || tocOpen" x-cloak data-article-toc :data-heading-count="toc.length">
             <nav x-ref="tabs" aria-label="Содержание статьи" data-no-page-swipe>
                 <template x-for="item in toc" :key="item.id">
                     <a :href="'#' + item.id" :data-section="item.id" :aria-current="active === item.id ? 'location' : null" @click.prevent="goTo(item.id)" x-text="item.title"></a>
