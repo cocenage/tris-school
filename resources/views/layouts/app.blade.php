@@ -1,3 +1,4 @@
+@php($trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved())
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
@@ -10,6 +11,9 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
+    @if($trisMobileShell)
+        <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css') }}">
+    @endif
     <x-ui.page-link-runtime />
     @include('mobile.push-bridge')
 
@@ -63,7 +67,7 @@
             <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
         </div>
 
-    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA]">
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}">
 
         <header class="relative shrink-0">
             @if(auth()->user()?->isApproved())
@@ -102,13 +106,27 @@
 
         <x-ui.toast />
 
+        @if($trisMobileShell && request()->routeIs('page-applications.*'))
+            <x-mobile.page-action-bar :back="route('page-applications')" />
+        @elseif($trisMobileShell && request()->routeIs('page-home.instructions.single'))
+            <x-mobile.page-action-bar :back="route('page-home.instructions')" />
+        @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
+            <x-mobile.page-action-bar :back="route('page-apartments')" />
+        @endif
         <footer class="shrink-0">
-        @includeIf('components.partials.⚡navbar')
+            @if($trisMobileShell)
+                <x-mobile.dock />
+            @else
+                @includeIf('components.partials.⚡navbar')
+            @endif
         </footer>
         </div>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
     @livewireScripts
+    @if($trisMobileShell)
+        <script src="{{ asset('js/tris-app-shell.js') }}" defer data-navigate-once></script>
+    @endif
 
         <script>
             (() => {
