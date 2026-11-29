@@ -177,7 +177,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home/instructions/{instruction:slug}', 'home.page-instructions-single')
         ->name('page-home.instructions.single');
 
-    Route::livewire('/checks', 'page-checks')->name('page-checks');
+    Route::livewire('/checks', 'page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-checks');
     Route::get('/coachings', function () {
         return redirect()->route(in_array(Auth::user()?->role, ['admin', 'supervisor'], true)
             ? 'page-coachings.create'
@@ -283,6 +283,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
     Route::livewire('/apartments', 'apartments.page-apartments')->name('page-apartments');
     Route::livewire('/antigoccia', 'antigoccia.page-antigoccia')->middleware(SafeguardRolePreviewData::class)->name('antigoccia.index');
+    Route::livewire('/antigoccia/result/{report}', 'antigoccia.page-antigoccia-result')->middleware(SafeguardRolePreviewData::class)->whereNumber('report')->name('antigoccia.show');
     Route::get('/antigoccia/photo/{report}/{surface}', AntigocciaPhotoController::class)->middleware(SafeguardRolePreviewData::class)->name('antigoccia.photo');
     Route::livewire('/apartments/{apartment}', 'apartments.page-apartment')->name('page-apartments.show');
     Route::get('/apartments/{apartment}/attachments/{attachment}', ApartmentAttachmentController::class)

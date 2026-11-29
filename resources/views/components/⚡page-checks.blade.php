@@ -1,93 +1,149 @@
 <?php
 
+use App\Services\RolePreviewContext;
+use App\Services\UnifiedChecksHistory;
+use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 new class extends Component
 {
-    //
+    use WithPagination;
+
+    #[Url] public string $search = '';
+    #[Url] public string $type = 'all';
+    #[Url] public string $zone = 'all';
+    #[Url] public string $dateFrom = '';
+    #[Url] public string $dateTo = '';
+    #[Url] public string $apartment = '';
+    #[Url] public string $author = '';
+    #[Url] public string $employee = '';
+
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->isApproved(), 403);
+        abort_if(app(RolePreviewContext::class)->isActive(), 403);
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    public function filters(): array
+    {
+        return array_filter([
+            'search' => $this->search, 'type' => $this->type !== 'all' ? $this->type : '',
+            'zone' => $this->zone !== 'all' ? $this->zone : '', 'dateFrom' => $this->dateFrom,
+            'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
+            'employee' => auth()->user()->canViewAllStaffActivity() ? $this->employee : '',
+        ], fn ($value) => $value !== '');
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee');
+        $this->resetPage();
+    }
+
+    public function resetList(): void
+    {
+        $this->reset('search', 'type');
+        $this->resetFilters();
+    }
+
+    public function getItemsProperty()
+    {
+        return app(UnifiedChecksHistory::class)->paginate(auth()->user(), $this->filters());
+    }
 };
 ?>
 
-<x-slot:header>
-    <livewire:search.search-bar />
-</x-slot:header>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div class="flex flex-col justify-between h-full w-full">
-    <div class="space-y-3 p-5">
-        <h1 class="text-xl font-semibold">Контроли</h1>
-        <nav class="flex flex-wrap gap-2" aria-label="История контролей">
-            <a href="{{ route('page-profile.checks') }}" class="inline-flex min-h-11 items-center rounded-full bg-[#EFF1F3] px-4 text-sm font-semibold text-[#213259]">Мои контроли</a>
-            @if(auth()->user()?->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive())
-                <a href="{{ route('page-profile.all-checks') }}" class="inline-flex min-h-11 items-center rounded-full bg-[#EFF1F3] px-4 text-sm font-semibold text-[#213259]">Все контроли</a>
-            @endif
-        </nav>
+@php
+    $items = $this->items;
+    $manager = auth()->user()->canViewAllStaffActivity();
+    $filters = $this->filters();
+    $filterCount = count(array_diff_key($filters, array_flip(['search', 'type'])));
+    $listState = $filters + ($items->currentPage() > 1 ? ['page' => $items->currentPage()] : []);
+    $controlRoute = config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus';
+@endphp
+
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    <x-mobile.page-header title="Контроли" :subtitle="$items->total().' записей'" class="mb-5" />
+    <div class="flex items-center gap-2.5">
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск контролей" maxlength="160" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-checkFilters" onclick="document.getElementById('tris-sheet-checkFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-checkFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры контролей" />
     </div>
-    <div class="px-[20px] pb-[20px] flex flex-col gap-[10px]">
+    <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
 
-      @if(auth()->user()?->is_active && in_array(auth()->user()?->role, ['admin', 'supervisor'], true))
-      <a href="{{ config('focus-v2.enabled') ? route('page-checks.control.focus-v2') : route('page-checks.control.focus') }}">
-            <div class="grid grid-cols-3 gap-[10px] bg-[#E1E1E1] rounded-[30px]">
-
-                {{-- большая --}}
-                <div class="col-span-2 rounded-[30px] bg-[#E1E1E1] h-full flex items-start">
-                    <p class="p-[15px]">Фокус контроль</p>
-                    @if(config('focus-v2.enabled'))
-                        <p class="px-[15px] pb-[12px] text-xs text-[#425570]">Новая версия</p>
-                    @endif
-                </div>
-
-                {{-- квадрат --}}
-                <div class="aspect-square rounded-[30px] bg-[#E1E1E1] flex items-start">
-
-                </div>
-
-            </div>
-        </a>
-      @endif
-
-       @if(auth()->user()?->is_active)
-       <a href="{{ route('antigoccia.index') }}"
-           aria-label="Антикапля — проверить покрытие поверхностей"
-           class="group block rounded-[30px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB]">
-           <div class="flex min-h-16 items-center justify-between rounded-2xl bg-[#E1E1E1] px-4 py-3">
-               <div>
-                   <h2 class="text-base font-semibold">Антикапля</h2>
-                   <p class="mt-0.5 text-xs text-[#425570]">Контроль покрытия</p>
-               </div>
-               <x-heroicon-o-chevron-right class="size-5 text-[#425570]" />
-           </div>
-       </a>
-       @endif
-
-       <a href="{{ route('page-checks.control') }}">
-            <div class="grid grid-cols-3 gap-[10px] bg-[#E1E1E1] rounded-[30px]">
-
-                {{-- большая --}}
-                <div class="col-span-2 rounded-[30px] bg-[#E1E1E1] h-full flex items-start">
-                    <p class="p-[15px]">Контроль</p>
-                </div>
-
-                {{-- квадрат --}}
-                <div class="aspect-square rounded-[30px] bg-[#E1E1E1] flex items-start">
-
-                </div>
-
-            </div>
-        </a>
-
-        <a href="{{ route('page-coachings') }}">
-            <div class="grid grid-cols-3 gap-[10px] bg-[#E1E1E1] rounded-[30px]">
-
-                {{-- большая --}}
-                <div class="col-span-2 rounded-[30px] bg-[#E1E1E1] h-full flex items-start">
-                    <p class="p-[15px]">Коучинг</p>
-                </div>
-
-                {{-- квадрат --}}
-                <div class="aspect-square rounded-[30px] bg-[#E1E1E1] flex items-start">
-
-                </div>
-            </div>
-        </a>
+    <div wire:key="checks-tab-{{ $type }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
+        @forelse($items as $item)
+            <x-controls.history-card wire:key="check-{{ $item->history_type }}-{{ $item->id }}" :record="$item" :list-state="$listState" />
+        @empty
+            <x-mobile.empty-state :title="$filters ? 'Ничего не найдено' : 'Пока нет контролей'" :description="$filters ? 'Попробуйте другой запрос или измените фильтры.' : 'Здесь появится история проверок.'">
+                @if($filters)
+                    <button type="button" wire:click="resetList" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
+                @endif
+            </x-mobile.empty-state>
+        @endforelse
     </div>
+    @if($items->hasPages())
+        <div class="mt-5">{{ $items->links() }}</div>
+    @endif
+
+    <x-mobile.page-action-bar class="tris-request-actions">
+        @if($manager)
+            <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-checkCreate" onclick="document.getElementById('tris-sheet-checkCreate').showModal(); this.setAttribute('aria-expanded', 'true')" aria-controls="tris-sheet-checkCreate" aria-expanded="false" aria-haspopup="dialog">
+                <x-heroicon-o-plus class="size-4" /> Создать
+            </button>
+        @else
+            <a href="{{ route('antigoccia.index') }}" class="tris-action-primary"><x-heroicon-o-plus class="size-4" /> Антикапля</a>
+        @endif
+    </x-mobile.page-action-bar>
+
+    @if($manager)
+        <x-mobile.bottom-sheet title="Создать" ref="checkCreate" wire:ignore.self>
+            <div class="divide-y divide-[#EAEAEA]">
+                @foreach([['control', $controlRoute, 'Контроль'], ['coaching', 'page-coachings.create', 'Коучинг'], ['anti', 'antigoccia.index', 'Антикапля']] as [$kind, $route, $label])
+                    <a href="{{ route($route) }}" class="tris-mobile-press flex min-h-16 items-center gap-3 py-3 text-[#2A1F1A]">
+                        <x-controls.history-icon :type="$kind" />
+                        <span class="flex-1 text-[15px] font-medium">{{ $label }}</span>
+                        <x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
+                    </a>
+                @endforeach
+            </div>
+        </x-mobile.bottom-sheet>
+    @endif
+
+    <x-mobile.bottom-sheet title="Фильтры" ref="checkFilters" wire:ignore.self>
+        <x-slot:actions>
+            <button type="button" wire:click="resetFilters" class="text-sm text-[#777777]">Сбросить</button>
+        </x-slot:actions>
+        <div class="space-y-5 pb-3">
+            <div>
+                <div class="mb-2 text-sm text-[#777777]">Период</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="min-w-0 text-xs text-[#777777]">С даты<input type="date" wire:model.live="dateFrom" class="mt-1 h-11 w-full min-w-0 rounded-xl border-0 bg-[#F5F5F5] text-sm text-[#171717]" /></label>
+                    <label class="min-w-0 text-xs text-[#777777]">По дату<input type="date" wire:model.live="dateTo" class="mt-1 h-11 w-full min-w-0 rounded-xl border-0 bg-[#F5F5F5] text-sm text-[#171717]" /></label>
+                </div>
+            </div>
+            <div>
+                <div class="mb-2 text-sm text-[#777777]">Результат контроля</div>
+                <x-mobile.segmented-tabs :options="['all'=>'Все', 'green'=>'GREEN', 'yellow'=>'YELLOW']" :selected="$zone" model="zone" label="Результат контроля" />
+                @if($zone !== 'all')<p class="mt-2 text-xs text-[#777777]">Только контроли качества с выбранным результатом.</p>@endif
+            </div>
+            @foreach(['apartment' => 'Квартира', 'author' => 'Кто проверил / заполнил'] + ($manager ? ['employee' => 'Кого проверили'] : []) as $field => $label)
+                <label class="block text-sm text-[#777777]">{{ $label }}
+                    <input type="search" wire:model.live.debounce.250ms="{{ $field }}" maxlength="160" placeholder="Все" class="mt-2 h-11 w-full rounded-xl border-0 bg-[#F5F5F5] px-3 text-sm text-[#171717]" />
+                </label>
+            @endforeach
+        </div>
+        <x-slot:footer>
+            <button type="button" data-sheet-close onclick="this.closest('dialog').close()" class="tris-mobile-press min-h-12 w-full rounded-2xl bg-[#2A1F1A] text-[15px] font-semibold text-white">Показать результаты</button>
+        </x-slot:footer>
+    </x-mobile.bottom-sheet>
 </div>
