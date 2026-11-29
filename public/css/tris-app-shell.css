@@ -59,7 +59,7 @@
 .tris-app-shell>main{overscroll-behavior-y:contain}
 
 /* Knowledge pages use the shared shell and floating icon-only context row. */
-.tris-app-shell>main:has(>section[data-tris-knowledge]){background:#F2F2F2}
+.tris-app-shell>main:has(>section[data-tris-knowledge]){background:#F5F5F5}
 .tris-app-shell:not(:has([data-article-toc][data-heading-count]:not([data-heading-count="0"]))) [data-article-contents-button]{display:none}
 
 /* Keep the new app shell flat, including its action bar and dialog surfaces. */
