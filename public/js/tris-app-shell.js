@@ -62,6 +62,16 @@
     }
     function documentRect(node, reader = false) {
         const r = node.getBoundingClientRect();
+        if (reader) {
+            const title = node.querySelector('h1');
+            if (title) {
+                const heading = title.getBoundingClientRect();
+                const size = parseFloat(getComputedStyle(title).fontSize);
+                const width = Math.min(r.width, size / .09);
+                const height = width * 4 / 3;
+                return {width, height, x:heading.left + width * .425, y:heading.top - width * .075 + height / 2, angle:0};
+            }
+        }
         const width = reader ? r.width : node.offsetWidth;
         const height = width * 4 / 3;
         const angle = reader ? 0 : Number(node.closest('[data-tris-doc-angle]')?.dataset.trisDocAngle || 0);
@@ -76,7 +86,7 @@
         const main = document.querySelector('.tris-app-shell > main');
         if (!main) return null;
         const reader = main.querySelector('[data-tris-doc-reader]');
-        if (reader) return {reader:{id:reader.dataset.trisDocReader, rect:documentRect(reader,true)}};
+        if (reader) return visibleDocument(reader.querySelector('h1') || reader, main) ? {reader:{id:reader.dataset.trisDocReader, rect:documentRect(reader,true)}} : null;
         const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main)).slice(0,18);
         return {docs:nodes.map(node => ({id:node.dataset.trisDoc, mode:node.dataset.trisDocMode, rect:documentRect(node), copy:node.cloneNode(true)}))};
     }
@@ -100,11 +110,13 @@
             ? [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1,offset:.74},{transform:transform(to),opacity:0}]
             : [{transform:transform(from),opacity:1},{transform:transform(to),opacity:1}];
         const animation = flight.animate(frames,{duration:kind === 'open' ? 420 : 340,delay:Math.min(index*18,54),easing:'cubic-bezier(.22,.75,.22,1)',fill:'both'});
+        const readerReveal = kind === 'open' && target ? target.animate([{opacity:0},{opacity:0,offset:.55},{opacity:1}],{duration:420,easing:'linear',fill:'both'}) : null;
         let done = false;
         const clean = () => {
             if (done) return;
             done = true;
             flight.remove();
+            readerReveal?.cancel();
             if (target && kind !== 'open') target.style.visibility = oldVisibility;
             docFlights.delete(handle);
         };
@@ -119,7 +131,7 @@
         const nodes = [...main.querySelectorAll('[data-tris-doc]')].filter(node => visibleDocument(node,main));
         if (reader && snapshot.docs) {
             const source = snapshot.docs.find(doc => doc.mode === 'card' && doc.id === reader.dataset.trisDocReader);
-            return source ? flyDocument(shell,source.copy,source.rect,documentRect(reader,true),null,'open') : false;
+            return source ? flyDocument(shell,source.copy,source.rect,documentRect(reader,true),reader,'open') : false;
         }
         if (snapshot.reader) {
             const target = nodes.find(node=>node.dataset.trisDocMode === 'card' && node.dataset.trisDoc === snapshot.reader.id);
