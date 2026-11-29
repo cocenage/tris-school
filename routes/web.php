@@ -162,6 +162,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/knowledge/entities/{entity}', [KnowledgeController::class, 'show'])->name('knowledge.show');
 
     Route::livewire('/home', 'page-home')->name('page-home');
+    Route::livewire('/menu', 'page-menu')->name('page-menu');
 
     Route::livewire('/analytics', 'page-analytics')
         ->can('view-academy-analytics')
