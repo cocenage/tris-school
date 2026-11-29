@@ -1,0 +1,9 @@
+@props(['back' => null])
+<div {{ $attributes->class(['tris-page-actions']) }} data-tris-page-actions>
+    <div class="tris-page-actions-inner">
+        @if($back)
+            <a href="{{ $back }}" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></a>
+        @endif
+        <div class="tris-page-actions-content">{{ $slot }}</div>
+    </div>
+</div>
