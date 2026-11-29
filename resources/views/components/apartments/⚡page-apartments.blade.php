@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Apartment;
 use App\Services\Apartments\ApartmentAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +18,9 @@ new class extends Component {
     #[Url(except: 'all')]
     public string $tab = 'all';
 
+    #[Url(except: 'all')]
+    public string $publication = 'all';
+
     #[Url(except: [])]
     public array $categories = [];
 
@@ -30,9 +34,12 @@ new class extends Component {
 
     public function tabs(): array
     {
-        return auth()->user()?->isAdmin()
-            ? ['all' => 'Все', 'published' => 'Опубликованные', 'draft' => 'Черновики', 'archived' => 'Архив']
-            : ['all' => 'Все'];
+        return ['all' => 'Все'] + Apartment::districtOptions();
+    }
+
+    public function publicationOptions(): array
+    {
+        return ['all' => 'Все', 'published' => 'Опубликованные', 'draft' => 'Черновики', 'archived' => 'Архив'];
     }
 
     public function categoryLabels(): array
@@ -68,7 +75,7 @@ new class extends Component {
 
     public function resetListFilters(): void
     {
-        $this->reset('search', 'tab', 'categories');
+        $this->reset('search', 'tab', 'categories', 'publication');
         $this->resetPage();
     }
 
@@ -78,6 +85,11 @@ new class extends Component {
     }
 
     public function updatedTab(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPublication(): void
     {
         $this->resetPage();
     }
@@ -99,7 +111,10 @@ new class extends Component {
         $query = $this->visibleQuery();
         $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'all';
         if ($tab !== 'all') {
-            $query->where('information_status', $tab);
+            $query->where('district', $tab);
+        }
+        if (auth()->user()?->isAdmin() && $this->publication !== 'all' && array_key_exists($this->publication, $this->publicationOptions())) {
+            $query->where('information_status', $this->publication);
         }
 
         $selected = $this->selectedCategories();
@@ -122,7 +137,8 @@ new class extends Component {
             $query->where(function (Builder $nested) use ($pattern): void {
                 $nested->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("LOWER(COALESCE(address, '')) LIKE ? ESCAPE '!'", [$pattern])
-                    ->orWhereRaw("LOWER(COALESCE(code, '')) LIKE ? ESCAPE '!'", [$pattern]);
+                    ->orWhereRaw("LOWER(COALESCE(code, '')) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(district, '')) LIKE ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -154,11 +170,11 @@ new class extends Component {
     <x-mobile.page-header title="Квартиры" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск квартир" />
-        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected)" label="Фильтры квартир" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected) + (auth()->user()?->isAdmin() && $publication !== 'all' ? 1 : 0)" label="Фильтры квартир" />
     </div>
 
     @if(count($tabs) > 1)
-        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Статус публикации" class="mt-[15px] mb-[26px]" />
+        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Район квартиры" class="mt-[15px] mb-[26px]" />
     @endif
 
     <div wire:key="apartments-tab-{{ $tab }}" @class(['tris-mobile-tab-panel space-y-[12px]', 'mt-[26px]' => count($tabs) === 1]) aria-live="polite">
@@ -174,6 +190,7 @@ new class extends Component {
                 <span class="min-w-0 flex-1">
                     <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $apartment->name }}</span>
                     <span class="mt-1 block break-words text-[14px] font-normal leading-5 text-[#777777]">{{ $apartment->address ?: 'Адрес пока не указан' }}</span>
+                    <span class="mt-1 block text-[12px] font-medium text-[#777777]">{{ $apartment->district_label ?? 'Район не указан' }}</span>
                     @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
                         <span class="mt-1 block text-[12px] text-[#777777]">{{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}</span>
                     @endif
@@ -193,7 +210,14 @@ new class extends Component {
         <div class="mt-5">{{ $apartments->links() }}</div>
     @endif
 
-    <x-mobile.bottom-sheet title="Инструкции" ref="apartmentFilters" wire:ignore.self>
+    <x-mobile.bottom-sheet title="Фильтры" ref="apartmentFilters" wire:ignore.self>
+        @if(auth()->user()?->isAdmin())
+            <div class="mb-4">
+                <p class="mb-2 text-[13px] font-medium text-[#777777]">Статус публикации</p>
+                <x-mobile.segmented-tabs :options="$this->publicationOptions()" :selected="$publication" model="publication" label="Статус публикации" />
+            </div>
+        @endif
+        <p class="mb-2 text-[13px] font-medium text-[#777777]">Инструкции</p>
         <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$selected" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
     </x-mobile.bottom-sheet>
 </div>

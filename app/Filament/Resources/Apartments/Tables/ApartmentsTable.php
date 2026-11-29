@@ -26,7 +26,7 @@ class ApartmentsTable
                 TextColumn::make('name')
                     ->label('Название')
                     ->wrap()
-                    ->description(fn ($record): string => implode(' · ', array_filter([$record->code, $record->address, $record->is_active ? null : 'Неактивна'])))
+                    ->description(fn ($record): string => implode(' · ', array_filter([$record->code, $record->address, $record->district_label, $record->is_active ? null : 'Неактивна'])))
                     ->searchable()
                     ->sortable()
                     ->weight('medium'),
@@ -69,6 +69,7 @@ class ApartmentsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('district')->label('Район')->options(\App\Models\Apartment::districtOptions()),
                 Tables\Filters\TernaryFilter::make('is_active')->label('Активность'),
                 Tables\Filters\SelectFilter::make('information_status')
                     ->label('Статус страницы')

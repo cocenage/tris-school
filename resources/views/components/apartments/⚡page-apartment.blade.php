@@ -62,6 +62,9 @@ new class extends Component {
                 <div class="flex items-start justify-between gap-[12px]">
                     <div class="min-w-0">
                         <h1 class="text-[26px] font-semibold leading-none">{{ $apartment->name }}</h1>
+                        @if($apartment->district_label)
+                            <p class="mt-[8px] text-[13px] font-medium text-black/50">{{ $apartment->district_label }}</p>
+                        @endif
                         @if($apartment->address)
                             <p class="mt-[8px] text-[14px] leading-[1.35] text-black/50">{{ $apartment->address }}</p>
                         @endif

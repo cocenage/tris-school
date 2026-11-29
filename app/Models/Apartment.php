@@ -33,6 +33,7 @@ class Apartment extends Model
         'name',
         'code',
         'address',
+        'district',
         'image',
         'notes',
         'is_active',
@@ -45,6 +46,18 @@ class Apartment extends Model
         'is_active' => 'boolean',
         'information_updated_at' => 'datetime',
     ];
+
+    public static function districtOptions(): array
+    {
+        return collect(config('services.telegram.digest_districts', []))
+            ->mapWithKeys(fn ($route, $key) => [$key => $route['label'] ?? ucfirst($key)])
+            ->all();
+    }
+
+    public function getDistrictLabelAttribute(): ?string
+    {
+        return self::districtOptions()[$this->district] ?? null;
+    }
 
     public function controlResponses(): HasMany
     {

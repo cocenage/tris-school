@@ -33,6 +33,7 @@ beforeEach(function () {
         $table->string('name');
         $table->string('code')->nullable();
         $table->string('address')->nullable();
+        $table->string('district', 40)->nullable();
         $table->string('image')->nullable();
         $table->text('notes')->nullable();
         $table->boolean('is_active')->default(true);
@@ -279,4 +280,24 @@ it('escapes section content instead of rendering arbitrary html', function () {
     $response = $this->actingAs($admin)->get(route('page-apartments.show', $apartment));
     $response->assertOk();
     expect($response->getContent())->not->toContain('<script>alert(1)</script>');
+});
+
+
+it('filters the apartment directory by explicitly assigned district without expanding grants', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $allowed = apartmentTestRecord('Allowed Navigli Home');
+    $other = apartmentTestRecord('Allowed Lodi Home');
+    $hidden = apartmentTestRecord('Hidden Navigli Home');
+    $allowed->update(['district' => 'navigli']);
+    $other->update(['district' => 'lodi']);
+    $hidden->update(['district' => 'navigli']);
+    grantApartmentAccess($allowed, $cleaner, null, $admin);
+    grantApartmentAccess($other, $cleaner, null, $admin);
+
+    \Livewire\Livewire::actingAs($cleaner)->test('apartments.page-apartments')
+        ->set('tab', 'navigli')
+        ->assertSee('Allowed Navigli Home')
+        ->assertDontSee('Allowed Lodi Home')
+        ->assertDontSee('Hidden Navigli Home');
 });

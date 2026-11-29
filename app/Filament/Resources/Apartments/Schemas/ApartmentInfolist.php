@@ -30,6 +30,7 @@ class ApartmentInfolist
                         TextEntry::make('name')->label('Название'),
                         TextEntry::make('code')->label('Код объекта')->placeholder('—'),
                         TextEntry::make('address')->label('Адрес')->placeholder('—'),
+                        TextEntry::make('district_label')->label('Район')->placeholder('—'),
                         ImageEntry::make('image')->label('Фото')->height(220)->columnSpanFull(),
                         TextEntry::make('notes')
                             ->label('Служебная заметка')
