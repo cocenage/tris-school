@@ -337,16 +337,20 @@ p {
 
 
 
-/* Knowledge has its own editorial heading voice; interface text remains Manrope. */
-.tris-app-shell .tris-mobile-knowledge h1,
-.tris-app-shell .instruction-reader h1.article-title,
+/* Editorial page titles across the mobile shell; body and UI stay Manrope. */
+.tris-app-shell h1:not(.sr-only, .article-body h1),
 .tris-app-shell .tris-document-title {
     font-family: Georgia, "Noto Serif", serif;
     font-style: italic;
     font-weight: 400;
     letter-spacing: -.035em;
 }
-.tris-app-shell [data-tris-knowledge-root] h1 { font-size: 38px; line-height: 1.14; }
+.tris-app-shell h1:not(.sr-only, .article-body h1) {
+    font-size: 38px;
+    line-height: 1.14;
+    padding-block-end: 10px;
+    overflow-wrap: anywhere;
+}
 .tris-app-shell [data-tris-knowledge-category] h1,
 .tris-app-shell .instruction-reader h1.article-title { font-size: 36px; line-height: 1.14; }
 /* All actual page headings support the same hold gesture without native selection. */
