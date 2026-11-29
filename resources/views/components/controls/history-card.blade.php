@@ -3,8 +3,8 @@
     $kind = $record->history_type;
     $isAnti = $kind === 'anti';
     $background = $kind === 'control' ? match ($record->result_zone) {
-        'green' => 'bg-[#EDF8F1]',
-        'yellow', 'red' => 'bg-[#FFFAE9]',
+        'green' => 'bg-[#EAF7EF]',
+        'yellow', 'red' => 'bg-[#FFF4E5]',
         default => 'bg-white',
     } : 'bg-white';
     $href = match ($kind) {
