@@ -175,15 +175,7 @@ new class extends Component {
         @elseif ($this->category)
             <div class="grid grid-cols-2 gap-3">
                 @forelse ($this->results as $instruction)
-                    <a wire:key="record-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="flex min-w-0 flex-col rounded-[24px] bg-white p-3 transition-transform active:scale-[.985]">
-                        <div class="text-[16px] font-semibold leading-[22px] break-words">{{ $instruction->title }}</div>
-                        @if ($instruction->category && $instruction->category->id !== $this->category->id)<div class="mt-1 text-[14px] leading-5 text-[#777777]">{{ $instruction->category->title }}</div>@endif
-                        <div class="mt-auto pt-3">
-                            <div class="flex aspect-[1.08] items-center justify-center overflow-hidden rounded-[14px] bg-[#F2F2F2] p-3">
-                                <div class="h-full w-full"><x-knowledge.document-preview :instruction="$instruction" /></div>
-                            </div>
-                        </div>
-                    </a>
+                    <x-knowledge.article-card :instruction="$instruction" :category="$this->category" wire:key="record-{{ $instruction->id }}" />
                 @empty
                     <p class="col-span-2 py-8 text-center text-[14px] text-[#858585]">В этой категории пока нет записей.</p>
                 @endforelse
@@ -196,10 +188,7 @@ new class extends Component {
                 <h2 class="text-[20px] font-semibold">Без категории</h2>
                 <div class="grid grid-cols-2 gap-3">
                     @foreach ($this->articles->whereNull('instruction_category_id') as $instruction)
-                        <a wire:key="uncategorized-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="rounded-[24px] bg-white p-3">
-                            <div class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</div>
-                            <div class="mt-3 aspect-[1.08] rounded-[14px] bg-[#F2F2F2] p-3"><x-knowledge.document-preview :instruction="$instruction" /></div>
-                        </a>
+                        <x-knowledge.article-card :instruction="$instruction" wire:key="uncategorized-{{ $instruction->id }}" />
                     @endforeach
                 </div>
             @endif
