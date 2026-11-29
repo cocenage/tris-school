@@ -91,3 +91,10 @@
 /* Page motion is a temporary veil above content but below the floating controls. */
 .tris-app-shell>.tris-page-reveal{position:absolute;z-index:29;pointer-events:none;opacity:0;box-shadow:none}
 @media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-page-reveal{display:none}}
+
+
+/* Category context stays visible behind the expanding article, below the dock. */
+.tris-app-shell>.tris-document-grid-backdrop{position:absolute;z-index:28;overflow:hidden;pointer-events:none;background:#F5F5F5;font-family:"Manrope","Akt",sans-serif;color:#2A1F1A;transform-origin:center;will-change:transform,opacity}
+.tris-app-shell a:has(>[data-tris-doc-mode="card"]){touch-action:manipulation;transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
+.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-document-grid-backdrop{display:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]){transition:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:none}}
