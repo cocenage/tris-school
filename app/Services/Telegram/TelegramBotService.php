@@ -339,7 +339,7 @@ class TelegramBotService
 
             Log::warning('Telegram Rich Message was explicitly rejected; using HTML fallback.', ['status' => $response->status()]);
         } catch (\Throwable $e) {
-            if ($buttonsInRichBody && $e instanceof TelegramRequestNotSent) {
+            if ($buttonsInRichBody && $e instanceof ConnectionException) {
                 throw $e;
             }
             Log::warning('Telegram Rich Message outcome is uncertain; fallback was not sent.', [
@@ -497,13 +497,40 @@ class TelegramBotService
             // Telegram's Bot API embeds the bot token in the request path.
             // Do not let Guzzle's original URL-bearing exception escape.
             $cause = $exception->getPrevious();
-            $errno = $cause instanceof ConnectException ? ($cause->getHandlerContext()['errno'] ?? null) : null;
+            $context = $cause instanceof ConnectException ? $cause->getHandlerContext() : [];
+            $errno = $context['errno'] ?? null;
             // cURL 5/6/7 mean name resolution or connection establishment failed.
-            if (in_array($errno, [5, 6, 7], true)) {
+            // cURL 28 also covers response timeouts, so only retry a timeout when
+            // the transport explicitly reports connection failure and zero request bytes.
+            $notSent = in_array($errno, [5, 6, 7], true)
+                || ($errno === 28 && $this->isBeforeConnectTimeout($context));
+            Log::warning('Telegram API connection failed.', [
+                'method' => $method,
+                'connection_error_code' => is_int($errno) ? $errno : null,
+                'request_not_sent' => $notSent,
+            ]);
+            if ($notSent) {
                 throw new TelegramRequestNotSent("Telegram API did not connect for {$method}.", $errno);
             }
             throw new ConnectionException("Telegram API connection failed for {$method}.");
         }
+    }
+
+    private function isBeforeConnectTimeout(array $context): bool
+    {
+        if (! preg_match('/\b(?:connection timed out|connection timeout|failed to connect)\b/i', (string) ($context['error'] ?? ''))) {
+            return false;
+        }
+
+        // Missing or nonzero statistics leave the result ambiguous. In particular,
+        // never resend a POST which may have reached Telegram before a read timeout.
+        foreach (['connect_time', 'pretransfer_time', 'request_size', 'size_upload', 'http_code'] as $key) {
+            if (! isset($context[$key]) || ! is_numeric($context[$key]) || (float) $context[$key] !== 0.0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function telegramApiRequest(int $timeout, int $connectTimeout): PendingRequest
