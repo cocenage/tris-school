@@ -71,7 +71,7 @@ final class AcademySearch
             $this->item('База знаний', 'Справочник', 'knowledge.entities', [], 'book-open'),
         ];
         if (!$this->preview() && $user->canViewAllStaffActivity()) {
-            array_unshift($rows, $this->item('Пользователи', 'История сотрудников', 'page-profile.staff-history', [], 'users'));
+            array_unshift($rows, $this->item('Пользователи', 'Сотрудники', 'page-users', [], 'users'));
         }
         if (!$this->preview() && $user->can('view-academy-analytics')) {
             $rows[] = $this->item('Аналитика', 'Рабочая статистика', 'page-analytics', [], 'chart-bar');
@@ -85,9 +85,9 @@ final class AcademySearch
             ->when(!$user->isAdmin(), fn ($q) => $q->where('information_status', 'published'));
     }
 
-    private function visibleEmployees(): Builder
+    private function visibleEmployees(User $user): Builder
     {
-        return User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor']);
+        return app(StaffDirectory::class)->query($user);
     }
 
     /**
@@ -107,7 +107,7 @@ final class AcademySearch
 
         return $cards->map(function ($item) use ($user) {
             if ($item['title'] === 'Пользователи') {
-                $query = $this->visibleEmployees();
+                $query = $this->visibleEmployees($user);
                 $photos = (clone $query)
                     ->where(fn ($q) => $q->whereNotNull('telegram_avatar_path')->orWhereNotNull('telegram_photo_url'))
                     ->orderBy('id')->limit(3)->get(['id', 'telegram_avatar_path', 'telegram_photo_url'])
@@ -188,9 +188,9 @@ final class AcademySearch
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->canViewAllStaffActivity()) {
-                $employees = $this->visibleEmployees()->orderBy('name')->get(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'])
+                $employees = $this->visibleEmployees($user)->orderBy('name')->get(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'])
                     ->filter(fn ($u) => $matches($u->name));
-                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, $u->role === 'supervisor' ? 'Супервайзер' : 'Клинер', 'page-profile.employee-history', [$u], 'user-circle', ['image' => $u->avatar_url])));
+                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, StaffDirectory::roleLabel($u->role), 'page-users.show', [$u], 'user-circle', ['image' => $u->avatar_url])));
             }
         }
 
