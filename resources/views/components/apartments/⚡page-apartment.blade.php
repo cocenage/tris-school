@@ -89,7 +89,7 @@ new class extends Component {
 
         <div class="mt-[14px] space-y-[10px]">
             @forelse($this->sections as $section)
-                <section class="rounded-[28px] bg-[#F6F6F6] p-[17px]">
+                <section id="section-{{ $section->id }}" class="rounded-[28px] bg-[#F6F6F6] p-[17px]">
                     <div class="flex items-start gap-[10px]">
                         <div class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-white text-[#213259]">
                             <x-heroicon-o-information-circle class="h-[19px] w-[19px]" />
@@ -116,7 +116,7 @@ new class extends Component {
     @endphp
 
     @if($isImage)
-        <figure class="overflow-hidden rounded-[20px] bg-white">
+        <figure id="attachment-{{ $attachment->id }}" class="overflow-hidden rounded-[20px] bg-white">
          
                 <img
                     src="{{ $attachmentUrl }}"
@@ -133,7 +133,7 @@ new class extends Component {
             @endif
         </figure>
     @else
-      
+        <a id="attachment-{{ $attachment->id }}" href="{{ $attachmentUrl }}" target="_blank" rel="noopener" class="flex items-center gap-[9px] rounded-[16px] bg-white px-[11px] py-[10px] text-[13px] text-[#213259]">
             @if($isPdf)
                 <x-heroicon-o-document-text class="h-[21px] w-[21px] shrink-0" />
             @else
@@ -149,7 +149,7 @@ new class extends Component {
             </div>
 
             <x-heroicon-o-arrow-top-right-on-square class="h-[16px] w-[16px] shrink-0 text-black/35" />
-      
+        </a>
     @endif
 @endforeach
                         </div>
@@ -168,7 +168,7 @@ new class extends Component {
                     <h2 class="text-[18px] font-semibold">Файлы</h2>
                     <div class="mt-[11px] space-y-[7px]">
                         @foreach($this->unassignedAttachments as $attachment)
-                            <a href="{{ route('page-apartments.attachment', [$apartment, $attachment]) }}" target="_blank" class="flex items-center gap-[9px] rounded-[16px] bg-white px-[11px] py-[10px] text-[13px] text-[#213259]">
+                            <a id="attachment-{{ $attachment->id }}" href="{{ route('page-apartments.attachment', [$apartment, $attachment]) }}" target="_blank" rel="noopener" class="flex items-center gap-[9px] rounded-[16px] bg-white px-[11px] py-[10px] text-[13px] text-[#213259]">
                                 <x-heroicon-o-paper-clip class="h-[17px] w-[17px] shrink-0" />
                                 <span class="min-w-0 flex-1 truncate">{{ $attachment->caption ?: $attachment->original_name }}</span>
                             </a>
