@@ -60,7 +60,7 @@
     @keydown.escape.window="tocOpen = false"
     class="instruction-reader bg-white px-5 pt-7 pb-5"
 >
-    <article class="mx-auto w-full max-w-[640px] pb-8">
+    <article data-tris-doc-reader="{{ $instruction->id }}" class="mx-auto w-full max-w-[640px] pb-8">
         <header>
             @if ($instruction->instruction_category_id && $instruction->category)
                 <p class="mb-2 text-[13px] text-[#858585]">{{ $instruction->category->parent?->title ? $instruction->category->parent->title.' / ' : '' }}{{ $instruction->category->title }}</p>
