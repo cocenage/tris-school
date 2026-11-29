@@ -29,36 +29,24 @@ new class extends Component
 
 @php
     $employee = $this->employee;
-    $city = StaffDirectory::city($employee);
-    $status = app(StaffDirectory::class)->todayStatuses([$employee])->get($employee->id, 'unknown');
+    $summary = app(\App\Services\MobileProfileSummary::class)->forEmployee($employee);
+    $staff = in_array($employee->role, ['cleaner', 'supervisor'], true);
 @endphp
 
-<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
-    <div class="mb-5 flex items-center gap-3">
-        <a href="{{ route('page-users') }}" wire:navigate class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white" aria-label="Назад к пользователям"><x-heroicon-o-arrow-left class="size-5" /></a>
-        <x-mobile.page-header title="Сотрудник" />
+<div x-data="{ profileTab: 0 }" class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
+    <x-mobile.page-header title="Профиль" class="mb-5" />
+    <x-mobile.profile-identity :employee="$employee" :status="$summary['status']" />
+    <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
+        <x-mobile.profile-quality :summary="$summary" :staff="$staff" :history="$staff ? route('page-profile.employee-history', $employee) : null" />
     </div>
-    <div class="rounded-[24px] bg-white p-4">
-        <div class="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
-            <div class="text-[14px] font-medium">{{ StaffDirectory::roleLabel($employee->role) }}@if($city !== '')<div class="text-[12px] font-normal text-[#777777]">{{ $city }}</div>@endif</div>
-            <x-mobile.user-avatar :employee="$employee" :status="$status" size="lg" />
-            <div class="text-right">
-                @if($employee->work_started_at && $employee->work_started_at->lte(now()))
-                    <div class="text-[16px] font-semibold">{{ (int) $employee->work_started_at->diffInMonths(now()) }} мес.</div>
-                    <div class="text-[12px] text-[#777777]">В команде</div>
-                @endif
-            </div>
+    <div id="profile-panel-1" role="tabpanel" aria-labelledby="profile-tab-1" x-show="profileTab === 1" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
+        <x-mobile.profile-growth :summary="$summary" />
+    </div>
+    <div id="profile-panel-2" role="tabpanel" aria-labelledby="profile-tab-2" x-show="profileTab === 2" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
+        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+            @foreach(['Должность' => StaffDirectory::roleLabel($employee->role), 'Город' => StaffDirectory::city($employee), 'Начало работы' => $employee->work_started_at?->format('d.m.Y')] as $label => $value)
+                @if(filled($value))<div class="py-3"><div class="text-[12px] text-[#777777]">{{ $label }}</div><div class="mt-1 text-[15px] font-medium">{{ $value }}</div></div>@endif
+            @endforeach
         </div>
-        <h2 class="mt-3 text-center text-[22px] font-semibold leading-tight">{{ $employee->name ?: 'Сотрудник' }}</h2>
-        @if(filled($employee->tris_id))
-            <p class="mt-1 text-center text-[12px] text-[#777777]">TRIS ID · {{ $employee->tris_id }}</p>
-        @endif
     </div>
-    @if(in_array($employee->role, ['cleaner', 'supervisor'], true))
-        <a href="{{ route('page-profile.employee-history', $employee) }}" wire:navigate class="tris-mobile-card-press mt-3 flex items-center gap-3 rounded-[24px] bg-white p-4">
-            <x-heroicon-o-clipboard-document-check class="size-5 shrink-0" />
-            <span class="flex-1 text-[15px] font-semibold">История контролей и коучингов</span>
-            <x-heroicon-o-chevron-right class="size-4 text-[#999999]" />
-        </a>
-    @endif
 </div>

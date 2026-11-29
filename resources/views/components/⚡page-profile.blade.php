@@ -276,85 +276,86 @@ $this->profileRequired = false;
 };
 ?>
 
+<x-slot:header><div class="hidden"></div></x-slot:header>
+
 @php
     $user = auth()->user();
     $rolePreview = app(RolePreviewContext::class);
     $effectiveUiRole = $rolePreview->effectiveUiRole();
-    $showEmployeeProfileHeader = EmployeeProfileStatistics::canView($user);
-    $today = EmployeeProfileStatistics::today();
-    $started = $user->work_started_at;
-    $canSeeGeneralCalendar = ! $rolePreview->isActive()
-        && app(SupervisorPanelAccess::class)->hasGeneralCalendarAccess($user);
+    $preview = $rolePreview->isActive();
+    $summary = app(\App\Services\MobileProfileSummary::class)->forEmployee($user);
+    $staff = EmployeeProfileStatistics::canView($user);
+    $canSeeGeneralCalendar = !$preview && app(SupervisorPanelAccess::class)->hasGeneralCalendarAccess($user);
+    $canSeeStaffHistory = !$preview && $user->canViewAllStaffActivity();
+    $canSeeSupervisorPanel = !$preview && $user->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
 @endphp
 
-<x-slot:header>
+<div x-data="{ profileTab: 0, profileSheetOpen: @entangle('profileEditOpen').live }"
+    x-on:open-profile-edit.window="$wire.openProfileEdit()"
+    class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
+    <div class="mb-5 flex items-center justify-between gap-3">
+        <x-mobile.page-header title="Профиль" />
+        @unless($preview)
+            <button type="button" wire:click="openProfileEdit" aria-label="Настройки профиля" class="tris-mobile-press grid size-11 shrink-0 place-items-center rounded-full bg-white text-[#555555]"><x-heroicon-o-cog-6-tooth class="size-6" /></button>
+        @endunless
+    </div>
+    <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" />
 
-    <div @class(['flex items-center gap-3 p-[15px]', 'bg-[#F3F6F9] text-[#192C42]' => $showEmployeeProfileHeader])>
-        <div @class(['size-[60px] shrink-0 overflow-hidden rounded-full', 'bg-[#E4EFF8]' => $showEmployeeProfileHeader, 'bg-[#E1E1E1]' => ! $showEmployeeProfileHeader])>
-            @if($user?->telegram_photo_url)
-                <img
-                    src="{{ $user->telegram_photo_url }}"
-                    alt="{{ $user->name }}"
-                    class="h-full w-full object-cover"
-                >
-            @elseif($user?->telegram_avatar_path)
-                <img
-                    src="{{ Storage::url($user->telegram_avatar_path) }}"
-                    alt="{{ $user->name }}"
-                    class="h-full w-full object-cover"
-                >
-            @else
-                <div @class(['flex h-full w-full items-center justify-center text-[20px] font-medium', 'text-[#24577C]' => $showEmployeeProfileHeader, 'text-[#666666]' => ! $showEmployeeProfileHeader])>
-                    {{ mb_substr($user?->name ?? 'U', 0, 1) }}
-                </div>
+    <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
+        <x-mobile.profile-quality :summary="$summary" :own="$staff" :staff="$staff" :history="$staff ? route('page-profile.checks') : null" />
+        @if($canSeeStaffHistory)
+            <div class="mt-3 rounded-[24px] bg-white px-4"><x-mobile.profile-link :href="route('page-profile.all-checks')" icon="clipboard-document-check" label="Все контроли" /></div>
+        @endif
+    </div>
+
+    <div id="profile-panel-1" role="tabpanel" aria-labelledby="profile-tab-1" x-show="profileTab === 1" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
+        <x-mobile.profile-growth :summary="$summary" :own="!$preview" />
+    </div>
+
+    <div id="profile-panel-2" role="tabpanel" aria-labelledby="profile-tab-2" x-show="profileTab === 2" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5 space-y-3">
+        @unless($preview)
+            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+                <button type="button" wire:click="openProfileEdit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-heroicon-o-identification class="size-5 text-[#777777]" /><span class="flex-1">Личные данные</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
+                <x-mobile.profile-link :href="route('profile.devices')" icon="device-phone-mobile" label="Подключение устройств" :navigate="false" />
+                @if(\App\Services\MobilePush\PushService::enabled())
+                    <x-mobile.profile-link :href="route('mobile.push')" icon="bell" label="Уведомления" :navigate="false" />
+                @endif
+            </div>
+        @endunless
+
+        <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Рабочие инструменты</h2>
+        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+            <x-mobile.profile-link :href="route('page-applications')" icon="clipboard-document-list" label="Мои заявки" :badge="$preview ? null : $this->applicationsBadge" />
+            <x-mobile.profile-link :href="route('page-apartments')" icon="home-modern" label="Квартиры" />
+            @if(in_array($effectiveUiRole, ['cleaner','supervisor'], true))
+                <x-mobile.profile-link :href="route('page-profile.calendar')" icon="calendar-days" label="Мой календарь" />
+            @endif
+            @if(!$preview)
+                @can('view-employee-calendars')
+                    <x-mobile.profile-link :href="route('page-profile.employee-calendars')" icon="calendar-days" label="Календари сотрудников" />
+                @endcan
+            @endif
+            @if($canSeeGeneralCalendar)
+                <x-mobile.profile-link :href="route('page-tasks.calendar')" icon="calendar" label="Рабочий календарь" />
             @endif
         </div>
 
-        <div class="flex min-w-0 flex-1 items-center justify-between gap-[10px]">
-            <div class="flex min-w-0 flex-col">
-                <span class="truncate text-[20px] font-medium">
-                    {{ $user->name }}
-                </span>
-
-                <span @class(['text-xs text-[#506479]' => $showEmployeeProfileHeader, 'text-[18px] opacity-50' => ! $showEmployeeProfileHeader])>
-                    @switch($effectiveUiRole)
-                        @case('admin')
-                            Администратор
-                            @break
-                        @case('supervisor')
-                            Супервайзер
-                            @break
-                        @case('cleaner')
-                            Клинер
-                            @break
-                        @default
-                            {{ $effectiveUiRole }}
-                    @endswitch
-                    @if($showEmployeeProfileHeader && $started && $started->toDateString() <= $today->toDateString())
-                        · В TRIS {{ $started->toImmutable()->locale('ru')->diffForHumans($today, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]) }}
-                    @endif
-                </span>
+        @if($canSeeStaffHistory || (!$preview && $user->isAdmin()) || $canSeeSupervisorPanel)
+            <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Администрирование</h2>
+            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+                @if($canSeeStaffHistory)
+                    <x-mobile.profile-link :href="route('page-users')" icon="users" label="Пользователи" />
+                @endif
+                @if(!$preview && $user->isAdmin())
+                    <x-mobile.profile-link href="/admin" icon="cog-6-tooth" label="Админ-панель" :navigate="false" />
+                @endif
+                @if($canSeeSupervisorPanel)
+                    <x-mobile.profile-link href="/admin/supervisor" icon="academic-cap" label="Панель супервайзера" :navigate="false" />
+                @endif
             </div>
-
-            <button
-                type="button"
-                aria-label="Редактировать профиль"
-                onclick="window.dispatchEvent(new CustomEvent('open-profile-edit'))"
-                class="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-[#F8F7F5] text-[#213259] active:scale-[0.96]"
-            >
-                <x-heroicon-o-pencil-square class="h-[22px] w-[22px] stroke-[2]" />
-            </button>
-        </div>
-    </div>
-</x-slot:header>
-
-<div
-    x-data="{ profileSheetOpen: @entangle('profileEditOpen').live }"
-    x-on:open-profile-edit.window="$wire.openProfileEdit()"
-    @class(['w-full p-[15px]', 'bg-[#F3F6F9]' => $showEmployeeProfileHeader, 'bg-white' => ! $showEmployeeProfileHeader])
->
-    @if($user?->isAdmin())
-        <section class="mb-[20px] rounded-[24px] border border-[#E7EBF2] bg-[#F8FAFC] p-4">
+        @endif
+        @if($user->isAdmin())
+        <section class="mb-3 rounded-[24px] bg-white p-4">
             <h2 class="text-[16px] font-semibold text-[#213259]">Режим просмотра</h2>
             <p class="mt-1 text-[13px] leading-[1.4] text-black/55">Показывает клиентский интерфейс выбранной роли. Данные и права администратора не меняются.</p>
             <form method="POST" action="{{ route('role-preview.store') }}" class="mt-3 flex items-center gap-2">
@@ -368,238 +369,15 @@ $this->profileRequired = false;
                 <button type="submit" class="shrink-0 rounded-xl bg-[#213259] px-4 py-2 text-[14px] font-semibold text-white">Показать</button>
             </form>
         </section>
-    @endif
-
-    @if(!app(\App\Services\RolePreviewContext::class)->isActive())
-        <div class="mb-[10px]"><a href="{{ route('profile.devices') }}">TRIS ID: {{ $user->tris_id }} · Подключение устройств</a></div>
-        @if(\App\Services\MobilePush\PushService::enabled())
-            <div class="mb-[10px]"><a href="{{ route('mobile.push') }}">Уведомления · PUSH 0.1</a></div>
-        @endif
-    @endif
-    <div class="mb-[10px]">
-        <span class="text-[16px] opacity-50">
-            Рабочие инструменты
-        </span>
-    </div>
-
-    <div class="overflow-hidden rounded-[35px] bg-[#F8F7F5]">
-        <a
-            href="{{ route('page-profile.checks') }}"
-            class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-        >
-            <div class="flex min-w-0 items-center gap-4">
-                <x-heroicon-o-clipboard-document-check class="h-[24px] w-[24px]" />
-
-                <span class="truncate text-[18px]">
-                    Мои контроли
-                </span>
-            </div>
-
-            <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-        </a>
-
-        <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-
-        <a
-            href="{{ route('page-profile.applications') }}"
-            class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-        >
-            <div class="flex min-w-0 items-center gap-4">
-                <x-heroicon-o-clipboard-document-list class="h-[24px] w-[24px]" />
-
-                <span class="truncate text-[18px]">
-                    Мои заявки
-                </span>
-            </div>
-
-            <div class="ml-[15px] flex shrink-0 items-center gap-[8px]">
-                @if($this->applicationsBadge)
-                    <span class="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-[#2D6494] px-[7px] text-[12px] font-bold leading-none text-white shadow-sm">
-                        {{ $this->applicationsBadge }}
-                    </span>
-                @endif
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </div>
-        </a>
-
-        @if(in_array($effectiveUiRole, ['cleaner', 'supervisor'], true))
-            <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-
-            <a
-                href="{{ route('page-profile.calendar') }}"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-calendar-days class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">Мой календарь</span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
         @endif
 
-        @can('view-employee-calendars')
-            <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-
-            <a
-                href="{{ route('page-profile.employee-calendars') }}"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-calendar-days class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">Календари сотрудников</span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
-        @endcan
-
-        @if($canSeeGeneralCalendar)
-            <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-
-            <a
-                href="{{ route('page-tasks.calendar') }}"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-calendar class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">Рабочий календарь</span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
-        @endif
-    </div>
-
-
-
-    <div class="mb-[10px] pt-[20px]">
-        <span class="text-[16px] opacity-50">Объекты</span>
-    </div>
-
-    <div class="overflow-hidden rounded-[35px] bg-[#F8F7F5]">
-        <a
-            href="{{ route('page-apartments') }}"
-            class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-        >
-            <div class="flex min-w-0 items-center gap-4">
-                <x-heroicon-o-home-modern class="h-[24px] w-[24px]" />
-                <span class="truncate text-[18px]">Квартиры</span>
-            </div>
-
-            <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-        </a>
-    </div>
-
-@php
-$canSeeStaffHistory = ! $rolePreview->isActive() && $user->canViewAllStaffActivity();
-$canSeeAdminPanel = ! $rolePreview->isActive() && $user->isAdmin();
-$canSeeSupervisorPanel = ! $rolePreview->isActive()
-    && $user->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
-
-$hasAnyAdminAccess =
-    $canSeeStaffHistory ||
-    $canSeeAdminPanel ||
-    $canSeeSupervisorPanel;
-@endphp
-
-@if($hasAnyAdminAccess)
-    <div class="mb-[10px] pt-[20px]">
-        <span class="text-[16px] opacity-50">
-            Администрирование
-        </span>
-    </div>
-
-    <div class="overflow-hidden rounded-[35px] bg-[#F8F7F5]">
-
-        @if($canSeeStaffHistory)
-            <a
-                href="{{ route('page-profile.all-checks') }}"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-cog-6-tooth class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">
-                        Все контроли
-                    </span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
-
-            @if($canSeeAdminPanel || $canSeeSupervisorPanel)
-                <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-            @endif
-        @endif
-
-        @if($canSeeAdminPanel)
-            <a
-                href="/admin"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-cog-6-tooth class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">
-                        Админ-панель
-                    </span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
-        @endif
-
-        @if($canSeeSupervisorPanel)
-            @if($canSeeAdminPanel)
-                <div class="mx-[15px] h-px bg-[#ECECEC]"></div>
-            @endif
-
-            <a
-                href="/admin/supervisor"
-                class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-            >
-                <div class="flex min-w-0 items-center gap-4">
-                    <x-heroicon-o-academic-cap class="h-[24px] w-[24px]" />
-
-                    <span class="truncate text-[18px]">
-                        Панель супервайзера
-                    </span>
-                </div>
-
-                <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-            </a>
-        @endif
-
-    </div>
-@endif
-
-    <div class="mb-[10px] pt-[20px]">
-        <span class="text-[16px] opacity-50">
-            Поддержка
-        </span>
-    </div>
-
-    <div class="overflow-hidden rounded-[35px] bg-[#F8F7F5]">
-        <a
-            target="_blank"
-            href="https://t.me/cocenage"
-            class="group flex items-center justify-between px-5 py-5 transition-colors duration-200 hover:bg-[#FAFAFA] active:bg-[#F3F3F3]"
-        >
-            <div class="flex min-w-0 items-center gap-4">
-                <x-heroicon-o-chat-bubble-left-right class="h-[24px] w-[24px]" />
-
-                <span class="truncate text-[18px]">
-                    Чат с разработчиком
-                </span>
-            </div>
-
-            <x-heroicon-o-chevron-right class="h-[18px] w-[18px] stroke-2 transition-transform duration-200 group-hover:translate-x-[2px]" />
-        </a>
+        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+            <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-heroicon-o-arrow-right-on-rectangle class="size-5 text-[#777777]" /><span>Выйти из аккаунта</span></button>
+            </form>
+        </div>
     </div>
 
 <x-ui.bottom-sheet x-model="profileSheetOpen">

@@ -2,7 +2,7 @@
     $trisMobileShell = app()->environment('mobiledev') && auth()->user()?->isApproved();
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
     $trisBottomFade = match (true) {
-        request()->routeIs('page-applications', 'page-applications.inventory', 'page-apartments', 'page-users') => 'requests',
+        request()->routeIs('page-applications', 'page-applications.inventory', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',

@@ -99,6 +99,10 @@ it('does not render the retired TRIS Mare panel on the client profile', function
     Livewire::actingAs($this->user)
         ->test('page-profile')
         ->assertSee('Рабочие инструменты')
+        ->assertSee('Качество')
+        ->assertSee('Развитие')
+        ->assertSee('Данные')
+        ->assertDontSee('Назад')
         ->assertDontSee('TRIS Mare 2026')
         ->assertDontSee('История начислений');
 });
