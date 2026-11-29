@@ -24,31 +24,65 @@ new class extends Component
 @endphp
 
 <x-slot:header>
-    <div class="flex h-[70px] items-center gap-3 px-4">
-        <a href="{{ $back }}" aria-label="Назад к контролям" class="grid size-11 place-items-center rounded-full bg-[#EFF1F3]"><x-heroicon-o-arrow-left class="size-5" /></a>
-        <span class="text-[18px]">Антикапля</span>
-    </div>
+    @if(app()->environment('mobiledev'))
+        <div class="hidden"></div>
+    @else
+        <div class="flex h-[70px] items-center justify-between px-5">
+            <a href="{{ $back }}" aria-label="Назад" class="grid size-11 place-items-center rounded-full bg-[#E9E9E9] text-[#171717]"><x-heroicon-o-arrow-left class="size-5" /></a>
+            <span class="text-[18px] font-medium">Антикапля</span>
+            <span class="size-11" aria-hidden="true"></span>
+        </div>
+    @endif
 </x-slot:header>
 
-<div class="min-h-full bg-[#F5F5F5] px-5 pb-10 pt-6 text-[#171717]">
-    <div class="mx-auto max-w-2xl space-y-3">
-        <x-mobile.page-header :title="$report->apartment?->name ?? 'Антикапля'" :subtitle="$report->cleaning_date?->format('d.m.Y')" />
-        <div class="rounded-[24px] bg-white p-4 text-sm">
-            <p>Заполнил · {{ $report->user?->name ?? $report->cleaner_name ?? '—' }}</p>
-            @if($report->days_since_previous_cleaning !== null)<p class="mt-2 text-[#777777]">Дней после обработки: {{ $report->days_since_previous_cleaning }}</p>@endif
-        </div>
-        @foreach(AntigocciaAssessment::SURFACES as $surface => $label)
-            <div class="rounded-[24px] bg-white p-4">
-                <h2 class="font-semibold">{{ $label }}</h2>
-                <dl class="mt-3 space-y-2 text-sm">
-                    <div><dt class="text-[#777777]">Степень загрязнения</dt><dd>{{ data_get($report->answers, "$surface.dirt") ?? '—' }}</dd></div>
-                    <div><dt class="text-[#777777]">Удаление</dt><dd>{{ AntigocciaAssessment::removalLabel(data_get($report->answers, "$surface.removal")) }}</dd></div>
-                    <div><dt class="text-[#777777]">Остались загрязнения</dt><dd>{{ match(data_get($report->answers, "$surface.remaining")) { 'yes' => 'Да', 'no' => 'Нет', default => '—' } }}</dd></div>
-                </dl>
-                @if($canViewPhotos && filled(data_get($report->photos, $surface)))
-                    <a href="{{ route('antigoccia.photo', [$report, $surface]) }}" class="mt-3 block"><img loading="lazy" class="max-h-60 w-full rounded-xl object-contain" src="{{ route('antigoccia.photo', [$report, $surface]) }}" alt="{{ $label }}" /></a>
-                @endif
+<div x-data="controlMediaGallery" class="min-h-full bg-[#F5F5F5] px-5 pb-28 pt-[42px] text-[#171717]">
+    <div class="mx-auto max-w-2xl space-y-6">
+        <x-mobile.page-header title="Антикапля" />
+        <x-controls.detail-summary type="anti" :employee="$report->user?->name ?? $report->cleaner_name" :apartment="$report->apartment?->name"
+            :date="$report->cleaning_date?->format('d.m.Y')"
+            :fields="$report->days_since_previous_cleaning !== null ? ['Дней после обработки' => $report->days_since_previous_cleaning] : []" />
+
+        <x-controls.detail-section title="Поверхности">
+            <div class="space-y-3">
+                @foreach(AntigocciaAssessment::SURFACES as $surface => $label)
+                    @php
+                        $dirt = data_get($report->answers, "$surface.dirt");
+                        $dirtText = match ($dirt) { 0, '0' => 'Не видно', 1, '1' => 'Лёгкое', 2, '2' => 'Сильное', default => '—' };
+                        $removal = data_get($report->answers, "$surface.removal");
+                        $remaining = data_get($report->answers, "$surface.remaining");
+                    @endphp
+                    <div class="rounded-[24px] bg-white p-4">
+                        <h3 class="text-[16px] font-semibold leading-5">{{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower($label)) }}</h3>
+                        <dl class="mt-3 divide-y divide-[#EAEAEA] text-[14px] leading-5">
+                            <div class="flex items-baseline justify-between gap-3 py-2.5">
+                                <dt class="text-[#777777]">Степень загрязнения</dt><dd class="text-right font-medium">{{ $dirtText }}</dd>
+                            </div>
+                            <div class="py-2.5">
+                                <dt class="text-[#777777]">Удаление влажной салфеткой</dt>
+                                <dd class="mt-1 break-words font-medium">{{ AntigocciaAssessment::removalLabel($removal) }}</dd>
+                            </div>
+                            <div class="flex items-baseline justify-between gap-3 pt-2.5">
+                                <dt class="text-[#777777]">Остались загрязнения</dt>
+                                <dd class="font-medium {{ $remaining === 'yes' ? 'text-[#B76A16]' : ($remaining === 'no' ? 'text-[#1F7A45]' : '') }}">{{ match($remaining) { 'yes' => 'Да', 'no' => 'Нет', default => '—' } }}</dd>
+                            </div>
+                        </dl>
+                        @if($canViewPhotos && filled(data_get($report->photos, $surface)))
+                            @php($photoUrl = route('antigoccia.photo', [$report, $surface]))
+                            <div class="mt-4" data-media-group="{{ $surface }}" data-media-title="{{ $label }}">
+                                <button type="button" data-control-media data-kind="image" data-url="{{ $photoUrl }}" data-caption="{{ $label }}" x-on:click="open($el)" aria-label="Открыть фото: {{ $label }}" class="tris-mobile-press block w-full overflow-hidden rounded-[14px] bg-[#F5F5F5]">
+                                    <img loading="lazy" decoding="async" class="max-h-60 w-full object-contain" src="{{ $photoUrl }}" alt="{{ $label }}" />
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
             </div>
-        @endforeach
+        </x-controls.detail-section>
+        @if($canViewPhotos)
+            <x-mobile.media-viewer label="Фото Антикапли" :download="false" />
+        @endif
     </div>
+    @if(app()->environment('mobiledev'))
+        <x-mobile.page-action-bar :back="$back" />
+    @endif
 </div>

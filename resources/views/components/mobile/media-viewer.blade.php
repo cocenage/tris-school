@@ -1,4 +1,4 @@
-@props(['label' => 'Просмотр вложений'])
+@props(['label' => 'Просмотр вложений', 'download' => true])
 <dialog x-ref="viewer" aria-label="{{ $label }}"
     x-on:close="reset()" x-on:click.self="close()" x-on:keydown="handleKey($event)"
     class="tris-media-viewer fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#111111] text-white backdrop:bg-black/90">
@@ -27,7 +27,9 @@
                 <div x-show="current.caption" x-text="current.caption" class="break-words text-center text-sm text-white/75"></div>
                 <div class="flex items-center justify-between gap-2">
                     <button type="button" x-on:click="step(-1)" x-bind:disabled="index === 0" aria-label="Предыдущее вложение" class="tris-mobile-press grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"><x-heroicon-o-chevron-left class="size-5" /></button>
-                    <a x-bind:href="current.url + (current.url.includes('?') ? '&' : '?') + 'download=1'" class="tris-mobile-press flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm"><x-heroicon-o-arrow-down-tray class="size-4" /> Скачать</a>
+                    @if($download)
+                        <a x-bind:href="current.url + (current.url.includes('?') ? '&' : '?') + 'download=1'" class="tris-mobile-press flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm"><x-heroicon-o-arrow-down-tray class="size-4" /> Скачать</a>
+                    @endif
                     <button type="button" x-on:click="step(1)" x-bind:disabled="index === items.length - 1" aria-label="Следующее вложение" class="tris-mobile-press grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"><x-heroicon-o-chevron-right class="size-5" /></button>
                 </div>
             </div>
