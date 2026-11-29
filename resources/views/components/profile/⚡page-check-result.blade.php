@@ -100,9 +100,10 @@ new class extends Component {
 
 @php
     $canReturnToAll = request()->query('from') === 'all' && Auth::user()?->canViewAllStaffActivity();
-    $backUrl = $canReturnToAll
+    $fromChecks = request()->query('from') === 'checks';
+    $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','page']), 'is_string')) : ($canReturnToAll
         ? route('page-profile.all-checks')
-        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : []);
+        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : []));
 @endphp
 
 <x-slot:header>

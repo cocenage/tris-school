@@ -1,7 +1,7 @@
 @php
     $badge = app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id());
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
-    $checks = request()->routeIs('page-checks*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
+    $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');
     $home = request()->routeIs('page-home');
     $menu = ! ($base || $checks || $requests || $home);

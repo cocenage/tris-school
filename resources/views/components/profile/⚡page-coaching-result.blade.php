@@ -22,8 +22,10 @@ new class extends Component
 @php
     $isOwnCoaching = (int) $coaching->user_id === (int) auth()->id();
     $fromOwnStatistics = $isOwnCoaching && request()->query('stats_view') === 'quality';
-    $backUrl = $fromOwnStatistics ? route('page-profile.checks') : route('page-coachings.history');
+    $fromChecks = request()->query('from') === 'checks';
+    $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','page']), 'is_string')) : ($fromOwnStatistics ? route('page-profile.checks') : route('page-coachings.history'));
     $historyUrl = match (true) {
+        $fromChecks => $backUrl,
         ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-profile.employee-history', $coaching->user_id),
         $isOwnCoaching => route('page-profile.checks'),
         default => $backUrl,
