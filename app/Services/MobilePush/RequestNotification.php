@@ -44,6 +44,9 @@ final class RequestNotification
      */
     public function deliver(int $userId, string $kind, int $requestId, string $status, string $eventKey): bool
     {
+        if (in_array($kind, self::KINDS, true) && $requestId > 0) {
+            \App\Services\Journal\JournalService::recordRequest($userId, $kind, $requestId, $status, $eventKey);
+        }
         if (! self::enabled() || ! in_array($kind, self::KINDS, true) || $requestId < 1) {
             return false;
         }

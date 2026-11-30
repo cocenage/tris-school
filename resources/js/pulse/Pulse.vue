@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import Journal from './Journal.vue';
 
-const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, iconTemplates: {type:Object, default:()=>({})} });
+const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(null);
 const phase = ref('loading');
 const changed = ref(new Set());
@@ -298,14 +299,15 @@ const icons = {
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
-        <button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
+        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
                 <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
                     <Transition name="focus-digit"><span :key="digit">{{ digit }}</span></Transition>
                 </span>
             </span>
-            <span class="tris-pulse-mascot-slot" aria-hidden="true"></span>
-        </button>
+            </button>
+        <Journal v-if="journalEndpoint" v-show="!expanded" :endpoint="journalEndpoint" :icon-templates="iconTemplates" />
+        </div>
         <button type="button" class="tris-pulse-date-meta tris-focus-date-meta-button" aria-label="Открыть календарь месяца" @click="openPlanner(!expanded || !monthOpen)">
             <span>{{ headerWeekday }}</span><span>{{ headerMonth }}</span>
         </button>
@@ -452,7 +454,7 @@ const icons = {
 .tris-focus-shared-date{position:absolute;z-index:3;top:var(--focus-date-top);left:var(--focus-gutter);right:var(--focus-gutter);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;--pulse-ink:#111;--pulse-muted:#858585}
 .tris-focus-shared-date button{pointer-events:auto;background:none;border:0;padding:0;cursor:pointer}
 .tris-focus-date-button{font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums tabular-nums;align-items:center;gap:6px;color:#111}
-.tris-focus-digits{display:inline-flex}
+.tris-focus-date-group{display:flex;align-items:center;gap:8px;min-width:0}.tris-focus-digits{display:inline-flex}
 .tris-focus-digit{display:inline-grid;position:relative;overflow:hidden;height:1.04em;width:.6em;line-height:1.02;place-items:center}
 .tris-focus-digit>span{display:block;grid-area:1/1}
 .focus-digit-enter-active,.focus-digit-leave-active{transition:transform 420ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,filter 260ms ease}

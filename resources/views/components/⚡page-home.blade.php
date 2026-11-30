@@ -32,7 +32,7 @@ new class extends Component {
     @if($mobileFocus)
         <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true"
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
-            @unless($preview) data-avatar="{{ auth()->user()?->avatar_url }}" @endunless>
+            @unless($preview) data-journal-endpoint="{{ route('focus.journal', [], false) }}" data-avatar="{{ auth()->user()?->avatar_url }}" @endunless>
             <template data-focus-icon="task"><x-mobile.dock-icon name="approved" /></template>
             <template data-focus-icon="control"><x-mobile.dock-icon name="approved" /></template>
             <template data-focus-icon="request"><x-mobile.dock-icon name="clipboard" /></template>
