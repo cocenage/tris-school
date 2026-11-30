@@ -135,11 +135,20 @@
             @endphp
             <x-mobile.page-action-bar :back="$articleBack">
                 <button type="button" class="tris-action-back" data-article-contents-button aria-label="Содержание" title="Содержание"
-                    x-data @click="window.dispatchEvent(new CustomEvent('tris:article-contents'))">
+                    data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false" aria-haspopup="dialog">
                     <x-heroicon-o-list-bullet class="size-5" />
                 </button>
-                <button type="button" class="tris-action-back" data-tris-copy-page aria-label="Скопировать ссылку" title="Скопировать ссылку">
-                    <x-heroicon-o-link class="size-5" />
+                @if($dockInstruction && !$previewRoleLabel)
+                    <button type="button" class="tris-action-back" data-bookmark-key="tris-article-bookmark:{{ auth()->id() }}:{{ $dockInstruction->id }}"
+                        x-data="{ saved: false, init() { try { this.saved = localStorage.getItem(this.$el.dataset.bookmarkKey) === '1' } catch (_) {} },
+                            toggle() { try { const key = this.$el.dataset.bookmarkKey; if (this.saved) localStorage.removeItem(key); else localStorage.setItem(key, '1'); this.saved = !this.saved } catch (_) {} } }"
+                        @click="toggle()" :aria-pressed="saved.toString()" :aria-label="saved ? 'Убрать закладку' : 'Добавить закладку'" :title="saved ? 'Убрать закладку' : 'Добавить закладку'">
+                        <span x-show="!saved"><x-heroicon-o-bookmark class="size-5" /></span>
+                        <span x-show="saved" x-cloak><x-heroicon-s-bookmark class="size-5" /></span>
+                    </button>
+                @endif
+                <button type="button" class="tris-action-back" data-sheet-open="tris-sheet-articleMenu" aria-controls="tris-sheet-articleMenu" aria-expanded="false" aria-haspopup="dialog" aria-label="Действия со статьёй" title="Действия со статьёй">
+                    <x-heroicon-o-ellipsis-horizontal class="size-5" />
                 </button>
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
