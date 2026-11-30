@@ -138,3 +138,9 @@
 /* The Focus workspace owns two independent scroll surfaces. */
 .tris-app-shell>main:has(>.tris-focus-root){padding:0;overflow:hidden;background:#F7F7F7;scroll-padding-bottom:0}
 .tris-app-shell .tris-focus-root,.tris-app-shell .tris-focus-island{height:100%;min-height:0;overflow:hidden}
+
+/* Full white reading surface; floating controls remain discernible on white paper. */
+.tris-app-shell:has(>main [data-tris-instruction-page]),
+.tris-app-shell>main:has([data-tris-instruction-page]) { background-color:#fff; }
+.tris-app-shell[data-bottom-fade="instruction"] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
+.tris-app-shell:has(>main [data-tris-instruction-page]) :is(.tris-dock-pill,.tris-action-back) { background:#F3F3F3; }
