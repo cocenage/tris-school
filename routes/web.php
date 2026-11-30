@@ -96,15 +96,6 @@ Route::livewire('/access/pending', 'access.pending')
     ->middleware('auth')
     ->name('access.pending');
 
-Route::get('/access/approved', function (\Illuminate\Http\Request $request) {
-    abort_unless(app()->environment('mobiledev'), 404);
-    if (! $request->user()->isApproved()) {
-        return redirect()->route($request->user()->accessRouteName());
-    }
-
-    return response()->view('auth.approved')->header('Cache-Control', 'private, no-store');
-})->middleware('auth')->name('access.approved');
-
 Route::livewire('/access/rejected', 'access.rejected')
     ->middleware('auth')
     ->name('access.rejected');

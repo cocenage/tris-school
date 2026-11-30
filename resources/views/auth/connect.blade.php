@@ -1,10 +1,7 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRIS — Подключение устройства</title>@if(app()->environment('mobiledev'))<link rel="stylesheet" href="{{ asset('css/tris-auth-wave.css').'?v='.filemtime(public_path('css/tris-auth-wave.css')) }}">@endif</head>
-<body><main @if(app()->environment('mobiledev')) class="tris-auth-document" @endif>
-    @if(app()->environment('mobiledev'))
-        <x-mobile.auth-wave :progress="$link && $link->expires_at->isFuture() && in_array($link->status, ['pending', 'approved'], true) ? 88 : 25" :state="$link && $link->expires_at->isFuture() && in_array($link->status, ['pending', 'approved'], true) ? 'pending' : 'login'" label="Подключение устройства" />
-    @endif
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRIS — Подключение устройства</title></head>
+<body><main>
     <h1>Подключить аккаунт</h1>
     @if ($errors->any())
         <ul role="alert">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>

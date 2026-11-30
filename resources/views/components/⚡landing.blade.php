@@ -24,10 +24,6 @@ new class extends Component {
         <div class="min-h-full rounded-t-[38px] bg-white">
             <div class="p-[20px] pb-[28px]">
 
-                @if(app()->environment('mobiledev'))
-                    <x-mobile.auth-wave :progress="14" state="login" label="Вход в TRIS" />
-                @endif
-
                 <div id="app-loading" class="hidden">
                     <div class="rounded-[30px] border border-[#E7E7E7] bg-[#F8F8F8] p-[20px]">
                         <div class="mx-auto mb-[20px] flex h-[68px] w-[68px] items-center justify-center rounded-[26px] bg-white border border-[#E7E7E7]">

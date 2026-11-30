@@ -1,14 +1,24 @@
 (() => {
+    if (window.__trisNativeLoginInit) { window.__trisNativeLoginInit(); return; }
+    function bind() {
     const section = document.getElementById('tris-native-telegram');
     if (!section || section.dataset.bound === 'true') return;
     const cap = window.Capacitor;
-    if (cap?.getPlatform?.() !== 'android' || !cap.isPluginAvailable?.('TrisTelegramLogin')) return;
+    if (cap?.getPlatform?.() !== 'android') return;
+    const button = section.querySelector('button');
+    const status = section.querySelector('[role="status"]');
+    if (!button || !status) return;
+    if (!cap.isPluginAvailable?.('TrisTelegramLogin') && !cap.Plugins?.TrisTelegramLogin?.login) {
+        section.hidden = false;
+        button.disabled = true;
+        status.textContent = 'Нативный вход недоступен. Обновите DEV APK или подключите аккаунт по TRIS ID.';
+        return;
+    }
+    button.disabled = false;
     section.dataset.bound = 'true';
     section.hidden = false;
     const browser = document.getElementById('browser-login');
     if (browser) browser.style.display = 'none';
-    const button = section.querySelector('button');
-    const status = section.querySelector('[role="status"]');
     async function post(path, payload) {
         const response = await fetch(path, {
             method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -37,4 +47,10 @@
             button.disabled = false;
         }
     });
+    }
+    window.__trisNativeLoginInit = bind;
+    bind();
+    document.addEventListener('DOMContentLoaded', bind, { once: true });
+    window.addEventListener('load', bind, { once: true });
+    document.addEventListener('livewire:navigated', bind);
 })();

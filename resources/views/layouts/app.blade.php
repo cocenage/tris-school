@@ -29,9 +29,6 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
-    @if(app()->environment('mobiledev') && request()->routeIs('landing.page', 'access.pending', 'access.rejected'))
-        <link rel="stylesheet" href="{{ asset('css/tris-auth-wave.css').'?v='.filemtime(public_path('css/tris-auth-wave.css')) }}">
-    @endif
     @if($trisMobileShell)
         <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
     @endif
@@ -106,9 +103,7 @@
                 </main>
 
    @auth
-    @unless(app()->environment('mobiledev') && request()->routeIs('landing.page', 'access.pending', 'access.rejected'))
-        <livewire:access.required />
-    @endunless
+    <livewire:access.required />
 @endauth
 
         <x-ui.toast />
@@ -152,7 +147,6 @@
                 <div class="flex justify-end px-4 py-2"><x-mobile.preview-exit :label="$previewRoleLabel" /></div>
             @endif
         @endif
-        @unless(app()->environment('mobiledev') && request()->routeIs('landing.page', 'access.pending', 'access.rejected'))
         <footer class="shrink-0">
             @if($trisMobileShell)
                 <x-mobile.dock />
@@ -160,7 +154,6 @@
                 @includeIf('components.partials.⚡navbar')
             @endif
         </footer>
-        @endunless
         </div>
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
