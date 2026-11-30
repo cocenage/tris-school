@@ -38,6 +38,14 @@ final class StaffDirectory
         return is_string($city) ? trim($city) : '';
     }
 
+    // Self-declared location; not an operational assignment or permission.
+    public static function district(User $employee): string
+    {
+        $district = data_get($employee->registration_data, 'district');
+
+        return is_string($district) ? trim($district) : '';
+    }
+
     public function todayStatuses(iterable $employees): Collection
     {
         $staff = collect($employees)->filter(fn (User $employee) => in_array($employee->role, ['cleaner', 'supervisor'], true));

@@ -2,6 +2,8 @@
 @php
     $roleLabel = \App\Services\StaffDirectory::roleLabel(($role ?? '') ?: $employee->role);
     $city = $preview ? '' : \App\Services\StaffDirectory::city($employee);
+    $district = $preview ? '' : \App\Services\StaffDirectory::district($employee);
+    $location = implode(' · ', array_filter([$city, $district]));
     $today = \Carbon\CarbonImmutable::now('Europe/Rome')->startOfDay();
     $started = $preview ? null : $employee->work_started_at;
     $tenure = $started && $started->toDateString() <= $today->toDateString()
@@ -12,7 +14,7 @@
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 px-4">
         <div class="pt-2 text-[14px] font-medium leading-5 break-words">
             {{ $roleLabel }}
-            @if($city !== '')<div class="text-[12px] font-normal text-[#777777]">{{ $city }}</div>@endif
+            @if($location !== '')<div class="text-[12px] font-normal text-[#777777]">{{ $location }}</div>@endif
         </div>
         <x-mobile.user-avatar :employee="$employee" :status="$status" size="lg" />
         <div class="pt-2 text-right">

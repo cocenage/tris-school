@@ -10,7 +10,6 @@ use App\Models\DayOffRequestDay;
 use App\Models\VacationRequest;
 use App\Services\RolePreviewContext;
 use App\Services\Authorization\SupervisorPanelAccess;
-use App\Services\Calendar\EmployeeWorkCalendarManagementService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,8 +25,7 @@ public bool $profileRequired = false;
     public ?string $profileLastName = null;
     public ?string $profileCity = null;
     public ?string $profileBirthday = null;
-    public ?string $profileWorkStartedAt = null;
-    public ?string $profileWorkStartedReason = null;
+    public ?string $profileDistrict = null;
 
     public ?string $calendarBadge = null;
     public ?string $applicationsBadge = null;
@@ -68,8 +66,7 @@ protected function isProfileComplete(): bool
     $user = auth()->user();
 
     return filled($user->name)
-        && filled($user->birthday)
-        && filled($user->work_started_at);
+        && filled($user->birthday);
 }
 
     public function openProfileEdit(): void
@@ -99,24 +96,23 @@ protected function isProfileComplete(): bool
         }
         $this->profileCity = \App\Services\StaffDirectory::city($user);
         $this->profileBirthday = $user->birthday?->format('Y-m-d');
-        $this->profileWorkStartedAt = $user->work_started_at?->format('Y-m-d');
-        $this->profileWorkStartedReason = null;
+        $this->profileDistrict = \App\Services\StaffDirectory::district($user);
     }
 
-    public function saveProfile(EmployeeWorkCalendarManagementService $calendarManagement): void
+    public function saveProfile(): void
     {
         abort_unless(auth()->user()?->isApproved() && ! app(RolePreviewContext::class)->isActive(), 403);
-        $workStartedChanged = ($this->profileWorkStartedAt ?: null) !== auth()->user()->work_started_at?->toDateString();
+        $this->profileFirstName = trim((string) $this->profileFirstName);
+        $this->profileLastName = trim((string) $this->profileLastName);
+        $this->profileCity = trim((string) $this->profileCity);
+        $this->profileDistrict = trim((string) $this->profileDistrict);
         $this->validate([
             'profileAvatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=64,min_height=64,max_width=8192,max_height=8192'],
             'profileFirstName' => ['required', 'string', 'max:100'],
             'profileLastName' => [auth()->user()->registration_submitted_at ? 'required' : 'nullable', 'string', 'max:100'],
             'profileCity' => [auth()->user()->registration_submitted_at ? 'required' : 'nullable', 'string', 'max:120'],
             'profileBirthday' => ['required', 'date_format:Y-m-d', 'before:today'],
-            'profileWorkStartedAt' => ['required', 'date'],
-            'profileWorkStartedReason' => $workStartedChanged
-                ? ['required', 'string', 'max:1000']
-                : ['nullable', 'string', 'max:1000'],
+            'profileDistrict' => ['nullable', 'string', 'max:120'],
         ], [
             'profileAvatar.image' => 'Выберите фотографию.',
             'profileAvatar.mimes' => 'Допустимые форматы: JPG, PNG, WEBP.',
@@ -130,14 +126,10 @@ protected function isProfileComplete(): bool
             'profileCity.max' => 'Название города слишком длинное.',
             'profileBirthday.date_format' => 'Некорректная дата рождения.',
             'profileBirthday.before' => 'Дата рождения должна быть раньше сегодняшнего дня.',
-            'profileWorkStartedAt.date' => 'Некорректная дата начала работы.',
-            'profileWorkStartedReason.required' => 'Укажите причину изменения даты начала работы.',
-            'profileWorkStartedReason.max' => 'Причина не должна превышать 1000 символов.',
+            'profileDistrict.max' => 'Название района слишком длинное.',
         ]);
 
         $user = auth()->user();
-        $oldWorkStartedAt = $user->work_started_at;
-        $newWorkStartedAt = Carbon::parse($this->profileWorkStartedAt, config('app.timezone', 'Europe/Rome'));
 
         $oldAvatar = $user->profile_avatar_path;
         $newAvatar = $this->profileAvatar ? $this->profileAvatar->store('profile-avatars/'.$user->id, 'public') : null;
@@ -147,13 +139,13 @@ protected function isProfileComplete(): bool
         }
 
         try {
-            DB::transaction(function () use ($user, $calendarManagement, $workStartedChanged, $oldWorkStartedAt, $newWorkStartedAt, $newAvatar): void {
+            DB::transaction(function () use ($user, $newAvatar): void {
             $registration = $user->registration_data ?? [];
             $registration['first_name'] = trim((string) $this->profileFirstName);
             $registration['last_name'] = trim((string) $this->profileLastName);
             $registration['city'] = trim((string) $this->profileCity);
             $registration['birthday'] = $this->profileBirthday;
-            $registration['work_started_at'] = $this->profileWorkStartedAt;
+            $registration['district'] = $this->profileDistrict;
 
             // Keep the role application and supervisor declaration untouched.
             $user->forceFill([
@@ -166,15 +158,6 @@ protected function isProfileComplete(): bool
             }
             $user->save();
 
-            if ($workStartedChanged) {
-                $calendarManagement->recordProfileStartDateChange(
-                    $user,
-                    $oldWorkStartedAt,
-                    $newWorkStartedAt,
-                    $user,
-                    (string) $this->profileWorkStartedReason,
-                );
-            }
             });
         } catch (\Throwable $e) {
             if ($newAvatar) Storage::disk('public')->delete($newAvatar);
@@ -193,7 +176,6 @@ protected function isProfileComplete(): bool
             'Профиль обновлён',
             'Данные успешно сохранены'
         );
-        $this->profileWorkStartedReason = null;
     }
 
     protected function buildCalendarBadge(): ?string
@@ -432,155 +414,56 @@ protected function isProfileComplete(): bool
 @endif
 
 <x-ui.bottom-sheet x-model="profileSheetOpen">
-    <form wire:submit="saveProfile" class="p-[20px]">
-        <div class="mb-[20px]">
-            <h2 class="text-[24px]  leading-none tracking-[-0.03em]">
-                Данные профиля
-            </h2>
+    <form wire:submit="saveProfile" class="p-5">
+        <h2 class="mb-5 text-[24px] font-semibold leading-none tracking-[-0.03em]">Личные данные</h2>
 
-            <p class="mt-[8px] text-[14px] leading-[1.4] text-black/50">
-                Измените фото и личные данные
-            </p>
+        <div class="mb-6 flex flex-col items-center gap-2">
+            <label class="tris-mobile-press relative block size-[100px] cursor-pointer rounded-full focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-[#317AB4]">
+                @if($profileAvatar && in_array($profileAvatar->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true))
+                    <img src="{{ $profileAvatar->temporaryUrl() }}" alt="Новое фото" class="size-full rounded-full object-cover" />
+                @elseif(auth()->user()->avatar_url)
+                    <img src="{{ auth()->user()->avatar_url }}" alt="Фото профиля" class="size-full rounded-full object-cover" />
+                @else
+                    <span class="grid size-full place-items-center rounded-full bg-[#F2F2F2] text-[#999999]">
+                        <x-heroicon-o-camera class="size-9" />
+                    </span>
+                @endif
+                @if(auth()->user()->avatar_url || $profileAvatar)
+                    <span class="absolute bottom-0 right-0 grid size-8 place-items-center rounded-full border-[3px] border-white bg-[#2A1F1A] text-white"><x-heroicon-o-camera class="size-4" /></span>
+                @endif
+                <input type="file" wire:model="profileAvatar" accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото профиля" class="absolute inset-0 size-full cursor-pointer opacity-0" />
+            </label>
+            <span class="text-[13px] text-[#777777]">{{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}</span>
+            <span wire:loading wire:target="profileAvatar" class="text-[12px] text-[#777777]">Загружаем фото…</span>
+            @error('profileAvatar')<p class="text-center text-[12px] text-red-500">{{ $message }}</p>@enderror
         </div>
 
-        <div class="space-y-[12px]">
-            <div class="flex items-center gap-4 rounded-[24px] bg-[#F5F5F5] p-4">
-                @if($profileAvatar && in_array($profileAvatar->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true))
-                    <img src="{{ $profileAvatar->temporaryUrl() }}" alt="Новое фото" class="size-[72px] shrink-0 rounded-full object-cover" />
-                @else
-                    <x-mobile.user-avatar :employee="auth()->user()" size="lg" />
-                @endif
-                <div class="min-w-0 flex-1">
-                    <label class="tris-mobile-press inline-flex min-h-10 cursor-pointer items-center rounded-full bg-white px-4 text-[14px] font-medium text-[#2A1F1A]">
-                        {{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}
-                        <input type="file" wire:model="profileAvatar" accept="image/jpeg,image/png,image/webp" class="sr-only" />
-                    </label>
-                    <p class="mt-2 text-[12px] text-[#777777]">Необязательно · до 5 МБ</p>
-                    <p wire:loading wire:target="profileAvatar" class="mt-1 text-[12px] text-[#777777]">Загружаем фото…</p>
-                    @error('profileAvatar')<p class="mt-1 text-[12px] text-red-500">{{ $message }}</p>@enderror
-                </div>
-            </div>
-            @foreach(['profileFirstName' => ['Имя', 'given-name', 100], 'profileLastName' => ['Фамилия', 'family-name', 100]] as $field => [$label, $autocomplete, $length])
+        <div class="space-y-3">
+            @foreach([
+                'profileFirstName' => ['Имя', 'given-name', 100, 'text'],
+                'profileLastName' => ['Фамилия', 'family-name', 100, 'text'],
+                'profileBirthday' => ['Дата рождения', 'bday', null, 'date'],
+                'profileCity' => ['Город', 'address-level2', 120, 'text'],
+                'profileDistrict' => ['Район', 'address-level3', 120, 'text'],
+            ] as $field => [$label, $autocomplete, $length, $type])
                 <div>
-                    <label for="{{ $field }}" class="mb-[7px] block text-[14px] text-black/50">{{ $label }}</label>
-                    <input id="{{ $field }}" type="text" wire:model="{{ $field }}" autocomplete="{{ $autocomplete }}" maxlength="{{ $length }}"
-                        class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]" placeholder="{{ $label }}">
-                    @error($field)<div class="mt-[6px] text-[13px] text-red-500">{{ $message }}</div>@enderror
+                    <label for="{{ $field }}" class="mb-1.5 block px-1 text-[13px] text-[#777777]">{{ $label }}</label>
+                    <input id="{{ $field }}" type="{{ $type }}" wire:model="{{ $field }}" autocomplete="{{ $autocomplete }}"
+                        @if($length) maxlength="{{ $length }}" placeholder="{{ $label }}" @endif
+                        class="h-[54px] w-full rounded-[22px] bg-[#F5F5F5] px-4 text-[16px] outline-none focus:ring-1 focus:ring-[#317AB4]" />
+                    @error($field)<p class="mt-1 px-1 text-[13px] text-red-500">{{ $message }}</p>@enderror
                 </div>
             @endforeach
-
-            <div>
-                <label class="mb-[7px] block text-[14px] text-black/50">
-                    Дата рождения
-                </label>
-
-                <input
-                    type="date"
-                    wire:model="profileBirthday"
-                    class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]"
-                >
-
-                @error('profileBirthday')
-                    <div class="mt-[6px] text-[13px] text-red-500">
-                        {{ $message }}
-                    </div>
-                @enderror
-            </div>
-
-            <div>
-                <label for="profileCity" class="mb-[7px] block text-[14px] text-black/50">Город проживания</label>
-                <input id="profileCity" type="text" wire:model="profileCity" maxlength="120" autocomplete="address-level2"
-                    class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]" placeholder="Например, Milano">
-                @error('profileCity')<div class="mt-[6px] text-[13px] text-red-500">{{ $message }}</div>@enderror
-            </div>
-
-            <div>
-                <label class="mb-[7px] block text-[14px] text-black/50">
-                    Дата начала работы
-                </label>
-
-                <input
-                    type="date"
-                    wire:model="profileWorkStartedAt"
-                    class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]"
-                >
-
-                @error('profileWorkStartedAt')
-                    <div class="mt-[6px] text-[13px] text-red-500">
-                        {{ $message }}
-                    </div>
-                @enderror
-            </div>
-
-            @if(($profileWorkStartedAt ?: null) !== auth()->user()->work_started_at?->toDateString())
-                <div>
-                    <label class="mb-[7px] block text-[14px] text-black/50">
-                        Причина изменения даты начала работы
-                    </label>
-                    <textarea
-                        wire:model="profileWorkStartedReason"
-                        rows="3"
-                        maxlength="1000"
-                        required
-                        class="w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] py-[12px] text-[16px] outline-none focus:border-[#213259]"
-                        placeholder="Например, уточнена дата по документам"
-                    ></textarea>
-                    @error('profileWorkStartedReason')
-                        <div class="mt-[6px] text-[13px] text-red-500">{{ $message }}</div>
-                    @enderror
-                </div>
-            @endif
         </div>
 
-        @php
-            $account = auth()->user();
-            $profileInfo = [
-                'Должность' => \App\Services\StaffDirectory::roleLabel($account->role),
-                'Супервайзер (по анкете)' => data_get($account->registration_data, 'supervisor'),
-                'Telegram' => $account->telegram_username ? '@'.ltrim($account->telegram_username, '@') : null,
-                'TRIS ID' => $account->tris_id,
-            ];
-        @endphp
-        <div class="mt-5 space-y-2">
-            <p class="px-1 text-[13px] font-medium text-[#777777]">Данные аккаунта</p>
-            <div class="divide-y divide-[#E7E7E7] rounded-[22px] bg-[#F8F8F8] px-4">
-                @foreach($profileInfo as $label => $value)
-                    @if(filled($value))
-                        <div class="flex min-h-12 items-center justify-between gap-3 py-3 text-[14px]">
-                            <span class="text-[#777777]">{{ $label }}</span>
-                            <span class="min-w-0 break-all text-right font-medium">{{ $value }}</span>
-                        </div>
-                    @endif
-                @endforeach
-            </div>
-            <p class="px-1 text-[12px] leading-4 text-[#777777]">Должность и рабочее назначение меняет администратор. Имя пользователя Telegram обновляется при авторизации.</p>
-        </div>
-
-        <div class="mt-[20px] grid {{ $profileRequired ? 'grid-cols-1' : 'grid-cols-2' }} gap-[10px]">
-           @if(! $profileRequired)
-    <x-ui.button
-        type="button"
-        variant="secondary"
-        @click="profileSheetOpen = false"
-    >
-        Отмена
-    </x-ui.button>
-@endif
-
-            <x-ui.button
-                type="submit"
-                variant="primary"
-                wire:loading.attr="disabled"
-                wire:target="saveProfile,profileAvatar"
-            >
-                <span wire:loading.remove wire:target="saveProfile">
-                    Сохранить
-                </span>
-
-                <span wire:loading wire:target="saveProfile">
-                    Сохраняем...
-                </span>
-            </x-ui.button>
+        <div class="mt-6 flex flex-col gap-2">
+            <button type="submit" class="tris-action-primary w-full !min-h-[50px]" wire:loading.attr="disabled" wire:target="saveProfile,profileAvatar">
+                <span wire:loading.remove wire:target="saveProfile">Сохранить</span>
+                <span wire:loading wire:target="saveProfile">Сохраняем…</span>
+            </button>
+            @unless($profileRequired)
+                <button type="button" class="tris-mobile-press min-h-11 w-full rounded-full text-[14px] font-medium text-[#777777]" @click="profileSheetOpen = false">Отмена</button>
+            @endunless
         </div>
     </form>
 </x-ui.bottom-sheet>
