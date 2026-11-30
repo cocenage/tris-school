@@ -3,26 +3,44 @@
 use App\Services\AcademySearch;
 use App\Services\RolePreviewContext;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 new class extends Component {
-    public string $search = '';
-    public string $expandedGroup = '';
+    #[Locked] public string $search = '';
+    #[Locked] public string $expandedGroup = '';
 
     public function boot(): void
     {
         abort_unless(auth()->user()?->isApproved(), 403);
     }
 
-    public function updatedSearch(): void
+    public function runSearch(string $query, string $group = ''): array
     {
-        $this->expandedGroup = '';
+        $this->search = trim(Str::limit($query, 200, ''));
+        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments'], true) ? $group : '';
+        unset($this->searchResponse);
+        return ['ok' => !$this->searchResponse['failed']];
     }
 
     #[Computed]
-    public function groups(): array
+    public function searchResponse(): array
     {
-        return app(AcademySearch::class)->search(auth()->user(), $this->search, $this->expandedGroup === '' ? 3 : 50);
+        if (mb_strlen($this->search) < 2) {
+            return ['groups' => [], 'failed' => false];
+        }
+        try {
+            return ['groups' => app(AcademySearch::class)->search(auth()->user(), $this->search, $this->expandedGroup === '' ? 3 : 50), 'failed' => false];
+        } catch (\Throwable $exception) {
+            report($exception);
+            return ['groups' => [], 'failed' => true];
+        }
+    }
+
+    public function loadRecent(array $entries): array
+    {
+        return app(AcademySearch::class)->recent(auth()->user(), $entries);
     }
 
     #[Computed]
@@ -37,74 +55,11 @@ new class extends Component {
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
 <section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-[86px] pb-8 text-[#222222]"
-    x-data="{
-        focused: false,
-        query: '',
-        hint: 'Найти в Академии',
-        words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии', 'Найти нужный раздел'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Поиск по адресам', 'Найти заявку на отпуск', 'Найти контроль'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : [], ['Найти нужный файл', 'Поиск по Академии'])),
-        word: 0,
-        length: 0,
-        deleting: false,
-        timer: null,
-        historyKey: @js('tris-global-search-v1-' . auth()->id()),
-        allowHistory: @js(!app(RolePreviewContext::class)->isActive()),
-        init() {
-            this.query = $wire.search;
-            if (this.allowHistory && !this.query) {
-                try { this.query = sessionStorage.getItem(this.historyKey + '-query') || ''; } catch {}
-                if (this.query) $wire.$set('search', this.query);
-            }
-            this.startTyping();
-        },
-        destroy() { clearTimeout(this.timer); },
-        startTyping() {
-            clearTimeout(this.timer);
-            if (this.focused || this.query.trim()) return;
-            if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.hint = 'Найти в Академии'; return; }
-            this.word = 0; this.length = this.words[0].length; this.deleting = true;
-            this.hint = this.words[0];
-            this.timer = setTimeout(() => this.tick(), 2300);
-        },
-        tick() {
-            if (this.focused || this.query.trim()) return;
-            const text = this.words[this.word];
-            this.hint = text.slice(0, this.length);
-            let delay = 75;
-            if (!this.deleting && this.length < text.length) {
-                this.length++;
-            } else if (!this.deleting) {
-                this.deleting = true; delay = 2300;
-            } else if (this.length > 0) {
-                this.length--; delay = 40;
-            } else {
-                this.deleting = false; this.word = (this.word + 1) % this.words.length; delay = 260;
-            }
-            this.timer = setTimeout(() => this.tick(), delay);
-        },
-        focusSearch() {
-            this.focused = true;
-            clearTimeout(this.timer);
-        },
-        blurSearch() {
-            this.focused = false;
-            this.startTyping();
-        },
-        onQueryChange() {
-            if (!this.query.trim() && this.allowHistory) {
-                try { sessionStorage.removeItem(this.historyKey + '-query'); } catch {}
-            }
-            $wire.$set('search', this.query);
-            if (!this.focused) this.startTyping();
-        },
-        saveHistory() {
-            if (!this.allowHistory || this.query.trim().length < 2) return;
-            const value = this.query.trim().slice(0, 200);
-            try { sessionStorage.setItem(this.historyKey + '-query', value); } catch {}
-        },
-        clearQuery() {
-            this.query = ''; if (this.allowHistory) { try { sessionStorage.removeItem(this.historyKey + '-query'); } catch {} } $wire.$set('search', ''); this.$refs.searchInput.focus();
-        }
-    }"
+    x-data="academySearch({
+        words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : [], ['Найти нужный файл', 'Поиск по Академии'])),
+        historyKey: @js('tris-global-search-v2-' . auth()->id() . '-' . auth()->user()->role),
+        allowHistory: @js(app(RolePreviewContext::class)->displayRole() === null)
+    })"
     x-on:keydown.escape.prevent="clearQuery(); $refs.searchInput.blur()"
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
@@ -114,8 +69,8 @@ new class extends Component {
             <div class="tris-mobile-search" x-on:click.self="$refs.searchInput.focus()">
                 <x-heroicon-o-magnifying-glass class="size-[18px] shrink-0 text-[#777777]" />
                 <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
-                    x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input.debounce.300ms="onQueryChange()"
-                    x-on:keydown.enter.prevent="saveHistory(); $wire.$set('search', query); $el.blur()"
+                    x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
+                    x-on:keydown.enter.prevent="enter()"
                     placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
                     aria-label="Глобальный поиск по Академии"
                     >
@@ -123,6 +78,55 @@ new class extends Component {
                     <x-heroicon-o-x-mark class="size-4"/>
                 </button>
             </div>
+        </div>
+
+        <div x-cloak x-show="focused && !query.trim()" class="min-w-0 space-y-5">
+            <template x-if="history.length">
+                <section class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-[13px] font-medium text-[#777777]">Недавние запросы</h2>
+                        <button type="button" class="text-[13px] text-[#777777]" x-on:pointerdown.prevent x-on:click="clearQueries()">Очистить</button>
+                    </div>
+                    <div class="space-y-1">
+                        <template x-for="value in history" :key="value">
+                            <div class="flex min-h-10 items-center gap-3">
+                                <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left" x-on:pointerdown.prevent x-on:click="choose(value)">
+                                    <x-heroicon-o-clock class="size-5 shrink-0 text-[#999999]"/>
+                                    <span class="truncate text-[14px]" x-text="value"></span>
+                                </button>
+                                <button type="button" aria-label="Удалить запрос" class="grid size-8 shrink-0 place-items-center text-[#999999]" x-on:pointerdown.prevent x-on:click="removeQuery(value)">
+                                    <x-heroicon-o-x-mark class="size-4"/>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+            </template>
+            <template x-if="opened.length">
+                <section class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-[13px] font-medium text-[#777777]">Недавно открывали</h2>
+                        <button type="button" class="text-[13px] text-[#777777]" x-on:pointerdown.prevent x-on:click="clearOpened()">Очистить</button>
+                    </div>
+                    <div x-show="recentPending" class="h-[64px] animate-pulse rounded-[22px] bg-white"></div>
+                    <p x-show="recentError" class="text-[13px] text-[#777777]">Не удалось загрузить историю. <button type="button" class="underline" x-on:pointerdown.prevent x-on:click="loadRecent()">Повторить</button></p>
+                    <div x-show="recent.length && !recentPending" class="overflow-hidden rounded-[22px] bg-white divide-y divide-[#F2F2F2]">
+                        <template x-for="item in recent" :key="item.url">
+                            <button type="button" x-on:pointerdown.prevent x-on:click="openRecent(item)" class="tris-mobile-press flex min-h-16 w-full items-center gap-3 px-3.5 py-3 text-left">
+                                <template x-if="item.image"><img :src="item.image" alt="" :class="item.kind === 'users' ? 'size-9 rounded-full object-cover' : 'size-9 rounded-[9px] object-cover'" class="shrink-0" x-on:error="$el.style.display='none'"></template>
+                                <template x-if="!item.image"><x-heroicon-o-clock class="size-6 shrink-0 text-[#555555]"/></template>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-[14px] font-medium" x-text="item.title"></p>
+                                    <p class="mt-1 truncate text-[12px] text-[#777777]" x-text="item.subtitle"></p>
+                                </div>
+                                <span class="shrink-0 text-[11px] text-[#999999]" x-text="recentTime(item)"></span>
+                            </button>
+                        </template>
+                    </div>
+                    <p x-show="!recentPending && !recentError && !recent.length" class="text-[13px] text-[#777777]">Нет доступных недавних записей.</p>
+                </section>
+            </template>
+            <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
         <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
@@ -164,50 +168,54 @@ new class extends Component {
             @endforeach
         </div>
 
-        <p x-cloak x-show="query.trim().length === 1" class="py-6 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
-        <div x-cloak x-show="query.trim().length >= 2 && query.trim() !== $wire.search.trim()" class="space-y-2 animate-pulse" aria-label="Поиск">
-            <div class="h-16 rounded-[22px] bg-white"></div>
-            <div class="h-16 rounded-[22px] bg-white"></div>
+        <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
+        <div x-cloak x-show="query.trim().length >= 2 && pending" class="space-y-2 motion-safe:animate-pulse" aria-label="Поиск" aria-busy="true">
+            @foreach(range(1,3) as $placeholder)
+                <div class="flex min-h-[72px] items-center gap-3 rounded-[22px] bg-white p-3">
+                    <div class="size-10 shrink-0 rounded-full bg-[#EEEEEE]"></div>
+                    <div class="flex-1 space-y-2"><div class="h-3 w-3/4 rounded-full bg-[#EEEEEE]"></div><div class="h-2 w-1/2 rounded-full bg-[#F2F2F2]"></div></div>
+                </div>
+            @endforeach
         </div>
-        <div x-cloak x-show="query.trim().length >= 2 && query.trim() === $wire.search.trim()" class="space-y-5" aria-live="polite" aria-atomic="false">
+        <div x-cloak x-show="query.trim().length >= 2 && !pending && error" class="flex flex-col items-center gap-3 py-12 text-center" role="status">
+            <x-heroicon-o-wifi class="size-9 text-[#999999]"/>
+            <p class="text-[18px] font-semibold">Поиск недоступен</p>
+            <p class="max-w-[260px] text-[14px] text-[#777777]">Проверьте подключение и попробуйте ещё раз.</p>
+            <button type="button" x-on:click="runSearch(group)" class="tris-mobile-press rounded-full bg-[#2A1F1A] px-5 py-2.5 text-[14px] text-white">Повторить</button>
+        </div>
+        <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
-                @forelse($this->groups as $key => $group)
-                    @if($expandedGroup === '' || $expandedGroup === $key)
-                        <section wire:key="global-group-{{ $key }}" class="space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <h2 class="text-[13px] font-medium text-[#777777]">{{ $group['label'] }}</h2>
-                                @if($expandedGroup !== '')
-                                    <button type="button" wire:click="$set('expandedGroup','')" class="text-[13px] text-[#555555]">Все категории</button>
-                                @elseif($group['total'] > 3)
-                                    <button type="button" wire:click="$set('expandedGroup', @js($key))" class="text-[13px] text-[#555555]">Все {{ $group['total'] }}</button>
-                                @endif
-                            </div>
-                            @foreach($group['items'] as $item)
-                                <a wire:key="global-result-{{ md5($item['url'].($item['anchor'] ?? '')) }}" href="{{ $item['url'].(isset($item['anchor']) ? '#'.$item['anchor'] : '') }}" @unless(isset($item['anchor'])) wire:navigate @endunless x-on:click="saveHistory()" class="flex min-h-16 items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
-                                    @if(in_array($key, ['apartments','users']) && filled($item['image'] ?? null))
-                                        <img src="{{ $item['image'] }}" loading="lazy" alt="" @class(['size-[60px] shrink-0 object-cover bg-[#E4E4E4]', 'rounded-full' => $key === 'users', 'rounded-[14px]' => $key === 'apartments'])>
-                                    @else
-                                        <div @class(['grid shrink-0 place-items-center bg-[#F2F2F2] text-[#555555]', 'size-12 rounded-full' => $key === 'users', 'h-[60px] w-[46px] rounded-[10px]' => $key === 'instructions', 'size-11 rounded-[14px]' => !in_array($key,['users','instructions'])])>
-                                            <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-6"/>
-                                        </div>
-                                    @endif
-                                    <div class="min-w-0 flex-1">
-                                        <p class="break-words text-[15px] font-semibold leading-[20px]">{{ $item['title'] }}</p>
-                                        @if(filled($item['subtitle']))<p class="mt-1 line-clamp-2 text-[12px] text-[#858585]">{{ $item['subtitle'] }}</p>@endif
-                                        @if(filled($item['description'] ?? null))<p class="mt-1 line-clamp-2 text-[13px] leading-[18px] text-[#777777]">{{ $item['description'] }}</p>@endif
-                                    </div>
-                                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#858585]"/>
-                                </a>
-                            @endforeach
-                            @if($expandedGroup === $key && $group['total'] > count($group['items']))
-                                <p class="text-center text-[13px] text-[#858585]">Первые {{ count($group['items']) }} результатов. Уточните запрос.</p>
+                @php($groups = $this->searchResponse['groups'])
+                @php($visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]))
+                @if($expandedGroup !== '')
+                    <button type="button" x-on:click="runSearch()" class="tris-mobile-press flex items-center gap-2 text-[14px] font-medium">
+                        <x-heroicon-o-arrow-left class="size-4"/> Все категории
+                    </button>
+                @endif
+                @forelse($visibleGroups as $key => $group)
+                    <section wire:key="global-group-{{ $key }}" class="min-w-0 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="text-[13px] font-medium text-[#777777]">{{ $group['label'] }} <span class="ml-1 text-[#999999]">{{ $group['total'] }}</span></h2>
+                            @if($expandedGroup === '' && $group['total'] > count($group['items']))
+                                <button type="button" x-on:click="runSearch(@js($key))" class="shrink-0 text-[13px] text-[#555555]">Все {{ $group['total'] }}</button>
                             @endif
-                        </section>
-                    @endif
+                        </div>
+                        <div @class(['min-w-0', 'overflow-hidden rounded-[22px] bg-white divide-y divide-[#F2F2F2]' => in_array($key,['pages','actions','admin']), 'space-y-2' => !in_array($key,['pages','actions','admin'])])>
+                            @foreach($group['items'] as $item)
+                                <x-mobile.search-result :item="$item" :group="$key" :query="$search"
+                                    wire:key="global-result-{{ $key }}-{{ md5($item['url'].($item['anchor'] ?? '')) }}"
+                                    @class(['rounded-[22px] bg-white' => !in_array($key,['pages','actions','admin'])])/>
+                            @endforeach
+                        </div>
+                        @if($expandedGroup === $key && $group['total'] > count($group['items']))
+                            <p class="text-center text-[13px] text-[#858585]">Первые {{ count($group['items']) }} результатов. Уточните запрос.</p>
+                        @endif
+                    </section>
                 @empty
-                    <div class="rounded-[24px] bg-white p-6 text-center">
-                        <p class="font-semibold">Ничего не найдено</p>
-                        <p class="mt-2 text-[14px] text-[#858585]">Попробуйте другой запрос.</p>
+                    <div class="flex flex-col items-center gap-3 py-12 text-center">
+                        <x-heroicon-o-magnifying-glass class="size-9 text-[#AAAAAA]"/>
+                        <p class="text-[18px] font-semibold">Ничего не нашли</p>
+                        <p class="max-w-[240px] text-[14px] text-[#858585]">Попробуйте изменить запрос.</p>
                     </div>
                 @endforelse
             @endif
