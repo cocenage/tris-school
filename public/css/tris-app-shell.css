@@ -110,3 +110,13 @@
 
 .tris-app-shell>main:has(>.tris-request-form){padding-bottom:0;background:#F5F5F5}
 .tris-app-shell .tris-request-form{padding-bottom:calc(112px + var(--tris-dock-bottom))}
+
+/* IME: no dock above the keyboard, no reserved dock space in search/forms. */
+.tris-app-shell[data-keyboard-open="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));transition:none}
+.tris-app-shell[data-keyboard-open="true"] :is(.tris-page-actions,.tris-dock-scroll,.tris-page-actions-content,.tris-action-primary,.tris-action-back){pointer-events:none;transition:none}
+.tris-app-shell .tris-page-actions{transition:bottom 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
+.tris-app-shell[data-keyboard-open="true"] .tris-page-actions{transition:none}
+.tris-app-shell[data-keyboard-open="true"]>main:not(:has(.tris-control-actions)){padding-bottom:12px;scroll-padding-bottom:12px}
+.tris-app-shell[data-keyboard-open="true"]>main:has(>:is(.tris-mobile-requests,.tris-inventory,.tris-request-form)):not(:has(.tris-control-actions)){padding-bottom:0}
+.tris-app-shell[data-keyboard-open="true"] :is(.tris-mobile-requests,.tris-inventory,.tris-request-form){padding-bottom:12px}
+@media(prefers-reduced-motion:reduce){.tris-app-shell .tris-page-actions{transition:none}}
