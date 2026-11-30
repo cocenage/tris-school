@@ -8,6 +8,8 @@
     const button = section.querySelector('button');
     const status = section.querySelector('[role="status"]');
     if (!button || !status) return;
+    const browser = document.getElementById('browser-login');
+    if (browser) browser.style.display = 'none';
     if (!cap.isPluginAvailable?.('TrisTelegramLogin') && !cap.Plugins?.TrisTelegramLogin?.login) {
         section.hidden = false;
         button.disabled = true;
@@ -17,8 +19,7 @@
     button.disabled = false;
     section.dataset.bound = 'true';
     section.hidden = false;
-    const browser = document.getElementById('browser-login');
-    if (browser) browser.style.display = 'none';
+    status.textContent = '';
     async function post(path, payload) {
         const response = await fetch(path, {
             method: 'POST', credentials: 'same-origin', cache: 'no-store',

@@ -7,6 +7,9 @@ new class extends Component {
 };
 ?>
 
+@if(app()->environment('mobiledev') && ! auth()->check())
+    @include('auth.mobile-welcome')
+@else
 <x-slot:header>
     <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
         <div class="flex h-[40px] min-w-[40px] items-center justify-center rounded-full bg-transparent"></div>
@@ -252,3 +255,4 @@ new class extends Component {
         loginViaMiniApp();
     </script>
 </div>
+@endif
