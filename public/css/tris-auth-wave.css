@@ -1,0 +1,75 @@
+/* TRIS onboarding only. The horizontal water front is real progress, not elapsed time. */
+.tris-auth-wave {
+    --wave-progress: 14%;
+    margin: 0 0 24px;
+    color: #41546a;
+    font: 500 13px/1.4 Manrope, system-ui, sans-serif;
+}
+.tris-auth-wave-track {
+    position: relative;
+    height: clamp(122px, 24vw, 204px);
+    overflow: hidden;
+    border-radius: 28px;
+    background: #f4f8fa;
+    isolation: isolate;
+}
+.tris-auth-wave-water {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 calc(100% - var(--wave-progress)) 0 0);
+    transition: clip-path 650ms cubic-bezier(.2,.7,.2,1), filter 700ms ease;
+    filter: blur(9px);
+}
+.tris-auth-wave-water svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    transform: scale(1.1);
+    animation: tris-auth-drift 7s ease-in-out infinite alternate;
+}
+.tris-auth-wave-caption { display: block; margin: 10px 3px 0; }
+.tris-auth-wave[data-wave-state="approved"] .tris-auth-wave-water {
+    animation: tris-auth-complete 900ms cubic-bezier(.2,.7,.2,1) both;
+}
+.tris-auth-wave[data-wave-state="rejected"] .tris-auth-wave-water {
+    --wave-progress: 40%;
+    filter: blur(10px) saturate(.35);
+    animation: tris-auth-retreat 900ms ease-out both;
+}
+.tris-auth-wave[data-wave-state="rejected"] svg { animation: none; }
+@keyframes tris-auth-drift {
+    from { transform: scale(1.1) translateY(-3%); }
+    to { transform: scale(1.16) translateY(3%); }
+}
+@keyframes tris-auth-complete {
+    from { clip-path: inset(0 12% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+}
+@keyframes tris-auth-retreat {
+    from { clip-path: inset(0 12% 0 0); }
+    to { clip-path: inset(0 60% 0 0); }
+}
+.tris-auth-document {
+    box-sizing: border-box;
+    max-width: 540px;
+    margin: 0 auto;
+    padding: 28px 20px max(24px, env(safe-area-inset-bottom));
+    font: 400 16px/1.5 Manrope, system-ui, sans-serif;
+    color: #171717;
+}
+.tris-auth-document h1 { font-size: 29px; line-height: 1.16; letter-spacing: -.04em; }
+.tris-auth-document form p, .tris-auth-document form label { display: block; }
+.tris-auth-document input, .tris-auth-document select {
+    box-sizing: border-box; display: block; width: 100%; margin-top: 6px;
+    min-height: 50px; border: 1px solid #dfe5eb; border-radius: 17px;
+    padding: 10px 14px; font: inherit; background: #f8f9fa; color: inherit;
+}
+.tris-auth-document button, .tris-auth-continue {
+    display: block; box-sizing: border-box; width: 100%; min-height: 50px; margin-top: 16px;
+    border: 0; border-radius: 18px; padding: 13px; background: #213259; color: #fff;
+    font: 600 15px/1.5 system-ui, sans-serif; text-align: center; text-decoration: none;
+}
+.tris-auth-document form + form button { background: #edf1f4; color: #213259; }
+@media (prefers-reduced-motion: reduce) {
+    .tris-auth-wave-water, .tris-auth-wave-water svg { animation: none !important; transition: none; }
+}

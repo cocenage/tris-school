@@ -18,7 +18,11 @@ new class extends Component {
         }
 
         if (auth()->user()->accessRouteName() !== 'access.pending') {
-            $this->redirectRoute(auth()->user()->accessRouteName(), navigate: true);
+            $destination = auth()->user()->accessRouteName();
+            if (app()->environment('mobiledev') && auth()->user()->isApproved()) {
+                $destination = 'access.approved';
+            }
+            $this->redirectRoute($destination, navigate: ! app()->environment('mobiledev'));
             return;
         }
 
@@ -53,6 +57,9 @@ new class extends Component {
         <div class="min-h-full rounded-t-[38px] bg-white">
             <div class="p-[20px] pb-[28px]">
 
+                @if(app()->environment('mobiledev'))
+                    <div wire:ignore><x-mobile.auth-wave :progress="88" state="pending" label="Анкета отправлена, ожидаем решения" /></div>
+                @endif
                 <div class="rounded-[30px] border border-[#E7E7E7] bg-[#F8F8F8] p-[20px]">
                     <div class="mb-[22px] flex h-[68px] w-[68px] items-center justify-center rounded-[26px] bg-white border border-[#E7E7E7] text-[#213259]">
                         <x-heroicon-o-clock class="h-[31px] w-[31px] stroke-[2]" />

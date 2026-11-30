@@ -12,7 +12,6 @@ new class extends Component {
 
         if (auth()->user()->accessRouteName() !== 'access.rejected') {
             $this->redirectRoute(auth()->user()->accessRouteName(), navigate: true);
-        }, navigate: true);
         }
     }
 };
@@ -44,6 +43,9 @@ new class extends Component {
         <div class="min-h-full rounded-t-[38px] bg-white">
             <div class="p-[20px] pb-[28px]">
 
+                @if(app()->environment('mobiledev'))
+                    <x-mobile.auth-wave :progress="88" state="rejected" label="Доступ закрыт" />
+                @endif
                 <div class="rounded-[30px] border border-[#F5C2C2] bg-[#FDF2F2] p-[20px]">
                     <div class="mb-[22px] flex h-[68px] w-[68px] items-center justify-center rounded-[26px] bg-white border border-[#F5C2C2] text-[#9B1C1C]">
                         <x-heroicon-o-x-circle class="h-[32px] w-[32px] stroke-[2]" />
