@@ -19,7 +19,7 @@ new class extends Component {
     public function runSearch(string $query, string $group = ''): array
     {
         $this->search = trim(Str::limit($query, 200, ''));
-        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments'], true) ? $group : '';
+        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments','tasks','knowledge'], true) ? $group : '';
         unset($this->searchResponse);
         return ['ok' => !$this->searchResponse['failed']];
     }
