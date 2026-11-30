@@ -17,10 +17,25 @@ new class extends Component {
     }
 };
 ?>
+@php
+    $mobileFocus = app()->environment('mobiledev') && auth()->user()?->isApproved();
+    $preview = app(\App\Services\RolePreviewContext::class)->isActive();
+@endphp
 <x-slot:header>
-    <livewire:search.search-bar />
+    @unless($mobileFocus)
+        <livewire:search.search-bar />
+    @else
+        <span class="hidden" aria-hidden="true"></span>
+    @endunless
 </x-slot:header>
-<div class="">
+<div @class(['tris-focus-root' => $mobileFocus])>
+    @if($mobileFocus)
+        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true"
+            data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
+            @unless($preview) data-avatar="{{ auth()->user()?->avatar_url }}" @endunless>
+            <div class="px-5 pt-10 text-[#858585]">Загрузка Пульса…</div>
+        </div>
+    @else
     @if(auth()->user()?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive())
         <div wire:ignore data-tris-pulse data-endpoint="{{ route('focus.pulse', [], false) }}"></div>
     @endif
@@ -58,4 +73,5 @@ new class extends Component {
         @endforeach
 
     </div>
+    @endif
 </div>
