@@ -1,7 +1,7 @@
 @props(['label' => 'Просмотр вложений', 'download' => true])
 <dialog x-ref="viewer" aria-label="{{ $label }}"
     x-on:close="reset()" x-on:click.self="close()" x-on:keydown="handleKey($event)"
-    class="tris-media-viewer fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#111111] text-white backdrop:bg-black/90">
+    class="tris-media-viewer fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent text-white backdrop:bg-black/60 backdrop:backdrop-blur-[18px]">
     <template x-if="current">
         <div class="flex min-h-[100dvh] flex-col px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))]">
             <div class="flex shrink-0 items-center justify-between gap-3">
@@ -16,12 +16,12 @@
             <div class="grid min-h-0 flex-1 touch-pan-y touch-pinch-zoom place-items-center py-4"
                 x-on:pointerdown="beginSwipe($event)" x-on:pointerup="endSwipe($event)" x-on:pointercancel="cancelSwipe()">
                 <template x-if="current.kind === 'image' && !failed">
-                    <img x-bind:src="current.url" x-bind:alt="current.caption || 'Фото'" draggable="false" x-on:error="failed = true" class="max-h-[72dvh] max-w-full object-contain" />
+                    <img x-bind:src="current.url" x-bind:alt="current.caption || 'Фото'" draggable="false" x-on:error="failed = true" class="block h-auto max-h-[72dvh] max-w-full rounded-[22px] object-contain" />
                 </template>
                 <template x-if="current.kind === 'video' && !failed">
-                    <video x-bind:src="current.url" controls playsinline preload="none" x-on:error="failed = true" class="max-h-[72dvh] w-full"></video>
+                    <video x-bind:src="current.url" controls playsinline preload="none" x-on:error="failed = true" class="max-h-[72dvh] w-full rounded-[22px]"></video>
                 </template>
-                <div x-show="failed" x-cloak class="text-center text-sm text-white/80">Не удалось открыть файл. Попробуйте скачать оригинал.</div>
+                <div x-show="failed" x-cloak class="text-center text-sm text-white/80">Не удалось открыть файл.@if($download) Попробуйте скачать оригинал.@endif</div>
             </div>
             <div class="shrink-0 space-y-3">
                 <div x-show="current.caption" x-text="current.caption" class="break-words text-center text-sm text-white/75"></div>
