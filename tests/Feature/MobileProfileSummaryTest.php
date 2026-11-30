@@ -73,6 +73,7 @@ it('counts completed checks by supervisor, unique checked employees and real act
     expect($summary['manager'])->toBeTrue()
         ->and($summary['control_count'])->toBe(4)
         ->and($summary['checked_employees'])->toBe(2)
+        ->and($summary['active_days'])->toBe(3)
         ->and($summary['coaching_count'])->toBe(1)
         ->and($summary['activity'])->toBe([2, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
 });

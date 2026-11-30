@@ -36,11 +36,19 @@ it('renders supervisor activity instead of received controls and antigoccia', fu
     $this->actingAs($actor);
     $summary = array_replace(mobileProfileTestSummary(), [
         'manager' => true, 'control_count' => 48, 'coaching_count' => 12,
-        'checked_employees' => 18, 'activity' => [0, 3, 5, 2, 7, 9, 4, 6, 5, 7],
+        'checked_employees' => 18, 'active_days' => 12, 'activity' => [0, 3, 5, 2, 7, 9, 4, 6, 5, 7],
         'date_from' => '2026-11-01', 'date_to' => '2026-11-30',
     ]);
     $html = Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="42" />', compact('summary'));
 
-    expect($html)->toContain('48', '12', '18', 'Уникальных проверено', 'checkerId=42', 'completed=1', 'dateFrom=2026-11-01')
+    expect($html)->toContain('48', '12', '18', 'Проверено сотрудников', 'checkerId=42', 'completed=1', 'dateFrom=2026-11-01')
         ->not->toContain('Антикапля', 'employeeId=42');
+});
+
+
+it('shows a coming soon state instead of unfinished professional development', function () {
+    $summary = ['learning' => ['percent' => 80, 'completed' => 8, 'total' => 10]];
+    expect(Blade::render('<x-mobile.profile-growth :summary="$summary" />', compact('summary')))
+        ->toContain('Скоро', 'раздел профессионального развития')
+        ->not->toContain('80%', 'Пройденные инструкции');
 });

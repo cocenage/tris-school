@@ -34,6 +34,7 @@ final class MobileProfileSummary
         $lastControl = null;
         $checkedEmployees = null;
         $activity = array_fill(0, 10, 0);
+        $activeDays = null;
 
         if ($staff && in_array('control_responses', $tables, true)) {
             $dateSql = "COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT))";
@@ -46,6 +47,7 @@ final class MobileProfileSummary
                 $checkedEmployees = (clone $query)->whereNotNull('cleaner_id')->distinct()->count('cleaner_id');
                 $daily = (clone $query)->toBase()->reorder()->selectRaw('SUBSTR('.$dateSql.', 1, 10) as activity_date, COUNT(*) as total')
                     ->groupBy('activity_date')->get();
+                $activeDays = $daily->count();
                 foreach ($daily as $day) {
                     $offset = (int) CarbonImmutable::parse($from, 'Europe/Rome')->diffInDays(CarbonImmutable::parse($day->activity_date, 'Europe/Rome'));
                     if ($offset >= 0 && $offset < 30) {
@@ -83,6 +85,7 @@ final class MobileProfileSummary
             'date_to' => $through,
             'checked_employees' => $checkedEmployees,
             'activity' => $activity,
+            'active_days' => $activeDays,
             'status' => $staff ? app(StaffDirectory::class)->todayStatuses([$employee])->get($employee->id, 'unknown') : 'unknown',
             'controls' => $controls,
             'control_count' => $controlCount,
