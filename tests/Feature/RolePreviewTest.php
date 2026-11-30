@@ -375,13 +375,13 @@ it('shows the preview selector only to the actual admin', function () {
 it('changes the visible profile interface during preview without changing the real admin role', function () {
     $this->actingAs($this->admin);
 
-    Livewire::test('page-profile')->assertSee('Администрирование');
+    Livewire::test('page-profile')->assertSee('Доступы');
 
     app(RolePreviewContext::class)->start('cleaner');
 
     Livewire::test('page-profile')
         ->assertSee('Качество работы')
-        ->assertDontSee('Администрирование');
+        ->assertDontSee('Доступы');
 
     expect($this->admin->fresh()->role)->toBe('admin')
         ->and($this->admin->fresh()->canAccessPanel(Filament::getPanel('admin')))->toBeTrue();
@@ -392,7 +392,7 @@ it('shows a safe empty state instead of employee records during a role preview',
         ->withSession([RolePreviewContext::SESSION_KEY => 'cleaner'])
         ->get(route('page-checks.control'))
         ->assertOk()
-        ->assertSee('Предпросмотр: Клинер')
+        ->assertSee('Клинер · Выйти')
         ->assertSee('Выйти из предпросмотра')
         ->assertSee('Данные сотрудников скрыты');
 });
@@ -622,4 +622,27 @@ it('shares quality control access on the user site while retaining Filament pane
 
     Filament::setCurrentPanel('education');
     expect($access->canManageCurrentQualityControlSurface($this->supervisor))->toBeFalse();
+});
+
+
+it('preserves the preview session while an isolated request uses the real role of its test account', function () {
+    $this->actingAs($this->admin);
+    $context = app(RolePreviewContext::class);
+    $context->start('cleaner');
+    request()->attributes->set(\App\Services\MobileRolePreview::REQUEST_ROLE, 'cleaner');
+    try {
+        $this->actingAs($this->cleaner);
+        expect($context->effectiveUiRole())->toBe('cleaner')
+            ->and($context->displayRole())->toBe('cleaner')
+            ->and($context->isActive())->toBeFalse()
+            ->and(session(RolePreviewContext::SESSION_KEY))->toBe('cleaner');
+    } finally {
+        request()->attributes->remove(\App\Services\MobileRolePreview::REQUEST_ROLE);
+        $this->actingAs($this->admin);
+    }
+    expect($context->isActive())->toBeTrue();
+});
+
+it('does not enable interactive preview in the ordinary test or production configuration', function () {
+    expect(\App\Services\MobileRolePreview::available())->toBeFalse();
 });

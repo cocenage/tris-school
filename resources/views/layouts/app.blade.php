@@ -33,7 +33,9 @@
         <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
     @endif
     <x-ui.page-link-runtime />
-    @include('mobile.push-bridge')
+    @unless($previewRoleLabel)
+        @include('mobile.push-bridge')
+    @endunless
 
         <style>
             #loader-preview-overlay {
@@ -136,6 +138,7 @@
             <div class="tris-bottom-fade" aria-hidden="true"></div>
         @endif
         @if($previewRoleLabel)
+            <form id="tris-role-preview-exit-form" method="POST" action="{{ route('role-preview.clear') }}" hidden>@csrf</form>
             @if($trisMobileShell)
                 <div class="tris-preview-fallback" data-tris-preview-fallback>
                     <x-mobile.page-action-bar />

@@ -1,8 +1,5 @@
 @props(['label'])
-<form method="POST" action="{{ route('role-preview.clear') }}" class="shrink-0" data-tris-preview-exit>
-    @csrf
-    <button type="submit" class="tris-preview-exit-button" aria-label="Выйти из предпросмотра">
-        <x-heroicon-o-arrow-right-on-rectangle class="size-4 shrink-0" />
-        <span class="truncate">{{ $label }} · Выйти</span>
-    </button>
-</form>
+<button type="submit" form="tris-role-preview-exit-form" class="tris-preview-exit-button shrink-0" aria-label="Выйти из предпросмотра" data-tris-preview-exit>
+    <x-mobile.profile-data-icon name="arrow-right-on-rectangle" class="size-4" />
+    <span class="truncate">{{ $label }} · Выйти</span>
+</button>
