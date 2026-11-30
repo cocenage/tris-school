@@ -133,23 +133,44 @@ final class SearchRegistry
                 };
                 $rows[] = $this->row($label, 'Администрирование', url($panel->getPath()), 'cog-6-tooth', 'админ admin управление filament', ['full_navigation' => true]);
 
-                // Use Filament's own registered navigation, which evaluates
-                // canAccess/canViewAny and visibility in the active panel.
-                foreach ($panel->getNavigation() as $group) {
-                    $groupLabel = (string) $group->getLabel();
-                    foreach ($group->getItems() as $item) {
-                        if (!$item->isVisible()) {
-                            continue;
+                // Evaluate the same page/resource permission checks as Filament,
+                // without building navigation badges or sharing its scoped navigation cache.
+                foreach ($panel->getPages() as $page) {
+                    if (!$page::shouldRegisterNavigation() || !$page::canAccess()) {
+                        continue;
+                    }
+                    try {
+                        $group = $page::getNavigationGroup();
+                        $groupLabel = $group instanceof \UnitEnum ? $group->name : (string) $group;
+                        $rows[] = $this->row($page::getNavigationLabel(), $label.($groupLabel !== '' ? ' · '.$groupLabel : ''), $page::getUrl(panel: $panel->getId()), 'cog-6-tooth', $groupLabel.' админ admin', ['full_navigation' => true]);
+                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException $exception) {
+                        // Pages requiring a record parameter are not standalone destinations.
+                    }
+                }
+                foreach ($panel->getResources() as $resource) {
+                    if (!$resource::shouldRegisterNavigation() || !$resource::canAccess() || !$resource::canViewAny() || !$resource::hasPage('index')) {
+                        continue;
+                    }
+                    try {
+                        $group = $resource::getNavigationGroup();
+                        $groupLabel = $group instanceof \UnitEnum ? $group->name : (string) $group;
+                        $title = $resource::getNavigationLabel();
+                        $rows[] = $this->row($title, $label.($groupLabel !== '' ? ' · '.$groupLabel : ''), $resource::getUrl('index', panel: $panel->getId()), 'cog-6-tooth', $groupLabel.' админ admin', ['full_navigation' => true]);
+                        if ($resource::hasPage('create') && $resource::canCreate()) {
+                            $rows[] = $this->row('Создать · '.$title, $label, $resource::getUrl('create', panel: $panel->getId()), 'plus', $title.' админ admin', ['full_navigation' => true]);
                         }
-                        $url = $item->getUrl();
-                        if (!is_string($url) || !Str::startsWith($url, [url($panel->getPath()).'/', url($panel->getPath()).'?']) && $url !== url($panel->getPath())) {
-                            continue;
-                        }
-                        $title = (string) $item->getLabel();
-                        if ($title === '') {
-                            continue;
-                        }
-                        $rows[] = $this->row($title, $label.($groupLabel !== '' ? ' · '.$groupLabel : ''), $url, 'cog-6-tooth', $groupLabel.' админ admin', ['full_navigation' => true]);
+                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException $exception) {
+                        // Skip destinations whose required route parameters cannot be inferred.
+                    }
+                }
+                foreach ($panel->getNavigationItems() as $item) {
+                    if (!$item->isVisible()) {
+                        continue;
+                    }
+                    $target = $item->getUrl();
+                    $base = url($panel->getPath());
+                    if (is_string($target) && ($target === $base || Str::startsWith($target, [$base.'/', $base.'?']))) {
+                        $rows[] = $this->row((string) $item->getLabel(), $label, $target, 'cog-6-tooth', 'админ admin', ['full_navigation' => true]);
                     }
                 }
             }
