@@ -35,6 +35,7 @@ new class extends Component {
     public function selectedAudience(): string
     {
         return match ($this->audience) {
+            'favorites' => 'favorites',
             'cleaner' => 'cleaner',
             'supervisor' => $this->canOpenSupervisorTab ? 'supervisor' : 'all',
             default => 'all',
@@ -100,6 +101,11 @@ new class extends Component {
     public function results()
     {
         $articles = $this->articles;
+        if (!$this->category && $this->selectedAudience === 'favorites') {
+            $ids = app(\App\Services\RolePreviewContext::class)->displayRole() !== null ? collect()
+                : \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->pluck('instruction_id');
+            $articles = $articles->whereIn('id', $ids->all());
+        }
         if ($this->category && $this->tab !== '') {
             $child = $this->subcategories->firstWhere('slug', $this->tab);
             if ($child) {
@@ -142,7 +148,7 @@ new class extends Component {
         </div>
 
         @if (!$this->category)
-            <x-mobile.segmented-tabs :options="['all' => 'Все', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
+            <x-mobile.segmented-tabs :options="['all' => 'Все', 'favorites' => 'Избранное', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
                 :selected="$this->selectedAudience" model="audience" label="Материалы для сотрудников"
                 :disabled-options="$this->canOpenSupervisorTab ? [] : ['supervisor']" class="mt-[15px] mb-[26px]" />
         @elseif ($this->subcategories->isNotEmpty())
@@ -172,12 +178,12 @@ new class extends Component {
                     <div class="rounded-[24px] bg-white p-6 text-center"><p class="font-semibold">Ничего не найдено</p><p class="mt-2 text-[14px] text-[#858585]">Попробуйте изменить запрос.</p></div>
                 @endforelse
             </div>
-        @elseif ($this->category)
+        @elseif ($this->category || $this->selectedAudience === 'favorites')
             <div class="grid grid-cols-2 gap-3">
                 @forelse ($this->results as $instruction)
                     <x-knowledge.article-card :instruction="$instruction" :category="$this->category" wire:key="record-{{ $instruction->id }}" />
                 @empty
-                    <p class="col-span-2 py-8 text-center text-[14px] text-[#858585]">В этой категории пока нет записей.</p>
+                    <p class="col-span-2 py-8 text-center text-[14px] text-[#858585]">{{ $this->selectedAudience === 'favorites' && !$this->category ? 'В избранном пока ничего нет.' : 'В этой категории пока нет записей.' }}</p>
                 @endforelse
             </div>
         @else
