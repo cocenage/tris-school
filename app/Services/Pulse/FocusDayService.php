@@ -39,7 +39,11 @@ final class FocusDayService
             ->where(function (Builder $q) use ($start, $end, $user): void {
                 $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
                     ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end))
-                    ->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start))
+                    ->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
+                        ->whereNotExists(function ($mark) use ($user): void {
+                            $mark->selectRaw('1')->from('focus_task_completions')
+                                ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
+                        }))
                     ->orWhere(fn (Builder $q) => $q->where('status', 'done')->where('completed_at', '>=', $start)->where('completed_at', '<', $end))
                     ->orWhereExists(function ($q) use ($user, $start, $end): void {
                         $q->selectRaw('1')->from('focus_task_completions')
