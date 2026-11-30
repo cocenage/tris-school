@@ -37,9 +37,9 @@
             const headerRect = header && header.matches('.flex.items-baseline') ? header.getBoundingClientRect() : title.getBoundingClientRect();
             revealTop = Math.max(revealTop, headerRect.bottom);
             animations.push(title.animate([
-                {opacity:.35, filter:'blur(4px)'},
+                {opacity:.72, filter:'blur(1.5px)'},
                 {opacity:1, filter:'blur(0px)'}
-            ], {duration:280, easing:'cubic-bezier(.22,.61,.36,1)', fill:'both'}));
+            ], {duration:200, easing:'cubic-bezier(.22,.75,.22,1)', fill:'both'}));
         }
         const search = [...main.querySelectorAll('input[type="search"]')].find(node =>
             !node.closest('dialog, [aria-hidden="true"], [inert]') && visibleDocument(node, main)
@@ -64,8 +64,8 @@
                 backgroundColor: background
             });
             shell.appendChild(veil);
-            const fade = veil.animate([{opacity:.32},{opacity:0}], {
-                duration:120, easing:'ease-out', fill:'both'
+            const fade = veil.animate([{opacity:.16},{opacity:0}], {
+                duration:160, easing:'ease-out', fill:'both'
             });
             animations.push(fade);
             fade.finished.then(()=>veil?.remove(),()=>veil?.remove());
@@ -202,7 +202,7 @@
         const oldPosition=main.style.position, oldZ=main.style.zIndex;
         shell.style.backgroundColor='#F5F5F5';
         if (layer) {main.style.position='relative'; main.style.zIndex='29';}
-        const options={duration:440,easing:'cubic-bezier(.2,.8,.2,1)',fill:'both'};
+        const options={duration:300,easing:docEasing,fill:'both'};
         const animations=[
             main.animate([{clipPath:clip},{clipPath:'inset(0px 0px 0px 0px round 0px)'}],options),
             reader.animate([{transformOrigin:'top left',transform:'translate('+x+'px,'+y+'px) scale('+scale+')'},{transformOrigin:'top left',transform:'none'}],options)
@@ -236,10 +236,10 @@
         const oldVisibility = target.style.visibility;
         target.style.visibility = 'hidden';
         shell.append(flight);
-        const options = {duration:380,easing:docEasing,fill:'both'};
+        const options = {duration:280,easing:docEasing,fill:'both'};
         const animations = [
             flight.animate([{transform:'translate('+(left-dest.left)+'px,'+(top-dest.top)+'px) scale('+scale+')'},{transform:'none'}],options),
-            main.animate([{opacity:.72,transform:'scale(.965)'},{opacity:1,transform:'none'}],{duration:380,easing:docEasing,fill:'both'})
+            main.animate([{opacity:.72,transform:'scale(.965)'},{opacity:1,transform:'none'}],{duration:280,easing:docEasing,fill:'both'})
         ];
         return trackMotion(animations,()=>{flight.remove();target.style.visibility=oldVisibility;});
     }
@@ -254,7 +254,7 @@
         main.style.position='relative';main.style.zIndex='29';
         const oldBackground=shell.style.backgroundColor;
         shell.style.backgroundColor='#F5F5F5';
-        const options={duration:460,easing:docEasing,fill:'both'};
+        const options={duration:320,easing:docEasing,fill:'both'};
         const animations=[main.animate([
             {clipPath:folderClip(source.rect,viewport)},
             {clipPath:'inset(0px 0px 0px 0px round 0px)'}
@@ -274,12 +274,12 @@
         ],options));
         const wrapper=category.firstElementChild;
         if (wrapper) for (const el of [...wrapper.children].filter(el=>!el.querySelector('[data-tris-doc-mode="card"]'))) {
-            animations.push(el.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:280,delay:55,easing:docEasing,fill:'both'}));
+            animations.push(el.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240,easing:docEasing,fill:'both'}));
         }
         const cards=[...category.querySelectorAll('[data-tris-doc-mode="card"]')].filter(el=>visibleDocument(el,main));
-        cards.forEach((el,i)=>{
-            animations.push(el.animate([{opacity:0,transform:'translateY(18px) scale(.94)'},{opacity:1,transform:'none'}],
-                {duration:300,delay:80+Math.min(i*22,88),easing:docEasing,fill:'both'}));
+        cards.forEach(el=>{
+            animations.push(el.animate([{opacity:0,transform:'translateY(8px) scale(.98)'},{opacity:1,transform:'none'}],
+                {duration:260,easing:docEasing,fill:'both'}));
         });
         return trackMotion(animations,()=>{layer?.remove();cover.remove();main.style.position=oldPosition;main.style.zIndex=oldZ;shell.style.backgroundColor=oldBackground;});
     }
@@ -291,12 +291,12 @@
         // Keep the outgoing page as one surface, not three independently flying documents.
         const oldZ=layer.style.zIndex;
         layer.style.zIndex='29';
-        const options={duration:360,easing:docEasing,fill:'both'};
+        const options={duration:280,easing:docEasing,fill:'both'};
         const animations=[
             layer.animate([{clipPath:'inset(0px 0px 0px 0px round 0px)',opacity:1},
                 {clipPath:folderClip(r,snapshot.grid.viewport),opacity:1,offset:.7},
                 {clipPath:folderClip(r,snapshot.grid.viewport),opacity:0}],options),
-            target.animate([{opacity:0,transform:'scale(.96)'},{opacity:0,transform:'scale(.96)',offset:.35},{opacity:1,transform:'none'}],options)
+            target.animate([{opacity:.5,transform:'scale(.98)'},{opacity:1,transform:'none'}],options)
         ];
         return trackMotion(animations,()=>{layer.style.zIndex=oldZ;layer.remove();});
     }
@@ -445,7 +445,7 @@
         const pills = [...(track?.querySelectorAll('[data-dock-route]') || [])];
         const outgoing = pills.find(item => item.getAttribute('aria-label') === previousSection);
         const animations = [];
-        const duration = 240;
+        const duration = 200;
         const easing = 'cubic-bezier(.22,.61,.36,1)';
         const measure = () => {
             pills.forEach(pill => {
