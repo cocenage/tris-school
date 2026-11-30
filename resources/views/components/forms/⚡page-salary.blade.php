@@ -12,6 +12,7 @@ new class extends Component {
     use WithFileUploads;
 
     public string $type = '';
+    public string $period = '';
     public string $comment = '';
     public array $attachments = [];
 
@@ -32,6 +33,30 @@ new class extends Component {
             duration: $duration,
         );
     }
+
+public function getPeriodOptionsProperty(): array
+{
+    $options = [];
+    $month = now('Europe/Rome')->startOfMonth();
+    for ($offset = 0; $offset < 12; $offset++) {
+        $date = $month->copy()->subMonthsNoOverflow($offset);
+        $options[$date->format('Y-m')] = \Illuminate\Support\Str::ucfirst($date->locale('ru')->translatedFormat('F Y'));
+    }
+    $options['other'] = 'Другой период';
+
+    return $options;
+}
+
+protected function periodPrefix(): string
+{
+    $label = $this->periodOptions[$this->period] ?? null;
+    return $label ? "Расчётный период: ".$label."\n\n" : '';
+}
+
+public function getCommentLimitProperty(): int
+{
+    return 2000 - mb_strlen($this->periodPrefix());
+}
 
 public function getFormProgressProperty(): int
 {
@@ -95,6 +120,7 @@ public function getFormButtonTextProperty(): string
 public function resetForm(): void
 {
     $this->type = '';
+    $this->period = '';
     $this->comment = '';
     $this->attachments = [];
 
@@ -114,13 +140,15 @@ public function resetForm(): void
     {
         $this->validate([
             'type' => ['required', 'string', 'max:255'],
-            'comment' => ['required', 'string', 'min:3', 'max:2000'],
+            'period' => ['nullable', 'string', \Illuminate\Validation\Rule::in(array_keys($this->periodOptions))],
+            'comment' => ['required', 'string', 'min:3', 'max:'.$this->commentLimit],
             'attachments.*' => ['nullable', 'file', 'max:10240'],
         ], [
             'type.required' => 'Выберите тип вопроса.',
             'comment.required' => 'Напишите комментарий.',
             'comment.min' => 'Комментарий слишком короткий.',
-            'comment.max' => 'Максимум 2000 символов.',
+            'period.in' => 'Выберите расчётный период.',
+            'comment.max' => 'Максимум '.$this->commentLimit.' символов.',
             'attachments.*.max' => 'Один файл может быть максимум 10 МБ.',
         ]);
 
@@ -139,7 +167,7 @@ public function resetForm(): void
             $record = SalaryQuestion::create([
                 'user_id' => Auth::id(),
                 'type' => trim($this->type),
-                'comment' => trim($this->comment),
+                'comment' => $this->periodPrefix().trim($this->comment),
                 'attachments' => $storedAttachments,
                 'status' => 'pending',
             ]);
@@ -150,6 +178,7 @@ public function resetForm(): void
     ->event('salary_question_created')
     ->withProperties([
         'type' => $record->type,
+        'period' => $this->period ?: null,
         'attachments_count' => count($storedAttachments),
     ])
     ->log('Пользователь отправил вопрос по зарплате');
@@ -202,33 +231,104 @@ public function resetForm(): void
             try {
                 const draft = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
                 if (draft?.type) $wire.$set('type', draft.type, false);
+                if (draft?.period) $wire.$set('period', draft.period, false);
                 if (draft?.comment) $wire.$set('comment', draft.comment, false);
             } catch(e) {}
             this.$watch('$wire.type', () => this.saveDraft());
+            this.$watch('$wire.period', () => this.saveDraft());
             this.$watch('$wire.comment', () => this.saveDraft());
         },
         saveDraft() {
             try {
-                if (!$wire.type && !$wire.comment) { this.clearDraft(); return; }
-                localStorage.setItem(this.storageKey, JSON.stringify({type:$wire.type,comment:$wire.comment,savedAt:Date.now()}));
+                if (!$wire.type && !$wire.period && !$wire.comment) { this.clearDraft(); return; }
+                localStorage.setItem(this.storageKey, JSON.stringify({type:$wire.type,period:$wire.period,comment:$wire.comment,savedAt:Date.now()}));
             } catch(e) {}
         },
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
     }" x-on:salary-question-clear-draft.window="clearDraft()">
-    <form wire:submit="submit" class="mx-auto max-w-[640px]">
+    @php
+        $salaryPlaceholder = match($type) {
+            'Не пришла зарплата', 'Не пришёл аванс' => 'Укажите, когда ожидали выплату…',
+            'Неправильная сумма' => 'Укажите ожидаемую и полученную сумму…',
+            'Вопрос по бонусу / премии' => 'Расскажите, о какой премии идёт речь…',
+            'Вопрос по удержанию' => 'Расскажите, какое удержание хотите уточнить…',
+            default => 'Опишите ситуацию…',
+        };
+    @endphp
+    <form id="tris-salary-form" wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Вопрос по зарплате" />
             <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
-        <x-mobile.request-text-fields :options="['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
-            subject="Тема вопроса" comment-label="Опишите ситуацию" placeholder="Например: сумма поступила не полностью или аванс не был начислен" />
+        <div class="space-y-5">
+            <section>
+                <label for="salary-topic" class="mb-2.5 block text-[15px] font-semibold">Тема обращения</label>
+                <div class="relative flex min-h-12 items-center rounded-full bg-white">
+                    <select id="salary-topic" wire:model.live="type" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
+                        <option value="" disabled>Выберите тему</option>
+                        @foreach(['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое'] as $option)
+                            <option value="{{ $option }}">{{ $option }}</option>
+                        @endforeach
+                    </select>
+                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-4 size-[18px] text-[#777777]"/>
+                </div>
+                @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            </section>
+            <section>
+                <label for="salary-period" class="mb-2.5 block text-[15px] font-semibold">Расчётный период</label>
+                <div class="relative flex min-h-12 items-center rounded-full bg-white">
+                    <select id="salary-period" wire:model.live="period" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
+                        <option value="">Выберите период</option>
+                        @foreach($this->periodOptions as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-4 size-[18px] text-[#777777]"/>
+                </div>
+                @error('period')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            </section>
+            <section class="rounded-[24px] bg-white p-4">
+                <label for="tris-salary-comment" class="block text-[16px] font-semibold">Что произошло?</label>
+                <textarea id="tris-salary-comment" wire:model.live.debounce.250ms="comment" rows="5" maxlength="{{ $this->commentLimit }}"
+                    placeholder="{{ $salaryPlaceholder }}" class="mt-2 block min-h-[120px] w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-[#2A1F1A] placeholder:text-[#858585] focus:ring-0"></textarea>
+                @error('comment')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+                <div class="mt-3 border-t border-[#EAEAEA] pt-3">
+                    <label class="tris-mobile-press flex min-h-10 cursor-pointer items-center gap-3 text-[14px] text-[#777777]">
+                        <input type="file" wire:model="attachments" multiple accept="image/*,video/*" class="sr-only">
+                        <x-heroicon-o-paper-clip class="size-5 shrink-0"/>
+                        <span class="flex-1">
+                            <span wire:loading.remove wire:target="attachments">Прикрепить фото или видео</span>
+                            <span wire:loading wire:target="attachments">Загружаем…</span>
+                        </span>
+                        <x-heroicon-o-plus class="size-5 shrink-0"/>
+                    </label>
+                </div>
+            @if(!empty($attachments))
+                <div class="mt-3 flex gap-2 overflow-x-auto pb-2 tris-scroll-tabs">
+                    @foreach($attachments as $index => $file)
+                        <div wire:key="request-upload-{{ $index }}-{{ sha1($file->getClientOriginalName()) }}" class="relative w-[104px] shrink-0 overflow-hidden rounded-[18px] bg-white">
+                            @if(str_starts_with((string) $file->getMimeType(), 'image/'))
+                                <img src="{{ $file->temporaryUrl() }}" alt="" class="h-[96px] w-full object-cover">
+                            @else
+                                <div class="grid h-[96px] place-items-center text-[#777777]"><x-heroicon-o-video-camera class="size-8"/></div>
+                            @endif
+                            <div class="truncate px-2 py-2 text-[11px] text-[#777777]">{{ $file->getClientOriginalName() }}</div>
+                            <button type="button" wire:click="removeAttachment({{ $index }})" aria-label="Удалить вложение" class="tris-mobile-press absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-white"><x-heroicon-o-x-mark class="size-4"/></button>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+            @error('attachments')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            @error('attachments.*')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            </section>
+            <p class="px-1 text-[13px] leading-5 text-[#777777]">Укажите даты и суммы, если они помогут быстрее разобраться. Ответ появится в истории заявок.</p>
+        </div>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
-            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
-            <button type="submit" class="tris-action-primary" data-guide-target="submit"
+            <button type="submit" form="tris-salary-form" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
-                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
+                <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
@@ -275,7 +375,7 @@ public function resetForm(): void
     <x-ui.guide
         guide-key="salary-question-guide-v1"
         :steps="[
-            ['title' => 'Вопрос по зарплате', 'text' => 'Выберите тему, подробно опишите вопрос и при необходимости приложите файл.'],
+            ['title' => 'Вопрос по зарплате', 'text' => 'Выберите тему и расчётный период, подробно опишите вопрос и при необходимости приложите файл.'],
             ['title' => 'Опишите ситуацию', 'text' => 'Укажите даты, суммы или другие детали, которые помогут быстрее разобраться.'],
             ['title' => 'Отправьте обращение', 'text' => 'Проверьте данные и нажмите «Отправить». Ответ появится после рассмотрения.'],
         ]"
