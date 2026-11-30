@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Storage;
 
 final class AcademySearch
 {
+    private array $panelCache = [];
+
     public static function normalize(mixed $value): string
     {
         return str_replace('ё', 'е', Str::lower(trim(html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
@@ -213,7 +215,7 @@ final class AcademySearch
         $add('pages', 'Разделы', collect($pages)->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
         if (!$preview) {
             $add('actions', 'Действия', collect($registry->actions($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
-            $add('admin', 'Администрирование', collect($registry->panels($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
+            $add('admin', 'Администрирование', collect($this->panelCache[(string) $user->getKey()] ??= $registry->panels($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
             // Match the listing's actual apartment permissions. Do not query real
             // apartment/staff/request/control records during role preview.
             $visibleApartments = $this->visibleApartments($user);
@@ -276,10 +278,30 @@ final class AcademySearch
                 ->with(['apartment:id,name', 'cleaner:id,name'])
                 ->latest()->get(['id', 'apartment_id', 'cleaner_id', 'result_zone', 'inspection_date', 'comment'])
                 ->filter(fn ($c) => $matches('Контроль', '#'.$c->id, $c->apartment?->name, $c->cleaner?->name, $c->comment));
-            $add('controls', 'Контроли', $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, '№ '.$c->id.' · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', ['description' => $c->cleaner?->name,
+            $checks = $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, 'Контроль · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', [
+                'description' => $c->cleaner?->name,
                 'status' => (!$user->canViewAllStaffActivity() && $c->result_zone === 'red') ? 'Есть замечания' : $c->result_zone_label,
                 'tone' => match ($c->result_zone) { 'green' => 'green', 'red' => $user->canViewAllStaffActivity() ? 'red' : 'orange', 'yellow' => 'orange', default => 'neutral' },
-                'check_kind' => 'control'])));
+                'check_kind' => 'control',
+                'date' => $c->inspection_date?->getTimestamp() ?? 0,
+            ]));
+            $coachings = \App\Models\Coaching::query()
+                ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where('user_id', $user->id))
+                ->with(['apartment:id,name', 'cleaner:id,name'])->latest()->get()
+                ->filter(fn ($row) => $matches('Коучинг', '#'.$row->id, $row->apartment?->name, $row->cleaner?->name, $row->reason));
+            $checks = $checks->concat($coachings->map(fn ($row) => $this->item($row->apartment?->name ?? 'Коучинг № '.$row->id, 'Коучинг · '.$row->inspection_date?->format('d.m.Y'), 'page-coachings.show', [$row], 'academic-cap', [
+                'description' => $row->cleaner?->name, 'check_kind' => 'coaching',
+                'date' => $row->inspection_date?->getTimestamp() ?? 0,
+            ])));
+            $anti = \App\Models\AntigocciaReport::query()
+                ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where('user_id', $user->id))
+                ->with('apartment:id,name')->latest()->get()
+                ->filter(fn ($row) => $matches('Антикапля', 'AntiGoccia', '#'.$row->id, $row->apartment?->name, $row->cleaner_name));
+            $checks = $checks->concat($anti->map(fn ($row) => $this->item($row->apartment?->name ?? 'Антикапля № '.$row->id, 'Антикапля · '.$row->cleaning_date?->format('d.m.Y'), 'antigoccia.show', [$row], 'beaker', [
+                'description' => $row->cleaner_name, 'check_kind' => 'anti',
+                'date' => $row->cleaning_date?->getTimestamp() ?? 0,
+            ])));
+            $add('controls', 'Контроли', $checks->sortByDesc('date'));
         }
 
         return collect($groups)->sortByDesc(fn ($group) => self::relevance($group['items'][0], $needle))->all();
