@@ -7,6 +7,14 @@
     x-data="{
         hidden: false,
         hideTimer: null,
+        listeners: null,
+        telegramHandlers: [],
+        listen(target, event, callback, options = {}) { target.addEventListener(event, callback, { ...options, signal: this.listeners.signal }); },
+        destroy() {
+            this.listeners?.abort();
+            clearTimeout(this.hideTimer);
+            for (const [event, handler] of this.telegramHandlers) window.Telegram?.WebApp?.offEvent?.(event, handler);
+        },
 
         hide(ms = 700) {
             this.hidden = true
@@ -27,19 +35,22 @@
         },
 
         block(e) {
+            if (e.target?.closest?.('[data-article-search]')) return;
             e.preventDefault()
             this.hide()
         },
 
         init() {
-            document.addEventListener('copy', (e) => this.block(e))
-            document.addEventListener('cut', (e) => this.block(e))
-            document.addEventListener('contextmenu', (e) => this.block(e))
-            document.addEventListener('selectstart', (e) => this.block(e))
-            document.addEventListener('dragstart', (e) => this.block(e))
+            this.listeners = new AbortController();
+            this.listen(document, 'copy', (e) => this.block(e))
+            this.listen(document, 'cut', (e) => this.block(e))
+            this.listen(document, 'contextmenu', (e) => this.block(e))
+            this.listen(document, 'selectstart', (e) => this.block(e))
+            this.listen(document, 'dragstart', (e) => this.block(e))
 
-            document.addEventListener('keydown', (e) => {
+            this.listen(document, 'keydown', (e) => {
                 const key = e.key.toLowerCase()
+                if (e.target?.closest?.('[data-article-search]') && ['a','c','x'].includes(key)) return
 
                 if (
                     (e.ctrlKey || e.metaKey) &&
@@ -58,7 +69,7 @@
                 }
             })
 
-            document.addEventListener('visibilitychange', () => {
+            this.listen(document, 'visibilitychange', () => {
                 if (document.hidden) {
                     this.forceHide()
                 } else {
@@ -66,58 +77,55 @@
                 }
             })
 
-            window.addEventListener('blur', () => {
+            this.listen(window, 'blur', () => {
                 this.forceHide()
             })
 
-            window.addEventListener('focus', () => {
+            this.listen(window, 'focus', () => {
                 this.forceShow()
             })
 
-            window.addEventListener('beforeprint', () => {
+            this.listen(window, 'beforeprint', () => {
                 this.forceHide()
             })
 
-            window.addEventListener('afterprint', () => {
+            this.listen(window, 'afterprint', () => {
                 this.forceShow()
             })
 
-            document.addEventListener('touchstart', (e) => {
+            this.listen(document, 'touchstart', (e) => {
                 if (e.touches.length > 1) {
                     this.hide(900)
                 }
             }, { passive: false })
 
-            document.addEventListener('touchmove', (e) => {
+            this.listen(document, 'touchmove', (e) => {
                 if (e.touches.length > 1) {
                     e.preventDefault()
                     this.hide(900)
                 }
             }, { passive: false })
 
-            document.addEventListener('gesturestart', (e) => {
+            this.listen(document, 'gesturestart', (e) => {
                 e.preventDefault()
                 this.hide(900)
             })
 
-            document.addEventListener('gesturechange', (e) => {
+            this.listen(document, 'gesturechange', (e) => {
                 e.preventDefault()
                 this.hide(900)
             })
 
-            document.addEventListener('gestureend', (e) => {
+            this.listen(document, 'gestureend', (e) => {
                 e.preventDefault()
                 this.hide(900)
             })
 
             if (window.Telegram && window.Telegram.WebApp) {
-                Telegram.WebApp.onEvent('viewportChanged', () => {
-                    this.hide(800)
-                })
-
-                Telegram.WebApp.onEvent('popupClosed', () => {
-                    this.hide(500)
-                })
+                const viewport = () => { if (!this.$el.querySelector('[data-article-search]:focus')) this.hide(800) }
+                const popup = () => this.hide(500)
+                this.telegramHandlers = [['viewportChanged', viewport], ['popupClosed', popup]]
+                for (const [event, handler] of this.telegramHandlers) Telegram.WebApp.onEvent(event, handler)
 
                 Telegram.WebApp.disableVerticalSwipes?.()
                 Telegram.WebApp.expand?.()
