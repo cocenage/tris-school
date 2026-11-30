@@ -272,6 +272,16 @@ final class AcademySearch
                     ]));
                 }
             }
+            if (\App\Services\Apartments\ApartmentAccessRequests::available()) {
+                foreach (\App\Models\ApartmentAccessRequest::query()->where('user_id', $user->id)->latest()->get() as $record) {
+                    if (!$matches('Доступ к квартире', '#'.$record->id, $record->apartment_name, $record->comment, $record->admin_comment)) continue;
+                    $status = app(RequestLifecycle::class)->describe($record, 'apartment_access');
+                    $requests->push($this->item('Доступ к квартире', '№ '.$record->id.' · '.$record->created_at?->format('d.m.Y'), 'page-applications', ['request' => 'apartment_access:'.$record->id], 'key', [
+                        'description' => $record->apartment_name, 'request_kind' => 'apartment_access',
+                        'status' => $status['label'], 'tone' => $status['tone'], 'date' => $record->created_at?->getTimestamp() ?? 0,
+                    ]));
+                }
+            }
             $add('requests', 'Мои заявки', $requests->sortByDesc('date'));
             $controls = ControlResponse::query()->where('status', ControlResponse::STATUS_SENT)
                 ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where(fn ($q) => $q->where('cleaner_id', $user->id)->orWhere('supervisor_id', $user->id)))
@@ -302,6 +312,39 @@ final class AcademySearch
                 'date' => $row->cleaning_date?->getTimestamp() ?? 0,
             ])));
             $add('controls', 'Контроли', $checks->sortByDesc('date'));
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('knowledge_entities')) {
+                $entities = \App\Models\KnowledgeEntity::query()->get(['id','slug','title','type','summary','body'])
+                    ->filter(fn ($row) => $matches($row->title, $row->summary, $row->body));
+                $add('knowledge', 'Справочник', $entities->map(fn ($row) => $this->item($row->title, \App\Models\KnowledgeEntity::TYPES[$row->type] ?? 'База знаний', 'knowledge.show', [$row], 'book-open', [
+                    'description' => Str::limit(strip_tags((string) $row->summary), 140),
+                ])));
+            }
+
+            // Match the detail pages' actual task/room/board visibility checks.
+            if (\Illuminate\Support\Facades\Schema::hasTable('tasks') && \Illuminate\Support\Facades\Schema::hasTable('task_room_user') && \Illuminate\Support\Facades\Schema::hasTable('task_assignees')) {
+                $manage = $user->canManageTasks();
+                $rooms = \App\Models\TaskRoom::query()->when(!$manage, fn ($q) => $q->whereHas('users', fn ($members) => $members->where('users.id', $user->id)));
+                $roomRows = (clone $rooms)->get(['id','title','description'])
+                    ->filter(fn ($row) => $matches($row->title, $row->description))
+                    ->map(fn ($row) => $this->item($row->title, 'Рабочая комната', 'page-tasks.room', [$row], 'rectangle-group'));
+                $boards = \App\Models\TaskBoard::query()->whereIn('task_room_id', (clone $rooms)->select('id'))
+                    ->with('room:id,title')->get(['id','task_room_id','title','description'])
+                    ->filter(fn ($row) => $matches($row->title, $row->description, $row->room?->title))
+                    ->map(fn ($row) => $this->item($row->title, 'Доска · '.$row->room?->title, 'page-tasks.board', [$row], 'rectangle-group'));
+                $tasks = \App\Models\Task::query()
+                    ->when(!$manage, fn ($q) => $q->where(fn ($scope) => $scope->where('assigned_to', $user->id)
+                        ->orWhereHas('assignees', fn ($assignees) => $assignees->where('users.id', $user->id))
+                        ->orWhereHas('room.users', fn ($members) => $members->where('users.id', $user->id))))
+                    ->with('board:id,title')->latest()->get(['id','task_board_id','title','description','status','deadline_at'])
+                    ->filter(fn ($row) => $matches($row->title, $row->description, $row->board?->title))
+                    ->map(fn ($row) => $this->item($row->title, 'Задача'.($row->board ? ' · '.$row->board->title : ''), 'page-tasks.show', [$row], 'clipboard-document-list', [
+                        'description' => Str::limit(strip_tags((string) $row->description), 140),
+                        'status' => $row->isOverdue() ? 'Просрочена' : $row->displayStatus(),
+                        'tone' => $row->isOverdue() ? 'orange' : match($row->status) { 'done'=>'green', 'in_progress'=>'blue', default=>'neutral' },
+                    ]));
+                $add('tasks', 'Задачи и комнаты', $tasks->concat($roomRows)->concat($boards));
+            }
         }
 
         return collect($groups)->sortByDesc(fn ($group) => self::relevance($group['items'][0], $needle))->all();
