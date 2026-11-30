@@ -1,0 +1,185 @@
+export function academySearch(options) {
+    return {
+        focused: false, query: '', hint: 'Найти в Академии',
+        words: options.words || ['Найти в Академии'],
+        historyKey: options.historyKey,
+        allowHistory: options.allowHistory,
+        word: 0, length: 0, deleting: false, timer: null,
+        debounce: null, historyTimer: null, requestTimeout: null, sequence: 0,
+        pending: false, error: false, group: '', history: [], opened: [], recent: [],
+        recentPending: false, recentError: false, recentSequence: 0,
+        keyboardObserver: null, disposed: false,
+
+        init() {
+            if (this.allowHistory) {
+                try {
+                    const state = JSON.parse(localStorage.getItem(this.historyKey) || '{}');
+                    this.history = Array.isArray(state.queries) ? state.queries.filter(value => typeof value === 'string').slice(0, 8) : [];
+                    this.opened = Array.isArray(state.opened) ? state.opened.filter(value => value && typeof value.query === 'string' && typeof value.url === 'string').slice(0, 5) : [];
+                    const saved = JSON.parse(sessionStorage.getItem(this.historyKey + '-return') || 'null');
+                    sessionStorage.removeItem(this.historyKey + '-return');
+                    if (saved && typeof saved.query === 'string' && saved.query.trim().length >= 2) {
+                        this.query = saved.query.slice(0, 200);
+                        this.group = typeof saved.group === 'string' ? saved.group : '';
+                        this.runSearch(this.group, Number(saved.scroll) || 0);
+                    }
+                } catch {}
+            }
+            this.startTyping();
+
+            const shell = this.$el.closest('.tris-app-shell');
+            if (shell) {
+                let wasOpen = shell.dataset.keyboardOpen === 'true';
+                this.keyboardObserver = new MutationObserver(() => {
+                    const open = shell.dataset.keyboardOpen === 'true';
+                    if (wasOpen && !open && this.focused) this.$refs.searchInput?.blur();
+                    wasOpen = open;
+                });
+                this.keyboardObserver.observe(shell, {attributes: true, attributeFilter: ['data-keyboard-open']});
+            }
+        },
+        destroy() {
+            this.disposed = true; this.sequence++; this.recentSequence++;
+            [this.timer, this.debounce, this.historyTimer, this.requestTimeout].forEach(clearTimeout);
+            this.keyboardObserver?.disconnect();
+        },
+        startTyping() {
+            clearTimeout(this.timer);
+            if (this.focused || this.query.trim()) return;
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                this.hint = 'Найти в Академии'; return;
+            }
+            this.word = 0; this.length = this.words[0].length; this.deleting = true;
+            this.hint = this.words[0];
+            this.timer = setTimeout(() => this.tick(), 2300);
+        },
+        tick() {
+            if (this.disposed || this.focused || this.query.trim()) return;
+            const text = this.words[this.word];
+            this.hint = text.slice(0, this.length);
+            let delay = 75;
+            if (!this.deleting && this.length < text.length) this.length++;
+            else if (!this.deleting) { this.deleting = true; delay = 2300; }
+            else if (this.length > 0) { this.length--; delay = 40; }
+            else { this.deleting = false; this.word = (this.word + 1) % this.words.length; delay = 260; }
+            this.timer = setTimeout(() => this.tick(), delay);
+        },
+        focusSearch() {
+            this.focused = true; clearTimeout(this.timer);
+            if (!this.query.trim()) this.loadRecent();
+        },
+        blurSearch() {
+            this.focused = false; this.startTyping();
+        },
+        queueSearch(value) {
+            this.query = String(value).slice(0, 200);
+            this.group = ''; this.error = false;
+            clearTimeout(this.timer); clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
+            this.sequence++;
+            this.pending = this.query.trim().length >= 2;
+            if (!this.query.trim()) {
+                this.pending = false;
+                if (this.focused) this.loadRecent();
+                else this.startTyping();
+                return;
+            }
+            if (this.query.trim().length < 2) return;
+            this.debounce = setTimeout(() => this.runSearch(), 250);
+        },
+        async runSearch(group = '', restoreScroll = null) {
+            clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
+            const value = this.query.trim();
+            if (value.length < 2) { this.pending = false; return; }
+            const seq = ++this.sequence;
+            this.pending = true; this.error = false; this.group = group;
+            if (navigator.onLine === false) { this.pending = false; this.error = true; return; }
+            this.requestTimeout = setTimeout(() => {
+                if (seq === this.sequence) { this.pending = false; this.error = true; }
+            }, 12000);
+            try {
+                const response = await this.$wire.$call('runSearch', value, group);
+                if (this.disposed || seq !== this.sequence) return;
+                clearTimeout(this.requestTimeout);
+                this.error = response?.ok !== true; this.pending = false;
+                if (!this.error) {
+                    this.historyTimer = setTimeout(() => {
+                        if (seq === this.sequence) this.saveQuery(value);
+                    }, 1000);
+                    const scroll = this.$el.closest('main');
+                    if (scroll) this.$nextTick(() => requestAnimationFrame(() => { scroll.scrollTop = restoreScroll ?? 0; }));
+                }
+            } catch {
+                if (seq === this.sequence) {
+                    clearTimeout(this.requestTimeout); this.pending = false; this.error = true;
+                }
+            }
+        },
+        enter() {
+            if (this.query.trim().length < 2) return;
+            this.runSearch(this.group); this.$refs.searchInput?.blur();
+        },
+        clearQuery() {
+            this.queueSearch('');
+            this.$refs.searchInput?.focus();
+        },
+        choose(value) {
+            this.queueSearch(value); this.runSearch();
+        },
+        persistHistory() {
+            if (!this.allowHistory) return;
+            try { localStorage.setItem(this.historyKey, JSON.stringify({queries: this.history, opened: this.opened})); } catch {}
+        },
+        saveQuery(value = this.query.trim()) {
+            if (!this.allowHistory || value.length < 2) return;
+            value = value.slice(0, 200);
+            this.history = [value, ...this.history.filter(item => item.toLocaleLowerCase() !== value.toLocaleLowerCase())].slice(0, 8);
+            this.persistHistory();
+        },
+        rememberResult(url, query = this.query.trim()) {
+            if (!this.allowHistory || query.length < 2 || !url) return;
+            this.saveQuery(query);
+            this.opened = [{query, url, opened_at: Date.now()}, ...this.opened.filter(item => item.url !== url)].slice(0, 5);
+            this.persistHistory();
+            try {
+                sessionStorage.setItem(this.historyKey + '-return', JSON.stringify({
+                    query, group: this.query.trim() ? this.group : '', scroll: this.$el.closest('main')?.scrollTop || 0
+                }));
+            } catch {}
+        },
+        async loadRecent() {
+            if (!this.allowHistory || !this.opened.length || this.recentPending) return;
+            const seq = ++this.recentSequence;
+            this.recentPending = true; this.recentError = false; this.recent = [];
+            try {
+                const result = await this.$wire.$call('loadRecent', this.opened.slice(0, 5));
+                if (this.disposed || seq !== this.recentSequence) return;
+                this.recent = Array.isArray(result) ? result : [];
+            } catch {
+                if (seq === this.recentSequence) this.recentError = true;
+            } finally {
+                if (seq === this.recentSequence) this.recentPending = false;
+            }
+        },
+        removeQuery(value) {
+            this.history = this.history.filter(item => item !== value); this.persistHistory();
+        },
+        clearQueries() { this.history = []; this.persistHistory(); },
+        clearOpened() {
+            this.recentSequence++; this.recentPending = false; this.recentError = false;
+            this.opened = []; this.recent = []; this.persistHistory();
+        },
+        openRecent(item) {
+            this.rememberResult(item.url, item.query);
+            if (item.full_navigation || !window.Livewire?.navigate) window.location.assign(item.url);
+            else window.Livewire.navigate(item.url);
+        },
+        recentTime(item) {
+            if (!item.opened_at) return '';
+            const date = new Date(item.opened_at);
+            if (!Number.isFinite(date.getTime())) return '';
+            const today = new Date();
+            if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit'});
+            return date.toLocaleDateString('ru-RU', {day:'numeric', month:'short'});
+        },
+    };
+}
