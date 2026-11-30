@@ -454,7 +454,14 @@
                 label.style.setProperty('--tris-label-width', Math.ceil(label.firstElementChild.getBoundingClientRect().width) + 'px');
             });
         };
+        const syncActionGrid = () => {
+            if (track) shell.style.setProperty('--tris-nav-track-width', Math.ceil(track.getBoundingClientRect().width) + 'px');
+        };
+        syncActionGrid();
+        const gridObserver = typeof ResizeObserver === 'function' && track ? new ResizeObserver(syncActionGrid) : null;
+        gridObserver?.observe(track);
         const centerSelected = () => {
+            syncActionGrid();
             if (!selected || !scroll || scroll.scrollWidth <= scroll.clientWidth) return;
             scroll.scrollLeft = Math.max(0,selected.offsetLeft + selected.offsetWidth / 2 - scroll.clientWidth / 2);
         };
@@ -480,7 +487,7 @@
         document.fonts?.ready?.then(refresh).catch(()=>{});
         previousSection = section;
         show(); keyboard();
-        dispose = () => {controller.abort(); if(frame)cancelAnimationFrame(frame); if(keyboardFrame)cancelAnimationFrame(keyboardFrame); animations.forEach(animation=>animation.cancel());};
+        dispose = () => {gridObserver?.disconnect();controller.abort(); if(frame)cancelAnimationFrame(frame); if(keyboardFrame)cancelAnimationFrame(keyboardFrame); animations.forEach(animation=>animation.cancel());};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
