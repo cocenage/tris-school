@@ -42,7 +42,7 @@ it('renders supervisor activity instead of received controls and antigoccia', fu
     $html = Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="42" />', compact('summary'));
 
     expect($html)->toContain('48', '12', '18', 'Проверено сотрудников', 'checkerId=42', 'completed=1', 'dateFrom=2026-11-01')
-        ->not->toContain('Антикапля', 'employeeId=42');
+        ->not->toContain('Антикапля', 'employeeId=42', '/30 дней', 'Дни с контролями:');
 });
 
 

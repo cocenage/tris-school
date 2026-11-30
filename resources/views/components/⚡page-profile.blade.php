@@ -306,8 +306,8 @@ $this->profileRequired = false;
         <div class="flex flex-col gap-6">
         @unless($preview)
             <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Аккаунт</h2>
-            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
-                <button type="button" wire:click="openProfileEdit" class="tris-mobile-press flex min-h-[60px] w-full items-center gap-3 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="identification" /><span class="flex-1">Личные данные</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
+            <div class="flex flex-col gap-2.5">
+                <button type="button" wire:click="openProfileEdit" class="tris-mobile-card-press flex min-h-[64px] w-full items-center gap-3 rounded-[24px] bg-white px-4 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="identification" /><span class="flex-1">Личные данные</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
                 <x-mobile.profile-link :href="route('profile.devices')" icon="device-phone-mobile" label="Подключение устройств" :navigate="false" />
                 @if(\App\Services\MobilePush\PushService::enabled())
                     <x-mobile.profile-link :href="route('mobile.push')" icon="bell" label="Уведомления" :navigate="false" />
@@ -318,7 +318,7 @@ $this->profileRequired = false;
 
         @if((!$preview && $user->isAdmin()) || $canSeeSupervisorPanel)
             <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Доступы</h2>
-            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+            <div class="flex flex-col gap-2.5">
                 @if(!$preview && $user->isAdmin())
                     <x-mobile.profile-link href="/admin" icon="cog-6-tooth" label="Админ-панель" :navigate="false" />
                 @endif
@@ -330,8 +330,8 @@ $this->profileRequired = false;
         @endif
         @if($user->isAdmin())
             <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Интерфейс</h2>
-            <div class="rounded-[24px] bg-white px-4 py-1">
-                <button type="button" data-sheet-open="tris-sheet-profileRole" onclick="document.getElementById('tris-sheet-profileRole').showModal()" aria-haspopup="dialog" aria-controls="tris-sheet-profileRole" class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+            <div class="flex flex-col gap-2.5">
+                <button type="button" data-sheet-open="tris-sheet-profileRole" onclick="document.getElementById('tris-sheet-profileRole').showModal()" aria-haspopup="dialog" aria-controls="tris-sheet-profileRole" class="tris-mobile-card-press flex min-h-[68px] w-full items-center gap-3 rounded-[24px] bg-white px-4 py-4 text-left">
                     <x-mobile.profile-data-icon name="eye" />
                     <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Режим просмотра</span><span class="mt-1 block text-[12px] text-[#777777]">{{ $effectiveUiRole === 'admin' ? 'Супервайзер' : \App\Services\StaffDirectory::roleLabel($effectiveUiRole) }}</span></span>
                     <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
@@ -341,11 +341,11 @@ $this->profileRequired = false;
         @endif
 
         <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Поддержка</h2>
-        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+        <div class="flex flex-col gap-2.5">
             <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <button type="submit" class="tris-mobile-press flex min-h-[60px] w-full items-center gap-3 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="arrow-right-on-rectangle" /><span>Выйти из аккаунта</span></button>
+                <button type="submit" class="tris-mobile-card-press flex min-h-[64px] w-full items-center gap-3 rounded-[24px] bg-white px-4 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="arrow-right-on-rectangle" /><span class="flex-1">Выйти из аккаунта</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
             </form>
         </div>
         </section>
