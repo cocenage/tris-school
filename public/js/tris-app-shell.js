@@ -349,6 +349,9 @@
         return false;
     }
 
+    // Survives Livewire navigation while the software keyboard is open.
+    const keyboardState = {width: window.innerWidth, height: window.innerHeight, open: false, nativeOpen: false};
+
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
@@ -392,14 +395,48 @@
             if (!frame) frame = requestAnimationFrame(tick);
         }, {...opts,capture:true});
         const viewport = window.visualViewport;
+        let keyboardFrame = 0;
         function keyboard() {
+            if (controller.signal.aborted) return;
             const input = document.activeElement;
-            const typing = input?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea,[contenteditable=true]');
-            shell.dataset.keyboardOpen = String(!!(typing && viewport && window.innerHeight - viewport.height > 120));
+            const typing = !!input?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]):not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled]),[contenteditable=true],[contenteditable=plaintext-only]');
+            const unzoomed = !viewport || Math.abs(viewport.scale - 1) < .02;
+            const height = Math.min(window.innerHeight, unzoomed && viewport ? viewport.height : window.innerHeight);
+            if (Math.abs(keyboardState.width - window.innerWidth) > 30) {
+                keyboardState.width = window.innerWidth;
+                keyboardState.height = height;
+                keyboardState.open = false;
+            }
+            // Android adjustResize can shrink innerHeight and visualViewport together.
+            // Compare against the last full-height viewport as well as the visual gap.
+            const shrunk = unzoomed && (keyboardState.height - height > 120 || window.innerHeight - height > 120);
+            const wasOpen = keyboardState.open || shell.dataset.keyboardOpen === 'true';
+            const open = keyboardState.nativeOpen || (shrunk && (typing || wasOpen));
+            if (!open && !typing && unzoomed) keyboardState.height = Math.max(keyboardState.height, height);
+            keyboardState.open = open;
+            shell.dataset.keyboardOpen = String(open);
+            if (wasOpen && !open) {
+                show();
+                last = Math.max(0, surface.scrollTop);
+                direction = 0;
+                if (frame) cancelAnimationFrame(frame);
+                frame = 0;
+            }
         }
+        function scheduleKeyboard() {
+            if (keyboardFrame) cancelAnimationFrame(keyboardFrame);
+            keyboardFrame = requestAnimationFrame(() => { keyboardFrame = 0; keyboard(); });
+        }
+        // Optional native events; viewport measurement also works without the plugin.
+        function nativeShow() { keyboardState.nativeOpen = true; keyboard(); }
+        function nativeHide() { keyboardState.nativeOpen = false; keyboard(); }
+        window.addEventListener('keyboardWillShow', nativeShow, opts);
+        window.addEventListener('keyboardDidShow', nativeShow, opts);
+        window.addEventListener('keyboardDidHide', nativeHide, opts);
+        window.addEventListener('resize', keyboard, opts);
         viewport?.addEventListener('resize', keyboard, opts);
         document.addEventListener('focusin', keyboard, opts);
-        document.addEventListener('focusout', () => requestAnimationFrame(keyboard), opts);
+        document.addEventListener('focusout', scheduleKeyboard, opts);
         shell.addEventListener('focusin', e => { if(e.target.closest?.('.tris-dock')) show(); }, opts);
         const selected = shell.querySelector('.tris-dock [aria-current=page]');
         const section = selected?.getAttribute('aria-label');
@@ -443,7 +480,7 @@
         document.fonts?.ready?.then(refresh).catch(()=>{});
         previousSection = section;
         show(); keyboard();
-        dispose = () => {controller.abort(); if(frame)cancelAnimationFrame(frame); animations.forEach(animation=>animation.cancel());};
+        dispose = () => {controller.abort(); if(frame)cancelAnimationFrame(frame); if(keyboardFrame)cancelAnimationFrame(keyboardFrame); animations.forEach(animation=>animation.cancel());};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
