@@ -459,17 +459,17 @@ new class extends Component
             @php
                 $submitted = $request->request_lifecycle['submitted_at']?->copy()->timezone('Europe/Rome');
                 $requestDay = $submitted?->toDateString() ?? 'unknown';
+                $showDayHeading = $requestDay !== $previousRequestDay;
+                $previousRequestDay = $requestDay;
+                $dayHeading = match (true) {
+                    $submitted === null => 'Дата не указана',
+                    $submitted->isSameDay($today) => 'Сегодня',
+                    $submitted->isSameDay($today->copy()->subDay()) => 'Вчера',
+                    default => $submitted->translatedFormat($submitted->year === $today->year ? 'j F' : 'j F Y'),
+                };
             @endphp
-            @if($requestDay !== $previousRequestDay)
-                <h2 wire:key="request-day-{{ $requestDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">
-                    {{ match (true) {
-                        $submitted === null => 'Дата не указана',
-                        $submitted->isSameDay($today) => 'Сегодня',
-                        $submitted->isSameDay($today->copy()->subDay()) => 'Вчера',
-                        default => $submitted->translatedFormat($submitted->year === $today->year ? 'j F' : 'j F Y'),
-                    } }}
-                </h2>
-                @php($previousRequestDay = $requestDay)
+            @if($showDayHeading)
+                <h2 wire:key="request-day-{{ $requestDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">{{ $dayHeading }}</h2>
             @endif
             <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
                 :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$this->hasUnreadAnswer($request)"
