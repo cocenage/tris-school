@@ -439,14 +439,14 @@ new class extends Component
     @php
         $total = $requests->count();
         $totalLabel = $total.' '.match(true) {
-            $total % 10 === 1 && $total % 100 !== 11 => 'заявка',
-            in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'заявки',
-            default => 'заявок',
+            $total % 10 === 1 && $total % 100 !== 11 => 'запись',
+            in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'записи',
+            default => 'записей',
         };
     @endphp
     <x-mobile.page-header title="Заявки" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
-        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные '.$activeCount, 'completed' => 'Завершённые']"
@@ -528,7 +528,7 @@ new class extends Component
         <x-mobile.page-action-bar class="tris-request-actions">
             <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-requestCreate"
                 aria-controls="tris-sheet-requestCreate" aria-expanded="false" aria-haspopup="dialog">
-                <x-heroicon-o-plus class="size-4" /> Создать заявку
+                Новая заявка
             </button>
         </x-mobile.page-action-bar>
     @endif
@@ -554,7 +554,8 @@ new class extends Component
         </div>
     </x-mobile.bottom-sheet>
 
-    <x-mobile.bottom-sheet title="Категории" ref="requestFilters" wire:ignore.self>
+    <x-mobile.bottom-sheet title="Фильтры" ref="requestFilters" wire:ignore.self>
+        <div class="mb-3 text-[14px] font-medium text-[#777777]">Категории</div>
         <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$categories" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
     </x-mobile.bottom-sheet>
 </div>

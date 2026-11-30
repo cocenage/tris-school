@@ -79,9 +79,17 @@ new class extends Component
 @endphp
 
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
-    <x-mobile.page-header title="Контроли" :subtitle="$items->total().' записей'" class="mb-5" />
+    @php
+        $total = $items->total();
+        $totalLabel = $total.' '.match(true) {
+            $total % 10 === 1 && $total % 100 !== 11 => 'запись',
+            in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'записи',
+            default => 'записей',
+        };
+    @endphp
+    <x-mobile.page-header title="Контроли" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
-        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск контролей" maxlength="160" />
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск" maxlength="160" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-checkFilters" onclick="document.getElementById('tris-sheet-checkFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-checkFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры контролей" />
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
@@ -111,10 +119,10 @@ new class extends Component
     <x-mobile.page-action-bar class="tris-request-actions">
         @if($manager)
             <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-checkCreate" onclick="document.getElementById('tris-sheet-checkCreate').showModal(); this.setAttribute('aria-expanded', 'true')" aria-controls="tris-sheet-checkCreate" aria-expanded="false" aria-haspopup="dialog">
-                <x-heroicon-o-plus class="size-4" /> Создать
+                Создать
             </button>
         @else
-            <a href="{{ route('antigoccia.index') }}" class="tris-action-primary"><x-heroicon-o-plus class="size-4" /> Антикапля</a>
+            <a href="{{ route('antigoccia.index') }}" class="tris-action-primary">Антикапля</a>
         @endif
     </x-mobile.page-action-bar>
 
@@ -161,8 +169,5 @@ new class extends Component
                 </label>
             @endforeach
         </div>
-        <x-slot:footer>
-            <button type="button" data-sheet-close onclick="this.closest('dialog').close()" class="tris-mobile-press min-h-12 w-full rounded-2xl bg-[#2A1F1A] text-[15px] font-semibold text-white">Показать результаты</button>
-        </x-slot:footer>
     </x-mobile.bottom-sheet>
 </div>

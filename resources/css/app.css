@@ -269,11 +269,6 @@ p {
     background-color: #2A1F1A;
     color: #FFFFFF;
 }
-.tris-mobile-filter-button.tris-mobile-filter-selected > span {
-    background-color: #FFFFFF;
-    color: #2A1F1A;
-    box-shadow: 0 0 0 2px #F5F5F5;
-}
 .tris-mobile-bottom-sheet {
     transform: translateY(0);
     transition: transform 280ms cubic-bezier(.22,.61,.36,1);
