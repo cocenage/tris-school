@@ -5,6 +5,9 @@ namespace App\Services\Pulse;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Calendar\CalendarEventsService;
+use App\Services\Authorization\SupervisorPanelAccess;
+use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -94,7 +97,8 @@ final class FocusDayService
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
     {
         if ($scope === 'mine') {
-            return $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $selected->toDateString()];
+            return $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $selected->toDateString()]
+                + $this->calendarEvents($viewer, $selected);
         }
 
         Gate::forUser($viewer)->authorize('view-employee-calendars');
@@ -128,7 +132,54 @@ final class FocusDayService
                 'state' => $day['state'] ?? 'unknown_schedule', 'pending' => (bool) ($day['pending'] ?? false)];
         })->all();
 
-        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []];
+        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []]
+            + $this->calendarEvents($viewer, $selected);
+    }
+
+    /**
+     * Public work events only, with the same category permissions as the
+     * existing general calendar. Absence details stay in staff calendars.
+     */
+    private function calendarEvents(User $viewer, CarbonImmutable $selected): array
+    {
+        $allowed = array_intersect(
+            app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer),
+            ['workflow', 'finance', 'holiday', 'peak', 'strike']
+        );
+        if ($allowed === []) {
+            return ['events' => [], 'event_counts' => []];
+        }
+
+        $start = $selected->startOfMonth()->startOfWeek(1);
+        $end = $selected->endOfMonth()->endOfWeek(0);
+        $events = app(CalendarEventsService::class)
+            ->getExpandedEvents(Carbon::instance($start), Carbon::instance($end)->endOfDay())
+            ->filter(fn (array $event) => in_array($event['type'], $allowed, true));
+        $counts = [];
+        $items = [];
+        $date = $selected->toDateString();
+
+        foreach ($events as $event) {
+            $first = $event['start']->toDateString();
+            $last = $event['end']->toDateString();
+            for ($cursor = $start; $cursor->lte($end); $cursor = $cursor->addDay()) {
+                $key = $cursor->toDateString();
+                if ($key >= $first && $key <= $last) {
+                    $counts[$key] = ($counts[$key] ?? 0) + 1;
+                }
+            }
+            if ($date >= $first && $date <= $last) {
+                $items[] = [
+                    'id' => (string) $event['id'],
+                    'title' => $event['title'],
+                    'type' => $event['type'],
+                    'start' => $first,
+                    'end' => $last,
+                ];
+            }
+        }
+
+        return ['events' => $items, 'event_counts' => $counts];
     }
 
     public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
