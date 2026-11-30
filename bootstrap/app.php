@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([SendTeamCelebrationsNotification::class, IsolateSqliteQueueCommand::class])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [\App\Http\Middleware\UseMobileRolePreview::class]);
+
         $middleware->redirectGuestsTo(fn () => route('landing'));
 
         $middleware->validateCsrfTokens(except: [

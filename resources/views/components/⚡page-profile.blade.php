@@ -302,10 +302,11 @@ $this->profileRequired = false;
         <x-mobile.profile-growth :summary="$summary" />
     </div>
 
-    <div id="profile-panel-2" role="tabpanel" aria-labelledby="profile-tab-2" x-show="profileTab === 2" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5 space-y-3">
+    <div id="profile-panel-2" role="tabpanel" aria-labelledby="profile-tab-2" x-show="profileTab === 2" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5 space-y-5">
         @unless($preview)
+            <h2 class="px-1 -mb-2 text-[13px] text-[#777777]">Аккаунт</h2>
             <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-                <button type="button" wire:click="openProfileEdit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-heroicon-o-identification class="size-5 text-[#777777]" /><span class="flex-1">Личные данные</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
+                <button type="button" wire:click="openProfileEdit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-mobile.profile-data-icon name="identification" /><span class="flex-1">Личные данные</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
                 <x-mobile.profile-link :href="route('profile.devices')" icon="device-phone-mobile" label="Подключение устройств" :navigate="false" />
                 @if(\App\Services\MobilePush\PushService::enabled())
                     <x-mobile.profile-link :href="route('mobile.push')" icon="bell" label="Уведомления" :navigate="false" />
@@ -314,7 +315,7 @@ $this->profileRequired = false;
         @endunless
 
         @if((!$preview && $user->isAdmin()) || $canSeeSupervisorPanel)
-            <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Администрирование</h2>
+            <h2 class="px-1 -mb-2 text-[13px] text-[#777777]">Доступы</h2>
             <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
                 @if(!$preview && $user->isAdmin())
                     <x-mobile.profile-link href="/admin" icon="cog-6-tooth" label="Админ-панель" :navigate="false" />
@@ -325,34 +326,36 @@ $this->profileRequired = false;
             </div>
         @endif
         @if($user->isAdmin())
+            <h2 class="px-1 -mb-2 text-[13px] text-[#777777]">Интерфейс</h2>
             <div class="rounded-[24px] bg-white px-4">
                 <button type="button" data-sheet-open="tris-sheet-profileRole" onclick="document.getElementById('tris-sheet-profileRole').showModal()" aria-haspopup="dialog" aria-controls="tris-sheet-profileRole" class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
-                    <x-heroicon-o-eye class="size-5 shrink-0 text-[#777777]" />
-                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Режим просмотра</span><span class="mt-1 block text-[12px] text-[#777777]">{{ \App\Services\StaffDirectory::roleLabel($effectiveUiRole) }}</span></span>
+                    <x-mobile.profile-data-icon name="eye" />
+                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Режим просмотра</span><span class="mt-1 block text-[12px] text-[#777777]">{{ $effectiveUiRole === 'admin' ? 'Супервайзер' : \App\Services\StaffDirectory::roleLabel($effectiveUiRole) }}</span></span>
                     <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
                 </button>
             </div>
         @endif
 
+        <h2 class="px-1 -mb-2 text-[13px] text-[#777777]">Поддержка</h2>
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
             <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <button type="submit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-heroicon-o-arrow-right-on-rectangle class="size-5 text-[#777777]" /><span>Выйти из аккаунта</span></button>
+                <button type="submit" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 py-3 text-left text-[15px]"><x-mobile.profile-data-icon name="arrow-right-on-rectangle" /><span>Выйти из аккаунта</span></button>
             </form>
         </div>
     </div>
 
 @if($user->isAdmin())
     <x-mobile.bottom-sheet title="Режим просмотра" ref="profileRole" wire:ignore.self>
-        <p class="mb-4 text-[13px] leading-5 text-[#777777]">Посмотрите интерфейс другой роли. Реальные данные и рабочие действия в предпросмотре защищены.</p>
+        <p class="mb-4 text-[13px] leading-5 text-[#777777]">{{ \App\Services\MobileRolePreview::available() ? 'В DEV открывается настоящий интерфейс тестового сотрудника. Данные тестовые.' : 'В этом окружении доступен только защищённый предпросмотр.' }}</p>
         <form method="POST" action="{{ route('role-preview.store') }}" class="space-y-2">
             @csrf
-            @foreach(['admin' => ['Администратор', 'Обычный режим', 'shield-check'], 'supervisor' => ['Супервайзер', 'Предпросмотр интерфейса', 'users'], 'cleaner' => ['Клинер', 'Предпросмотр интерфейса', 'user']] as $role => [$label, $description, $icon])
-                <button type="submit" name="role" value="{{ $role }}" @class(['tris-mobile-press flex min-h-[68px] w-full items-center gap-3 rounded-[20px] px-3 py-3 text-left', 'bg-[#F1EEEB]' => $effectiveUiRole === $role, 'bg-[#F5F5F5]' => $effectiveUiRole !== $role])>
-                    <span class="grid size-10 shrink-0 place-items-center rounded-full bg-white"><x-dynamic-component :component="'heroicon-o-'.$icon" class="size-5 text-[#2A1F1A]" /></span>
+            @foreach(['supervisor' => ['Супервайзер', 'Интерфейс руководителя', 'users'], 'cleaner' => ['Клинер', 'Интерфейс сотрудника', 'user']] as $role => [$label, $description, $icon])
+                <button type="submit" name="role" value="{{ $role }}" @class(['tris-mobile-press flex min-h-[68px] w-full items-center gap-3 rounded-[20px] px-3 py-3 text-left', 'bg-[#F1EEEB]' => ($effectiveUiRole === $role || ($effectiveUiRole === 'admin' && $role === 'supervisor')), 'bg-[#F5F5F5]' => !($effectiveUiRole === $role || ($effectiveUiRole === 'admin' && $role === 'supervisor'))])>
+                    <span class="grid size-10 shrink-0 place-items-center rounded-full bg-white"><x-mobile.profile-data-icon :name="$icon" /></span>
                     <span class="flex-1"><span class="block text-[15px] font-semibold">{{ $label }}</span><span class="mt-1 block text-[12px] text-[#777777]">{{ $description }}</span></span>
-                    @if($effectiveUiRole === $role)<x-heroicon-s-check-circle class="size-6 shrink-0 text-[#2A1F1A]" />@else<x-heroicon-o-chevron-right class="size-4 text-[#999999]" />@endif
+                    @if(($effectiveUiRole === $role || ($effectiveUiRole === 'admin' && $role === 'supervisor')))<x-heroicon-s-check-circle class="size-6 shrink-0 text-[#2A1F1A]" />@else<x-heroicon-o-chevron-right class="size-4 text-[#999999]" />@endif
                 </button>
             @endforeach
         </form>

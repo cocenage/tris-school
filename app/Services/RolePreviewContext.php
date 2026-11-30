@@ -17,6 +17,10 @@ class RolePreviewContext
 
     public function previewRole(): ?string
     {
+        if ($this->interactiveRole() !== null) {
+            return null; // Normal policies now run against the DEV preview user.
+        }
+
         if (! $this->isAuthorizedAdmin()) {
             if (session()->has(self::SESSION_KEY)) {
                 session()->forget(self::SESSION_KEY);
@@ -36,6 +40,17 @@ class RolePreviewContext
         }
 
         return $role;
+    }
+
+    public function interactiveRole(): ?string
+    {
+        $role = request()->attributes->get(MobileRolePreview::REQUEST_ROLE);
+        return in_array($role, self::PREVIEW_ROLES, true) ? $role : null;
+    }
+
+    public function displayRole(): ?string
+    {
+        return $this->interactiveRole() ?? $this->previewRole();
     }
 
     public function effectiveUiRole(): ?string

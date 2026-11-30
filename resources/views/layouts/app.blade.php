@@ -11,7 +11,7 @@
         default => null,
     };
     $rolePreview = app(\App\Services\RolePreviewContext::class);
-    $previewRoleLabel = match ($rolePreview->previewRole()) {
+    $previewRoleLabel = match ($rolePreview->displayRole()) {
         'supervisor' => 'Супервайзер',
         'cleaner' => 'Клинер',
         default => null,
@@ -85,7 +85,7 @@
             <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
         </div>
 
-    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive ? 'true' : 'false' }}" @if($trisBottomFade) data-bottom-fade="{{ $trisBottomFade }}" @endif @endif>
+    <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive && !$previewRoleLabel ? 'true' : 'false' }}" @if($previewRoleLabel) data-role-preview @endif @if($trisBottomFade) data-bottom-fade="{{ $trisBottomFade }}" @endif @endif>
 
         <header class="relative shrink-0">
             @if(auth()->user()?->isApproved() && ! $trisMobileShell)
@@ -95,16 +95,6 @@
                 'header' => $header ?? null,
             ])
         </header>
-
-        @if($previewRoleLabel)
-            <div class="flex shrink-0 items-center justify-between gap-2 bg-[#F1EEEB] px-5 py-2 text-[12px] text-[#2A1F1A]" role="status">
-                <span class="flex min-w-0 items-center gap-1.5 font-medium"><x-heroicon-o-eye class="size-4 shrink-0" /><span class="truncate">Предпросмотр: {{ $previewRoleLabel }}</span></span>
-                <form method="POST" action="{{ route('role-preview.clear') }}" class="shrink-0">
-                    @csrf
-                    <button type="submit" class="min-h-9 rounded-full bg-white px-3 py-1 font-semibold">Выйти из предпросмотра</button>
-                </form>
-            </div>
-        @endif
 
         <main class="min-h-0 flex-1 overflow-y-auto rounded-[50px] bg-white">
             {{ $slot }}
@@ -144,6 +134,15 @@
         @endif
         @if($trisMobileShell && $trisBottomFade)
             <div class="tris-bottom-fade" aria-hidden="true"></div>
+        @endif
+        @if($previewRoleLabel)
+            @if($trisMobileShell)
+                <div class="tris-preview-fallback" data-tris-preview-fallback>
+                    <x-mobile.page-action-bar />
+                </div>
+            @else
+                <div class="flex justify-end px-4 py-2"><x-mobile.preview-exit :label="$previewRoleLabel" /></div>
+            @endif
         @endif
         <footer class="shrink-0">
             @if($trisMobileShell)
