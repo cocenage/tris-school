@@ -160,3 +160,8 @@
 .tris-article-bookmark:not([data-saved="true"]) [data-favorite-filled] { display:none; }
 .tris-article-bookmark[data-saved="true"] { color:#2A1F1A; }
 .tris-article-bookmark:disabled { opacity:.55; }
+
+/* Match the visible outer edges of the primary row on article pages. */
+.tris-app-shell .tris-article-actions { width:min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 760px); }
+.tris-app-shell .tris-article-actions .tris-page-actions-inner { padding-inline:0; }
+.tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
