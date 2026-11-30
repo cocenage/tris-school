@@ -60,6 +60,9 @@ final class SearchRegistry
                 ['profile.devices', 'Устройства', 'Профиль', 'device-phone-mobile', 'подключение телефон'],
                 ['antigoccia.index', 'Антикапля', 'Контроли', 'beaker', 'antigoccia антикапля проверка покрытия'],
             ]);
+            if (\App\Services\MobilePush\PushService::enabled()) {
+                $definitions[] = ['mobile.push', 'Уведомления', 'Профиль', 'bell', 'push история уведомлений'];
+            }
             if ($user->canViewAllStaffActivity()) {
                 $definitions = array_merge($definitions, [
                     ['page-users', 'Пользователи', 'Сотрудники', 'users', 'команда персонал клинеры'],
@@ -131,7 +134,7 @@ final class SearchRegistry
                     'finance' => 'Финансовая панель',
                     default => (string) $panel->getBrandName(),
                 };
-                $rows[] = $this->row($label, 'Администрирование', url($panel->getPath()), 'cog-6-tooth', 'админ admin управление filament', ['full_navigation' => true]);
+                $rows[] = $this->row($label, 'Администрирование', url($panel->getPath()), 'cog-6-tooth', 'админ админка admin управление filament', ['full_navigation' => true]);
 
                 // Evaluate the same page/resource permission checks as Filament,
                 // without building navigation badges or sharing its scoped navigation cache.
@@ -143,7 +146,7 @@ final class SearchRegistry
                         $group = $page::getNavigationGroup();
                         $groupLabel = $group instanceof \UnitEnum ? $group->name : (string) $group;
                         $rows[] = $this->row($page::getNavigationLabel(), $label.($groupLabel !== '' ? ' · '.$groupLabel : ''), $page::getUrl(panel: $panel->getId()), 'cog-6-tooth', $groupLabel.' админ admin', ['full_navigation' => true]);
-                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException $exception) {
+                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException | \Symfony\Component\Routing\Exception\RouteNotFoundException $exception) {
                         // Pages requiring a record parameter are not standalone destinations.
                     }
                 }
@@ -159,7 +162,7 @@ final class SearchRegistry
                         if ($resource::hasPage('create') && $resource::canCreate()) {
                             $rows[] = $this->row('Создать · '.$title, $label, $resource::getUrl('create', panel: $panel->getId()), 'plus', $title.' админ admin', ['full_navigation' => true]);
                         }
-                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException $exception) {
+                    } catch (\Illuminate\Routing\Exceptions\UrlGenerationException | \Symfony\Component\Routing\Exception\RouteNotFoundException $exception) {
                         // Skip destinations whose required route parameters cannot be inferred.
                     }
                 }
