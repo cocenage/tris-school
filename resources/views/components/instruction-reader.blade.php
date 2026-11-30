@@ -56,7 +56,7 @@
         offset() { return 52 + (this.toc.length > 1 ? 44 : 0) + 12; },
         syncToc() {
             const top = this.scrollRoot?.getBoundingClientRect().top || 0;
-            this.compact = this.$refs.articleHeader?.getBoundingClientRect().bottom <= top;
+            this.compact = this.$el.querySelector('[data-article-header]')?.getBoundingClientRect().bottom <= top;
             if (!this.toc.length) return;
             const line = top + this.offset();
             let current = this.toc[0].id;
@@ -67,9 +67,10 @@
             if (this.active === current) return;
             this.active = current;
             this.$nextTick(() => {
-                const tab = Array.from(this.$refs.tabs?.children || []).find(node => node.dataset.section === current);
-                if (tab && (tab.offsetLeft < this.$refs.tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > this.$refs.tabs.scrollLeft + this.$refs.tabs.clientWidth)) {
-                    this.$refs.tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - 20), behavior: 'instant' });
+                const tabs = this.$el.querySelector('[data-article-tabs]');
+                const tab = Array.from(tabs?.children || []).find(node => node.dataset.section === current);
+                if (tab && (tab.offsetLeft < tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth)) {
+                    tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - 20), behavior: 'instant' });
                 }
             });
         },
@@ -93,7 +94,7 @@
     class="instruction-reader"
 >
     <article data-tris-doc-reader="{{ $instruction->id }}" class="article-page" x-data="controlMediaGallery" data-media-group="instruction-{{ $instruction->id }}" data-media-title="{{ $instruction->title }}">
-        <header x-ref="articleHeader">
+        <header data-article-header>
             @if ($instruction->instruction_category_id && $instruction->category)
                 <p class="mb-2 text-[13px] text-[#858585]">{{ $instruction->category->parent?->title ? $instruction->category->parent->title.' / ' : '' }}{{ $instruction->category->title }}</p>
             @endif
@@ -134,7 +135,7 @@
         @endif
 
         <div class="article-toc-mobile" x-show="toc.length > 1" x-cloak data-article-toc :data-heading-count="toc.length">
-            <nav x-ref="tabs" aria-label="Разделы статьи" data-no-page-swipe>
+            <nav data-article-tabs aria-label="Разделы статьи" data-no-page-swipe>
                 <template x-for="item in toc" :key="item.id">
                     <a :href="'#' + item.id" :data-section="item.id" :aria-current="active === item.id ? 'location' : null" @click.prevent="goTo(item.id)" x-text="item.title"></a>
                 </template>
@@ -346,7 +347,7 @@
     <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" x-on:close="resetMenu()">
         <div x-show="!searchOpen" class="article-sheet-list">
             <button type="button" class="article-sheet-row" @click="showSearch()"><x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/> Поиск по статье</button>
-            <button type="button" class="article-sheet-row" data-tris-copy-page><x-heroicon-o-link class="size-5 shrink-0 text-[#777777]"/> Скопировать ссылку</button>
+            <button type="button" class="article-sheet-row" @click="$refs.menuSheet.close()" data-tris-copy-page><x-heroicon-o-link class="size-5 shrink-0 text-[#777777]"/> Скопировать ссылку</button>
             <a class="article-sheet-row" href="{{ route('page-applications.feedback', ['instruction' => $instruction->slug]) }}" wire:navigate><x-heroicon-o-flag class="size-5 shrink-0 text-[#777777]"/> Сообщить об ошибке</a>
         </div>
         <div x-show="searchOpen" x-cloak>
