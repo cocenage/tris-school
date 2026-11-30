@@ -46,6 +46,26 @@ final class AcademySearch
         return 10;
     }
 
+    /** A single strong match, never a guess between several distinct results. */
+    public static function bestMatch(array $groups, string $query): ?array
+    {
+        $needle = self::normalize($query);
+        if (mb_strlen($needle) < 2) return null;
+        $matches = [];
+        foreach ($groups as $key => $group) {
+            if (!in_array($key, ['pages','actions','admin','users','apartments','instructions','knowledge','tasks'], true)) continue;
+            foreach ($group['items'] as $item) {
+                $exact = self::normalize($item['title']) === $needle;
+                $alias = $key === 'actions' && !str_contains($needle, ' ')
+                    && in_array($needle, preg_split('/\s+/u', self::normalize($item['keywords'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [], true);
+                if ($exact || $alias) {
+                    $matches[$item['url'].'#'.($item['anchor'] ?? '')] ??= ['group' => $key, 'item' => $item];
+                }
+            }
+        }
+        return count($matches) === 1 ? reset($matches) : null;
+    }
+
     /** Only re-display recent destinations that still exist in authorized search results. */
     public function recent(User $user, array $entries): array
     {
