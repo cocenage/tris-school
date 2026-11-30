@@ -431,6 +431,8 @@ new class extends Component
 @php
     $requests = $this->requests;
     $visible = $this->filteredRequests($requests);
+    $today = Carbon::now('Europe/Rome')->startOfDay();
+    $previousRequestDay = null;
     $activeCount = $requests->filter(fn ($request) => $this->isActive($request))->count();
     $filterCount = count($categories);
 @endphp
@@ -454,12 +456,27 @@ new class extends Component
 
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $request)
+            @php
+                $submitted = $request->request_lifecycle['submitted_at']?->copy()->timezone('Europe/Rome');
+                $requestDay = $submitted?->toDateString() ?? 'unknown';
+            @endphp
+            @if($requestDay !== $previousRequestDay)
+                <h2 wire:key="request-day-{{ $requestDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">
+                    {{ match (true) {
+                        $submitted === null => 'Дата не указана',
+                        $submitted->isSameDay($today) => 'Сегодня',
+                        $submitted->isSameDay($today->copy()->subDay()) => 'Вчера',
+                        default => $submitted->translatedFormat($submitted->year === $today->year ? 'j F' : 'j F Y'),
+                    } }}
+                </h2>
+                @php($previousRequestDay = $requestDay)
+            @endif
             <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
                 :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$this->hasUnreadAnswer($request)"
                 x-on:tris-card-opened="$wire.markRequestSeen('{{ $request->request_type }}', {{ $request->id }})"
                 :title="$this->titleFor($request->request_type)" :subtitle="$this->subtitleFor($request)"
                 :status="$request->request_lifecycle['label']"
-                :tone="$request->request_lifecycle['tone']" :date="$request->request_lifecycle['submitted_at']?->timezone('Europe/Rome')->translatedFormat('j M, H:i')">
+                :tone="$request->request_lifecycle['tone']" :date="$submitted?->format('H:i')">
                 <x-slot:icon><x-mobile.request-icon :type="$request->request_type" /></x-slot:icon>
                 @if($request->request_type === 'apartment_access')
                     <p class="text-sm break-words">{{ $request->comment }}</p>
