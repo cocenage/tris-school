@@ -144,3 +144,19 @@
 .tris-app-shell>main:has([data-tris-instruction-page]) { background-color:#fff; }
 .tris-app-shell[data-bottom-fade="instruction"] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
 .tris-app-shell:has(>main [data-tris-instruction-page]) :is(.tris-dock-pill,.tris-action-back) { background:#F3F3F3; }
+
+/* Shared navigation geometry: secondary controls follow the main dock capsules. */
+.tris-app-shell { --tris-nav-height:50px; --tris-nav-cell:65px; --tris-nav-gap:3px; }
+@media(max-width:410px){.tris-app-shell{--tris-nav-cell:56px}}
+@media(max-width:360px){.tris-app-shell{--tris-nav-cell:50px;--tris-nav-gap:2px}}
+.tris-app-shell .tris-dock-pill { height:var(--tris-nav-height); min-width:var(--tris-nav-cell); }
+.tris-app-shell .tris-dock-track { gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions-inner { min-height:var(--tris-nav-height); gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions-content { gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions :is(.tris-action-back,.tris-action-primary) { min-height:var(--tris-nav-height); }
+.tris-app-shell .tris-page-actions .tris-action-back { width:var(--tris-nav-cell); min-width:var(--tris-nav-cell); }
+.tris-app-shell .tris-page-actions .tris-action-back svg { width:26px;height:26px; }
+.tris-article-bookmark[data-saved="true"] [data-favorite-empty],
+.tris-article-bookmark:not([data-saved="true"]) [data-favorite-filled] { display:none; }
+.tris-article-bookmark[data-saved="true"] { color:#2A1F1A; }
+.tris-article-bookmark:disabled { opacity:.55; }
