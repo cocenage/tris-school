@@ -74,7 +74,7 @@ new class extends Component {
                     placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
                     aria-label="Глобальный поиск по Академии"
                     >
-                <button type="button" x-cloak x-show="query.length" x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
+                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
                     <x-heroicon-o-x-mark class="size-4"/>
                 </button>
             </div>
@@ -132,12 +132,13 @@ new class extends Component {
         <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
             @foreach($this->directoryCards as $item)
                 @php($isPeople = $item['title'] === 'Пользователи')
-                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[20px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
+                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[22px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
                     <div class="flex w-[104px] shrink-0 items-center justify-center sm:w-[120px]" aria-hidden="true">
                         @foreach($item['photos'] as $photo)
                             <div @class([
                                 'relative shrink-0 overflow-hidden border-[2.5px] border-white bg-[#E4E4E4]',
                                 'size-[46px] rounded-full' => $isPeople,
+                                '-translate-y-2' => $isPeople && $loop->count === 3 && $loop->iteration === 2,
                                 'h-[62px] w-[43px] rounded-[11px]' => !$isPeople,
                                 '-ml-[18px]' => !$loop->first,
                                 'rotate-[-9deg]' => !$isPeople && $loop->first && $loop->count > 1,
@@ -150,19 +151,15 @@ new class extends Component {
                             </div>
                         @endforeach
                         @if(empty($item['photos']))
-                            <div @class(['grid size-[56px] place-items-center bg-[#F2F2F2] text-[#858585]', 'rounded-full' => $isPeople, 'rounded-[16px]' => !$isPeople])>
+                            <div @class(['grid size-[56px] place-items-center text-[#555555]', 'rounded-full' => $isPeople, 'rounded-[16px]' => !$isPeople])>
                                 <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-7"/>
                             </div>
                         @endif
                     </div>
                     <div class="min-w-0 flex-1">
-                        <span class="block break-words text-[15px] font-semibold leading-5">{{ $isPeople ? 'Все пользователи' : 'Квартиры' }}</span>
-                        <div class="mt-2 flex items-end justify-between gap-2 border-t border-[#EEEEEE] pt-2">
-                            <span class="text-[26px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{{ $item['count'] ?? '—' }}</span>
-                            <span class="grid size-8 shrink-0 place-items-center rounded-full border border-[#E4E4E4] text-[#777777]">
-                                <x-heroicon-o-arrow-up-right class="size-4"/>
-                            </span>
-                        </div>
+                        <span class="block text-[28px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{{ $item['count'] ?? '—' }}</span>
+                        <span class="mt-1.5 block break-words text-[15px] font-medium leading-5">{{ $isPeople ? 'Все пользователи' : 'Квартиры' }}</span>
+                        <span class="mt-0.5 block truncate text-[12px] leading-4 text-[#858585]">{{ $isPeople ? 'Сотрудники Академии' : 'Доступные объекты' }}</span>
                     </div>
                 </a>
             @endforeach
@@ -204,7 +201,7 @@ new class extends Component {
                             @foreach($group['items'] as $item)
                                 <x-mobile.search-result :item="$item" :group="$key" :query="$search"
                                     wire:key="global-result-{{ $key }}-{{ md5($item['url'].($item['anchor'] ?? '')) }}"
-                                    @class(['rounded-[22px] bg-white' => !in_array($key,['pages','actions','admin'])])/>
+                                    :class="!in_array($key, ['pages','actions','admin']) ? 'rounded-[22px] bg-white' : ''"/>
                             @endforeach
                         </div>
                         @if($expandedGroup === $key && $group['total'] > count($group['items']))
