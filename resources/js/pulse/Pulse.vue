@@ -123,9 +123,10 @@ function finishDrag(event, cancelled=false) {
     dragTop.value=null;
     gesture=null;
 }
-function openPlanner() {
+function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
     expanded.value=true;
+    monthOpen.value=showMonth===true;
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
@@ -296,7 +297,7 @@ const icons = {
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
                 @click="phase === 'ready' && go($event, destination(segment))"
-                :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id) }"
+                :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id), 'tris-pulse-name': focusMode && segment.id==='name' }"
             ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
         <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
@@ -319,12 +320,15 @@ const icons = {
                     <button type="button" class="tris-focus-month-toggle" :aria-expanded="monthOpen" @click="monthOpen=!monthOpen">{{ selectedLabel }}<br><span>{{ selected.slice(0,4) }} {{ monthOpen?'⌃':'⌄' }}</span></button>
                 </div>
             </template>
-            <button v-else type="button" class="tris-focus-open" aria-label="Открыть планер" @click="openPlanner"><span>Сегодня</span><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates.calendar"></span></button>
+            <div v-else class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+                <button type="button" class="active" @click="openPlanner(false)">Задачи</button>
+                <button type="button" @click="openPlanner(true)">Календарь</button>
+            </div>
         </div>
         <div v-if="expanded" class="tris-focus-planner-calendar">
             <div v-if="canViewTeam" class="tris-focus-context" role="group" aria-label="Чей график">
-                <button type="button" :aria-pressed="scope==='mine'" @click="setScope('mine')">Мой график</button>
-                <button type="button" :aria-pressed="scope!=='mine'" @click="setScope('team')">Команда</button>
+                <button type="button" :aria-pressed="scope==='mine'" @click="setScope('mine')">Мой календарь</button>
+                <button type="button" :aria-pressed="scope!=='mine'" @click="setScope('team')">Общий календарь</button>
                 <button v-if="scope==='employee'" type="button" class="tris-focus-person-name" @click="setScope('team')">{{ currentPlanner?.employee?.name || 'Сотрудник' }} ×</button>
             </div>
             <div class="tris-focus-week-nav">
@@ -405,35 +409,37 @@ const icons = {
     .tris-pulse-copy a { transition: none; }
 }
 
-.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
-.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding: max(42px,env(safe-area-inset-top,0px)) 20px 20px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
-.tris-pulse-mobile .tris-pulse-date {margin-bottom:24px;align-items:flex-start}
-.tris-pulse-mobile .tris-pulse-day {font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.065em;font-variant-numeric:lining-nums}
-.tris-pulse-mobile .tris-pulse-mascot-slot {width:10px;flex-basis:10px;height:10px;margin-top:17px}
-.tris-pulse-mobile .tris-pulse-date-meta {font-size:16px;line-height:1.15}
-.tris-pulse-mobile .tris-pulse-copy {font-size:24px;line-height:1.3;letter-spacing:-.035em;font-weight:500}
-.tris-pulse-mobile .tris-pulse-accent {font-weight:650}
-.tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .16em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:26px 26px 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);--focus-gutter:clamp(16px,4vw,20px);position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
+.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding: max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px)) var(--focus-gutter) 20px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
+.tris-pulse-mobile .tris-pulse-date {margin-bottom:clamp(24px,6vw,32px);align-items:center}
+.tris-pulse-mobile .tris-pulse-day {font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums}
+.tris-pulse-mobile .tris-pulse-mascot-slot {display:none}
+.tris-pulse-mobile .tris-pulse-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em}
+.tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#444}
+.tris-pulse-mobile .tris-pulse-copy {font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:normal}
+.tris-pulse-mobile .tris-pulse-accent {font-weight:500}
+.tris-pulse-mobile .tris-pulse-name {white-space:nowrap}
+.tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:clamp(36px,10vw,50px) clamp(36px,10vw,50px) 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
 .tris-focus-panel.is-dragging {transition:none}
 .tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
-.tris-focus-panel-header {position:relative;display:flex;align-items:center;flex:none;touch-action:none;padding:8px 20px 0;user-select:none;min-height:44px}
+.tris-focus-panel-header {position:relative;display:flex;align-items:center;flex:none;touch-action:none;padding:clamp(14px,4vw,20px) var(--focus-gutter) 4px;user-select:none;min-height:48px}
 .tris-focus-handle {position:absolute;right:8px;top:0;width:44px;height:44px;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#858585;touch-action:none}
 .tris-focus-handle svg {width:18px;height:18px}.tris-focus-handle:has(svg) span{display:none}
 .tris-focus-handle span {width:20px;height:3px;background:#D8D8D8;border-radius:999px}
-.tris-focus-tabs {display:flex;gap:8px;align-items:center;padding-right:44px}
-.tris-focus-tabs button {padding:4px 0;border:0;background:none;color:#858585;font-size:14px;font-weight:500;line-height:1.4;cursor:pointer}
+.tris-focus-tabs {display:flex;gap:20px;align-items:center}
+.tris-focus-tabs button {padding:8px 0;border:0;background:none;color:#858585;font-size:clamp(14px,3.6vw,18px);font-weight:500;line-height:1.3;cursor:pointer;letter-spacing:-.025em}
 .tris-focus-tabs button.active {color:#161616;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
-.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 20px calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
-.tris-focus-task {display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px dashed #E6E6E6;font-size:15px;font-weight:600}
-.tris-focus-task-mark {flex:0 0 26px;width:26px;height:42px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
+.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 var(--focus-gutter) calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
+.tris-focus-task {display:flex;align-items:center;gap:7px;min-height:clamp(50px,13vw,65px);border-bottom:1px dashed #D9D9D9;font-size:clamp(14px,3.4vw,17px);font-weight:500;color:#111}
+.tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
 .tris-focus-task-mark:disabled {opacity:.6}
 .tris-focus-task.overdue .tris-focus-task-mark {color:#B8862F}
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}
 .tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
 .tris-focus-task.done .tris-focus-task-title {color:#858585;text-decoration:line-through}
-.tris-focus-task time {flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:#858585}
+.tris-focus-task time {flex:none;font-size:clamp(12px,3vw,15px);font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
 .tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
 .tris-focus-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -461,9 +467,9 @@ const icons = {
 .tris-focus-month-toggle{margin-left:auto;text-align:right;font-size:16px;font-weight:500;line-height:1.2;background:none;color:#2A1F1A}
 .tris-focus-month-toggle span{color:#858585;font-size:14px}
 .tris-focus-planner-calendar{padding:0 20px 10px;flex:none;max-height:55%;overflow:auto}
-.tris-focus-context{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0 12px}
-.tris-focus-context button{border-radius:999px;background:#F2F2F2;color:#777;padding:8px 13px;font-size:13px;font-weight:500}
-.tris-focus-context button[aria-pressed=true]{background:#2A1F1A;color:white}
+.tris-focus-context{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:6px 0 12px}
+.tris-focus-context button{background:none;color:#858585;padding:8px 0;font-size:14px;font-weight:500;letter-spacing:-.02em}
+.tris-focus-context button[aria-pressed=true]{color:#111;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
 .tris-focus-person-name{max-width:100%;overflow-wrap:anywhere}
 .tris-focus-week-nav{display:flex;align-items:center;justify-content:space-between;color:#777;font-size:13px}
 .tris-focus-week-nav button{background:none;min-height:36px;padding:0 6px}
