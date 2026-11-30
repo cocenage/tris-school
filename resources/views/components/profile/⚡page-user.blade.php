@@ -46,9 +46,9 @@ new class extends Component
         <x-mobile.profile-growth :summary="$summary" />
     </div>
     <div id="profile-panel-2" role="tabpanel" aria-labelledby="profile-tab-2" x-show="profileTab === 2" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
-        <div class="flex flex-col gap-2.5">
+        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
             @foreach(['Должность' => StaffDirectory::roleLabel($employee->role), 'Город' => StaffDirectory::city($employee), 'Начало работы' => $employee->work_started_at?->format('d.m.Y')] as $label => $value)
-                @if(filled($value))<div class="rounded-[24px] bg-white p-4"><div class="text-[12px] text-[#777777]">{{ $label }}</div><div class="mt-1 text-[15px] font-medium">{{ $value }}</div></div>@endif
+                @if(filled($value))<div class="py-3"><div class="text-[12px] text-[#777777]">{{ $label }}</div><div class="mt-1 text-[15px] font-medium">{{ $value }}</div></div>@endif
             @endforeach
         </div>
     </div>
