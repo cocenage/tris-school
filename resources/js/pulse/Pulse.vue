@@ -56,7 +56,7 @@ const dateCells = computed(() => {
         return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
     });
 });
-function selectDate(value) {selectedDate.value=value;monthOpen.value=false;}
+function selectDate(value) {selectedDate.value=value;}
 function stepDate(direction) {
     if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
     const day=parseDay(selected.value);
@@ -94,6 +94,7 @@ const calendarCells = computed(() => {
     const first = new Date(calendar.value[0].date + 'T12:00:00Z');
     return Array((first.getUTCDay()+6)%7).fill(null).concat(calendar.value);
 });
+const eventLabels = {workflow:'Рабочий процесс',finance:'Финансы',holiday:'Праздник',peak:'Пик загрузки',strike:'Забастовка'};
 const stateLabels = {
     planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
@@ -136,6 +137,8 @@ function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
     expanded.value=true;
     monthOpen.value=showMonth===true;
+    if (!monthOpen.value) setScope('mine');
+    else if (canViewTeam.value && !snapshot.value?.focus?.calendar) setScope('team');
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
@@ -303,7 +306,7 @@ const icons = {
             </span>
             <span class="tris-pulse-mascot-slot" aria-hidden="true"></span>
         </button>
-        <button type="button" class="tris-pulse-date-meta tris-focus-date-meta-button" aria-label="Открыть календарь месяца" @click="expanded ? monthOpen=!monthOpen : openPlanner(true)">
+        <button type="button" class="tris-pulse-date-meta tris-focus-date-meta-button" aria-label="Открыть календарь месяца" @click="openPlanner(!expanded || !monthOpen)">
             <span>{{ headerWeekday }}</span><span>{{ headerMonth }}</span>
         </button>
     </header>
@@ -348,26 +351,37 @@ const icons = {
         </div>
         <div class="tris-focus-calendar-reveal" :class="{'is-open':expanded}" :inert="!expanded">
         <div class="tris-focus-planner-calendar">
-            <div v-if="canViewTeam" class="tris-focus-context" role="group" aria-label="Чей график">
-                <button type="button" :aria-pressed="scope==='mine'" @click="setScope('mine')">Мой календарь</button>
+            <div v-if="canViewTeam && monthOpen" class="tris-focus-context" role="group" aria-label="Чей график">
+                <button type="button" v-if="snapshot?.focus?.calendar" :aria-pressed="scope==='mine'" @click="setScope('mine')">Мой календарь</button>
                 <button type="button" :aria-pressed="scope!=='mine'" @click="setScope('team')">Общий календарь</button>
                 <button v-if="scope==='employee'" type="button" class="tris-focus-person-name" @click="setScope('team')">{{ currentPlanner?.employee?.name || 'Сотрудник' }} ×</button>
             </div>
             <div class="tris-focus-week-nav">
                 <button type="button" aria-label="Предыдущий период" @click="stepDate(-1)">‹</button>
-                <button type="button" @click="monthOpen=!monthOpen">{{ monthOpen?selectedMonth:'Неделя' }} {{ monthOpen?'⌃':'⌄' }}</button>
+                <button type="button" @click="openPlanner(!monthOpen)">{{ monthOpen?selectedMonth:'Неделя' }} {{ monthOpen?'⌃':'⌄' }}</button>
                 <button type="button" aria-label="Следующий период" @click="stepDate(1)">›</button>
             </div>
             <div class="tris-focus-date-grid" :class="{'is-month':monthOpen}">
                 <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
                 <button v-for="cell in dateCells" :key="cell.date" type="button" :class="[cell.state,{'selected':cell.date===selected,'outside':!cell.inMonth&&monthOpen}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??'')" @click="selectDate(cell.date)">
-                    <span>{{ cell.day }}</span><small v-if="scope==='team' && cell.working!==undefined">{{ cell.working }}</small><i v-else-if="cell.state" :class="cell.state"></i>
+                    <span>{{ cell.day }}</span><small v-if="scope==='team' && cell.working!==undefined">{{ cell.working }}</small><i v-else-if="cell.state" :class="cell.state"></i><b v-if="monthOpen && currentPlanner?.event_counts?.[cell.date]" class="tris-focus-event-count">{{ currentPlanner.event_counts[cell.date] }}</b>
                 </button>
             </div>
         </div>
         </div>
         <div class="tris-focus-panel-content">
-            <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
+            <template v-if="expanded && monthOpen">
+                <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}<small v-if="selectedDay.pending"> · заявка ожидает решения</small></div>
+                <div v-if="currentPlanner?.events?.length" class="tris-focus-events">
+                    <div v-for="event in currentPlanner.events" :key="event.id" class="tris-focus-event">
+                        <span class="tris-focus-event-dot" :class="'event-'+event.type"></span>
+                        <span>{{ event.title }}</span>
+                        <small>{{ eventLabels[event.type] || 'Событие' }}</small>
+                    </div>
+                </div>
+                <p v-else-if="scope!=='team' && scope!=='employee'" class="tris-focus-empty">{{ currentPlanner ? 'Нет событий на этот день.' : 'Загрузка календаря…' }}</p>
+            </template>
+            <p v-if="taskError && !monthOpen" class="tris-focus-empty" role="alert">{{ taskError }}</p>
             <template v-if="expanded && scope==='team'">
                 <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить график':'Загрузка графика…' }}</p>
                 <template v-else>
@@ -381,9 +395,9 @@ const icons = {
                 </template>
             </template>
             <template v-else>
-                <div v-if="expanded && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
+                <div v-if="expanded && !monthOpen && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
                 <p v-if="expanded && scope==='employee' && currentPlanner" class="tris-focus-empty"><a :href="currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected" @click="go($event,$event.currentTarget.getAttribute('href'))">Подробнее о рабочем графике</a></p>
-                <template v-else>
+                <template v-else-if="!expanded || !monthOpen">
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!(expanded?plannerTasks:tasks).length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':'На сегодня нет задач.' }}</p>
                     <div v-for="task in (expanded?plannerTasks:tasks)" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
@@ -495,7 +509,7 @@ const icons = {
 .tris-focus-panel-header{padding-top:calc(var(--focus-panel-pad) + (var(--focus-date-bottom) - var(--focus-panel-pad)) * var(--focus-open-progress));transition:padding-top var(--focus-motion)}
 .tris-focus-calendar-reveal{display:grid;grid-template-rows:0fr;opacity:0;flex:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease;min-height:0;overflow:hidden}
 .tris-focus-calendar-reveal.is-open{grid-template-rows:1fr;opacity:1}
-.tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:min(42vh,360px);overflow:auto;padding-bottom:0}
+.tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:min(55vh,450px);overflow:auto;padding-bottom:0}
 .tris-focus-calendar-reveal.is-open>.tris-focus-planner-calendar{padding-bottom:10px}
 .tris-focus-frame.is-focus-dragging .tris-focus-panel-header,.tris-focus-frame.is-focus-dragging .tris-pulse-mobile{transition:none}
 .tris-focus-open{width:100%;height:40px;display:flex;align-items:center;justify-content:space-between;border:0;background:none;color:#777;font-size:14px;font-weight:500}
@@ -517,6 +531,13 @@ const icons = {
 .tris-focus-week-nav button:first-child,.tris-focus-week-nav button:last-child{font-size:24px;min-width:36px}
 .tris-focus-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .tris-focus-date-grid button{min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;background:none;font-size:18px;color:#777;position:relative;border:1px solid transparent}
+.tris-focus-date-grid.is-month button{min-height:44px}
+.tris-focus-event-count{position:absolute;top:2px;right:4px;font-size:9px;font-weight:600;color:#777}
+.tris-focus-event{display:flex;align-items:center;gap:8px;min-height:49px;border-bottom:1px dashed #D9D9D9;font-size:14px;color:#111}
+.tris-focus-event>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.tris-focus-event small{font-size:10px;color:#858585;text-align:right;max-width:35%}
+.tris-focus-event-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#CFE8FF}
+.tris-focus-event-dot.event-finance{background:#8FDCAB}.tris-focus-event-dot.event-holiday{background:#F3B8B8}.tris-focus-event-dot.event-peak{background:#E4CF6F}.tris-focus-event-dot.event-strike{background:#F4C9A8}
 .tris-focus-date-grid button.selected{color:#2A1F1A;border-color:#DDD;font-weight:650;background:#F8F8F8}
 .tris-focus-date-grid button.outside{opacity:.4}
 .tris-focus-date-grid button small{font-size:10px;color:#858585}
