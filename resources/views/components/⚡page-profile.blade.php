@@ -284,7 +284,7 @@ $this->profileRequired = false;
     $effectiveUiRole = $rolePreview->effectiveUiRole();
     $preview = $rolePreview->isActive();
     $summary = app(\App\Services\MobileProfileSummary::class)->forEmployee($user);
-    $staff = EmployeeProfileStatistics::canView($user);
+    $staff = $summary['available'];
     $canSeeSupervisorPanel = !$preview && $user->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
 @endphp
 

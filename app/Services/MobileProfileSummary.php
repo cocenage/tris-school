@@ -24,34 +24,49 @@ final class MobileProfileSummary
         $today = CarbonImmutable::now('Europe/Rome')->startOfDay();
         $from = $today->subDays(29)->toDateString();
         $through = $today->toDateString();
-        $staff = ! $preview && in_array($employee->role, ['cleaner', 'supervisor'], true);
+        $manager = in_array($employee->role, ['supervisor', 'admin'], true);
+        $staff = ! $preview && in_array($employee->role, ['cleaner', 'supervisor', 'admin'], true);
         $tables = Schema::getTableListing(schemaQualified: false);
         $controls = collect();
         $controlCount = null;
         $coachingCount = null;
         $antigocciaCount = null;
         $lastControl = null;
+        $checkedEmployees = null;
+        $activity = array_fill(0, 10, 0);
 
         if ($staff && in_array('control_responses', $tables, true)) {
-            $date = DB::raw('COALESCE(inspection_date, cleaning_date, sent_at, created_at)');
-            $query = ControlResponse::query()->where('cleaner_id', $employee->id)
-                ->where('status', ControlResponse::STATUS_SENT)->whereDate($date, '>=', $from)
-                ->whereDate($date, '<=', $through);
+            $date = DB::raw("COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT))");
+            $query = ControlResponse::query()->where($manager ? 'supervisor_id' : 'cleaner_id', $employee->id)
+                ->where('status', ControlResponse::STATUS_SENT)->whereRaw('SUBSTR('.$date->getValue(DB::connection()->getQueryGrammar()).', 1, 10) >= ?', [$from])
+                ->whereRaw('SUBSTR('.$date->getValue(DB::connection()->getQueryGrammar()).', 1, 10) <= ?', [$through]);
             $controlCount = (clone $query)->count();
+            if ($manager) {
+                $checkedEmployees = (clone $query)->whereNotNull('cleaner_id')->distinct()->count('cleaner_id');
+                $daily = (clone $query)->toBase()->reorder()->selectRaw('SUBSTR('.$date->getValue(DB::connection()->getQueryGrammar()).', 1, 10) as activity_date, COUNT(*) as total')
+                    ->groupBy('activity_date')->get();
+                foreach ($daily as $day) {
+                    $offset = (int) CarbonImmutable::parse($from, 'Europe/Rome')->diffInDays(CarbonImmutable::parse($day->activity_date, 'Europe/Rome'));
+                    if ($offset >= 0 && $offset < 30) {
+                        $activity[intdiv($offset, 3)] += (int) $day->total;
+                    }
+                }
+            }
             $controls = (clone $query)->orderByDesc($date)->orderByDesc('id')->limit(12)
                 ->get(['id', 'result_zone', 'inspection_date', 'cleaning_date', 'sent_at', 'created_at'])->reverse()->values();
             $last = $controls->last();
             $lastControl = $last ? ($last->inspection_date ?? $last->cleaning_date ?? $last->sent_at ?? $last->created_at) : null;
         }
         if ($staff && in_array('coachings', $tables, true)) {
-            $date = DB::raw('COALESCE(inspection_date, sent_at, created_at)');
-            $coachingCount = Coaching::query()->where('user_id', $employee->id)->where('status', 'sent')
-                ->whereDate($date, '>=', $from)->whereDate($date, '<=', $through)->count();
+            $date = DB::raw("COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), CAST(created_at AS TEXT))");
+            $coachingCount = Coaching::query()->where($manager ? 'supervisor_id' : 'user_id', $employee->id)->where('status', 'sent')
+                ->whereRaw('SUBSTR('.$date->getValue(DB::connection()->getQueryGrammar()).', 1, 10) >= ?', [$from])->whereRaw('SUBSTR('.$date->getValue(DB::connection()->getQueryGrammar()).', 1, 10) <= ?', [$through])->count();
         }
-        if ($staff && in_array('antigoccia_reports', $tables, true)) {
+        if ($staff && ! $manager && in_array('antigoccia_reports', $tables, true)) {
             // Reports count submissions by this employee, not evaluations of the employee.
             $antigocciaCount = AntigocciaReport::query()->where('user_id', $employee->id)
-                ->whereDate('cleaning_date', '>=', $from)->whereDate('cleaning_date', '<=', $through)->count();
+                ->whereDate(DB::raw('COALESCE(cleaning_date, created_at)'), '>=', $from)
+                ->whereDate(DB::raw('COALESCE(cleaning_date, created_at)'), '<=', $through)->count();
         }
         $learning = null;
         if (! $preview && $actor->id === $employee->id
@@ -60,6 +75,12 @@ final class MobileProfileSummary
             $learning = $catalog->progress($employee, $catalog->lessons($employee)->get());
         }
         return [
+            'manager' => $manager,
+            'available' => $staff,
+            'date_from' => $from,
+            'date_to' => $through,
+            'checked_employees' => $checkedEmployees,
+            'activity' => $activity,
             'status' => $staff ? app(StaffDirectory::class)->todayStatuses([$employee])->get($employee->id, 'unknown') : 'unknown',
             'controls' => $controls,
             'control_count' => $controlCount,

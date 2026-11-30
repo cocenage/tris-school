@@ -1,6 +1,9 @@
 @props(['name'])
 <svg {{ $attributes->class(['size-6 shrink-0']) }} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     @switch($name)
+        @case('team')
+            <circle cx="15.5" cy="7.5" r="4" fill="#B5B5B5"/><path d="M12 12c5-2 10 1 10 7h-8c0-3-1-5-2-7Z" fill="#B5B5B5"/><circle cx="8" cy="8" r="4" fill="#222"/><path d="M1 20v-2a7 7 0 0 1 14 0v2H1Z" fill="#222"/>
+            @break
         @case('identification')
         @case('user')
         @case('users')

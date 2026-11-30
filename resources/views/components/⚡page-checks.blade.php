@@ -22,6 +22,7 @@ new class extends Component
     #[Url] public string $fillerId = '';
     #[Url] public string $employee = '';
     #[Url] public string $employeeId = '';
+    #[Url] public string $completed = '';
 
     public function boot(): void
     {
@@ -43,7 +44,7 @@ new class extends Component
         if ($property === 'employee') {
             $this->employeeId = '';
         }
-        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId'], true)) {
+        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId', 'completed'], true)) {
             $this->resetPage();
         }
     }
@@ -51,6 +52,7 @@ new class extends Component
     public function filters(): array
     {
         return array_filter([
+            'completed' => $this->completed === '1' ? '1' : '',
             'search' => $this->search, 'type' => $this->type !== 'all' ? $this->type : '',
             'zone' => $this->zone !== 'all' ? $this->zone : '', 'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
@@ -64,7 +66,7 @@ new class extends Component
 
     public function resetFilters(): void
     {
-        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId');
+        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId', 'completed');
         $this->resetPage();
     }
 
@@ -192,6 +194,9 @@ new class extends Component
                     @endforeach
                 </div>
             </section>
+            @if($completed === '1')
+                <button type="button" wire:click="$set('completed','')" class="tris-mobile-press flex w-full items-center justify-between rounded-full bg-[#F2F2F2] px-4 py-3 text-[14px]">Только завершённые<x-heroicon-o-x-mark class="size-4"/></button>
+            @endif
             @php($choices = $this->filterOptions)
             <x-mobile.filter-select label="Квартира" model="apartmentId" :options="$choices['apartments']" :value="$apartmentId" :legacy="$apartment" placeholder="Все квартиры" />
             <x-mobile.filter-select label="Кто проверил" model="checkerId" :options="$choices['checkers']" :value="$checkerId" placeholder="Все проверяющие" />

@@ -33,7 +33,7 @@ new class extends Component
 @php
     $employee = $this->employee;
     $summary = app(\App\Services\MobileProfileSummary::class)->forEmployee($employee);
-    $staff = in_array($employee->role, ['cleaner', 'supervisor'], true);
+    $staff = $summary['available'];
 @endphp
 
 <div x-data="{ profileTab: 0 }" class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">

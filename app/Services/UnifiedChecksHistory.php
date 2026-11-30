@@ -46,6 +46,10 @@ class UnifiedChecksHistory
                 }
             }
 
+            if (($filters['completed'] ?? '') === '1' && $kind !== 'anti') {
+                $q->where('r.status', 'sent');
+            }
+
             $type = $filters['type'] ?? 'all';
             if (in_array($type, ['control', 'coaching', 'anti'], true) && $type !== $kind) {
                 $q->whereRaw('1 = 0');
