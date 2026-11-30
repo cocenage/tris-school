@@ -348,7 +348,6 @@
     <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" data-article-sheet data-sheet-native-scroll x-on:close="resetMenu()">
         <div x-show="!searchOpen" class="article-sheet-list">
             <button type="button" class="article-sheet-row" @click="showSearch()"><x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/> Поиск по статье</button>
-            <button type="button" class="article-sheet-row" @click="$refs.menuSheet.close()" data-tris-copy-page><x-heroicon-o-link class="size-5 shrink-0 text-[#777777]"/> Скопировать ссылку</button>
         </div>
         <div x-show="searchOpen" x-cloak>
             <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
