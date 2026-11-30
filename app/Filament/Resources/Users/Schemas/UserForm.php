@@ -69,7 +69,7 @@ class UserForm
                             ->visible(fn (?User $record): bool => ! empty($record?->registration_data))
                             ->content(fn (?User $record): string => collect($record?->registration_data ?? [])
                                 ->except('phone')
-                                ->map(fn ($value, $key) => (['first_name' => 'Имя', 'last_name' => 'Фамилия', 'birthday' => 'Дата рождения', 'requested_role' => 'Запрошенная должность', 'city' => 'Город / зона', 'work_started_at' => 'Начало работы', 'supervisor' => 'Супервайзер'][$key] ?? $key).': '.(string) $value)
+                                ->map(fn ($value, $key) => (['name' => 'Имя и фамилия', 'contact_phone' => 'Контактный телефон', 'contact_username' => 'Контактный Telegram', 'residence_area' => 'Район проживания', 'first_name' => 'Имя', 'last_name' => 'Фамилия', 'birthday' => 'Дата рождения', 'requested_role' => 'Запрошенная должность', 'city' => 'Город / зона', 'work_started_at' => 'Начало работы', 'supervisor' => 'Супервайзер'][$key] ?? $key).': '.(string) $value)
                                 ->implode(' · ')),
 
                         TextInput::make('name')

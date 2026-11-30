@@ -8,7 +8,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.util.Collections;
+import java.util.Arrays;
 import kotlin.Unit;
 import org.telegram.login.TelegramLogin;
 
@@ -53,7 +53,7 @@ public class TrisTelegramLoginPlugin extends Plugin {
             exchanging = false;
             MAIN.postDelayed(timeout, 300000);
             try {
-                TelegramLogin.init(CLIENT_ID, REDIRECT, Collections.singletonList("profile"));
+                TelegramLogin.init(CLIENT_ID, REDIRECT, Arrays.asList("profile", "phone"));
                 TelegramLogin.startLogin(getActivity());
             } catch (Exception ignored) {
                 reject("TELEGRAM_START_FAILED");

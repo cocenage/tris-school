@@ -85,6 +85,17 @@ class NativeTelegramTokenVerifier
             $profile['first_name'] = mb_substr($claims['name'], 0, 100);
         }
 
+        $phone = $claims['phone_number'] ?? null;
+        if (($claims['phone_number_verified'] ?? false) === true && is_string($phone)
+            && preg_match('/^\+?[1-9][0-9]{6,14}$/D', $phone)) {
+            $profile['phone_number'] = '+'.ltrim($phone, '+');
+        }
+        $picture = $claims['picture'] ?? null;
+        if (is_string($picture) && strlen($picture) <= 1000
+            && filter_var($picture, FILTER_VALIDATE_URL) && parse_url($picture, PHP_URL_SCHEME) === 'https') {
+            $profile['photo_url'] = $picture;
+        }
+
         return [
             'profile' => $profile,
             // Hash the signed input, not a potentially noncanonical signature encoding.

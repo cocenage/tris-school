@@ -66,6 +66,10 @@ class NativeTelegramLoginController extends Controller
         abort_unless($inserted === 1, 409, 'Токен уже использован.');
 
         $user = $auth->loginOrCreate($verified['profile']);
+        if ($user->accessRouteName() === 'access.registration' && isset($verified['profile']['phone_number'])) {
+            // Prefill only, not an identity key. Persist the confirmed contact after submission.
+            $request->session()->put('tris_registration_phone.'.$user->id, $verified['profile']['phone_number']);
+        }
 
         return response()->json([
             'ok' => true,

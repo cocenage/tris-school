@@ -20,27 +20,29 @@
         <a class="tris-auth-button tris-auth-secondary" href="{{ route('access.connect') }}" data-auth-link>Войти по TRIS ID</a>
     </div>
 @elseif($state === 'registration')
-    <form class="tris-auth-form" action="{{ route('access.registration.store') }}" method="POST" data-auth-form>
+    <form class="tris-auth-form tris-auth-registration" action="{{ route('access.registration.store') }}" method="POST" data-auth-form>
         @csrf
-        <div class="tris-auth-fields">
-            <h1>Расскажи о себе</h1>
-            <p>Заполни анкету, чтобы получить доступ.</p>
-            @include('auth.mobile-scene-errors')
-            <label>Имя<input name="first_name" required maxlength="100" value="{{ old('first_name', $user->telegram_first_name) }}" autocomplete="given-name"></label>
-            <label>Фамилия<input name="last_name" required maxlength="100" value="{{ old('last_name', $user->telegram_last_name) }}" autocomplete="family-name"></label>
-            <label>Дата рождения<input name="birthday" type="date" required value="{{ old('birthday') }}"></label>
-            <label>Должность<select name="requested_role" required>
-                <option value="">Выберите должность</option>
-                <option value="cleaner" @selected(old('requested_role') === 'cleaner')>Клинер</option>
-                <option value="supervisor" @selected(old('requested_role') === 'supervisor')>Супервайзер</option>
-            </select></label>
-            <label>Город / зона<input name="city" required maxlength="120" value="{{ old('city') }}"></label>
-            <label>Дата начала работы<input name="work_started_at" type="date" required value="{{ old('work_started_at') }}"></label>
-            <label>Супервайзер<input name="supervisor" required maxlength="150" value="{{ old('supervisor') }}"></label>
+        <div class="tris-auth-registration-header">
+            <h1>Личные данные</h1>
+            <p>Проверьте данные и заполните недостающие поля.</p>
         </div>
-        <button class="tris-auth-button tris-auth-primary" type="submit" data-busy-text="Отправляем…">Отправить заявку</button>
+        @include('auth.mobile-scene-errors')
+        <div class="tris-auth-registration-fields">
+            <label>Имя и фамилия<input name="name" required maxlength="200" value="{{ old('name', $user->name ?: trim(($user->telegram_first_name ?? '').' '.($user->telegram_last_name ?? ''))) }}" autocomplete="name"></label>
+            <label>Дата рождения<input name="birthday" type="date" required value="{{ old('birthday', $user->birthday?->toDateString()) }}" max="{{ now()->subDay()->toDateString() }}"></label>
+            <label>Телефон<input name="contact_phone" type="tel" required maxlength="32" value="{{ old('contact_phone', $telegramPhone ?? '') }}" placeholder="+39" autocomplete="tel"></label>
+            <label>Telegram<input name="contact_username" maxlength="33" value="{{ old('contact_username', $user->telegram_username ? '@'.$user->telegram_username : '') }}" placeholder="@username" autocapitalize="none" autocomplete="off"></label>
+            <label>Город проживания<input name="city" required maxlength="120" value="{{ old('city') }}" placeholder="Укажите город" autocomplete="address-level2"></label>
+            <label>Район проживания<input name="residence_area" required maxlength="150" value="{{ old('residence_area') }}" placeholder="Район или ближайшее метро" autocomplete="address-level3"></label>
+        </div>
+        <div class="tris-auth-registration-actions">
+            <button class="tris-auth-button tris-auth-primary" type="submit" data-busy-text="Отправляем…">Подтвердить данные</button>
+        </div>
     </form>
-    @include('auth.mobile-scene-logout')
+    <form action="{{ route('logout') }}" method="POST" data-auth-form class="tris-auth-registration-exit">
+        @csrf
+        <button type="submit" data-busy-text="Выходим…">Выйти</button>
+    </form>
 @elseif($state === 'connect')
     @php($waiting = $link && $link->expires_at->isFuture() && in_array($link->status, ['pending', 'approved'], true))
     <div class="tris-auth-middle">
@@ -76,8 +78,8 @@
 @elseif($state === 'pending')
     <div class="tris-auth-middle">
         @include('auth.mobile-scene-brand')
-        <h1>Почти готово.</h1>
-        <p>Твоя заявка отправлена.</p>
+        <h1>Заявка отправлена</h1>
+        <p>Ожидаем подтверждения доступа.</p>
     </div>
     <div class="tris-auth-actions">
         <button type="button" disabled class="tris-auth-button tris-auth-primary"><span class="tris-auth-spinner" aria-hidden="true"></span> Ожидаем одобрения</button>
@@ -90,7 +92,7 @@
     <div class="tris-auth-middle">
         @include('auth.mobile-scene-brand')
         <h1>Доступ не одобрен</h1>
-        <p>Свяжись с администратором, чтобы уточнить причину.</p>
+        <p>Свяжитесь с администратором, чтобы уточнить причину.</p>
     </div>
     <div class="tris-auth-actions">
         @if($contact)

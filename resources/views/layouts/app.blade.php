@@ -180,6 +180,26 @@
                 const overlay = document.getElementById('loader-preview-overlay');
                 const image = overlay?.querySelector('img');
 
+                @if($trisMobileShell && request()->routeIs('page-home'))
+                try {
+                    const handoff = Number(sessionStorage.getItem('tris-auth-handoff'));
+                    sessionStorage.removeItem('tris-auth-handoff');
+                    if (handoff > Date.now() - 15000 && handoff <= Date.now()
+                        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        overlay?.remove();
+                        window.__trisLoaderStarted = true;
+                        window.__trisLoaderCompleted = true;
+                        const veil = document.createElement('div');
+                        veil.setAttribute('aria-hidden', 'true');
+                        veil.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:2147483647;pointer-events:none;transition:opacity 420ms ease-out';
+                        document.body.append(veil);
+                        requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '0'; }));
+                        setTimeout(() => veil.remove(), 600);
+                        return;
+                    }
+                } catch (_) {}
+                @endif
+
                 if (!overlay || !image || window.__trisLoaderStarted) {
                     overlay?.remove();
                     return;

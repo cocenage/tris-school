@@ -21,10 +21,16 @@
         if (!reduce) {
             const button = content.querySelector('.tris-auth-primary');
             if (button) { button.disabled = true; button.textContent = '✓  Доступ открыт'; }
-            scene.classList.add('gather');
-            await wait(1300);
-            scene.classList.replace('gather','break');
-            await wait(450);
+            scene.classList.add('finish');
+            const splash = scene.querySelector('.tris-auth-splash');
+            await new Promise(resolve => {
+                let timer;
+                const done = () => { clearTimeout(timer); splash?.removeEventListener('animationend', done); resolve(); };
+                splash?.addEventListener('animationend', done, {once:true});
+                timer = setTimeout(done, 2500);
+            });
+            // Home remains independently authorized by the server. Carry only a short visual handoff.
+            try { sessionStorage.setItem('tris-auth-handoff', String(Date.now())); } catch (_) {}
         }
         location.replace(url.href);
     }
@@ -50,6 +56,7 @@
         if (mode === 'push' && destination.href !== location.href) history.pushState(null,'',destination.href);
         else if (destination.href !== location.href) history.replaceState(null,'',destination.href);
         scene.classList.toggle('rejected', next.dataset.state === 'rejected');
+        if (next.dataset.state === 'pending') scene.classList.add('is-advancing');
         content.classList.remove('is-changing');
         tell('');
         document.dispatchEvent(new Event('tris:auth-content'));
@@ -122,5 +129,6 @@
     window.addEventListener('popstate', () => { if (!busy && !leaving && routes.has(location.pathname)) run(location.href,{},'replace'); else location.reload(); });
     document.addEventListener('visibilitychange',schedule);
     scene.classList.toggle('rejected', content.dataset.state === 'rejected');
+    if (content.dataset.state === 'pending') requestAnimationFrame(() => scene.classList.add('is-advancing'));
     initWelcome(); schedule();
 })();
