@@ -147,8 +147,8 @@
                         <span data-favorite-filled><x-heroicon-s-bookmark class="size-5" /></span>
                     </button>
                 @endif
-                <button type="button" class="tris-action-back" data-sheet-open="tris-sheet-articleMenu" aria-controls="tris-sheet-articleMenu" aria-expanded="false" aria-haspopup="dialog" aria-label="Действия со статьёй" title="Действия со статьёй">
-                    <x-heroicon-o-ellipsis-horizontal class="size-5" />
+                <button type="button" class="tris-action-back" data-sheet-open="tris-sheet-articleSearch" aria-controls="tris-sheet-articleSearch" aria-expanded="false" aria-haspopup="dialog" aria-label="Поиск по статье" title="Поиск по статье">
+                    <x-heroicon-o-magnifying-glass class="size-5" />
                 </button>
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
