@@ -127,6 +127,11 @@ new class extends Component {
         'red' => $manager ? 'red' : 'yellow',
         default => 'neutral',
     };
+    $resultBackground = match ($record->result_zone) {
+        'green' => 'green',
+        'yellow', 'red' => 'yellow',
+        default => 'neutral',
+    };
     $errors = $this->errors();
     $mediaItems = $record->mediaItems();
     $mediaByQuestion = collect($mediaItems)->keyBy(fn (array $item) => $item['room_index'].'-'.$item['question_index']);
@@ -167,7 +172,7 @@ new class extends Component {
         : null;
 @endphp
 
-<div x-data="controlMediaGallery" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
+<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#171717]', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-white' => $resultBackground === 'neutral'])>
     <div class="mx-auto max-w-2xl space-y-6">
         <x-mobile.page-header title="Контроль" :subtitle="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')" />
 

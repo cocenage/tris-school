@@ -121,7 +121,10 @@
 .tris-app-shell[data-keyboard-open="true"] :is(.tris-mobile-requests,.tris-inventory,.tris-request-form){padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-page-actions{transition:none}}
 
-.tris-app-shell>main:has(>.tris-check-result){background:#F5F5F5}
+.tris-app-shell:has(>main>.tris-check-result){--tris-result-color:#fff;--tris-fade-color:var(--tris-result-color);background:var(--tris-result-color)}
+.tris-app-shell:has(>main>.tris-check-result[data-result-background="green"]){--tris-result-color:#EAF7EF}
+.tris-app-shell:has(>main>.tris-check-result[data-result-background="yellow"]){--tris-result-color:#FFF4E5}
+.tris-app-shell>main:has(>.tris-check-result){background:var(--tris-result-color,#fff)}
 
 /* Keep preview exit in the existing second action level; never stack two bars. */
 .tris-preview-exit-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:180px;border-radius:999px;background:#2A1F1A;color:#fff;padding:0 12px;font-size:12px;font-weight:600;white-space:nowrap;pointer-events:auto}
