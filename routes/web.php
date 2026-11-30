@@ -45,7 +45,11 @@ Route::get('/', function () {
     return redirect()->route(auth()->user()->accessRouteName(), $previewParameters);
 })->name('landing');
 
-Route::livewire('/login', 'landing')->name('landing.page');
+if (app()->environment('mobiledev')) {
+    Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
+} else {
+    Route::livewire('/login', 'landing')->name('landing.page');
+}
 
 Route::controller(\App\Http\Controllers\DeviceLinkController::class)->group(function () {
     Route::get('/access/connect', 'show')->name('access.connect');
@@ -92,13 +96,15 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('throttle:5,1')->name('access.registration.store');
 });
 
-Route::livewire('/access/pending', 'access.pending')
-    ->middleware('auth')
-    ->name('access.pending');
-
-Route::livewire('/access/rejected', 'access.rejected')
-    ->middleware('auth')
-    ->name('access.rejected');
+if (app()->environment('mobiledev')) {
+    Route::get('/access/pending', [\App\Http\Controllers\MobileAuthSceneController::class, 'pending'])
+        ->middleware('auth')->name('access.pending');
+    Route::get('/access/rejected', [\App\Http\Controllers\MobileAuthSceneController::class, 'rejected'])
+        ->middleware('auth')->name('access.rejected');
+} else {
+    Route::livewire('/access/pending', 'access.pending')->middleware('auth')->name('access.pending');
+    Route::livewire('/access/rejected', 'access.rejected')->middleware('auth')->name('access.rejected');
+}
 
 Route::get('/instruction/obiazatelnye-foto', function () {
     $instruction = Instruction::query()

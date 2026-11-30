@@ -17,6 +17,10 @@ class AccessRegistrationController extends Controller
             return redirect()->route($user->accessRouteName());
         }
 
+        if (app()->environment('mobiledev')) {
+            return \App\Http\Controllers\MobileAuthSceneController::scene('registration', ['user' => $user]);
+        }
+
         return view('auth.registration', ['user' => $user]);
     }
 

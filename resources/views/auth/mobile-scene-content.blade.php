@@ -1,0 +1,103 @@
+@if($state === 'welcome')
+    <div class="tris-auth-middle">
+        @include('auth.mobile-scene-brand')
+        <h1>Твой рабочий день.<br>Всё под рукой.</h1>
+    </div>
+    <div class="tris-auth-actions">
+        @if(config('native_telegram.enabled'))
+            <section id="tris-native-telegram" hidden>
+                <button class="tris-auth-button tris-auth-primary" type="button" data-auth-native-button disabled>
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.7 3.4 2.8 10.7c-1.3.5-1.3 1.2-.2 1.5l4.9 1.5L19 6.5c.5-.3.9-.1.5.3l-9.3 8.4-.4 4.9c.6 0 .8-.3 1.1-.6l2.4-2.4 5 3.7c.9.5 1.5.2 1.7-.9l3.1-14.7c.3-1.3-.5-2.1-1.4-1.8Z"/></svg>
+                    Войти через Telegram
+                </button>
+                <p class="tris-auth-status" role="status" aria-live="polite"></p>
+            </section>
+        @endif
+        <div id="browser-login" class="tris-auth-browser" data-bot="{{ config('services.telegram.bot_username') }}" data-widget-url="{{ route('telegram.login.widget') }}" data-mini-url="{{ route('telegram.auth') }}" data-write-url="{{ route('telegram.write-access') }}">
+            <button type="button" class="tris-auth-button tris-auth-primary" disabled>Войти через Telegram</button>
+            <p class="tris-auth-status">Проверяем доступность Telegram…</p>
+        </div>
+        <a class="tris-auth-button tris-auth-secondary" href="{{ route('access.connect') }}" data-auth-link>Войти по TRIS ID</a>
+    </div>
+@elseif($state === 'registration')
+    <form class="tris-auth-form" action="{{ route('access.registration.store') }}" method="POST" data-auth-form>
+        @csrf
+        <div class="tris-auth-fields">
+            <h1>Расскажи о себе</h1>
+            <p>Заполни анкету, чтобы получить доступ.</p>
+            @include('auth.mobile-scene-errors')
+            <label>Имя<input name="first_name" required maxlength="100" value="{{ old('first_name', $user->telegram_first_name) }}" autocomplete="given-name"></label>
+            <label>Фамилия<input name="last_name" required maxlength="100" value="{{ old('last_name', $user->telegram_last_name) }}" autocomplete="family-name"></label>
+            <label>Дата рождения<input name="birthday" type="date" required value="{{ old('birthday') }}"></label>
+            <label>Должность<select name="requested_role" required>
+                <option value="">Выберите должность</option>
+                <option value="cleaner" @selected(old('requested_role') === 'cleaner')>Клинер</option>
+                <option value="supervisor" @selected(old('requested_role') === 'supervisor')>Супервайзер</option>
+            </select></label>
+            <label>Город / зона<input name="city" required maxlength="120" value="{{ old('city') }}"></label>
+            <label>Дата начала работы<input name="work_started_at" type="date" required value="{{ old('work_started_at') }}"></label>
+            <label>Супервайзер<input name="supervisor" required maxlength="150" value="{{ old('supervisor') }}"></label>
+        </div>
+        <button class="tris-auth-button tris-auth-primary" type="submit" data-busy-text="Отправляем…">Отправить заявку</button>
+    </form>
+    @include('auth.mobile-scene-logout')
+@elseif($state === 'connect')
+    @php($waiting = $link && $link->expires_at->isFuture() && in_array($link->status, ['pending', 'approved'], true))
+    <div class="tris-auth-middle">
+        @include('auth.mobile-scene-brand')
+        <h1>{{ $waiting ? 'Ожидание подтверждения' : 'Подключение' }}</h1>
+        @include('auth.mobile-scene-errors')
+        @if($waiting)
+            <p>На основном устройстве открой Профиль → Подключение устройств. Введи код:</p>
+            <strong class="tris-auth-code">{{ $link->comparison_code }}</strong>
+            <p>Запрос действует пять минут. Никому не сообщай код, если не подключаешь устройство сам.</p>
+        @elseif($link)
+            <p>Запрос завершён или истёк. Создай новый.</p>
+        @else
+            <p>Введи свой TRIS ID.</p>
+        @endif
+    </div>
+    <div class="tris-auth-actions">
+        @if($waiting)
+            <form action="{{ route('access.connect.claim') }}" method="POST" data-auth-form data-auth-poll-claim>
+                @csrf
+                <button class="tris-auth-button tris-auth-primary" type="submit" data-busy-text="Проверяем…">Проверить подтверждение</button>
+            </form>
+        @else
+            <form action="{{ route('access.connect.start') }}" method="POST" data-auth-form>
+                @csrf
+                <label class="sr-only" for="tris-id">TRIS ID</label>
+                <input id="tris-id" name="tris_id" inputmode="numeric" pattern="[1-9][0-9]{7}" maxlength="8" required autocomplete="off" placeholder="TRIS ID">
+                <button class="tris-auth-button tris-auth-primary" type="submit" data-busy-text="Подключаемся…">Продолжить</button>
+            </form>
+        @endif
+        <a class="tris-auth-button tris-auth-secondary" href="{{ route('landing.page') }}" data-auth-link>Назад</a>
+    </div>
+@elseif($state === 'pending')
+    <div class="tris-auth-middle">
+        @include('auth.mobile-scene-brand')
+        <h1>Почти готово.</h1>
+        <p>Твоя заявка отправлена.</p>
+    </div>
+    <div class="tris-auth-actions">
+        <button type="button" disabled class="tris-auth-button tris-auth-primary"><span class="tris-auth-spinner" aria-hidden="true"></span> Ожидаем одобрения</button>
+        @if(!$user->hasTelegramWriteAccess() && config('services.telegram.bot_username'))
+            <a class="tris-auth-button tris-auth-secondary" href="https://t.me/{{ config('services.telegram.bot_username') }}" target="_blank" rel="noopener noreferrer">Открыть бота для уведомлений</a>
+        @endif
+        @include('auth.mobile-scene-logout')
+    </div>
+@elseif($state === 'rejected')
+    <div class="tris-auth-middle">
+        @include('auth.mobile-scene-brand')
+        <h1>Доступ не одобрен</h1>
+        <p>Свяжись с администратором, чтобы уточнить причину.</p>
+    </div>
+    <div class="tris-auth-actions">
+        @if($contact)
+            <a class="tris-auth-button tris-auth-primary" href="{{ $contact }}" target="_blank" rel="noopener noreferrer"><x-heroicon-o-paper-airplane /> Написать администратору</a>
+        @else
+            <p class="tris-auth-status">Контакт администратора пока не настроен.</p>
+        @endif
+        @include('auth.mobile-scene-logout')
+    </div>
+@endif

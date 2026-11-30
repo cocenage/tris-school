@@ -19,6 +19,10 @@ class DeviceLinkController extends Controller
             return redirect()->route($request->user()->accessRouteName());
         }
 
+        if (app()->environment('mobiledev')) {
+            return MobileAuthSceneController::scene('connect', ['link' => $this->sessionLink($request)]);
+        }
+
         return response()->view('auth.connect', ['link' => $this->sessionLink($request)])
             ->header('Cache-Control', 'no-store');
     }
