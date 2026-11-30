@@ -92,6 +92,9 @@ new class extends Component
 
 @php
     $items = $this->items;
+    $today = \Carbon\Carbon::now('Europe/Rome')->startOfDay();
+    $yesterday = $today->copy()->subDay()->toDateString();
+    $previousCheckDay = null;
     $manager = auth()->user()->canViewAllStaffActivity();
     $filters = $this->filters();
     $selectedEmployee = $manager && filled($filters['employeeId'] ?? null) ? \App\Models\User::query()->find((int) $filters['employeeId']) : null;
@@ -125,6 +128,21 @@ new class extends Component
     @endif
     <div wire:key="checks-tab-{{ $type }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($items as $item)
+            @php
+                $checkDate = $item->history_date;
+                $checkDay = $checkDate?->toDateString() ?? 'unknown';
+                $showDayHeading = $checkDay !== $previousCheckDay;
+                $previousCheckDay = $checkDay;
+                $dayHeading = match (true) {
+                    $checkDate === null => 'Дата не указана',
+                    $checkDay === $today->toDateString() => 'Сегодня',
+                    $checkDay === $yesterday => 'Вчера',
+                    default => $checkDate->translatedFormat($checkDate->year === $today->year ? 'j F' : 'j F Y'),
+                };
+            @endphp
+            @if($showDayHeading)
+                <h2 wire:key="check-day-{{ $checkDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">{{ $dayHeading }}</h2>
+            @endif
             <x-controls.history-card wire:key="check-{{ $item->history_type }}-{{ $item->id }}" :record="$item" :list-state="$listState" />
         @empty
             <x-mobile.empty-state :title="$filters ? 'Ничего не найдено' : 'Пока нет контролей'" :description="$filters ? 'Попробуйте другой запрос или измените фильтры.' : 'Здесь появится история проверок.'">
@@ -171,7 +189,9 @@ new class extends Component
                 <h3 class="mb-3 text-[15px] font-semibold text-[#2A1F1A]">Период</h3>
                 <div class="grid grid-cols-2 gap-2">
                     @foreach(['dateFrom' => 'С', 'dateTo' => 'По'] as $field => $label)
-                        @php($dateValue = $this->{$field})
+                        @php
+                            $dateValue = $this->{$field};
+                        @endphp
                         <label class="tris-check-date relative flex min-h-12 min-w-0 items-center gap-2 rounded-full bg-[#F2F2F2] px-3">
                             <span class="shrink-0 text-[12px] text-[#777777]">{{ $label }}</span>
                             <span class="min-w-0 flex-1 truncate text-[14px] {{ $dateValue ? 'text-[#2A1F1A]' : 'text-[#999999]' }}">{{ preg_match('/^\d{4}-\d{2}-\d{2}$/D', $dateValue) ? implode('.', array_reverse(explode('-', $dateValue))) : 'Дата' }}</span>
@@ -197,7 +217,9 @@ new class extends Component
             @if($completed === '1')
                 <button type="button" wire:click="$set('completed','')" class="tris-mobile-press flex w-full items-center justify-between rounded-full bg-[#F2F2F2] px-4 py-3 text-[14px]">Только завершённые<x-heroicon-o-x-mark class="size-4"/></button>
             @endif
-            @php($choices = $this->filterOptions)
+            @php
+                $choices = $this->filterOptions;
+            @endphp
             <x-mobile.filter-select label="Квартира" model="apartmentId" :options="$choices['apartments']" :value="$apartmentId" :legacy="$apartment" placeholder="Все квартиры" />
             <x-mobile.filter-select label="Кто проверил" model="checkerId" :options="$choices['checkers']" :value="$checkerId" placeholder="Все проверяющие" />
             <x-mobile.filter-select label="Кто заполнил" model="fillerId" :options="$choices['fillers']" :value="$fillerId" placeholder="Все сотрудники" hint="Антикапля" />
