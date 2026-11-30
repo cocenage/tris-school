@@ -1,6 +1,26 @@
 @props(['label', 'model', 'options', 'placeholder' => 'Все', 'hint' => null, 'legacy' => '', 'value' => ''])
 <div x-data="{
-        open:false, query:'', active:-1,
+        open:false, query:'', active:-1, above:false, listHeight:192, viewportListener:null,
+        init() {
+            this.viewportListener = () => { if(this.open) this.positionList(); };
+            window.visualViewport?.addEventListener('resize',this.viewportListener);
+            window.visualViewport?.addEventListener('scroll',this.viewportListener);
+        },
+        destroy() {
+            window.visualViewport?.removeEventListener('resize',this.viewportListener);
+            window.visualViewport?.removeEventListener('scroll',this.viewportListener);
+        },
+        positionList() {
+            const anchor=this.$refs.anchor.getBoundingClientRect();
+            const scroll=this.$el.closest('[data-sheet-scroll]')?.getBoundingClientRect();
+            const viewport=window.visualViewport;
+            const top=Math.max(scroll?.top ?? 0,viewport?.offsetTop ?? 0);
+            const bottom=Math.min(scroll?.bottom ?? window.innerHeight,viewport ? viewport.offsetTop+viewport.height : window.innerHeight);
+            const below=Math.max(0,bottom-anchor.bottom-8);
+            const above=Math.max(0,anchor.top-top-8);
+            this.above=below<204 && above>below;
+            this.listHeight=Math.max(0,Math.min(192,(this.above?above:below)-16));
+        },
         model:@js($model),
         legacyModel:@js(match($model){'apartmentId'=>'apartment','employeeId'=>'employee',default=>null}),
         options:@js(array_values($options)),
@@ -18,7 +38,7 @@
         },
         begin() {
             if(this.open) return;
-            this.query=''; this.active=-1; this.open=true;
+            this.query=''; this.active=-1; this.positionList(); this.open=true; this.$nextTick(()=>this.positionList());
         },
         close() { this.open=false; this.query=''; this.active=-1; },
         choose(id) {
@@ -30,17 +50,26 @@
         step(direction) {
             this.begin();
             this.active = Math.max(0, Math.min(this.rows.length-1, this.active+direction));
-            this.$nextTick(() => document.getElementById(this.$id('filter-list')+'-'+this.active)?.scrollIntoView({block:'nearest'}));
+            this.$nextTick(() => {
+                const row=document.getElementById(this.$id('filter-list')+'-'+this.active);
+                const list=this.$refs.list;
+                if(!row || !list) return;
+                const bounds=row.getBoundingClientRect(), area=list.getBoundingClientRect();
+                if(bounds.top<area.top) list.scrollTop-=area.top-bounds.top;
+                else if(bounds.bottom>area.bottom) list.scrollTop+=bounds.bottom-area.bottom;
+            });
         }
     }" x-id="['filter-input','filter-list']" @click.outside="close()"
     @focusout="if(!$el.contains($event.relatedTarget)) close()"
     @keydown.escape="if(open){$event.stopPropagation();$event.preventDefault();close();$refs.input.blur()}"
-    class="min-w-0">
+    @resize.window="if(open) positionList()" @scroll.window.capture="if(open) positionList()"
+    class="relative min-w-0" :class="open ? 'z-30' : 'z-0'">
     <label :for="$id('filter-input')" class="mb-2 flex items-baseline gap-2">
         <span class="text-[15px] font-semibold text-[#2A1F1A]">{{ $label }}</span>
         @if($hint)<span class="text-[12px] text-[#777777]">{{ $hint }}</span>@endif
     </label>
-    <div class="overflow-hidden rounded-[24px] bg-[#F2F2F2]">
+    <div x-ref="anchor" class="relative">
+        <div class="overflow-hidden rounded-[24px] bg-[#F2F2F2]">
         <div class="flex min-h-12 items-center gap-2 px-4">
             <input x-ref="input" :id="$id('filter-input')" type="text" role="combobox"
                 aria-autocomplete="list" :aria-expanded="open" :aria-controls="$id('filter-list')"
@@ -62,13 +91,15 @@
                 <x-heroicon-o-chevron-down class="size-[18px] transition-transform duration-150" x-bind:class="open ? 'rotate-180' : ''"/>
             </button>
         </div>
-        <div x-cloak x-show="open" x-transition.opacity.duration.120ms class="px-2 pb-2">
-            <div class="mx-2 border-t border-[#E0E0E0]"></div>
-            <div x-ref="list" :id="$id('filter-list')" role="listbox" aria-label="{{ $label }}" class="mt-1 max-h-48 overflow-y-auto overscroll-contain">
+        </div>
+        <div x-cloak x-show="open && listHeight>0" x-transition.opacity.duration.120ms
+            :class="above ? 'bottom-full mb-1' : 'top-full mt-1'"
+            class="absolute inset-x-0 z-40 rounded-[24px] border border-[#E9E9E9] bg-white p-2 shadow-[0_8px_28px_rgba(0,0,0,0.13)]">
+            <div x-ref="list" :id="$id('filter-list')" role="listbox" aria-label="{{ $label }}" class="overflow-y-auto overscroll-contain" :style="{maxHeight:listHeight+'px'}">
                 <template x-for="(option,index) in rows" :key="option.id">
                     <div role="option" :id="$id('filter-list')+'-'+index" :aria-selected="selectedId===String(option.id) && !legacyName"
                         @mousedown.prevent @click="choose(option.id)"
-                        :class="active===index ? 'bg-white' : ''"
+                        :class="active===index ? 'bg-[#F2F2F2]' : ''"
                         class="flex min-h-11 cursor-pointer items-center gap-2 rounded-[16px] px-3 py-2 text-[14px]">
                         <span class="min-w-0 flex-1 break-words" x-text="option.name"></span>
                         <span x-show="selectedId===String(option.id) && !legacyName"><x-heroicon-o-check class="size-4 shrink-0"/></span>
