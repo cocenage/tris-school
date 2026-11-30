@@ -5,6 +5,7 @@
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*');
     $trisBottomFade = match (true) {
         request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
+        request()->routeIs('page-home.instructions.single') => 'instruction',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',
@@ -87,7 +88,7 @@
         </style>
 </head>
 
-<body class="bg-[#FAFAFA] text-[#111]">
+<body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
     @if($trisWelcomeScreen)
         <main class="tris-auth-viewport">{{ $slot }}</main>
     @else
