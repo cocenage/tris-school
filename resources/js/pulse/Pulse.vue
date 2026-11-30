@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(null);
@@ -13,17 +13,71 @@ const panel = ref(null);
 const frame = ref(null);
 const expanded = ref(false);
 const dragTop = ref(null);
-const tab = ref('tasks');
+const scope = ref('mine');
+const employee = ref(null);
+const selectedDate = ref('');
+const monthOpen = ref(false);
+const peopleSearch = ref('');
+const todayKey = computed(() => snapshot.value?.date || new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(clock.value));
+const selected = computed(() => selectedDate.value || todayKey.value);
+const parseDay = value => new Date(value+'T12:00:00Z');
+const dateKey = value => value.toISOString().slice(0,10);
+function shiftDay(value, count) {
+    const day=parseDay(value);
+    day.setUTCDate(day.getUTCDate()+count);
+    return dateKey(day);
+}
+const currentPlanner = computed(() => {
+    const plan=snapshot.value?.planner;
+    if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
+    if (scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
+    return null;
+});
+const currentAvatar = computed(() => snapshot.value?.focus?.avatar || props.avatar || '');
+const avatarInitial = computed(() => snapshot.value?.focus?.initials || snapshot.value?.segments.find(s=>s.id==='name')?.text.trim().slice(0,1).toUpperCase() || '•');
+watch(currentAvatar,()=>avatarFailed.value=false);
+const canViewTeam = computed(() => !!snapshot.value?.focus?.can_view_team);
+const selectedWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(selected.value)));
+const selectedLabel = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(parseDay(selected.value)));
+const selectedMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(parseDay(selected.value)));
+const selectedCalendar = computed(() => currentPlanner.value?.calendar ?? []);
+const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
+const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
+const filteredPeople = computed(() => (currentPlanner.value?.employees??[]).filter(p=>p.name.toLowerCase().includes(peopleSearch.value.trim().toLowerCase())));
+const dateCells = computed(() => {
+    const value=parseDay(selected.value);
+    if(monthOpen.value) value.setUTCDate(1);
+    value.setUTCDate(value.getUTCDate()-(value.getUTCDay()+6)%7);
+    const last=parseDay(selected.value);
+    last.setUTCMonth(last.getUTCMonth()+1,0);
+    const count=monthOpen.value?Math.ceil(((last-value)/86400000+1)/7)*7:7;
+    return Array.from({length:count},(_,i)=>{
+        const key=shiftDay(dateKey(value),i);
+        return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
+    });
+});
+function selectDate(value) {selectedDate.value=value;monthOpen.value=false;}
+function stepDate(direction) {
+    if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
+    const day=parseDay(selected.value);
+    day.setUTCMonth(day.getUTCMonth()+direction,1);
+    selectedDate.value=dateKey(day);
+}
+function setScope(value,id=null) {
+    scope.value=value;employee.value=id;peopleSearch.value='';
+}
+watch([expanded,selectedDate,scope,employee],()=>{
+    if (!props.focusMode || disposed) return;
+    if (controller) {refreshPending=true;controller.abort();} else refresh();
+},{flush:'post'});
 const pendingTask = ref(null);
 const taskError = ref('');
 const avatarFailed = ref(false);
 let gesture = null, skipClickUntil = 0;
-const expandedTop = 'min(42%, max(64px, calc(env(safe-area-inset-top, 0px) + 24px)))';
-const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : '42%');
+const expandedTop = '0px';
+const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : '48%');
 function topLimit() {
-    if (!frame.value) return 64;
-    const safe = parseFloat(getComputedStyle(frame.value).getPropertyValue('--focus-safe-top')) || 0;
-    return Math.min(frame.value.clientHeight*.42, Math.max(64, safe+24));
+    return 0;
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
@@ -55,7 +109,7 @@ function moveDrag(event) {
         gesture.moved=true;
         event.currentTarget.setPointerCapture(event.pointerId);
     }
-    dragTop.value = Math.max(topLimit(), Math.min(frame.value.clientHeight*.42,gesture.top+dy));
+    dragTop.value = Math.max(topLimit(), Math.min(frame.value.clientHeight*.48,gesture.top+dy));
 }
 function finishDrag(event, cancelled=false) {
     if (!gesture || gesture.id !== event.pointerId) return;
@@ -63,19 +117,20 @@ function finishDrag(event, cancelled=false) {
         skipClickUntil = performance.now()+350;
         if (!cancelled) {
             const dy = event.clientY-gesture.y;
-            expanded.value = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+frame.value.clientHeight*.42)/2;
+            expanded.value = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+frame.value.clientHeight*.48)/2;
         }
     }
     dragTop.value=null;
     gesture=null;
 }
-function chooseTab(value) {
-    if (performance.now()<skipClickUntil) return;
-    tab.value=value;
+function openPlanner() {
+    if(performance.now()<skipClickUntil) return;
+    expanded.value=true;
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
     expanded.value=!expanded.value;
+    if (!expanded.value) {monthOpen.value=false;selectedDate.value='';setScope('mine');}
 }
 async function mark(task) {
     if (pendingTask.value!==null || phase.value!=='ready' || !task.editable) return;
@@ -140,7 +195,13 @@ async function refresh() {
     controller = request;
     const timeout = setTimeout(() => request.abort(), 10000);
     try {
-        const response = await fetch(props.endpoint, {
+        const endpoint = new URL(props.endpoint, location.origin);
+        if (props.focusMode && expanded.value) {
+            endpoint.searchParams.set('planner_date',selected.value);
+            endpoint.searchParams.set('scope',scope.value);
+            if(scope.value==='employee' && employee.value!==null) endpoint.searchParams.set('employee',String(employee.value));
+        }
+        const response = await fetch(endpoint, {
             headers: { Accept: 'application/json' }, credentials: 'same-origin',
             cache: 'no-store', signal: request.signal, redirect: 'error',
         });
@@ -164,6 +225,7 @@ async function refresh() {
             changed.value = new Set(previous ? next.segments.filter(s => old.get(s.id) !== JSON.stringify(s)).map(s => s.id) : []);
         }
         snapshot.value = next;
+        if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
         const remaining = Date.parse(next.valid_until) - Date.now();
         schedule(Number.isFinite(remaining) ? Math.max(1000, Math.min(30000, remaining)) : 30000);
@@ -217,9 +279,9 @@ const icons = {
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode }">
     <section class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" aria-label="Пульс">
-        <div class="tris-pulse-date">
+        <div class="tris-pulse-date" :class="{'tris-focus-date-clickable':focusMode}" @click="focusMode && openPlanner()">
             <div class="tris-pulse-day">
-                <span>{{ day }}</span>
+                <span>{{ day.padStart(2,'0') }}</span>
                 <span class="tris-pulse-mascot-slot" aria-hidden="true"></span>
             </div>
             <div class="tris-pulse-date-meta">
@@ -235,7 +297,7 @@ const icons = {
                 :href="phase === 'ready' ? destination(segment) : undefined"
                 @click="phase === 'ready' && go($event, destination(segment))"
                 :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id) }"
-            ><img v-if="focusMode && segment.id === 'name' && avatar && !avatarFailed" :src="avatar" alt="" class="tris-pulse-avatar" @error="avatarFailed=true"><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
+            ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
         <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
             <span></span><span></span><span></span>
@@ -248,39 +310,62 @@ const icons = {
             <button v-if="phase === 'error'" type="button" @click="refresh">Повторить</button>
         </div>
     </section>
-    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null}" :style="{top: panelTop}" aria-label="Рабочая панель">
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
         <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
-            <button class="tris-focus-handle" type="button" :aria-expanded="expanded" :aria-label="expanded?'Опустить панель':'Поднять панель'" @click="togglePanel"><span></span><svg v-if="expanded" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div class="tris-focus-tabs" role="group" aria-label="Рабочая панель">
-                <button type="button" :class="{active:tab==='tasks'}" :aria-pressed="tab==='tasks'" @click="chooseTab('tasks')">Задачи</button>
-                <button type="button" :class="{active:tab==='calendar'}" :aria-pressed="tab==='calendar'" @click="chooseTab('calendar')">Календарь</button>
+            <template v-if="expanded">
+                <div class="tris-focus-planner-head">
+                    <button type="button" class="tris-focus-back" aria-label="Вернуться к Пульсу" @click="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                    <button class="tris-focus-date-title" type="button" @click="selectDate(todayKey)" aria-label="Вернуться к сегодняшнему дню">{{ selectedWeekday }}<i v-if="selected===todayKey"></i></button>
+                    <button type="button" class="tris-focus-month-toggle" :aria-expanded="monthOpen" @click="monthOpen=!monthOpen">{{ selectedLabel }}<br><span>{{ selected.slice(0,4) }} {{ monthOpen?'⌃':'⌄' }}</span></button>
+                </div>
+            </template>
+            <button v-else type="button" class="tris-focus-open" aria-label="Открыть планер" @click="openPlanner"><span>Сегодня</span><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates.calendar"></span></button>
+        </div>
+        <div v-if="expanded" class="tris-focus-planner-calendar">
+            <div v-if="canViewTeam" class="tris-focus-context" role="group" aria-label="Чей график">
+                <button type="button" :aria-pressed="scope==='mine'" @click="setScope('mine')">Мой график</button>
+                <button type="button" :aria-pressed="scope!=='mine'" @click="setScope('team')">Команда</button>
+                <button v-if="scope==='employee'" type="button" class="tris-focus-person-name" @click="setScope('team')">{{ currentPlanner?.employee?.name || 'Сотрудник' }} ×</button>
+            </div>
+            <div class="tris-focus-week-nav">
+                <button type="button" aria-label="Предыдущий период" @click="stepDate(-1)">‹</button>
+                <button type="button" @click="monthOpen=!monthOpen">{{ monthOpen?selectedMonth:'Неделя' }} {{ monthOpen?'⌃':'⌄' }}</button>
+                <button type="button" aria-label="Следующий период" @click="stepDate(1)">›</button>
+            </div>
+            <div class="tris-focus-date-grid" :class="{'is-month':monthOpen}">
+                <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
+                <button v-for="cell in dateCells" :key="cell.date" type="button" :class="[cell.state,{'selected':cell.date===selected,'outside':!cell.inMonth&&monthOpen}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??'')" @click="selectDate(cell.date)">
+                    <span>{{ cell.day }}</span><small v-if="scope==='team' && cell.working!==undefined">{{ cell.working }}</small><i v-else-if="cell.state" :class="cell.state"></i>
+                </button>
             </div>
         </div>
         <div class="tris-focus-panel-content">
-            <template v-if="tab==='tasks'">
-                <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
-                <p v-if="!snapshot?.focus" class="tris-focus-empty">{{ phase==='loading'?'Загрузка задач…':'Задачи недоступны' }}</p>
-                <p v-else-if="!tasks.length" class="tris-focus-empty">На сегодня нет задач.</p>
-                <div v-for="task in tasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
-                    <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
-                        <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
+            <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
+            <template v-if="expanded && scope==='team'">
+                <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить график':'Загрузка графика…' }}</p>
+                <template v-else>
+                    <div class="tris-focus-day-status">{{ selectedDay?.working ?? 0 }} на смене по графику</div>
+                    <input v-model="peopleSearch" type="search" class="tris-focus-person-search" placeholder="Найти сотрудника" aria-label="Найти сотрудника">
+                    <button v-for="person in filteredPeople" :key="person.id" type="button" class="tris-focus-person" @click="setScope('employee',person.id)">
+                        <span class="tris-focus-person-avatar">{{ person.name.slice(0,1) }}<img v-if="person.avatar" :src="person.avatar" alt="" @error="$event.target.style.display='none'"></span>
+                        <span class="tris-focus-task-title">{{ person.name }}</span><small>{{ stateLabels[person.state] || 'График неизвестен' }}</small>
                     </button>
-                    <a class="tris-focus-task-title" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
-                    <time v-if="task.time">{{ task.time }}</time>
-                </div>
+                    <p v-if="!filteredPeople.length" class="tris-focus-empty">Сотрудники не найдены.</p>
+                </template>
             </template>
             <template v-else>
-                <p v-if="calendar===null" class="tris-focus-empty">{{ phase==='loading'?'Загрузка календаря…':'Личный календарь недоступен' }}</p>
+                <div v-if="expanded && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
+                <p v-if="expanded && scope==='employee' && currentPlanner" class="tris-focus-empty"><a :href="currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected" @click="go($event,$event.currentTarget.getAttribute('href'))">Подробнее о рабочем графике</a></p>
                 <template v-else>
-                    <div class="tris-focus-month">{{ monthTitle }}</div>
-                    <div class="tris-focus-calendar">
-                        <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
-                        <template v-for="(cell,i) in calendarCells" :key="cell?.date ?? 'blank:'+i">
-                            <span v-if="!cell"></span>
-                            <a v-else :href="snapshot.focus.calendar_url+'?month='+cell.date.slice(0,7)+'&day='+cell.date" @click="go($event,$event.currentTarget.getAttribute('href'))" :class="[cell.state,{'current':cell.date===snapshot.date}]" :aria-label="cell.date+' — '+(stateLabels[cell.state]??'График неизвестен')" :aria-current="cell.date===snapshot.date?'date':undefined">{{ Number(cell.date.slice(-2)) }}<i v-if="cell.pending"></i></a>
-                        </template>
+                    <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
+                    <p v-else-if="!(expanded?plannerTasks:tasks).length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':'На сегодня нет задач.' }}</p>
+                    <div v-for="task in (expanded?plannerTasks:tasks)" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                        <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
+                        </button>
+                        <a class="tris-focus-task-title" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
+                        <time v-if="task.time">{{ task.time }}</time>
                     </div>
-                    <a class="tris-focus-calendar-link" :href="snapshot.focus.calendar_url" @click="go($event,snapshot.focus.calendar_url)">Открыть календарь</a>
                 </template>
             </template>
         </div>
@@ -321,26 +406,26 @@ const icons = {
 }
 
 .tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
-.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding: max(30px,env(safe-area-inset-top,0px)) 12px 18px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
+.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding: max(42px,env(safe-area-inset-top,0px)) 20px 20px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
 .tris-pulse-mobile .tris-pulse-date {margin-bottom:24px;align-items:flex-start}
-.tris-pulse-mobile .tris-pulse-day {font-size:clamp(36px,9.4vw,44px);font-weight:600;line-height:1;letter-spacing:-.045em}
-.tris-pulse-mobile .tris-pulse-mascot-slot {width:8px;flex-basis:8px;height:8px;margin-top:10px}
-.tris-pulse-mobile .tris-pulse-date-meta {font-size:13px;line-height:1.4}
-.tris-pulse-mobile .tris-pulse-copy {font-size:clamp(18px,4.85vw,22px);line-height:1.27;letter-spacing:-.035em;font-weight:500}
-.tris-pulse-mobile .tris-pulse-accent {font-weight:500}
-.tris-pulse-avatar {display:inline-block;width:1em;height:1em;object-fit:cover;border-radius:50%;vertical-align:-.13em;margin-inline:0 .12em}
-.tris-focus-panel {position:absolute;inset:42% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:26px 26px 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-pulse-mobile .tris-pulse-day {font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.065em;font-variant-numeric:lining-nums}
+.tris-pulse-mobile .tris-pulse-mascot-slot {width:10px;flex-basis:10px;height:10px;margin-top:17px}
+.tris-pulse-mobile .tris-pulse-date-meta {font-size:16px;line-height:1.15}
+.tris-pulse-mobile .tris-pulse-copy {font-size:24px;line-height:1.3;letter-spacing:-.035em;font-weight:500}
+.tris-pulse-mobile .tris-pulse-accent {font-weight:650}
+.tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .16em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:26px 26px 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
 .tris-focus-panel.is-dragging {transition:none}
 .tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
-.tris-focus-panel-header {position:relative;display:flex;align-items:center;flex:none;touch-action:none;padding:8px 12px 0;user-select:none;min-height:44px}
+.tris-focus-panel-header {position:relative;display:flex;align-items:center;flex:none;touch-action:none;padding:8px 20px 0;user-select:none;min-height:44px}
 .tris-focus-handle {position:absolute;right:8px;top:0;width:44px;height:44px;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#858585;touch-action:none}
 .tris-focus-handle svg {width:18px;height:18px}.tris-focus-handle:has(svg) span{display:none}
 .tris-focus-handle span {width:20px;height:3px;background:#D8D8D8;border-radius:999px}
 .tris-focus-tabs {display:flex;gap:8px;align-items:center;padding-right:44px}
 .tris-focus-tabs button {padding:4px 0;border:0;background:none;color:#858585;font-size:14px;font-weight:500;line-height:1.4;cursor:pointer}
 .tris-focus-tabs button.active {color:#161616;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
-.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 12px calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
-.tris-focus-task {display:flex;align-items:center;gap:8px;min-height:42px;border-bottom:1px dashed #A2A2A2;font-size:14px}
+.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 20px calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
+.tris-focus-task {display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px dashed #E6E6E6;font-size:15px;font-weight:600}
 .tris-focus-task-mark {flex:0 0 26px;width:26px;height:42px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
 .tris-focus-task-mark:disabled {opacity:.6}
@@ -361,4 +446,41 @@ const icons = {
 .tris-focus-calendar i {position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:#3489EC}
 .tris-focus-calendar-link {display:block;text-align:center;font-size:13px;color:#555;padding:16px 0;text-decoration:underline}
 @media (prefers-reduced-motion:reduce) {.tris-focus-panel,.tris-pulse-mobile {transition:none}}
+
+.tris-focus-date-clickable{cursor:pointer}
+.tris-focus-panel{transition:top 280ms cubic-bezier(.22,.61,.36,1),border-radius 280ms cubic-bezier(.22,.61,.36,1)}
+.tris-focus-panel.is-expanded{border-radius:0}
+.tris-focus-panel.is-expanded .tris-focus-panel-header{padding-top:max(32px,env(safe-area-inset-top,0px));padding-bottom:12px}
+.tris-focus-open{width:100%;height:40px;display:flex;align-items:center;justify-content:space-between;border:0;background:none;color:#777;font-size:14px;font-weight:500}
+.tris-focus-open .tris-focus-shared-icon{width:23px;height:23px}
+.tris-focus-planner-head{display:flex;align-items:center;gap:12px;width:100%}
+.tris-focus-back{flex:none;width:42px;height:42px;border-radius:50%;background:#F2F2F2;color:#2A1F1A;display:grid;place-items:center}
+.tris-focus-back svg{width:22px;height:22px}
+.tris-focus-date-title{display:flex;align-items:center;gap:6px;font-size:48px;font-weight:700;line-height:1;letter-spacing:-.055em;text-transform:capitalize;background:none}
+.tris-focus-date-title i{width:10px;height:10px;background:#ef655c;border-radius:50%}
+.tris-focus-month-toggle{margin-left:auto;text-align:right;font-size:16px;font-weight:500;line-height:1.2;background:none;color:#2A1F1A}
+.tris-focus-month-toggle span{color:#858585;font-size:14px}
+.tris-focus-planner-calendar{padding:0 20px 10px;flex:none;max-height:55%;overflow:auto}
+.tris-focus-context{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0 12px}
+.tris-focus-context button{border-radius:999px;background:#F2F2F2;color:#777;padding:8px 13px;font-size:13px;font-weight:500}
+.tris-focus-context button[aria-pressed=true]{background:#2A1F1A;color:white}
+.tris-focus-person-name{max-width:100%;overflow-wrap:anywhere}
+.tris-focus-week-nav{display:flex;align-items:center;justify-content:space-between;color:#777;font-size:13px}
+.tris-focus-week-nav button{background:none;min-height:36px;padding:0 6px}
+.tris-focus-week-nav button:first-child,.tris-focus-week-nav button:last-child{font-size:24px;min-width:36px}
+.tris-focus-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tris-focus-date-grid button{min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;background:none;font-size:18px;color:#777;position:relative;border:1px solid transparent}
+.tris-focus-date-grid button.selected{color:#2A1F1A;border-color:#DDD;font-weight:650;background:#F8F8F8}
+.tris-focus-date-grid button.outside{opacity:.4}
+.tris-focus-date-grid button small{font-size:10px;color:#858585}
+.tris-focus-date-grid button i{width:5px;height:5px;border-radius:50%;background:#BBB}
+.tris-focus-date-grid button i.planned_work{background:#86B692}.tris-focus-date-grid button i.regular_day_off{background:#E88D8D}.tris-focus-date-grid button i.approved_absence{background:#F2CD63}
+.tris-focus-day-status{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px dashed #E6E6E6;font-size:14px;color:#777}
+.tris-focus-day-status .tris-focus-shared-icon{width:22px;height:22px}
+.tris-focus-person-search{width:100%;border:0;background:#F5F5F5;border-radius:999px;padding:12px 16px;margin:12px 0;font-size:14px}
+.tris-focus-person{width:100%;display:flex;align-items:center;gap:10px;min-height:58px;text-align:left;border-bottom:1px dashed #E6E6E6;background:none;font-size:15px}
+.tris-focus-person small{font-size:11px;color:#858585;max-width:42%;text-align:right}
+.tris-focus-person-avatar{position:relative;overflow:hidden;display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#E4E4E4;color:#777}
+.tris-focus-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media(prefers-reduced-motion:reduce){.tris-focus-panel{transition:none}}
 </style>
