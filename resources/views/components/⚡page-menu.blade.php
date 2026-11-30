@@ -31,17 +31,12 @@ new class extends Component {
         return app(AcademySearch::class)->directoryCards(auth()->user());
     }
 
-    #[Computed]
-    public function directories(): array
-    {
-        return app(AcademySearch::class)->directories(auth()->user());
-    }
 };
 ?>
 
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-7 pb-8 text-[#222222]"
+<section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-[86px] pb-8 text-[#222222]"
     x-data="{
         focused: false,
         query: '',
@@ -51,16 +46,9 @@ new class extends Component {
         length: 0,
         deleting: false,
         timer: null,
-        history: [],
         historyKey: @js('tris-global-search-v1-' . auth()->id()),
         allowHistory: @js(!app(RolePreviewContext::class)->isActive()),
         init() {
-            if (this.allowHistory) {
-                try {
-                    const stored = JSON.parse(sessionStorage.getItem(this.historyKey) || '[]');
-                    if (Array.isArray(stored)) this.history = stored.filter(v => typeof v === 'string').slice(0, 6);
-                } catch {}
-            }
             this.query = $wire.search;
             if (this.allowHistory && !this.query) {
                 try { this.query = sessionStorage.getItem(this.historyKey + '-query') || ''; } catch {}
@@ -111,29 +99,17 @@ new class extends Component {
         saveHistory() {
             if (!this.allowHistory || this.query.trim().length < 2) return;
             const value = this.query.trim().slice(0, 200);
-            this.history = [value, ...this.history.filter(v => v !== value)].slice(0, 6);
-            this.persistHistory();
             try { sessionStorage.setItem(this.historyKey + '-query', value); } catch {}
-        },
-        persistHistory() {
-            if (!this.allowHistory) return;
-            try { sessionStorage.setItem(this.historyKey, JSON.stringify(this.history)); } catch {}
-        },
-        choose(value) {
-            this.query = value; clearTimeout(this.timer); $wire.$set('search', value);
         },
         clearQuery() {
             this.query = ''; if (this.allowHistory) { try { sessionStorage.removeItem(this.historyKey + '-query'); } catch {} } $wire.$set('search', ''); this.$refs.searchInput.focus();
-        },
-        removeHistory(value) {
-            this.history = this.history.filter(v => v !== value); this.persistHistory();
         }
     }"
     x-on:keydown.escape.prevent="clearQuery(); $refs.searchInput.blur()"
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
-        <h1 class="text-[32px] font-semibold leading-[38px] tracking-[-0.02em]">Меню</h1>
+        <h1 class="sr-only">Поиск по Академии</h1>
         <div class="flex items-center gap-3">
             <div class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-[#E4E4E4] px-4" x-on:click.self="$refs.searchInput.focus()">
                 <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]" />
@@ -149,79 +125,43 @@ new class extends Component {
             </div>
         </div>
 
-        <div x-cloak x-show="!query.trim() && history.length" class="space-y-2">
-            <div class="flex items-center justify-between">
-                <h2 class="text-[13px] text-[#777777]">Недавние запросы</h2>
-                <button type="button" x-on:click="history = []; persistHistory()" class="text-[13px] text-[#777777]">Очистить</button>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <template x-for="value in history.slice(0, 3)" :key="value">
-                    <div class="flex max-w-full items-center gap-2 rounded-full bg-white px-3">
-                        <button type="button" x-on:click="choose(value)" class="flex min-h-9 min-w-0 items-center gap-2 text-[13px]">
-                            <x-heroicon-o-clock class="size-4 shrink-0 text-[#858585]"/>
-                            <span class="truncate" x-text="value"></span>
-                        </button>
-                        <button type="button" x-on:click="removeHistory(value)" aria-label="Удалить запрос"><x-heroicon-o-x-mark class="size-4 text-[#858585]"/></button>
-                    </div>
-                </template>
-            </div>
-        </div>
-
-        <div x-show="!query.trim()" class="mt-auto space-y-4 pt-6">
-            @php($directories = collect($this->directories))
-            <div>
-                <h2 class="mb-2 text-[13px] text-[#777777]">Справочники</h2>
-                <div class="grid grid-cols-2 gap-3">
-                    @foreach($this->directoryCards as $item)
-                        @php($isPeople = $item['title'] === 'Пользователи')
-                        <a href="{{ $item['url'] }}" wire:navigate class="flex min-h-[132px] min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[24px] bg-white p-4 transition-transform active:scale-[.985]">
-                            <div class="flex min-w-0 items-center justify-between gap-1">
-                                <span class="shrink-0 text-[34px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{{ $item['count'] ?? '—' }}</span>
-                                <div class="flex min-w-0 shrink items-center justify-end pr-0.5" aria-hidden="true">
-                                    @foreach($item['photos'] as $photo)
-                                        <div @class([
-                                            'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
-                                            'size-[38px] rounded-full sm:size-[46px]' => $isPeople,
-                                            'h-[42px] w-[34px] rounded-[10px] sm:h-[48px] sm:w-[42px]' => !$isPeople,
-                                            '-ml-[15px]' => !$loop->first,
-                                            'rotate-[-8deg]' => !$isPeople && $loop->first && $loop->count > 1,
-                                            'rotate-[8deg]' => !$isPeople && $loop->last && $loop->count > 1,
-                                        ])>
-                                            <div class="absolute inset-0 grid place-items-center text-[#858585]"><x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/></div>
-                                            <img src="{{ $photo }}" alt="" loading="lazy" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
-                                        </div>
-                                    @endforeach
-                                    @if(empty($item['photos']))
-                                        <div @class(['grid size-11 place-items-center bg-[#E4E4E4] text-[#858585]', 'rounded-full' => $isPeople, 'rounded-[12px]' => !$isPeople])>
-                                            <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-6"/>
-                                        </div>
-                                    @endif
+        <div x-show="!query.trim()" class="mt-auto grid gap-2 pt-6">
+            @foreach($this->directoryCards as $item)
+                @php($isPeople = $item['title'] === 'Пользователи')
+                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[20px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
+                    <div class="flex w-[104px] shrink-0 items-center justify-center sm:w-[120px]" aria-hidden="true">
+                        @foreach($item['photos'] as $photo)
+                            <div @class([
+                                'relative shrink-0 overflow-hidden border-[2.5px] border-white bg-[#E4E4E4]',
+                                'size-[46px] rounded-full' => $isPeople,
+                                'h-[62px] w-[43px] rounded-[11px]' => !$isPeople,
+                                '-ml-[18px]' => !$loop->first,
+                                'rotate-[-9deg]' => !$isPeople && $loop->first && $loop->count > 1,
+                                'rotate-[9deg]' => !$isPeople && $loop->last && $loop->count > 1,
+                            ])>
+                                <div class="absolute inset-0 grid place-items-center text-[#858585]">
+                                    <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/>
                                 </div>
+                                <img src="{{ $photo }}" alt="" loading="lazy" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
                             </div>
-                            <div class="min-w-0">
-                                <span class="block break-words text-[15px] font-semibold leading-5">{{ $item['title'] }}</span>
-                                <span class="mt-1 block text-[12px] leading-4 text-[#858585]">{{ $isPeople ? 'Сотрудники' : 'Доступные объекты' }}</span>
+                        @endforeach
+                        @if(empty($item['photos']))
+                            <div @class(['grid size-[56px] place-items-center bg-[#F2F2F2] text-[#858585]', 'rounded-full' => $isPeople, 'rounded-[16px]' => !$isPeople])>
+                                <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-7"/>
                             </div>
-                        </a>
-                    @endforeach
-                </div>
-            </div>
-            <div>
-                <h2 class="mb-2 text-[13px] text-[#777777]">Рабочее пространство</h2>
-                <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-                    @foreach($directories->whereNotIn('title', ['Пользователи','Квартиры']) as $item)
-                        <a href="{{ $item['url'] }}" wire:navigate class="flex min-h-14 items-center gap-3 text-[15px]">
-                            <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5 shrink-0 text-[#555555]"/>
-                            <span class="flex-1">{{ $item['title'] }}</span>
-                            <x-heroicon-o-chevron-right class="size-4 text-[#858585]"/>
-                        </a>
-                    @endforeach
-                </div>
-            </div>
-            <div class="flex items-center justify-between text-[12px] text-[#858585]">
-                <span>TRIS Academy</span>
-                <x-ui.copy-page-link :compact="true"/>
-            </div>
+                        @endif
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <span class="block break-words text-[15px] font-semibold leading-5">{{ $isPeople ? 'Все пользователи' : 'Квартиры' }}</span>
+                        <div class="mt-2 flex items-end justify-between gap-2 border-t border-[#EEEEEE] pt-2">
+                            <span class="text-[26px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{{ $item['count'] ?? '—' }}</span>
+                            <span class="grid size-8 shrink-0 place-items-center rounded-full border border-[#E4E4E4] text-[#777777]">
+                                <x-heroicon-o-arrow-up-right class="size-4"/>
+                            </span>
+                        </div>
+                    </div>
+                </a>
+            @endforeach
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-6 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
