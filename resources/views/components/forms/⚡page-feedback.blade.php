@@ -18,6 +18,19 @@ new class extends Component {
     public bool $successSheetOpen = false;
     public ?string $successMessage = null;
 
+    public function mount(): void
+    {
+        $slug = request()->query('instruction');
+        if (! is_string($slug) || $slug === '' || strlen($slug) > 255) {
+            return;
+        }
+        $instruction = app(\App\Services\AcademySearch::class)->instructions()->where('slug', $slug)->first();
+        if ($instruction) {
+            $this->type = 'Другое';
+            $this->comment = 'Ошибка в инструкции «'.\Illuminate\Support\Str::limit($instruction->title, 180).'» ('.$instruction->slug.").\n\n";
+        }
+    }
+
     protected function toast(
         string $type,
         string $title,
@@ -199,7 +212,7 @@ activity()
 
 <div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     x-data="{
-        storageKey: 'feedback-suggestion-draft',
+        storageKey: 'feedback-suggestion-draft' + (new URLSearchParams(location.search).has('instruction') ? ':instruction:' + new URLSearchParams(location.search).get('instruction') : ''),
         init() {
             try {
                 const draft = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
