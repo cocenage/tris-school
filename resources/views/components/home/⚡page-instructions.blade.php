@@ -150,7 +150,7 @@ new class extends Component {
         @if (!$this->category)
             <x-mobile.segmented-tabs :options="['all' => 'Все', 'favorites' => 'Избранное', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
                 :selected="$this->selectedAudience" model="audience" label="Материалы для сотрудников"
-                :disabled-options="$this->canOpenSupervisorTab ? [] : ['supervisor']" class="mt-[15px] mb-[26px]" />
+                :disabled-options="array_merge($this->canOpenSupervisorTab ? [] : ['supervisor'], app(\App\Services\RolePreviewContext::class)->displayRole() !== null ? ['favorites'] : [])" class="mt-[15px] mb-[26px]" />
         @elseif ($this->subcategories->isNotEmpty())
             <x-mobile.segmented-tabs :options="['' => 'Все'] + $this->subcategories->pluck('title', 'slug')->all()"
                 :selected="$tab" model="tab" label="Подкатегории" class="mt-[15px] mb-[26px]" />
