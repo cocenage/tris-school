@@ -1,4 +1,4 @@
-@props(['title', 'ref' => 'sheet'])
+@props(['title', 'ref' => 'sheet', 'compactTypography' => false])
 <dialog id="tris-sheet-{{ $ref }}" data-sheet-ref="{{ $ref }}" aria-label="{{ $title }}"
     {{ $attributes->class(['tris-mobile-bottom-sheet fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[85dvh] w-full max-w-[768px] overflow-hidden rounded-t-[28px] bg-white p-0 text-[#171717]']) }}>
     @if(app()->environment('mobiledev'))
@@ -15,7 +15,7 @@
             </div>
             @endunless
             <div class="flex items-center justify-between gap-3">
-                <h2 class="text-xl font-semibold">{{ $title }}</h2>
+                <h2 @class(['font-semibold', 'text-[24px] leading-[1.2] tracking-[-0.035em] text-[#2A1F1A]' => $compactTypography, 'text-xl' => !$compactTypography])>{{ $title }}</h2>
                 @isset($actions){{ $actions }}@endisset
                 @unless(app()->environment('mobiledev'))
                 <button type="button" aria-label="Закрыть" data-sheet-close onclick="this.closest('dialog').close()" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-[#F2F2F2]">

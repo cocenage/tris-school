@@ -433,13 +433,12 @@ new class extends Component
     $visible = $this->filteredRequests($requests);
     $today = Carbon::now('Europe/Rome')->startOfDay();
     $previousRequestDay = null;
-    $activeCount = $requests->filter(fn ($request) => $this->isActive($request))->count();
     $filterCount = count($categories);
 @endphp
 
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
     @php
-        $total = $requests->count();
+        $total = $visible->count();
         $totalLabel = $total.' '.match(true) {
             $total % 10 === 1 && $total % 100 !== 11 => 'запись',
             in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'записи',
@@ -451,7 +450,7 @@ new class extends Component
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
     </div>
-    <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные '.$activeCount, 'completed' => 'Завершённые']"
+    <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные', 'completed' => 'Завершённые']"
         :selected="$tab" model="tab" label="Раздел заявок" class="mt-[15px] mb-[26px]" />
 
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
@@ -571,8 +570,8 @@ new class extends Component
         </div>
     </x-mobile.bottom-sheet>
 
-    <x-mobile.bottom-sheet title="Фильтры" ref="requestFilters" wire:ignore.self>
-        <div class="mb-3 text-[14px] font-medium text-[#777777]">Категории</div>
-        <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$categories" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+    <x-mobile.bottom-sheet title="Фильтры" ref="requestFilters" compact-typography wire:ignore.self>
+        <div class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Категории</div>
+        <x-mobile.category-filter compact :options="$this->categoryLabels()" :selected="$categories" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
     </x-mobile.bottom-sheet>
 </div>

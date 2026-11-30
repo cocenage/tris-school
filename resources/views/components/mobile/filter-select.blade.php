@@ -65,8 +65,8 @@
     @resize.window="if(open) positionList()" @scroll.window.capture="if(open) positionList()"
     class="relative min-w-0" :class="open ? 'z-30' : 'z-0'">
     <label :for="$id('filter-input')" class="mb-2 flex items-baseline gap-2">
-        <span class="text-[15px] font-semibold text-[#2A1F1A]">{{ $label }}</span>
-        @if($hint)<span class="text-[12px] text-[#777777]">{{ $hint }}</span>@endif
+        <span class="text-[13px] font-medium leading-5 text-[#777777]">{{ $label }}</span>
+        @if($hint)<span class="text-[12px] text-[#999999]">{{ $hint }}</span>@endif
     </label>
     <div x-ref="anchor" class="relative">
         <div class="overflow-hidden rounded-[24px] bg-[#F2F2F2]">
@@ -80,7 +80,7 @@
                 @input="query=$event.target.value;open=true;active=-1"
                 @keydown.arrow-down.prevent="step(1)" @keydown.arrow-up.prevent="step(-1)"
                 @keydown.enter="if(open){$event.preventDefault();if(active>=0)choose(rows[active].id)}"
-                class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-[#2A1F1A] outline-none placeholder:text-[#777777] focus:outline-none focus:ring-0">
+                class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[14px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#777777] focus:outline-none focus:ring-0">
             <button x-cloak x-show="selectedName || query" type="button" aria-label="Очистить {{ $label }}"
                 @mousedown.prevent @click="choose('')" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#E4E4E4] text-[#777777]">
                 <x-heroicon-o-x-mark class="size-4"/>
