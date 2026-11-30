@@ -17,7 +17,14 @@ const tab = ref('tasks');
 const pendingTask = ref(null);
 const taskError = ref('');
 const avatarFailed = ref(false);
-let gesture = null, skipClick = false;
+let gesture = null, skipClickUntil = 0;
+const expandedTop = 'min(42%, max(64px, calc(env(safe-area-inset-top, 0px) + 24px)))';
+const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : '42%');
+function topLimit() {
+    if (!frame.value) return 64;
+    const safe = parseFloat(getComputedStyle(frame.value).getPropertyValue('--focus-safe-top')) || 0;
+    return Math.min(frame.value.clientHeight*.42, Math.max(64, safe+24));
+}
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
 const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
@@ -37,7 +44,7 @@ function go(event, url) {
 }
 function beginDrag(event) {
     if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value) return;
-    skipClick = false;
+    skipClickUntil = 0;
     gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
 }
 function moveDrag(event) {
@@ -48,26 +55,26 @@ function moveDrag(event) {
         gesture.moved=true;
         event.currentTarget.setPointerCapture(event.pointerId);
     }
-    dragTop.value = Math.max(12, Math.min(frame.value.clientHeight*.42,gesture.top+dy));
+    dragTop.value = Math.max(topLimit(), Math.min(frame.value.clientHeight*.42,gesture.top+dy));
 }
 function finishDrag(event, cancelled=false) {
     if (!gesture || gesture.id !== event.pointerId) return;
     if (gesture.moved) {
-        skipClick = true;
+        skipClickUntil = performance.now()+350;
         if (!cancelled) {
             const dy = event.clientY-gesture.y;
-            expanded.value = Math.abs(dy)>30 ? dy<0 : dragTop.value<frame.value.clientHeight*.21;
+            expanded.value = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+frame.value.clientHeight*.42)/2;
         }
     }
     dragTop.value=null;
     gesture=null;
 }
 function chooseTab(value) {
-    if (skipClick) { skipClick=false; return; }
+    if (performance.now()<skipClickUntil) return;
     tab.value=value;
 }
 function togglePanel() {
-    if (skipClick) { skipClick=false; return; }
+    if (performance.now()<skipClickUntil) return;
     expanded.value=!expanded.value;
 }
 async function mark(task) {
@@ -209,7 +216,7 @@ const icons = {
 
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode }">
-    <section class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: dragTop !== null ? 'calc(100% - ' + dragTop + 'px)' : expanded ? 'calc(100% - 12px)' : '58%'} : undefined" aria-label="Пульс">
+    <section class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" aria-label="Пульс">
         <div class="tris-pulse-date">
             <div class="tris-pulse-day">
                 <span>{{ day }}</span>
@@ -241,9 +248,9 @@ const icons = {
             <button v-if="phase === 'error'" type="button" @click="refresh">Повторить</button>
         </div>
     </section>
-    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null}" :style="{top: dragTop!==null ? dragTop+'px' : expanded ? '12px' : '42%'}" aria-label="Рабочая панель">
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null}" :style="{top: panelTop}" aria-label="Рабочая панель">
         <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
-            <button class="tris-focus-handle" type="button" :aria-expanded="expanded" :aria-label="expanded?'Опустить панель':'Поднять панель'" @click="togglePanel"><span></span></button>
+            <button class="tris-focus-handle" type="button" :aria-expanded="expanded" :aria-label="expanded?'Опустить панель':'Поднять панель'" @click="togglePanel"><span></span><svg v-if="expanded" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div class="tris-focus-tabs" role="group" aria-label="Рабочая панель">
                 <button type="button" :class="{active:tab==='tasks'}" :aria-pressed="tab==='tasks'" @click="chooseTab('tasks')">Задачи</button>
                 <button type="button" :class="{active:tab==='calendar'}" :aria-pressed="tab==='calendar'" @click="chooseTab('calendar')">Календарь</button>
@@ -314,7 +321,7 @@ const icons = {
     .tris-pulse-copy a { transition: none; }
 }
 
-.tris-focus-frame {position:relative;height:100%;min-height:0;overflow:hidden;background:#F7F7F7;color:#2A1F1A;font-family:"Manrope","Akt",sans-serif}
+.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);position:relative;height:100%;min-height:0;overflow:hidden;background:#F7F7F7;color:#2A1F1A;font-family:"Manrope","Akt",sans-serif}
 .tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:40px 20px 28px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#161616;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
 .tris-pulse-mobile .tris-pulse-date {margin-bottom:30px;align-items:flex-start}
 .tris-pulse-mobile .tris-pulse-day {font-size:clamp(48px,12vw,66px);font-weight:600;line-height:1;letter-spacing:-.06em}
@@ -327,7 +334,8 @@ const icons = {
 .tris-focus-panel.is-dragging {transition:none}
 .tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
 .tris-focus-panel-header {flex:none;touch-action:none;padding:0 20px 4px;user-select:none}
-.tris-focus-handle {height:19px;display:grid;place-items:center;width:100%;background:transparent;border:0;cursor:pointer}
+.tris-focus-handle {position:relative;height:44px;display:grid;place-items:center;width:100%;background:transparent;border:0;cursor:pointer;color:#777;touch-action:none}
+.tris-focus-handle svg {position:absolute;right:0;width:24px;height:24px}
 .tris-focus-handle span {width:32px;height:4px;background:#D8D8D8;border-radius:999px}
 .tris-focus-tabs {display:flex;gap:12px;align-items:center}
 .tris-focus-tabs button {padding:4px 0;border:0;background:none;color:#858585;font-size:16px;font-weight:500;line-height:1.4;cursor:pointer}
