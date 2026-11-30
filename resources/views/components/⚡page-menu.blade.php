@@ -131,7 +131,9 @@ new class extends Component {
 
         <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
             @foreach($this->directoryCards as $item)
-                @php($isPeople = $item['title'] === 'Пользователи')
+                @php
+                    $isPeople = $item['title'] === 'Пользователи';
+                @endphp
                 <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[22px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
                     <div class="flex w-[104px] shrink-0 items-center justify-center sm:w-[120px]" aria-hidden="true">
                         @foreach($item['photos'] as $photo)
@@ -182,8 +184,8 @@ new class extends Component {
         </div>
         <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
-                @php($groups = $this->searchResponse['groups'])
                 @php
+                    $groups = $this->searchResponse['groups'];
                     $best = $expandedGroup === '' ? AcademySearch::bestMatch($groups, $search) : null;
                     $visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]);
                     if ($best) {
