@@ -92,6 +92,10 @@ export function installMobileBottomSheets(root = document) {
         }
         return null;
     };
+    // Long article contents and search results use native scrolling in their
+    // body. The sheet can still be pulled by its header/handle.
+    const nativeScroll = (target, sheet) => sheet.hasAttribute('data-sheet-native-scroll')
+        && !!target.closest?.('[data-sheet-scroll]') && !!scrollRegion(target, sheet);
     let touchSheet = null;
     const begin = (sheet,target,x,y,id) => {
         const state=stateFor(sheet);
@@ -134,6 +138,7 @@ export function installMobileBottomSheets(root = document) {
         touchSheet=null;
         const sheet=event.target.closest?.(selector);
         if(!devSheet(sheet)||!sheet.open||sheet.dataset.state==='closing'||event.touches.length!==1||event.target.closest?.(interactive))return;
+        if(nativeScroll(event.target,sheet))return;
         // The native dialog also receives backdrop events; do not start from outside its rectangle.
         const t=event.touches[0],bounds=sheet.getBoundingClientRect();
         if(t.clientY<bounds.top||t.clientY>bounds.bottom||t.clientX<bounds.left||t.clientX>bounds.right)return;
@@ -155,6 +160,7 @@ export function installMobileBottomSheets(root = document) {
         const handle=event.target.closest?.('[data-sheet-handle]');
         const sheet=event.target.closest?.(selector);
         if(!sheet?.open||sheet.dataset.state==='closing'||!event.isPrimary||event.button!==0)return;
+        if(nativeScroll(event.target,sheet))return;
         if(devSheet(sheet)){
             if(event.pointerType==='touch'||event.target.closest?.(interactive))return;
         }else if(!handle)return;
