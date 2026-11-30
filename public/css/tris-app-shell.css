@@ -120,3 +120,5 @@
 .tris-app-shell[data-keyboard-open="true"]>main:has(>:is(.tris-mobile-requests,.tris-inventory,.tris-request-form)):not(:has(.tris-control-actions)){padding-bottom:0}
 .tris-app-shell[data-keyboard-open="true"] :is(.tris-mobile-requests,.tris-inventory,.tris-request-form){padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-page-actions{transition:none}}
+
+.tris-app-shell>main:has(>.tris-check-result){background:#F5F5F5}

@@ -6,6 +6,7 @@
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',
+        request()->routeIs('page-profile.checks.result') => 'requests',
         request()->routeIs('page-profile.checks', 'page-profile.all-checks') => 'check-history',
         default => null,
     };
