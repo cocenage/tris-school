@@ -10,7 +10,17 @@
 <x-ui.protected-content>
 <section
     x-data="{
-        toc: [], active: '', tocOpen: false, scrollRoot: null, onScroll: null,
+        toc: [], active: '', compact: false, scrollRoot: null, onScroll: null, frame: 0,
+        searchOpen: false, query: '', searchBlocks: [],
+        normalize(value) { return String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim(); },
+        get matches() {
+            const needle = this.normalize(this.query);
+            if (!needle) return [];
+            return this.searchBlocks.filter(item => this.normalize(item.text).includes(needle)).map(item => {
+                const index = this.normalize(item.text).indexOf(needle);
+                return { ...item, excerpt: (index > 35 ? '…' : '') + item.text.slice(Math.max(0, index - 35), index + needle.length + 70) + (item.text.length > index + needle.length + 70 ? '…' : '') };
+            });
+        },
         init() {
             this.$nextTick(() => {
                 this.scrollRoot = this.$el.closest('main');
@@ -20,8 +30,15 @@
                     if (!heading.id && (!section || section.id !== id)) heading.id = id;
                     return { id, title: heading.textContent.trim() };
                 }).filter(item => item.title && item.id);
-                this.onScroll = () => this.syncToc();
+                this.searchBlocks = Array.from(this.$el.querySelectorAll('.article-body > *')).map((block, index) => {
+                    if (!block.id) block.id = 'article-block-' + index;
+                    return { id: block.id, title: block.querySelector('h2,h3,strong')?.textContent.trim() || 'Фрагмент статьи', text: block.textContent.replace(/\s+/g, ' ').trim() };
+                }).filter(item => item.text);
+                this.onScroll = () => {
+                    if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.syncToc(); });
+                };
                 (this.scrollRoot || window).addEventListener('scroll', this.onScroll, { passive: true });
+                window.addEventListener('resize', this.onScroll, { passive: true });
                 this.syncToc();
                 if (location.hash) {
                     const id = location.hash.slice(1);
@@ -29,47 +46,58 @@
                 }
             });
         },
-        destroy() { if (this.onScroll) (this.scrollRoot || window).removeEventListener('scroll', this.onScroll); },
+        destroy() {
+            if (this.onScroll) {
+                (this.scrollRoot || window).removeEventListener('scroll', this.onScroll);
+                window.removeEventListener('resize', this.onScroll);
+            }
+            if (this.frame) cancelAnimationFrame(this.frame);
+        },
+        offset() { return 52 + (this.toc.length > 1 ? 44 : 0) + 12; },
         syncToc() {
+            const top = this.scrollRoot?.getBoundingClientRect().top || 0;
+            this.compact = this.$refs.articleHeader?.getBoundingClientRect().bottom <= top;
             if (!this.toc.length) return;
-            const line = (this.scrollRoot?.getBoundingClientRect().top || 0) + 72;
+            const line = top + this.offset();
             let current = this.toc[0].id;
             for (const item of this.toc) {
                 const node = document.getElementById(item.id);
-                if (node && node.getBoundingClientRect().top <= line) current = item.id;
+                if (node && node.getBoundingClientRect().top <= line + 2) current = item.id;
             }
             if (this.active === current) return;
             this.active = current;
             this.$nextTick(() => {
                 const tab = Array.from(this.$refs.tabs?.children || []).find(node => node.dataset.section === current);
-                if (tab) this.$refs.tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - 24), behavior: 'instant' });
+                if (tab && (tab.offsetLeft < this.$refs.tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > this.$refs.tabs.scrollLeft + this.$refs.tabs.clientWidth)) {
+                    this.$refs.tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - 20), behavior: 'instant' });
+                }
             });
         },
         goTo(id, smooth = true) {
-            this.tocOpen = false;
+            for (const ref of [this.$refs.contentsSheet, this.$refs.menuSheet]) if (ref?.open) ref.close();
             const node = document.getElementById(id);
-            if (!node) return;
+            if (!node || !this.$el.contains(node)) return;
             const behavior = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
             if (this.scrollRoot) {
-                this.scrollRoot.scrollTo({ top: this.scrollRoot.scrollTop + node.getBoundingClientRect().top - this.scrollRoot.getBoundingClientRect().top - 72, behavior });
+                this.scrollRoot.scrollTo({ top: this.scrollRoot.scrollTop + node.getBoundingClientRect().top - this.scrollRoot.getBoundingClientRect().top - this.offset(), behavior });
             } else { node.scrollIntoView({ behavior, block: 'start' }); }
             this.active = id;
-        }
+        },
+        showSearch() {
+            this.searchOpen = true;
+            this.$nextTick(() => this.$refs.searchInput?.focus({preventScroll:true}));
+        },
+        resetMenu() { this.searchOpen = false; this.query = ''; }
     }"
-    @tris:article-contents.window="if (toc.length) { tocOpen = !tocOpen; if (tocOpen) $nextTick(() => $refs.tocPanel.scrollIntoView({ block: 'nearest', behavior: 'instant' })) }"
-    @keydown.escape.window="tocOpen = false"
+    :data-compact="compact ? 'true' : 'false'"
     class="instruction-reader"
 >
     <article data-tris-doc-reader="{{ $instruction->id }}" class="article-page" x-data="controlMediaGallery" data-media-group="instruction-{{ $instruction->id }}" data-media-title="{{ $instruction->title }}">
-        <header>
+        <header x-ref="articleHeader">
             @if ($instruction->instruction_category_id && $instruction->category)
                 <p class="mb-2 text-[13px] text-[#858585]">{{ $instruction->category->parent?->title ? $instruction->category->parent->title.' / ' : '' }}{{ $instruction->category->title }}</p>
             @endif
-            @if ($instruction->updated_at)
-                <div class="mb-3 text-[12px] leading-[18px] text-[#858585]">
-                    Обновлено {{ $instruction->updated_at->translatedFormat('j F, Y') }}
-                </div>
-            @endif
+
 
             <h1 class="article-title">
                 {{ $instruction->title }}
@@ -80,7 +108,11 @@
                     {{ $instruction->short_description }}
                 </p>
             @endif
+            @if ($instruction->updated_at)
+                <div class="article-date">Обновлено {{ $instruction->updated_at->locale('ru')->translatedFormat('j F Y') }}</div>
+            @endif
         </header>
+        <x-mobile.floating-header :title="$instruction->title" x-bind:data-visible="compact ? 'true' : 'false'" />
 
         @if ($instruction->cover_image)
             @php
@@ -101,17 +133,12 @@
             @endif
         @endif
 
-        <div class="article-toc-mobile" x-show="toc.length > 1 || tocOpen" x-cloak data-article-toc :data-heading-count="toc.length">
-            <nav x-ref="tabs" aria-label="Содержание статьи" data-no-page-swipe>
+        <div class="article-toc-mobile" x-show="toc.length > 1" x-cloak data-article-toc :data-heading-count="toc.length">
+            <nav x-ref="tabs" aria-label="Разделы статьи" data-no-page-swipe>
                 <template x-for="item in toc" :key="item.id">
                     <a :href="'#' + item.id" :data-section="item.id" :aria-current="active === item.id ? 'location' : null" @click.prevent="goTo(item.id)" x-text="item.title"></a>
                 </template>
             </nav>
-            <div x-ref="tocPanel" x-show="tocOpen" x-cloak x-transition.opacity.duration.160ms class="article-toc-panel">
-                <template x-for="item in toc" :key="item.id">
-                    <button type="button" @click="goTo(item.id)" :class="active === item.id ? 'font-semibold text-[#2A1F1A]' : 'text-[#777777]'" x-text="item.title"></button>
-                </template>
-            </div>
         </div>
 
         <div class="article-body">
@@ -305,6 +332,46 @@
         </div>
         <x-mobile.media-viewer label="Фотографии инструкции" :download="false" />
     </article>
+    <x-mobile.bottom-sheet title="Содержание" ref="articleContents" :compact-typography="true" x-ref="contentsSheet">
+        <div class="article-sheet-list">
+            <template x-for="(item, index) in toc" :key="item.id">
+                <button type="button" class="article-sheet-row" @click="goTo(item.id)" :aria-current="active === item.id ? 'location' : null">
+                    <span class="article-sheet-index" x-text="String(index + 1).padStart(2, '0')"></span>
+                    <span class="flex-1 text-left" x-text="item.title"></span>
+                    <span x-show="active === item.id" class="size-1.5 shrink-0 rounded-full bg-[#2A1F1A]"></span>
+                </button>
+            </template>
+        </div>
+    </x-mobile.bottom-sheet>
+    <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" x-on:close="resetMenu()">
+        <div x-show="!searchOpen" class="article-sheet-list">
+            <button type="button" class="article-sheet-row" @click="showSearch()"><x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/> Поиск по статье</button>
+            <button type="button" class="article-sheet-row" data-tris-copy-page><x-heroicon-o-link class="size-5 shrink-0 text-[#777777]"/> Скопировать ссылку</button>
+            <a class="article-sheet-row" href="{{ route('page-applications.feedback', ['instruction' => $instruction->slug]) }}" wire:navigate><x-heroicon-o-flag class="size-5 shrink-0 text-[#777777]"/> Сообщить об ошибке</a>
+        </div>
+        <div x-show="searchOpen" x-cloak>
+            <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
+                <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/>
+                <input x-ref="searchInput" data-article-search x-model="query" type="search" maxlength="160" placeholder="Найти в статье" aria-label="Найти в статье" class="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none" />
+                <button type="button" @click="searchOpen = false; query = ''" class="min-h-11 text-sm text-[#777777]">Назад</button>
+            </div>
+            <p class="py-3 text-xs text-[#777777]" x-show="query.trim()" aria-live="polite" x-text="'Найдено фрагментов: ' + matches.length"></p>
+            <div class="article-sheet-list">
+                <template x-for="item in matches" :key="item.id">
+                    <button type="button" class="article-sheet-row flex-col items-start text-left" @click="goTo(item.id)">
+                        <span class="font-semibold" x-text="item.title"></span>
+                        <span class="text-sm text-[#666666]" x-text="item.excerpt"></span>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </x-mobile.bottom-sheet>
+    @unless(app()->environment('mobiledev'))
+        <div class="mt-4 flex flex-wrap gap-3 text-sm text-[#777777]">
+            <button type="button" x-show="toc.length" data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false">Содержание</button>
+            <button type="button" data-sheet-open="tris-sheet-articleMenu" aria-controls="tris-sheet-articleMenu" aria-expanded="false">Действия</button>
+        </div>
+    @endunless
 </section>
 </x-ui.protected-content>
 <style>
@@ -348,32 +415,38 @@
         border-radius: 24px; cursor: pointer;
     }
     .article-cover img { display: block; width: 100%; max-height: 480px; height: auto; object-fit: contain; }
+    .article-date { margin-top: 16px; color: #858585; font-size: 12px; line-height: 18px; }
+    .article-page > header { margin-bottom: 22px; }
     .article-toc-mobile {
         position: sticky; top: 0; z-index: 15;
         margin: 0 calc(-1 * var(--article-gutter)) 24px;
-        min-width: 0;
-        background: rgba(255,255,255,.97); backdrop-filter: blur(8px);
+        min-width: 0; background: #fff;
+        border-top: 1px solid #EAEAEA;
+        transition: top 180ms cubic-bezier(.22,.75,.22,1);
     }
+    .instruction-reader[data-compact="true"] .article-toc-mobile { top: 52px; border-top-color: transparent; }
     .article-toc-mobile nav {
-        position: relative; display: flex; align-items: center; gap: 8px;
-        min-width: 0; padding: 10px var(--article-gutter);
+        position: relative; display: flex; align-items: stretch; gap: 20px;
+        min-width: 0; padding: 0 var(--article-gutter);
         overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
     }
     .article-toc-mobile nav::-webkit-scrollbar { display: none; }
     .article-toc-mobile a {
-        display: block; flex: none; max-width: min(75vw, 300px);
-        padding: 10px 15px; border-radius: 999px; overflow: hidden;
-        text-overflow: ellipsis; white-space: nowrap; background: #F3F3F3;
-        color: #606060; font-size: 13px; line-height: 20px; font-weight: 500; text-decoration: none;
-        touch-action: manipulation; transition: background-color 160ms ease-out, color 160ms ease-out, transform 180ms cubic-bezier(.2,.8,.2,1);
+        display: flex; align-items: center; flex: none; max-width: min(75vw, 300px);
+        min-height: 43px; padding: 0 0 2px; border-bottom: 2px solid transparent;
+        overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+        color: #858585; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none;
+        touch-action: manipulation; transition: color 160ms ease-out, border-color 160ms ease-out;
     }
-    .article-toc-mobile a[aria-current="location"] { color: #fff; background: #2A1F1A; }
-    .article-toc-panel {
-        display: grid; gap: 2px; max-height: 45vh; overflow-y: auto;
-        margin: 0 var(--article-gutter) 12px; padding: 12px 16px;
-        background: #F5F5F5; border-radius: 20px;
-    }
-    .article-toc-panel button { text-align: left; min-height: 44px; font-size: 15px; overflow-wrap: anywhere; }
+    .article-toc-mobile a[aria-current="location"] { color: #2A1F1A; border-bottom-color: #2A1F1A; font-weight: 600; }
+    .article-sheet-list { display: grid; }
+    .article-sheet-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 0; color: #2A1F1A; font-size: 15px; border-bottom: 1px solid #F0F0F0; text-decoration: none; }
+    .article-sheet-row:last-child { border-bottom: 0; }
+    .article-sheet-row[aria-current="location"] { font-weight: 600; }
+    .article-sheet-index { color: #858585; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .article-sheet-row.flex-col { align-items: flex-start; gap: 4px; }
+    .instruction-reader [data-article-search] { user-select: text !important; -webkit-user-select: text !important; }
+    @media(prefers-reduced-motion: reduce) { .article-toc-mobile, .article-toc-mobile a { transition: none; } }
     .article-body {
         min-width: 0; max-width: 100%; margin-top: 24px;
         color: var(--article-muted); font-size: 16px; line-height: 26px;
@@ -445,7 +518,7 @@
     .article-body th, .article-body td { min-width: 88px; padding: 12px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid #D9D9D9; font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
     .article-body th { color: var(--article-ink); font-weight: 600; }
     .article-body pre { max-width: 100%; overflow-x: auto; white-space: pre; }
-    .article-toc-mobile a:active { transform: scale(.97); }
+
     .article-cover-button, .article-image-frame, .article-faq summary, .article-links a, .article-button {
         touch-action: manipulation;
         transition: transform 180ms cubic-bezier(.2,.8,.2,1);
