@@ -1,13 +1,96 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 
-const props = defineProps({ endpoint: { type: String, required: true } });
+const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String });
 const snapshot = ref(null);
 const phase = ref('loading');
 const changed = ref(new Set());
 const clock = ref(new Date());
 let timer, controller;
 let disposed = false;
+let refreshPending = false;
+const panel = ref(null);
+const frame = ref(null);
+const expanded = ref(false);
+const dragTop = ref(null);
+const tab = ref('tasks');
+const pendingTask = ref(null);
+const taskError = ref('');
+const avatarFailed = ref(false);
+let gesture = null, skipClick = false;
+const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
+const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
+const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
+const calendarCells = computed(() => {
+    if (!calendar.value?.length) return [];
+    const first = new Date(calendar.value[0].date + 'T12:00:00Z');
+    return Array((first.getUTCDay()+6)%7).fill(null).concat(calendar.value);
+});
+const stateLabels = {
+    planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
+    no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
+};
+function go(event, url) {
+    if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.Livewire?.navigate) return;
+    event.preventDefault();
+    window.Livewire.navigate(url);
+}
+function beginDrag(event) {
+    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value) return;
+    skipClick = false;
+    gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
+}
+function moveDrag(event) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const dy = event.clientY-gesture.y;
+    if (!gesture.moved && (Math.abs(dy)<8 || Math.abs(dy)<Math.abs(event.clientX-gesture.x))) return;
+    if (!gesture.moved) {
+        gesture.moved=true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    dragTop.value = Math.max(12, Math.min(frame.value.clientHeight*.42,gesture.top+dy));
+}
+function finishDrag(event, cancelled=false) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    if (gesture.moved) {
+        skipClick = true;
+        if (!cancelled) {
+            const dy = event.clientY-gesture.y;
+            expanded.value = Math.abs(dy)>30 ? dy<0 : dragTop.value<frame.value.clientHeight*.21;
+        }
+    }
+    dragTop.value=null;
+    gesture=null;
+}
+function chooseTab(value) {
+    if (skipClick) { skipClick=false; return; }
+    tab.value=value;
+}
+function togglePanel() {
+    if (skipClick) { skipClick=false; return; }
+    expanded.value=!expanded.value;
+}
+async function mark(task) {
+    if (pendingTask.value!==null || phase.value!=='ready' || !task.editable) return;
+    pendingTask.value=task.id;
+    taskError.value='';
+    try {
+        const url = destination({action:{type:'navigate',url:task.completion_url}});
+        if (!url) throw new Error('Invalid task URL');
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        if (!token) throw new Error('Missing CSRF token');
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done:!task.done})});
+        if (!response.ok) throw new Error('Not saved');
+        if (disposed) return;
+        // Update only from an authoritative fresh snapshot.
+        if (controller) refreshPending=true;
+        else await refresh();
+    } catch {
+        if (!disposed) taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.';
+    } finally {
+        pendingTask.value=null;
+    }
+}
 
 const timezone = 'Europe/Rome';
 const date = computed(() => {
@@ -80,6 +163,7 @@ async function refresh() {
     } finally {
         clearTimeout(timeout);
         if (controller === request) controller = undefined;
+        if (refreshPending && !disposed) { refreshPending=false; refresh(); }
     }
 }
 
@@ -120,7 +204,8 @@ const icons = {
 </script>
 
 <template>
-    <section class="tris-pulse" aria-label="Пульс">
+    <div ref="frame" :class="{ 'tris-focus-frame': focusMode }">
+    <section class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: dragTop !== null ? 'calc(100% - ' + dragTop + 'px)' : expanded ? 'calc(100% - 12px)' : '58%'} : undefined" aria-label="Пульс">
         <div class="tris-pulse-date">
             <div class="tris-pulse-day">
                 <span>{{ day }}</span>
@@ -137,8 +222,9 @@ const icons = {
                 :key="segment.id + ':' + JSON.stringify(segment)"
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
+                @click="go($event, destination(segment))"
                 :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id) }"
-            ><svg v-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
+            ><img v-if="focusMode && segment.id === 'name' && avatar && !avatarFailed" :src="avatar" alt="" class="tris-pulse-avatar" @error="avatarFailed=true"><svg v-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
         <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
             <span></span><span></span><span></span>
@@ -151,6 +237,45 @@ const icons = {
             <button v-if="phase === 'error'" type="button" @click="refresh">Повторить</button>
         </div>
     </section>
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null}" :style="{top: dragTop!==null ? dragTop+'px' : expanded ? '12px' : '42%'}" aria-label="Рабочая панель">
+        <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+            <button class="tris-focus-handle" type="button" :aria-expanded="expanded" :aria-label="expanded?'Опустить панель':'Поднять панель'" @click="togglePanel"><span></span></button>
+            <div class="tris-focus-tabs" role="group" aria-label="Рабочая панель">
+                <button type="button" :class="{active:tab==='tasks'}" :aria-pressed="tab==='tasks'" @click="chooseTab('tasks')">Задачи</button>
+                <button type="button" :class="{active:tab==='calendar'}" :aria-pressed="tab==='calendar'" @click="chooseTab('calendar')">Календарь</button>
+            </div>
+        </div>
+        <div class="tris-focus-panel-content">
+            <template v-if="tab==='tasks'">
+                <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
+                <p v-if="!snapshot?.focus" class="tris-focus-empty">{{ phase==='loading'?'Загрузка задач…':'Задачи недоступны' }}</p>
+                <p v-else-if="!tasks.length" class="tris-focus-empty">На сегодня нет задач.</p>
+                <div v-for="task in tasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                    <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
+                        <svg v-if="task.done" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".16"/><path d="m7 12 3.2 3.2 6.8-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".18"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/></svg>
+                    </button>
+                    <a class="tris-focus-task-title" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
+                    <time v-if="task.time">{{ task.time }}</time>
+                </div>
+            </template>
+            <template v-else>
+                <p v-if="calendar===null" class="tris-focus-empty">{{ phase==='loading'?'Загрузка календаря…':'Личный календарь недоступен' }}</p>
+                <template v-else>
+                    <div class="tris-focus-month">{{ monthTitle }}</div>
+                    <div class="tris-focus-calendar">
+                        <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
+                        <template v-for="(cell,i) in calendarCells" :key="cell?.date ?? 'blank:'+i">
+                            <span v-if="!cell"></span>
+                            <a v-else :href="snapshot.focus.calendar_url+'?month='+cell.date.slice(0,7)+'&day='+cell.date" @click="go($event,$event.currentTarget.getAttribute('href'))" :class="[cell.state,{'current':cell.date===snapshot.date}]" :aria-label="cell.date+' — '+(stateLabels[cell.state]??'График неизвестен')" :aria-current="cell.date===snapshot.date?'date':undefined">{{ Number(cell.date.slice(-2)) }}<i v-if="cell.pending"></i></a>
+                        </template>
+                    </div>
+                    <a class="tris-focus-calendar-link" :href="snapshot.focus.calendar_url" @click="go($event,snapshot.focus.calendar_url)">Открыть календарь</a>
+                </template>
+            </template>
+        </div>
+    </section>
+    </div>
 </template>
 
 <style scoped>
@@ -184,4 +309,45 @@ const icons = {
     .tris-pulse-changed { animation: none; }
     .tris-pulse-copy a { transition: none; }
 }
+
+.tris-focus-frame {position:relative;height:100%;min-height:0;overflow:hidden;background:#F7F7F7;color:#2A1F1A;font-family:"Manrope","Akt",sans-serif}
+.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:40px 20px 28px;transition:bottom 250ms cubic-bezier(.22,.61,.36,1);--pulse-ink:#161616;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
+.tris-pulse-mobile .tris-pulse-date {margin-bottom:30px;align-items:flex-start}
+.tris-pulse-mobile .tris-pulse-day {font-size:clamp(48px,12vw,66px);font-weight:600;line-height:1;letter-spacing:-.06em}
+.tris-pulse-mobile .tris-pulse-mascot-slot {width:9px;flex-basis:9px;height:9px;margin-top:14px}
+.tris-pulse-mobile .tris-pulse-date-meta {font-size:15px;line-height:1.45}
+.tris-pulse-mobile .tris-pulse-copy {font-size:clamp(21px,5.4vw,27px);line-height:1.35;letter-spacing:-.035em;font-weight:500}
+.tris-pulse-mobile .tris-pulse-accent {font-weight:500}
+.tris-pulse-avatar {display:inline-block;width:1em;height:1em;object-fit:cover;border-radius:50%;vertical-align:-.13em;margin-inline:0 .12em}
+.tris-focus-panel {position:absolute;inset:42% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:28px 28px 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-focus-panel.is-dragging {transition:none}
+.tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
+.tris-focus-panel-header {flex:none;touch-action:none;padding:0 20px 4px;user-select:none}
+.tris-focus-handle {height:19px;display:grid;place-items:center;width:100%;background:transparent;border:0;cursor:pointer}
+.tris-focus-handle span {width:32px;height:4px;background:#D8D8D8;border-radius:999px}
+.tris-focus-tabs {display:flex;gap:12px;align-items:center}
+.tris-focus-tabs button {padding:4px 0;border:0;background:none;color:#858585;font-size:16px;font-weight:500;line-height:1.4;cursor:pointer}
+.tris-focus-tabs button.active {color:#161616;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 20px calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
+.tris-focus-task {display:flex;align-items:center;gap:10px;min-height:51px;border-bottom:1px dashed #A2A2A2;font-size:16px}
+.tris-focus-task-mark {flex:0 0 32px;width:32px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
+.tris-focus-task-mark svg {width:23px;height:23px}
+.tris-focus-task-mark:disabled {opacity:.6}
+.tris-focus-task.overdue .tris-focus-task-mark {color:#B8862F}
+.tris-focus-task.done .tris-focus-task-mark {color:#788F78}
+.tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.tris-focus-task.done .tris-focus-task-title {color:#858585;text-decoration:line-through}
+.tris-focus-task time {flex:none;font-size:14px;font-variant-numeric:tabular-nums;color:#858585}
+.tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
+.tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
+.tris-focus-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tris-focus-calendar a,.tris-focus-weekday {position:relative;display:grid;place-items:center;min-width:0;aspect-ratio:1;border-radius:12px;font-size:14px;text-decoration:none;color:#2A1F1A;background:#F4F4F4}
+.tris-focus-weekday {background:none;color:#858585;font-size:11px;aspect-ratio:auto}
+.tris-focus-calendar .planned_work {background:#E7F6EC}
+.tris-focus-calendar .regular_day_off {background:#FCE8E8}
+.tris-focus-calendar .approved_absence {background:#FFF2CC}
+.tris-focus-calendar .current {outline:1px solid #2A1F1A;outline-offset:-1px}
+.tris-focus-calendar i {position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:#3489EC}
+.tris-focus-calendar-link {display:block;text-align:center;font-size:13px;color:#555;padding:16px 0;text-decoration:underline}
+@media (prefers-reduced-motion:reduce) {.tris-focus-panel,.tris-pulse-mobile {transition:none}}
 </style>
