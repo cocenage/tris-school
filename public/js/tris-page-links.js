@@ -85,6 +85,30 @@
         if (event.target.closest?.('[data-tris-copy-page]')) void copyPageLink();
     });
 
+    // Persist favorites on the authenticated account, including SPA replacements.
+    document.addEventListener('click', async event => {
+        const button = event.target.closest?.('[data-favorite-url]');
+        if (!button || button.disabled) return;
+        const saved = button.dataset.saved !== 'true';
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.favoriteUrl, {
+                method: 'PUT', credentials: 'same-origin',
+                headers: {'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''},
+                body: JSON.stringify({saved})
+            });
+            if (!response.ok) throw new Error('Favorite request failed');
+            const result = await response.json();
+            if (typeof result.saved !== 'boolean') throw new Error('Invalid response');
+            button.dataset.saved = String(result.saved);
+            button.setAttribute('aria-pressed', String(result.saved));
+            button.setAttribute('aria-label', result.saved ? 'Убрать из избранного' : 'В избранное');
+            button.title = button.getAttribute('aria-label');
+            notify(result.saved ? 'Добавлено в избранное' : 'Удалено из избранного');
+        } catch { notify('Не удалось изменить избранное. Попробуйте ещё раз.'); }
+        finally { button.disabled = false; }
+    });
+
     // One delegated long-press recognizer for every visible H1 in the mobile
     // shell, including pages replaced by Livewire. Copy on release so the
     // clipboard action keeps the genuine pointer gesture's activation.
