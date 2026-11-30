@@ -15,6 +15,8 @@ export function mountPulse() {
     if (!next || next === root) return;
     unmountPulse();
     root = next;
-    mounted = createApp(Pulse, { endpoint: next.dataset.endpoint, focusMode: next.dataset.focus === 'true', avatar: next.dataset.avatar || '' });
+    const iconTemplates = Object.fromEntries([...next.querySelectorAll('template[data-focus-icon]')]
+        .map(template => [template.dataset.focusIcon, template.innerHTML.trim()]));
+    mounted = createApp(Pulse, { endpoint: next.dataset.endpoint, focusMode: next.dataset.focus === 'true', avatar: next.dataset.avatar || '', iconTemplates });
     mounted.mount(next);
 }
