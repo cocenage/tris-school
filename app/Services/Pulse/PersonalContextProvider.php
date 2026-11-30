@@ -20,10 +20,9 @@ final class PersonalContextProvider
         $today = $now->startOfDay();
         $tomorrow = $today->addDay();
         // Personal assignment is narrower than Task::visibleFor (room membership / management).
-        $tasks = Task::query()->notClosed()->where(function (Builder $query) use ($user): void {
-            $query->where('assigned_to', $user->id)
-                ->orWhereHas('assignees', fn (Builder $q) => $q->where('users.id', $user->id));
-        });
+        $tasks = \Illuminate\Support\Facades\Schema::hasTable('focus_task_completions')
+            ? FocusDayService::outstanding($user)
+            : FocusDayService::assigned($user)->notClosed();
         $overdue = (clone $tasks)->where('deadline_at', '<', $now)->count();
         if ($overdue > 0) {
             $facts[] = new PulseFact('tasks:overdue', 'overdue', 1, 'У тебя ',
