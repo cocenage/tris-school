@@ -111,21 +111,21 @@ new class extends Component {
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
         <h1 class="sr-only">Поиск по Академии</h1>
         <div class="flex items-center gap-3">
-            <div class="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-[#E4E4E4] px-4" x-on:click.self="$refs.searchInput.focus()">
-                <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]" />
+            <div class="tris-mobile-search" x-on:click.self="$refs.searchInput.focus()">
+                <x-heroicon-o-magnifying-glass class="size-[18px] shrink-0 text-[#777777]" />
                 <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                     x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input.debounce.300ms="onQueryChange()"
                     x-on:keydown.enter.prevent="saveHistory(); $wire.$set('search', query); $el.blur()"
                     placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
                     aria-label="Глобальный поиск по Академии"
-                    class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] outline-none placeholder:text-[#777777] focus:ring-0 [&::-webkit-search-cancel-button]:hidden">
-                <button type="button" x-cloak x-show="query.length" x-on:click="clearQuery()" aria-label="Очистить поиск" class="grid size-7 shrink-0 place-items-center rounded-full text-[#777777]">
-                    <x-heroicon-o-x-mark class="size-5"/>
+                    >
+                <button type="button" x-cloak x-show="query.length" x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
+                    <x-heroicon-o-x-mark class="size-4"/>
                 </button>
             </div>
         </div>
 
-        <div x-show="!query.trim()" class="mt-auto grid gap-2 pt-6">
+        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
             @foreach($this->directoryCards as $item)
                 @php($isPeople = $item['title'] === 'Пользователи')
                 <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[20px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
