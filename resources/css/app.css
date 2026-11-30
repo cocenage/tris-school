@@ -218,6 +218,10 @@ p {
 .tris-mobile-search input::-webkit-search-decoration,
 .tris-mobile-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
+/* The keyboard must not push the search landing's bottom shortcuts upward. */
+.tris-app-shell[data-keyboard-open="true"] [data-global-search-shortcuts] { display: none !important; }
+
+
 
 /* Expand and collapse without jumping or clipping long request content. */
 .tris-mobile-card-panel {
