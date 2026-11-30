@@ -22,7 +22,9 @@ new class extends Component
     public $profileAvatar = null;
     public bool $profileEditOpen = false;
 public bool $profileRequired = false;
-    public ?string $profileName = null;
+    public ?string $profileFirstName = null;
+    public ?string $profileLastName = null;
+    public ?string $profileCity = null;
     public ?string $profileBirthday = null;
     public ?string $profileWorkStartedAt = null;
     public ?string $profileWorkStartedReason = null;
@@ -83,7 +85,19 @@ protected function isProfileComplete(): bool
     {
         $user = auth()->user();
 
-        $this->profileName = $user->name;
+        $registration = $user->registration_data ?? [];
+        $registeredFirst = trim((string) ($registration['first_name'] ?? ''));
+        $registeredLast = trim((string) ($registration['last_name'] ?? ''));
+        $currentName = trim((string) $user->name);
+        if ($registeredFirst !== '' && trim($registeredFirst.' '.$registeredLast) === $currentName) {
+            $this->profileFirstName = $registeredFirst;
+            $this->profileLastName = $registeredLast;
+        } else {
+            $parts = preg_split('/\s+/u', $currentName, 2, PREG_SPLIT_NO_EMPTY) ?: [];
+            $this->profileFirstName = $parts[0] ?? $user->telegram_first_name;
+            $this->profileLastName = $parts[1] ?? ($currentName === '' ? $user->telegram_last_name : null);
+        }
+        $this->profileCity = \App\Services\StaffDirectory::city($user);
         $this->profileBirthday = $user->birthday?->format('Y-m-d');
         $this->profileWorkStartedAt = $user->work_started_at?->format('Y-m-d');
         $this->profileWorkStartedReason = null;
@@ -95,8 +109,10 @@ protected function isProfileComplete(): bool
         $workStartedChanged = ($this->profileWorkStartedAt ?: null) !== auth()->user()->work_started_at?->toDateString();
         $this->validate([
             'profileAvatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=64,min_height=64,max_width=8192,max_height=8192'],
-            'profileName' => ['required', 'string', 'max:255'],
-            'profileBirthday' => ['required', 'date'],
+            'profileFirstName' => ['required', 'string', 'max:100'],
+            'profileLastName' => [auth()->user()->registration_submitted_at ? 'required' : 'nullable', 'string', 'max:100'],
+            'profileCity' => [auth()->user()->registration_submitted_at ? 'required' : 'nullable', 'string', 'max:120'],
+            'profileBirthday' => ['required', 'date_format:Y-m-d', 'before:today'],
             'profileWorkStartedAt' => ['required', 'date'],
             'profileWorkStartedReason' => $workStartedChanged
                 ? ['required', 'string', 'max:1000']
@@ -106,9 +122,14 @@ protected function isProfileComplete(): bool
             'profileAvatar.mimes' => 'Допустимые форматы: JPG, PNG, WEBP.',
             'profileAvatar.max' => 'Фото должно быть не больше 5 МБ.',
             'profileAvatar.dimensions' => 'Размер фото должен быть от 64 до 8192 пикселей по каждой стороне.',
-            'profileName.required' => 'Введите имя.',
-            'profileName.max' => 'Имя слишком длинное.',
-            'profileBirthday.date' => 'Некорректная дата рождения.',
+            'profileFirstName.required' => 'Введите имя.',
+            'profileFirstName.max' => 'Имя слишком длинное.',
+            'profileLastName.required' => 'Введите фамилию.',
+            'profileLastName.max' => 'Фамилия слишком длинная.',
+            'profileCity.required' => 'Укажите город проживания.',
+            'profileCity.max' => 'Название города слишком длинное.',
+            'profileBirthday.date_format' => 'Некорректная дата рождения.',
+            'profileBirthday.before' => 'Дата рождения должна быть раньше сегодняшнего дня.',
             'profileWorkStartedAt.date' => 'Некорректная дата начала работы.',
             'profileWorkStartedReason.required' => 'Укажите причину изменения даты начала работы.',
             'profileWorkStartedReason.max' => 'Причина не должна превышать 1000 символов.',
@@ -127,9 +148,18 @@ protected function isProfileComplete(): bool
 
         try {
             DB::transaction(function () use ($user, $calendarManagement, $workStartedChanged, $oldWorkStartedAt, $newWorkStartedAt, $newAvatar): void {
+            $registration = $user->registration_data ?? [];
+            $registration['first_name'] = trim((string) $this->profileFirstName);
+            $registration['last_name'] = trim((string) $this->profileLastName);
+            $registration['city'] = trim((string) $this->profileCity);
+            $registration['birthday'] = $this->profileBirthday;
+            $registration['work_started_at'] = $this->profileWorkStartedAt;
+
+            // Keep the role application and supervisor declaration untouched.
             $user->forceFill([
-                'name' => trim($this->profileName),
+                'name' => trim($registration['first_name'].' '.$registration['last_name']),
                 'birthday' => $this->profileBirthday ?: null,
+                'registration_data' => $registration,
             ]);
             if ($newAvatar) {
                 $user->profile_avatar_path = $newAvatar;
@@ -430,24 +460,14 @@ protected function isProfileComplete(): bool
                     @error('profileAvatar')<p class="mt-1 text-[12px] text-red-500">{{ $message }}</p>@enderror
                 </div>
             </div>
-            <div>
-                <label class="mb-[7px] block text-[14px] text-black/50">
-                    Имя
-                </label>
-
-                <input
-                    type="text"
-                    wire:model="profileName"
-                    class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]"
-                    placeholder="Ваше имя"
-                >
-
-                @error('profileName')
-                    <div class="mt-[6px] text-[13px] text-red-500">
-                        {{ $message }}
-                    </div>
-                @enderror
-            </div>
+            @foreach(['profileFirstName' => ['Имя', 'given-name', 100], 'profileLastName' => ['Фамилия', 'family-name', 100]] as $field => [$label, $autocomplete, $length])
+                <div>
+                    <label for="{{ $field }}" class="mb-[7px] block text-[14px] text-black/50">{{ $label }}</label>
+                    <input id="{{ $field }}" type="text" wire:model="{{ $field }}" autocomplete="{{ $autocomplete }}" maxlength="{{ $length }}"
+                        class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]" placeholder="{{ $label }}">
+                    @error($field)<div class="mt-[6px] text-[13px] text-red-500">{{ $message }}</div>@enderror
+                </div>
+            @endforeach
 
             <div>
                 <label class="mb-[7px] block text-[14px] text-black/50">
@@ -465,6 +485,13 @@ protected function isProfileComplete(): bool
                         {{ $message }}
                     </div>
                 @enderror
+            </div>
+
+            <div>
+                <label for="profileCity" class="mb-[7px] block text-[14px] text-black/50">Город проживания</label>
+                <input id="profileCity" type="text" wire:model="profileCity" maxlength="120" autocomplete="address-level2"
+                    class="h-[54px] w-full rounded-[22px] border border-[#E7E7E7] bg-[#F8F8F8] px-[16px] text-[16px] outline-none focus:border-[#213259]" placeholder="Например, Milano">
+                @error('profileCity')<div class="mt-[6px] text-[13px] text-red-500">{{ $message }}</div>@enderror
             </div>
 
             <div>
@@ -503,6 +530,30 @@ protected function isProfileComplete(): bool
                     @enderror
                 </div>
             @endif
+        </div>
+
+        @php
+            $account = auth()->user();
+            $profileInfo = [
+                'Должность' => \App\Services\StaffDirectory::roleLabel($account->role),
+                'Супервайзер (по анкете)' => data_get($account->registration_data, 'supervisor'),
+                'Telegram' => $account->telegram_username ? '@'.ltrim($account->telegram_username, '@') : null,
+                'TRIS ID' => $account->tris_id,
+            ];
+        @endphp
+        <div class="mt-5 space-y-2">
+            <p class="px-1 text-[13px] font-medium text-[#777777]">Данные аккаунта</p>
+            <div class="divide-y divide-[#E7E7E7] rounded-[22px] bg-[#F8F8F8] px-4">
+                @foreach($profileInfo as $label => $value)
+                    @if(filled($value))
+                        <div class="flex min-h-12 items-center justify-between gap-3 py-3 text-[14px]">
+                            <span class="text-[#777777]">{{ $label }}</span>
+                            <span class="min-w-0 break-all text-right font-medium">{{ $value }}</span>
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+            <p class="px-1 text-[12px] leading-4 text-[#777777]">Должность и рабочее назначение меняет администратор. Имя пользователя Telegram обновляется при авторизации.</p>
         </div>
 
         <div class="mt-[20px] grid {{ $profileRequired ? 'grid-cols-1' : 'grid-cols-2' }} gap-[10px]">
