@@ -11,7 +11,7 @@
 <section
     x-data="{
         toc: [], active: '', compact: false, readerRoot: null, scrollRoot: null, onScroll: null, frame: 0, jumpFrame: 0,
-        searchOpen: false, query: '', searchBlocks: [],
+        query: '', searchBlocks: [],
         normalize(value) { return String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim(); },
         get matches() {
             const needle = this.normalize(this.query);
@@ -93,11 +93,7 @@
             // Native dialog close restores focus first; start scrolling on the next paint.
             this.jumpFrame = requestAnimationFrame(jump);
         },
-        showSearch() {
-            this.searchOpen = true;
-            this.$nextTick(() => this.$refs.searchInput?.focus({preventScroll:true}));
-        },
-        resetMenu() { this.searchOpen = false; this.query = ''; }
+        resetSearch() { this.query = ''; }
     }"
     :data-compact="compact ? 'true' : 'false'"
     class="instruction-reader"
@@ -345,31 +341,26 @@
             </template>
         </div>
     </x-mobile.bottom-sheet>
-    <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" data-article-sheet data-sheet-native-scroll x-on:close="resetMenu()">
-        <div x-show="!searchOpen" class="article-sheet-list">
-            <button type="button" class="article-sheet-row" @click="showSearch()"><x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/> Поиск по статье</button>
+    <x-mobile.bottom-sheet title="Поиск по статье" ref="articleSearch" :compact-typography="true" data-article-sheet data-sheet-native-scroll x-on:close="resetSearch()">
+        <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
+            <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/>
+            <input x-ref="searchInput" data-article-search x-model="query" type="search" autofocus maxlength="160" placeholder="Найти в статье" aria-label="Найти в статье" class="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none" />
+            <button type="button" x-show="query.length" x-cloak @click="query = ''; $refs.searchInput.focus({preventScroll:true})" class="grid size-8 shrink-0 place-items-center rounded-full text-[#777777]" aria-label="Очистить поиск"><x-heroicon-o-x-mark class="size-4"/></button>
         </div>
-        <div x-show="searchOpen" x-cloak>
-            <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
-                <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/>
-                <input x-ref="searchInput" data-article-search x-model="query" type="search" maxlength="160" placeholder="Найти в статье" aria-label="Найти в статье" class="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none" />
-                <button type="button" @click="searchOpen = false; query = ''" class="min-h-11 text-sm text-[#777777]">Назад</button>
-            </div>
-            <p class="py-3 text-xs text-[#777777]" x-show="query.trim()" aria-live="polite" x-text="'Найдено фрагментов: ' + matches.length"></p>
-            <div class="article-sheet-list">
-                <template x-for="item in matches" :key="item.id">
-                    <button type="button" class="article-sheet-row flex-col items-start text-left" @click="goTo(item.id)">
-                        <span class="font-semibold" x-text="item.title"></span>
-                        <span class="text-sm text-[#666666]" x-text="item.excerpt"></span>
-                    </button>
-                </template>
-            </div>
+        <p class="py-3 text-xs text-[#777777]" x-show="query.trim()" aria-live="polite" x-text="matches.length ? 'Найдено фрагментов: ' + matches.length : 'Ничего не найдено'"></p>
+        <div class="article-sheet-list">
+            <template x-for="item in matches" :key="item.id">
+                <button type="button" class="article-sheet-row flex-col items-start text-left" @click="goTo(item.id)">
+                    <span class="font-semibold" x-text="item.title"></span>
+                    <span class="text-sm text-[#666666]" x-text="item.excerpt"></span>
+                </button>
+            </template>
         </div>
     </x-mobile.bottom-sheet>
     @unless(app()->environment('mobiledev'))
         <div class="mt-4 flex flex-wrap gap-3 text-sm text-[#777777]">
             <button type="button" x-show="toc.length" data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false">Содержание</button>
-            <button type="button" data-sheet-open="tris-sheet-articleMenu" aria-controls="tris-sheet-articleMenu" aria-expanded="false">Действия</button>
+            <button type="button" data-sheet-open="tris-sheet-articleSearch" aria-controls="tris-sheet-articleSearch" aria-expanded="false">Поиск по статье</button>
         </div>
     @endunless
 </section>
