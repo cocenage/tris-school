@@ -78,3 +78,25 @@ it('finds an article using existing search keywords and document content', funct
             ->assertOk()->assertSee('Очистка духовки');
     }
 });
+
+it('uses the shared media viewer for the cover and multiple article images without downloads', function (): void {
+    $this->article->update([
+        'cover_image' => 'instructions/cover.jpg',
+        'blocks' => [
+            ['type' => 'image', 'data' => ['image' => 'instructions/first.jpg', 'caption' => 'Первое фото']],
+            ['type' => 'image', 'data' => ['image' => 'instructions/second.jpg', 'caption' => 'Второе фото']],
+        ],
+    ]);
+
+    $this->get(route('page-home.instructions.single', 'oven'))
+        ->assertOk()
+        ->assertSee('data-media-group="instruction-'.$this->article->id.'"', false)
+        ->assertSee('data-media-title="Очистка духовки"', false)
+        ->assertSeeInOrder(['instructions/cover.jpg', 'instructions/first.jpg', 'instructions/second.jpg'], false)
+        ->assertSee('data-control-media', false)
+        ->assertSee('Фотографии инструкции')
+        ->assertSee('Предыдущее вложение')
+        ->assertSee('Следующее вложение')
+        ->assertDontSee('Попробуйте скачать оригинал.')
+        ->assertDontSee('Скачать');
+});
