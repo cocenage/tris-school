@@ -10,7 +10,7 @@
 <x-ui.protected-content>
 <section
     x-data="{
-        imageOpen: false, imageSrc: '', imageAlt: '', toc: [], active: '', tocOpen: false, scrollRoot: null, onScroll: null,
+        toc: [], active: '', tocOpen: false, scrollRoot: null, onScroll: null,
         init() {
             this.$nextTick(() => {
                 this.scrollRoot = this.$el.closest('main');
@@ -60,7 +60,7 @@
     @keydown.escape.window="tocOpen = false"
     class="instruction-reader"
 >
-    <article data-tris-doc-reader="{{ $instruction->id }}" class="article-page">
+    <article data-tris-doc-reader="{{ $instruction->id }}" class="article-page" x-data="controlMediaGallery" data-media-group="instruction-{{ $instruction->id }}" data-media-title="{{ $instruction->title }}">
         <header>
             @if ($instruction->instruction_category_id && $instruction->category)
                 <p class="mb-2 text-[13px] text-[#858585]">{{ $instruction->category->parent?->title ? $instruction->category->parent->title.' / ' : '' }}{{ $instruction->category->title }}</p>
@@ -92,7 +92,8 @@
                     <button
                         type="button"
                         class="article-cover-button"
-                        @click="imageOpen = true; imageSrc = @js($coverUrl); imageAlt = @js($instruction->title)"
+                        data-control-media data-kind="image" data-url="{{ $coverUrl }}" data-caption="{{ $instruction->title }}"
+                        @click="open($el)" aria-label="Открыть обложку"
                     >
                         <img src="{{ $coverUrl }}" alt="{{ $instruction->title }}">
                     </button>
@@ -246,7 +247,8 @@
                             <button
                                 type="button"
                                 class="article-image-frame"
-                                @click="imageOpen = true; imageSrc = @js($imageUrl); imageAlt = @js($data['caption'] ?? $instruction->title)"
+                                data-control-media data-kind="image" data-url="{{ $imageUrl }}" data-caption="{{ $data['caption'] ?? '' }}"
+                                @click="open($el)" aria-label="Открыть изображение"
                             >
                                 <img
                                     src="{{ $imageUrl }}"
@@ -300,31 +302,8 @@
                 <p>Контент появится после заполнения в админке.</p>
             @endforelse
         </div>
+        <x-mobile.media-viewer label="Фотографии инструкции" :download="false" />
     </article>
-
-    {{-- модалка картинки --}}
-    <div
-        x-show="imageOpen"
-        x-transition.opacity
-        x-cloak
-        class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
-        @click.self="imageOpen = false"
-        @keydown.escape.window="imageOpen = false"
-    >
-        <button
-            type="button"
-            class="absolute right-4 top-4 z-10 rounded-full bg-white px-4 py-2 text-[14px]  text-[#061126]"
-            @click="imageOpen = false"
-        >
-            Закрыть
-        </button>
-
-        <img
-            :src="imageSrc"
-            :alt="imageAlt"
-            class="max-h-[86vh] max-w-full rounded-[18px] bg-white object-contain"
-        >
-    </div>
 </section>
 </x-ui.protected-content>
 <style>
