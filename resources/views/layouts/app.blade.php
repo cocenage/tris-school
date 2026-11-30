@@ -133,18 +133,18 @@
                 $dockRoot = $dockCategory?->parent_id ? $dockCategory->parent : $dockCategory;
                 $articleBack = $dockRoot ? route('page-home.instructions.category', $dockRoot->slug) : route('page-home.instructions');
             @endphp
-            <x-mobile.page-action-bar :back="$articleBack">
+            <x-mobile.page-action-bar :back="$articleBack" class="tris-article-actions">
                 <button type="button" class="tris-action-back" data-article-contents-button aria-label="Содержание" title="Содержание"
                     data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false" aria-haspopup="dialog">
                     <x-heroicon-o-list-bullet class="size-5" />
                 </button>
                 @if($dockInstruction && !$previewRoleLabel)
-                    <button type="button" class="tris-action-back" data-bookmark-key="tris-article-bookmark:{{ auth()->id() }}:{{ $dockInstruction->id }}"
-                        x-data="{ saved: false, init() { try { this.saved = localStorage.getItem(this.$el.dataset.bookmarkKey) === '1' } catch (_) {} },
-                            toggle() { try { const key = this.$el.dataset.bookmarkKey; if (this.saved) localStorage.removeItem(key); else localStorage.setItem(key, '1'); this.saved = !this.saved } catch (_) {} } }"
-                        @click="toggle()" :aria-pressed="saved.toString()" :aria-label="saved ? 'Убрать закладку' : 'Добавить закладку'" :title="saved ? 'Убрать закладку' : 'Добавить закладку'">
-                        <span x-show="!saved"><x-heroicon-o-bookmark class="size-5" /></span>
-                        <span x-show="saved" x-cloak><x-heroicon-s-bookmark class="size-5" /></span>
+                    @php($articleSaved = \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->where('instruction_id', $dockInstruction->id)->exists())
+                    <button type="button" class="tris-action-back tris-article-bookmark" data-favorite-url="{{ route('page-home.instructions.favorite', $dockInstruction->slug) }}"
+                        data-saved="{{ $articleSaved ? 'true' : 'false' }}" aria-pressed="{{ $articleSaved ? 'true' : 'false' }}"
+                        aria-label="{{ $articleSaved ? 'Убрать из избранного' : 'В избранное' }}" title="{{ $articleSaved ? 'Убрать из избранного' : 'В избранное' }}">
+                        <span data-favorite-empty><x-heroicon-o-bookmark class="size-5" /></span>
+                        <span data-favorite-filled><x-heroicon-s-bookmark class="size-5" /></span>
                     </button>
                 @endif
                 <button type="button" class="tris-action-back" data-sheet-open="tris-sheet-articleMenu" aria-controls="tris-sheet-articleMenu" aria-expanded="false" aria-haspopup="dialog" aria-label="Действия со статьёй" title="Действия со статьёй">
