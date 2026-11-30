@@ -97,11 +97,11 @@
         </header>
 
         @if($previewRoleLabel)
-            <div class="flex shrink-0 items-center justify-between gap-3 border-y border-[#E7EBF2] bg-[#F4F7FB] px-4 py-2 text-sm text-[#213259]" role="status">
-                <span class="min-w-0 truncate font-medium">Предпросмотр: {{ $previewRoleLabel }}</span>
+            <div class="flex shrink-0 items-center justify-between gap-2 bg-[#F1EEEB] px-5 py-2 text-[12px] text-[#2A1F1A]" role="status">
+                <span class="flex min-w-0 items-center gap-1.5 font-medium"><x-heroicon-o-eye class="size-4 shrink-0" /><span class="truncate">Предпросмотр: {{ $previewRoleLabel }}</span></span>
                 <form method="POST" action="{{ route('role-preview.clear') }}" class="shrink-0">
                     @csrf
-                    <button type="submit" class="rounded-full px-3 py-1 font-semibold underline underline-offset-2">Выйти из предпросмотра</button>
+                    <button type="submit" class="min-h-9 rounded-full bg-white px-3 py-1 font-semibold">Выйти из предпросмотра</button>
                 </form>
             </div>
         @endif

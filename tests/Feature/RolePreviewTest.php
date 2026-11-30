@@ -380,7 +380,7 @@ it('changes the visible profile interface during preview without changing the re
     app(RolePreviewContext::class)->start('cleaner');
 
     Livewire::test('page-profile')
-        ->assertSee('Мои контроли')
+        ->assertSee('Качество работы')
         ->assertDontSee('Администрирование');
 
     expect($this->admin->fresh()->role)->toBe('admin')
@@ -553,16 +553,16 @@ it('shows profile links by actual access and excludes finance calendar events fo
 
     Livewire::actingAs($this->supervisor)
         ->test('page-profile')
-        ->assertSee('Мой календарь')
-        ->assertSee('Все контроли')
-        ->assertSee('Рабочий календарь')
+        ->assertDontSee('Мой календарь')
+        ->assertDontSee('Все контроли')
+        ->assertDontSee('Рабочий календарь')
         ->assertSee('Панель супервайзера')
         ->assertSee('/admin/supervisor')
         ->assertDontSee('/admin/finance');
 
     Livewire::actingAs($this->cleaner)
         ->test('page-profile')
-        ->assertSee('Мой календарь')
+        ->assertDontSee('Мой календарь')
         ->assertDontSee('Все контроли')
         ->assertDontSee('Рабочий календарь')
         ->assertDontSee('Панель супервайзера')
@@ -570,8 +570,8 @@ it('shows profile links by actual access and excludes finance calendar events fo
 
     Livewire::actingAs($this->admin)
         ->test('page-profile')
-        ->assertSee('Все контроли')
-        ->assertSee('Рабочий календарь')
+        ->assertDontSee('Все контроли')
+        ->assertDontSee('Рабочий календарь')
         ->assertDontSee('/admin/finance');
 
     DB::table('user_calendar_type_accesses')->where('user_id', $this->supervisor->id)->where('type', 'workflow')->delete();

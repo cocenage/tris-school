@@ -15,6 +15,9 @@ new class extends Component
     {
         $this->employeeId = $employee->id;
         $this->employee;
+        if ($this->employeeId === (int) auth()->id()) {
+            $this->redirectRoute('page-profile', navigate: true);
+        }
     }
 
     #[Computed]
@@ -37,7 +40,7 @@ new class extends Component
     <x-mobile.page-header title="Профиль" class="mb-5" />
     <x-mobile.profile-identity :employee="$employee" :status="$summary['status']" />
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
-        <x-mobile.profile-quality :summary="$summary" :staff="$staff" :history="$staff ? route('page-profile.employee-history', $employee) : ''" antigoccia-history="" />
+        <x-mobile.profile-quality :summary="$summary" :employee-id="$employee->id" :staff="$staff" />
     </div>
     <div id="profile-panel-1" role="tabpanel" aria-labelledby="profile-tab-1" x-show="profileTab === 1" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
         <x-mobile.profile-growth :summary="$summary" />

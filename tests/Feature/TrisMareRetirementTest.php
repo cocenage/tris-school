@@ -98,7 +98,7 @@ afterEach(function () {
 it('does not render the retired TRIS Mare panel on the client profile', function () {
     Livewire::actingAs($this->user)
         ->test('page-profile')
-        ->assertSee('Рабочие инструменты')
+        ->assertDontSee('Рабочие инструменты')
         ->assertSee('Качество')
         ->assertSee('Развитие')
         ->assertSee('Данные')

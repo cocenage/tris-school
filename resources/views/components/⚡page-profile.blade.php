@@ -285,27 +285,17 @@ $this->profileRequired = false;
     $preview = $rolePreview->isActive();
     $summary = app(\App\Services\MobileProfileSummary::class)->forEmployee($user);
     $staff = EmployeeProfileStatistics::canView($user);
-    $canSeeGeneralCalendar = !$preview && app(SupervisorPanelAccess::class)->hasGeneralCalendarAccess($user);
-    $canSeeStaffHistory = !$preview && $user->canViewAllStaffActivity();
     $canSeeSupervisorPanel = !$preview && $user->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
 @endphp
 
 <div x-data="{ profileTab: 0, profileSheetOpen: @entangle('profileEditOpen').live }"
     x-on:open-profile-edit.window="$wire.openProfileEdit()"
     class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
-    <div class="mb-5 flex items-center justify-between gap-3">
-        <x-mobile.page-header title="Профиль" />
-        @unless($preview)
-            <button type="button" wire:click="openProfileEdit" aria-label="Настройки профиля" class="tris-mobile-press grid size-11 shrink-0 place-items-center rounded-full bg-white text-[#555555]"><x-heroicon-o-cog-6-tooth class="size-6" /></button>
-        @endunless
-    </div>
+    <x-mobile.page-header title="Профиль" class="mb-5" />
     <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" />
 
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
-        <x-mobile.profile-quality :summary="$summary" :antigoccia-history="$staff ? route('antigoccia.index') : ''" :staff="$staff" :history="$staff ? route('page-profile.checks') : ''" />
-        @if($canSeeStaffHistory)
-            <div class="mt-3 rounded-[24px] bg-white px-4"><x-mobile.profile-link :href="route('page-profile.all-checks')" icon="clipboard-document-check" label="Все контроли" /></div>
-        @endif
+        <x-mobile.profile-quality :summary="$summary" :employee-id="$user->id" :staff="$staff" />
     </div>
 
     <div id="profile-panel-1" role="tabpanel" aria-labelledby="profile-tab-1" x-show="profileTab === 1" style="display:none" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
@@ -323,29 +313,9 @@ $this->profileRequired = false;
             </div>
         @endunless
 
-        <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Рабочие инструменты</h2>
-        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-            <x-mobile.profile-link :href="route('page-applications')" icon="clipboard-document-list" label="Мои заявки" :badge="$preview ? '' : ($this->applicationsBadge ?? '')" />
-            <x-mobile.profile-link :href="route('page-apartments')" icon="home-modern" label="Квартиры" />
-            @if(in_array($effectiveUiRole, ['cleaner','supervisor'], true))
-                <x-mobile.profile-link :href="route('page-profile.calendar')" icon="calendar-days" label="Мой календарь" />
-            @endif
-            @if(!$preview)
-                @can('view-employee-calendars')
-                    <x-mobile.profile-link :href="route('page-profile.employee-calendars')" icon="calendar-days" label="Календари сотрудников" />
-                @endcan
-            @endif
-            @if($canSeeGeneralCalendar)
-                <x-mobile.profile-link :href="route('page-tasks.calendar')" icon="calendar" label="Рабочий календарь" />
-            @endif
-        </div>
-
-        @if($canSeeStaffHistory || (!$preview && $user->isAdmin()) || $canSeeSupervisorPanel)
+        @if((!$preview && $user->isAdmin()) || $canSeeSupervisorPanel)
             <h2 class="px-1 pt-2 text-[13px] text-[#777777]">Администрирование</h2>
             <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-                @if($canSeeStaffHistory)
-                    <x-mobile.profile-link :href="route('page-users')" icon="users" label="Пользователи" />
-                @endif
                 @if(!$preview && $user->isAdmin())
                     <x-mobile.profile-link href="/admin" icon="cog-6-tooth" label="Админ-панель" :navigate="false" />
                 @endif
@@ -355,20 +325,13 @@ $this->profileRequired = false;
             </div>
         @endif
         @if($user->isAdmin())
-        <section class="mb-3 rounded-[24px] bg-white p-4">
-            <h2 class="text-[16px] font-semibold text-[#213259]">Режим просмотра</h2>
-            <p class="mt-1 text-[13px] leading-[1.4] text-black/55">Показывает клиентский интерфейс выбранной роли. Данные и права администратора не меняются.</p>
-            <form method="POST" action="{{ route('role-preview.store') }}" class="mt-3 flex items-center gap-2">
-                @csrf
-                <label for="ui-role-preview" class="sr-only">Роль для предпросмотра</label>
-                <select id="ui-role-preview" name="role" class="min-w-0 flex-1 rounded-xl border border-[#D8DEE8] bg-white px-3 py-2 text-[14px] text-[#213259]">
-                    <option value="admin" @selected($rolePreview->effectiveUiRole() === 'admin')>Администратор</option>
-                    <option value="supervisor" @selected($rolePreview->effectiveUiRole() === 'supervisor')>Супервайзер</option>
-                    <option value="cleaner" @selected($rolePreview->effectiveUiRole() === 'cleaner')>Клинер</option>
-                </select>
-                <button type="submit" class="shrink-0 rounded-xl bg-[#213259] px-4 py-2 text-[14px] font-semibold text-white">Показать</button>
-            </form>
-        </section>
+            <div class="rounded-[24px] bg-white px-4">
+                <button type="button" data-sheet-open="tris-sheet-profileRole" onclick="document.getElementById('tris-sheet-profileRole').showModal()" aria-haspopup="dialog" aria-controls="tris-sheet-profileRole" class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+                    <x-heroicon-o-eye class="size-5 shrink-0 text-[#777777]" />
+                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Режим просмотра</span><span class="mt-1 block text-[12px] text-[#777777]">{{ \App\Services\StaffDirectory::roleLabel($effectiveUiRole) }}</span></span>
+                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
+                </button>
+            </div>
         @endif
 
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
@@ -379,6 +342,22 @@ $this->profileRequired = false;
             </form>
         </div>
     </div>
+
+@if($user->isAdmin())
+    <x-mobile.bottom-sheet title="Режим просмотра" ref="profileRole" wire:ignore.self>
+        <p class="mb-4 text-[13px] leading-5 text-[#777777]">Посмотрите интерфейс другой роли. Реальные данные и рабочие действия в предпросмотре защищены.</p>
+        <form method="POST" action="{{ route('role-preview.store') }}" class="space-y-2">
+            @csrf
+            @foreach(['admin' => ['Администратор', 'Обычный режим', 'shield-check'], 'supervisor' => ['Супервайзер', 'Предпросмотр интерфейса', 'users'], 'cleaner' => ['Клинер', 'Предпросмотр интерфейса', 'user']] as $role => [$label, $description, $icon])
+                <button type="submit" name="role" value="{{ $role }}" @class(['tris-mobile-press flex min-h-[68px] w-full items-center gap-3 rounded-[20px] px-3 py-3 text-left', 'bg-[#F1EEEB]' => $effectiveUiRole === $role, 'bg-[#F5F5F5]' => $effectiveUiRole !== $role])>
+                    <span class="grid size-10 shrink-0 place-items-center rounded-full bg-white"><x-dynamic-component :component="'heroicon-o-'.$icon" class="size-5 text-[#2A1F1A]" /></span>
+                    <span class="flex-1"><span class="block text-[15px] font-semibold">{{ $label }}</span><span class="mt-1 block text-[12px] text-[#777777]">{{ $description }}</span></span>
+                    @if($effectiveUiRole === $role)<x-heroicon-s-check-circle class="size-6 shrink-0 text-[#2A1F1A]" />@else<x-heroicon-o-chevron-right class="size-4 text-[#999999]" />@endif
+                </button>
+            @endforeach
+        </form>
+    </x-mobile.bottom-sheet>
+@endif
 
 <x-ui.bottom-sheet x-model="profileSheetOpen">
     <form wire:submit="saveProfile" class="p-[20px]">

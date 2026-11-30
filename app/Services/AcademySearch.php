@@ -190,7 +190,7 @@ final class AcademySearch
             if ($user->canViewAllStaffActivity()) {
                 $employees = $this->visibleEmployees($user)->orderBy('name')->get(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'])
                     ->filter(fn ($u) => $matches($u->name));
-                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, StaffDirectory::roleLabel($u->role), 'page-users.show', [$u], 'user-circle', ['image' => $u->avatar_url])));
+                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, StaffDirectory::roleLabel($u->role), $u->id === $user->id ? 'page-profile' : 'page-users.show', $u->id === $user->id ? [] : [$u], 'user-circle', ['image' => $u->avatar_url])));
             }
         }
 

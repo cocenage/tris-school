@@ -18,6 +18,7 @@ new class extends Component
     #[Url] public string $apartment = '';
     #[Url] public string $author = '';
     #[Url] public string $employee = '';
+    #[Url] public string $employeeId = '';
 
     public function boot(): void
     {
@@ -27,7 +28,10 @@ new class extends Component
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee'], true)) {
+        if ($property === 'employee') {
+            $this->employeeId = '';
+        }
+        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId'], true)) {
             $this->resetPage();
         }
     }
@@ -39,12 +43,13 @@ new class extends Component
             'zone' => $this->zone !== 'all' ? $this->zone : '', 'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
             'employee' => auth()->user()->canViewAllStaffActivity() ? $this->employee : '',
+            'employeeId' => auth()->user()->canViewAllStaffActivity() && ctype_digit($this->employeeId) ? $this->employeeId : '',
         ], fn ($value) => $value !== '');
     }
 
     public function resetFilters(): void
     {
-        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee');
+        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId');
         $this->resetPage();
     }
 
@@ -67,6 +72,7 @@ new class extends Component
     $items = $this->items;
     $manager = auth()->user()->canViewAllStaffActivity();
     $filters = $this->filters();
+    $selectedEmployee = $manager && filled($filters['employeeId'] ?? null) ? \App\Models\User::query()->find((int) $filters['employeeId']) : null;
     $filterCount = count(array_diff_key($filters, array_flip(['search', 'type'])));
     $listState = $filters + ($items->currentPage() > 1 ? ['page' => $items->currentPage()] : []);
     $controlRoute = config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus';
@@ -80,6 +86,13 @@ new class extends Component
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
 
+    @if($manager && filled($filters['employeeId'] ?? null))
+        <div class="-mt-3 mb-4 flex">
+            <button type="button" wire:click="$set('employeeId','')" class="tris-mobile-press flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 text-[13px] text-[#2A1F1A]" aria-label="Снять фильтр сотрудника">
+                <x-heroicon-o-user-circle class="size-4 shrink-0" /><span class="truncate">{{ $selectedEmployee?->name ?? 'Сотрудник #'.$filters['employeeId'] }}</span><x-heroicon-o-x-mark class="size-4 shrink-0 text-[#777777]" />
+            </button>
+        </div>
+    @endif
     <div wire:key="checks-tab-{{ $type }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($items as $item)
             <x-controls.history-card wire:key="check-{{ $item->history_type }}-{{ $item->id }}" :record="$item" :list-state="$listState" />
@@ -136,6 +149,12 @@ new class extends Component
                 <x-mobile.segmented-tabs :options="['all'=>'Все', 'green'=>'GREEN', 'yellow'=>'YELLOW']" :selected="$zone" model="zone" label="Результат контроля" />
                 @if($zone !== 'all')<p class="mt-2 text-xs text-[#777777]">Только контроли качества с выбранным результатом.</p>@endif
             </div>
+            @if($manager && filled($filters['employeeId'] ?? null))
+                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F5F5F5] p-3 text-sm">
+                    <span class="min-w-0 break-words">Сотрудник: {{ $selectedEmployee?->name ?? '#'.$filters['employeeId'] }}</span>
+                    <button type="button" wire:click="$set('employeeId','')" class="shrink-0 text-[#777777]" aria-label="Снять фильтр сотрудника"><x-heroicon-o-x-mark class="size-5" /></button>
+                </div>
+            @endif
             @foreach(['apartment' => 'Квартира', 'author' => 'Кто проверил / заполнил'] + ($manager ? ['employee' => 'Кого проверили'] : []) as $field => $label)
                 <label class="block text-sm text-[#777777]">{{ $label }}
                     <input type="search" wire:model.live.debounce.250ms="{{ $field }}" maxlength="160" placeholder="Все" class="mt-2 h-11 w-full rounded-xl border-0 bg-[#F5F5F5] px-3 text-sm text-[#171717]" />

@@ -31,6 +31,8 @@ class UnifiedChecksHistory
                 ->selectRaw('? as item_type, r.id, '.$date.' as sort_date', [$kind]);
             if (! $actor->canViewAllStaffActivity()) {
                 $q->where('r.'.$subject, $actor->id);
+            } elseif (ctype_digit((string) ($filters['employeeId'] ?? ''))) {
+                $q->where('r.'.$subject, (int) $filters['employeeId']);
             }
 
             $type = $filters['type'] ?? 'all';

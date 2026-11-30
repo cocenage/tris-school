@@ -124,7 +124,7 @@ new class extends Component
     <div wire:key="users-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $employee)
             @php($city = StaffDirectory::city($employee))
-            <a wire:key="user-{{ $employee->id }}" href="{{ route('page-users.show', $employee) }}" wire:navigate
+            <a wire:key="user-{{ $employee->id }}" href="{{ $employee->id === (int) auth()->id() ? route('page-profile') : route('page-users.show', $employee) }}" wire:navigate
                 class="tris-mobile-card-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
                 <x-mobile.user-avatar :employee="$employee" :status="$statuses->get($employee->id, 'unknown')" />
                 <span class="min-w-0 flex-1">
