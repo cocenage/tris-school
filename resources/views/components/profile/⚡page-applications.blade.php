@@ -448,7 +448,7 @@ new class extends Component
     @endphp
     <x-mobile.page-header title="Заявки" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
-        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск" />
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные '.$activeCount, 'completed' => 'Завершённые']"

@@ -114,7 +114,7 @@ new class extends Component
     @endphp
     <x-mobile.page-header title="Контроли" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
-        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск" maxlength="160" />
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск контролей" maxlength="160" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-checkFilters" onclick="document.getElementById('tris-sheet-checkFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-checkFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры контролей" />
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
