@@ -183,7 +183,26 @@ new class extends Component {
         <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
                 @php($groups = $this->searchResponse['groups'])
-                @php($visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]))
+                @php
+                    $best = $expandedGroup === '' ? AcademySearch::bestMatch($groups, $search) : null;
+                    $visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]);
+                    if ($best) {
+                        $identity = fn ($row) => $row['url'].'#'.($row['anchor'] ?? '');
+                        foreach ($visibleGroups as $key => &$resultGroup) {
+                            $before = count($resultGroup['items']);
+                            $resultGroup['items'] = array_values(array_filter($resultGroup['items'], fn ($row) => $identity($row) !== $identity($best['item'])));
+                            $resultGroup['total'] -= $before - count($resultGroup['items']);
+                        }
+                        unset($resultGroup);
+                        $visibleGroups = array_filter($visibleGroups, fn ($resultGroup) => $resultGroup['items'] !== []);
+                    }
+                @endphp
+                @if($best)
+                    <section class="space-y-2" wire:key="global-best">
+                        <h2 class="text-[13px] font-medium text-[#777777]">Лучшее совпадение</h2>
+                        <x-mobile.search-result :item="$best['item']" :group="$best['group']" :query="$search" class="rounded-[22px] bg-white"/>
+                    </section>
+                @endif
                 @if($expandedGroup !== '')
                     <button type="button" x-on:click="runSearch()" class="tris-mobile-press flex items-center gap-2 text-[14px] font-medium">
                         <x-heroicon-o-arrow-left class="size-4"/> Все категории
@@ -209,11 +228,13 @@ new class extends Component {
                         @endif
                     </section>
                 @empty
+                    @unless($best)
                     <div class="flex flex-col items-center gap-3 py-12 text-center">
                         <x-heroicon-o-magnifying-glass class="size-9 text-[#AAAAAA]"/>
                         <p class="text-[18px] font-semibold">Ничего не нашли</p>
                         <p class="max-w-[240px] text-[14px] text-[#858585]">Попробуйте изменить запрос.</p>
                     </div>
+                    @endunless
                 @endforelse
             @endif
         </div>
