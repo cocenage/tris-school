@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use App\Services\UserApplicationBadgeService;
 use App\Services\EmployeeProfileStatistics;
 use App\Models\CalendarEvent;
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\DB;
 
 new class extends Component
 {
+    use WithFileUploads;
+
+    public $profileAvatar = null;
     public bool $profileEditOpen = false;
 public bool $profileRequired = false;
     public ?string $profileName = null;
@@ -68,6 +72,8 @@ protected function isProfileComplete(): bool
 
     public function openProfileEdit(): void
     {
+        $this->reset('profileAvatar');
+        $this->resetValidation();
         $this->fillProfileForm();
 
         $this->profileEditOpen = true;
@@ -85,8 +91,10 @@ protected function isProfileComplete(): bool
 
     public function saveProfile(EmployeeWorkCalendarManagementService $calendarManagement): void
     {
+        abort_unless(auth()->user()?->isApproved() && ! app(RolePreviewContext::class)->isActive(), 403);
         $workStartedChanged = ($this->profileWorkStartedAt ?: null) !== auth()->user()->work_started_at?->toDateString();
         $this->validate([
+            'profileAvatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=64,min_height=64,max_width=8192,max_height=8192'],
             'profileName' => ['required', 'string', 'max:255'],
             'profileBirthday' => ['required', 'date'],
             'profileWorkStartedAt' => ['required', 'date'],
@@ -94,6 +102,10 @@ protected function isProfileComplete(): bool
                 ? ['required', 'string', 'max:1000']
                 : ['nullable', 'string', 'max:1000'],
         ], [
+            'profileAvatar.image' => 'Выберите фотографию.',
+            'profileAvatar.mimes' => 'Допустимые форматы: JPG, PNG, WEBP.',
+            'profileAvatar.max' => 'Фото должно быть не больше 5 МБ.',
+            'profileAvatar.dimensions' => 'Размер фото должен быть от 64 до 8192 пикселей по каждой стороне.',
             'profileName.required' => 'Введите имя.',
             'profileName.max' => 'Имя слишком длинное.',
             'profileBirthday.date' => 'Некорректная дата рождения.',
@@ -106,11 +118,23 @@ protected function isProfileComplete(): bool
         $oldWorkStartedAt = $user->work_started_at;
         $newWorkStartedAt = Carbon::parse($this->profileWorkStartedAt, config('app.timezone', 'Europe/Rome'));
 
-        DB::transaction(function () use ($user, $calendarManagement, $workStartedChanged, $oldWorkStartedAt, $newWorkStartedAt): void {
+        $oldAvatar = $user->profile_avatar_path;
+        $newAvatar = $this->profileAvatar ? $this->profileAvatar->store('profile-avatars/'.$user->id, 'public') : null;
+        if ($this->profileAvatar && ! $newAvatar) {
+            $this->addError('profileAvatar', 'Не удалось сохранить фото. Попробуйте ещё раз.');
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($user, $calendarManagement, $workStartedChanged, $oldWorkStartedAt, $newWorkStartedAt, $newAvatar): void {
             $user->forceFill([
                 'name' => trim($this->profileName),
                 'birthday' => $this->profileBirthday ?: null,
-            ])->save();
+            ]);
+            if ($newAvatar) {
+                $user->profile_avatar_path = $newAvatar;
+            }
+            $user->save();
 
             if ($workStartedChanged) {
                 $calendarManagement->recordProfileStartDateChange(
@@ -121,9 +145,17 @@ protected function isProfileComplete(): bool
                     (string) $this->profileWorkStartedReason,
                 );
             }
-        });
+            });
+        } catch (\Throwable $e) {
+            if ($newAvatar) Storage::disk('public')->delete($newAvatar);
+            throw $e;
+        }
+        if ($newAvatar && $oldAvatar && str_starts_with($oldAvatar, 'profile-avatars/'.$user->id.'/')) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+        $this->reset('profileAvatar');
 
-$this->profileRequired = false;
+        $this->profileRequired = false;
         $this->profileEditOpen = false;
 
         $this->toast(
@@ -376,11 +408,27 @@ $this->profileRequired = false;
             </h2>
 
             <p class="mt-[8px] text-[14px] leading-[1.4] text-black/50">
-                Измените имя, дату рождения и дату начала работы
+                Измените фото и личные данные
             </p>
         </div>
 
         <div class="space-y-[12px]">
+            <div class="flex items-center gap-4 rounded-[24px] bg-[#F5F5F5] p-4">
+                @if($profileAvatar && in_array($profileAvatar->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true))
+                    <img src="{{ $profileAvatar->temporaryUrl() }}" alt="Новое фото" class="size-[72px] shrink-0 rounded-full object-cover" />
+                @else
+                    <x-mobile.user-avatar :employee="auth()->user()" size="lg" />
+                @endif
+                <div class="min-w-0 flex-1">
+                    <label class="tris-mobile-press inline-flex min-h-10 cursor-pointer items-center rounded-full bg-white px-4 text-[14px] font-medium text-[#2A1F1A]">
+                        {{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}
+                        <input type="file" wire:model="profileAvatar" accept="image/jpeg,image/png,image/webp" class="sr-only" />
+                    </label>
+                    <p class="mt-2 text-[12px] text-[#777777]">Необязательно · до 5 МБ</p>
+                    <p wire:loading wire:target="profileAvatar" class="mt-1 text-[12px] text-[#777777]">Загружаем фото…</p>
+                    @error('profileAvatar')<p class="mt-1 text-[12px] text-red-500">{{ $message }}</p>@enderror
+                </div>
+            </div>
             <div>
                 <label class="mb-[7px] block text-[14px] text-black/50">
                     Имя
@@ -471,7 +519,7 @@ $this->profileRequired = false;
                 type="submit"
                 variant="primary"
                 wire:loading.attr="disabled"
-                wire:target="saveProfile"
+                wire:target="saveProfile,profileAvatar"
             >
                 <span wire:loading.remove wire:target="saveProfile">
                     Сохранить

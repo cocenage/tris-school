@@ -22,7 +22,8 @@ final class MobileProfileSummary
         }
         $preview = app(RolePreviewContext::class)->isActive();
         $today = CarbonImmutable::now('Europe/Rome')->startOfDay();
-        $from = $today->subDays(29)->toDateString();
+        $monthStart = $today->startOfMonth();
+        $from = $monthStart->toDateString();
         $through = $today->toDateString();
         $manager = in_array($employee->role, ['supervisor', 'admin'], true);
         $staff = ! $preview && in_array($employee->role, ['cleaner', 'supervisor', 'admin'], true);
@@ -33,7 +34,7 @@ final class MobileProfileSummary
         $antigocciaCount = null;
         $lastControl = null;
         $checkedEmployees = null;
-        $activity = array_fill(0, 10, 0);
+        $activity = array_fill(0, (int) ceil($today->day / 3), 0);
         $activeDays = null;
 
         if ($staff && in_array('control_responses', $tables, true)) {
@@ -50,7 +51,7 @@ final class MobileProfileSummary
                 $activeDays = $daily->count();
                 foreach ($daily as $day) {
                     $offset = (int) CarbonImmutable::parse($from, 'Europe/Rome')->diffInDays(CarbonImmutable::parse($day->activity_date, 'Europe/Rome'));
-                    if ($offset >= 0 && $offset < 30) {
+                    if ($offset >= 0 && $offset < $today->day) {
                         $activity[intdiv($offset, 3)] += (int) $day->total;
                     }
                 }
@@ -81,6 +82,7 @@ final class MobileProfileSummary
         return [
             'manager' => $manager,
             'available' => $staff,
+            'month_label' => $today->locale('ru')->translatedFormat('F'),
             'date_from' => $from,
             'date_to' => $through,
             'checked_employees' => $checkedEmployees,

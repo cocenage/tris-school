@@ -12,7 +12,7 @@
 @if($staff)
     <div class="mb-3 flex items-baseline justify-between gap-2">
         <h2 class="text-[20px] font-semibold tracking-[-0.025em]">Качество работы</h2>
-        <span class="shrink-0 text-[12px] text-[#777777]">За 30 дней</span>
+        <span class="shrink-0 text-[12px] text-[#777777]">За {{ $summary['month_label'] ?? \Carbon\CarbonImmutable::now('Europe/Rome')->locale('ru')->translatedFormat('F') }}</span>
     </div>
     <div class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] grid-rows-2 gap-3">
         <a href="{{ $checkUrl('control') }}" wire:navigate class="tris-mobile-card-press row-span-2 flex min-w-0 flex-col justify-between gap-4 rounded-[24px] bg-white p-4">
@@ -25,7 +25,7 @@
                             <span title="{{ $count }}" @class(['min-w-0 flex-1 rounded-[3px]', 'bg-[#2A1F1A]' => $count > 0, 'bg-[#E8E8E8]' => $count === 0]) style="height:{{ $count > 0 ? max(10, round(100 * $count / $peak)) : 10 }}%"></span>
                         @endforeach
                     </div>
-                    <div class="mt-1.5 flex justify-between gap-1 text-[10px] leading-4 text-[#999999]"><span>30 дней назад</span><span>Сегодня</span></div>
+                    <div class="mt-1.5 flex justify-between gap-1 text-[10px] leading-4 text-[#999999]"><span>Начало месяца</span><span>Сегодня</span></div>
                 </div>
             @else
                 <div class="flex gap-1" aria-label="Последние результаты контролей">

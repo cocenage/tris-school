@@ -225,6 +225,10 @@ class User extends Authenticatable implements FilamentUser
 
     public function getAvatarUrlAttribute(): ?string
     {
+        if ($this->profile_avatar_path) {
+            return Storage::disk('public')->url($this->profile_avatar_path);
+        }
+
         if ($this->telegram_avatar_path) {
             return Storage::disk('public')->url($this->telegram_avatar_path);
         }

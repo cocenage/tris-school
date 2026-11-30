@@ -37,11 +37,11 @@ it('renders supervisor activity instead of received controls and antigoccia', fu
     $summary = array_replace(mobileProfileTestSummary(), [
         'manager' => true, 'control_count' => 48, 'coaching_count' => 12,
         'checked_employees' => 18, 'active_days' => 12, 'activity' => [0, 3, 5, 2, 7, 9, 4, 6, 5, 7],
-        'date_from' => '2026-11-01', 'date_to' => '2026-11-30',
+        'date_from' => '2026-11-01', 'date_to' => '2026-11-30', 'month_label' => 'ноябрь',
     ]);
     $html = Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="42" />', compact('summary'));
 
-    expect($html)->toContain('48', '12', '18', 'Проверено сотрудников', 'checkerId=42', 'completed=1', 'dateFrom=2026-11-01')
+    expect($html)->toContain('48', '12', '18', 'Проверено сотрудников', 'За ноябрь', 'checkerId=42', 'completed=1', 'dateFrom=2026-11-01')
         ->not->toContain('Антикапля', 'employeeId=42', '/30 дней', 'Дни с контролями:');
 });
 

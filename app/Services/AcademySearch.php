@@ -109,8 +109,9 @@ final class AcademySearch
             if ($item['title'] === 'Пользователи') {
                 $query = $this->visibleEmployees($user);
                 $photos = (clone $query)
-                    ->where(fn ($q) => $q->whereNotNull('telegram_avatar_path')->orWhereNotNull('telegram_photo_url'))
-                    ->orderBy('id')->limit(3)->get(['id', 'telegram_avatar_path', 'telegram_photo_url'])
+                    ->where(fn ($q) => $q->whereNotNull('telegram_avatar_path')->orWhereNotNull('telegram_photo_url')
+                        ->when(\Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path'), fn ($q) => $q->orWhereNotNull('profile_avatar_path')))
+                    ->orderBy('id')->limit(3)->get(array_merge(['id', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
                     ->map(fn ($employee) => $employee->avatar_url)->filter()->values()->all();
             } else {
                 $query = $this->visibleApartments($user);
@@ -188,7 +189,7 @@ final class AcademySearch
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->canViewAllStaffActivity()) {
-                $employees = $this->visibleEmployees($user)->orderBy('name')->get(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'])
+                $employees = $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
                     ->filter(fn ($u) => $matches($u->name));
                 $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, StaffDirectory::roleLabel($u->role), $u->id === $user->id ? 'page-profile' : 'page-users.show', $u->id === $user->id ? [] : [$u], 'user-circle', ['image' => $u->avatar_url])));
             }

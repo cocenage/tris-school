@@ -45,7 +45,7 @@ afterEach(function () {
     DB::purge('sqlite');
 });
 
-it('counts completed checks by supervisor, unique checked employees and real activity for the last thirty days', function () {
+it('counts completed checks by supervisor, unique checked employees and real activity for the current calendar month', function () {
     foreach ([
         [1, 11, '2026-11-01', 'sent'],
         [1, 11, '2026-11-02', 'sent'],
@@ -91,4 +91,19 @@ it('counts received checks rather than authored checks for a cleaner', function 
     $summary = app(MobileProfileSummary::class)->forEmployee($cleaner);
     expect($summary['manager'])->toBeFalse()->and($summary['control_count'])->toBe(1)
         ->and($summary['checked_employees'])->toBeNull();
+});
+
+
+it('starts a new month on its first day without carrying over November checks', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 12:00:00', 'Europe/Rome'));
+    DB::table('control_responses')->insert([
+        ['supervisor_id' => 1, 'cleaner_id' => 11, 'inspection_date' => '2026-11-30', 'status' => 'sent'],
+        ['supervisor_id' => 1, 'cleaner_id' => 11, 'inspection_date' => '2026-12-01', 'status' => 'sent'],
+    ]);
+    $summary = app(MobileProfileSummary::class)->forEmployee($this->supervisor);
+    expect($summary['date_from'])->toBe('2026-12-01')
+        ->and($summary['date_to'])->toBe('2026-12-01')
+        ->and($summary['month_label'])->toBe('декабрь')
+        ->and($summary['control_count'])->toBe(1)
+        ->and($summary['activity'])->toBe([1]);
 });
