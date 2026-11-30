@@ -21,6 +21,61 @@ final class AcademySearch
         return str_replace('ё', 'е', Str::lower(trim(html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
     }
 
+    /** Match a phrase or all its words across the searchable fields. */
+    public static function matches(string $needle, mixed ...$values): bool
+    {
+        $needle = self::normalize($needle);
+        if ($needle === '') return false;
+        $haystack = implode(' ', array_map(fn ($value) => self::normalize($value), $values));
+        if (str_contains($haystack, $needle)) return true;
+        $words = preg_split('/\s+/u', $needle, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        return count($words) > 1 && collect($words)->every(fn ($word) => str_contains($haystack, $word));
+    }
+
+    private static function relevance(array $row, string $needle): int
+    {
+        $title = self::normalize($row['title']);
+        if ($title === $needle) return 100;
+        if (str_starts_with($title, $needle)) return 80;
+        if (str_contains($title, $needle)) return 65;
+        if (self::matches($needle, $title)) return 55;
+        if (self::matches($needle, $row['keywords'] ?? '')) return 40;
+        if (self::matches($needle, $row['subtitle'] ?? '')) return 30;
+        return 10;
+    }
+
+    /** Only re-display recent destinations that still exist in authorized search results. */
+    public function recent(User $user, array $entries): array
+    {
+        if (!$user->isApproved() || app(RolePreviewContext::class)->displayRole() !== null) return [];
+        $cache = [];
+        $rows = [];
+        foreach (array_slice($entries, 0, 5) as $entry) {
+            if (!is_array($entry) || !is_string($entry['query'] ?? null) || !is_string($entry['url'] ?? null)) continue;
+            $query = trim(Str::limit($entry['query'], 200, ''));
+            if (mb_strlen($query) < 2 || strlen($entry['url']) > 2048) continue;
+            $cache[$query] ??= $this->search($user, $query, 50);
+            foreach ($cache[$query] as $key => $group) {
+                foreach ($group['items'] as $item) {
+                    $url = $item['url'].(isset($item['anchor']) ? '#'.$item['anchor'] : '');
+                    if ($url !== $entry['url']) continue;
+                    $rows[] = [
+                        'title' => $item['title'],
+                        'subtitle' => $item['subtitle'],
+                        'url' => $url,
+                        'image' => in_array($key, ['users', 'apartments'], true) ? ($item['image'] ?? null) : null,
+                        'kind' => $key,
+                        'full_navigation' => (bool) ($item['full_navigation'] ?? isset($item['anchor'])),
+                        'opened_at' => is_numeric($entry['opened_at'] ?? null) ? (int) $entry['opened_at'] : 0,
+                        'query' => $query,
+                    ];
+                    continue 3;
+                }
+            }
+        }
+        return $rows;
+    }
+
     public function instructions(): Builder
     {
         return Instruction::query()->with('category')
@@ -42,13 +97,13 @@ final class AcademySearch
         return $articles->map(function ($article) use ($needle) {
             $score = 0;
             foreach ([[$article->title, 10], [$article->telegram_keywords, 8], [$article->short_description, 4], [$article->category?->title, 2]] as [$value, $weight]) {
-                if (str_contains(self::normalize($value), $needle)) {
+                if (self::matches($needle, $value)) {
                     $score += $weight;
                 }
             }
             foreach ($article->blocks ?? [] as $block) {
                 $texts = collect($block['data'] ?? [])->flatten()->filter(fn ($value) => is_string($value));
-                if ($texts->contains(fn ($value) => str_contains(self::normalize($value), $needle))) {
+                if ($texts->contains(fn ($value) => self::matches($needle, $value))) {
                     $score += 3;
                     break;
                 }
@@ -137,47 +192,43 @@ final class AcademySearch
             return [];
         }
         $limit = max(3, min($limit, 50));
-        $matches = static fn (...$values) => collect($values)->contains(fn ($value) => str_contains(self::normalize($value), $needle));
+        $matches = static fn (...$values) => self::matches($needle, ...$values);
         $preview = $this->preview();
         $groups = [];
-        $add = function (string $key, string $label, iterable $items) use (&$groups, $limit): void {
-            $rows = collect($items)->values();
+        $add = function (string $key, string $label, iterable $items) use (&$groups, $limit, $needle): void {
+            $rows = collect($items)->unique(fn ($row) => $row['url'].'#'.($row['anchor'] ?? ''))->sortByDesc(fn ($row) => self::relevance($row, $needle))->values();
             if ($rows->isNotEmpty()) {
                 $groups[$key] = ['label' => $label, 'total' => $rows->count(), 'items' => $rows->take($limit)->all()];
             }
         };
-        $pages = array_merge([
-            $this->item('Фокус', 'Главная', 'page-home', [], 'home'),
-            $this->item('Инструкции', 'База знаний', 'page-home.instructions', [], 'book-open'),
-            $this->item('Заявки', 'Мои обращения', 'page-applications', [], 'clipboard-document-list'),
-            $this->item('Контроли', 'Проверки качества', 'page-checks', [], 'clipboard-document-check'),
-            $this->item('Личный календарь', 'График и события', 'page-profile.calendar', [], 'calendar-days'),
-        ], $this->directories($user));
-        $add('pages', 'Разделы', collect($pages)->filter(fn ($row) => $matches($row['title'], $row['subtitle'])));
+        $registry = app(SearchRegistry::class);
+        $pages = $registry->pages($user);
+        $categories = \App\Models\InstructionCategory::query()->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($p) => $p->where('is_active', true)))
+            ->with('parent')->get();
+        foreach ($categories as $category) {
+            $pages[] = $this->item($category->title, 'База знаний', 'page-home.instructions.category',
+                $category->parent ? ['categorySlug' => $category->parent->slug, 'tab' => $category->slug] : ['categorySlug' => $category->slug], 'book-open');
+        }
+        $add('pages', 'Разделы', collect($pages)->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
         if (!$preview) {
-            $actions = [
-                $this->item('Запросить отпуск', 'Создать заявку', 'page-applications.vacation', [], 'calendar-days'),
-                $this->item('Запросить выходной', 'Создать заявку', 'page-applications.weekend', [], 'calendar-days'),
-                $this->item('Запросить инвентарь', 'Создать заявку', 'page-applications.inventory', [], 'cube'),
-                $this->item('Вопрос по зарплате', 'Создать заявку', 'page-applications.salary', [], 'banknotes'),
-                $this->item('Вопрос по графику', 'Создать заявку', 'page-applications.schedule', [], 'calendar-days'),
-                $this->item('Обратная связь', 'Создать заявку', 'page-applications.feedback', [], 'chat-bubble-left'),
-            ];
-            $add('actions', 'Действия', collect($actions)->filter(fn ($row) => $matches($row['title'], $row['subtitle'])));
+            $add('actions', 'Действия', collect($registry->actions($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
+            $add('admin', 'Администрирование', collect($registry->panels($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
             // Match the listing's actual apartment permissions. Do not query real
             // apartment/staff/request/control records during role preview.
             $visibleApartments = $this->visibleApartments($user);
-            $apartments = (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'image'])
-                ->filter(fn ($a) => $matches($a->name, $a->code, $a->address));
+            $apartments = (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'district', 'image'])
+                ->filter(fn ($a) => $matches($a->name, $a->code, $a->address, $a->district, $a->district_label));
             $add('apartments', 'Квартиры', $apartments->map(fn ($a) => $this->item($a->name, $a->address ?? '', 'page-apartments.show', [$a], 'home-modern', [
                 'image' => filled($a->image) ? Storage::disk('public')->url($a->image) : null,
+                'description' => $a->district_label ?? $a->district,
             ])));
             $sections = ApartmentInformationSection::query()
                 ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
                 ->when(!$user->isAdmin(), fn ($q) => $q->where('is_visible', true))
                 ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'title', 'content'])
                 ->filter(fn ($s) => $matches($s->title, $s->content));
-            $add('wiki', 'Информация о квартирах', $sections->map(fn ($s) => $this->item($s->title, $s->apartment?->name ?? 'Квартира', 'page-apartments.show', [$s->apartment_id], 'document-text', ['anchor' => 'section-'.$s->id])));
+            $add('wiki', 'Информация о квартирах', $sections->map(fn ($s) => $this->item($s->title, $s->apartment?->name ?? 'Квартира', 'page-apartments.show', [$s->apartment_id], 'document-text', ['anchor' => 'section-'.$s->id, 'description' => Str::limit(strip_tags((string) $s->content), 140)])));
             $attachments = ApartmentInformationAttachment::query()
                 ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
                 ->when(!$user->isAdmin(), fn ($q) => $q->where(fn ($q) => $q->whereNull('information_section_id')
@@ -186,30 +237,35 @@ final class AcademySearch
                 ->filter(fn ($a) => $matches($a->original_name, $a->caption));
             $add('attachments', 'Вложения', $attachments->map(fn ($a) => $this->item($a->original_name ?: 'Вложение', $a->apartment?->name ?? 'Квартира', 'page-apartments.show', [$a->apartment_id], 'paper-clip', [
                 'anchor' => 'attachment-'.$a->id,
+                'file_type' => Str::upper(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)) ?: match(true) { str_starts_with((string) $a->mime_type, 'image/') => 'Фото', str_starts_with((string) $a->mime_type, 'video/') => 'Видео', default => 'Файл' },
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->canViewAllStaffActivity()) {
-                $employees = $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
-                    ->filter(fn ($u) => $matches($u->name));
-                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, StaffDirectory::roleLabel($u->role), $u->id === $user->id ? 'page-profile' : 'page-users.show', $u->id === $user->id ? [] : [$u], 'user-circle', ['image' => $u->avatar_url])));
+                $employees = $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'registration_data', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
+                    ->filter(fn ($u) => $matches($u->name, StaffDirectory::roleLabel($u->role), StaffDirectory::district($u), StaffDirectory::city($u)));
+                $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, implode(' · ', array_filter([StaffDirectory::roleLabel($u->role), StaffDirectory::district($u), StaffDirectory::city($u)])), $u->id === $user->id ? 'page-profile' : 'page-users.show', $u->id === $user->id ? [] : [$u], 'user-circle', ['image' => $u->avatar_url])));
             }
         }
 
         $articles = $this->rankInstructions($this->instructions()->get(), $needle);
         $add('instructions', 'Инструкции', $articles->map(fn ($a) => $this->item($a->title, $a->category?->title ?? 'Инструкция', 'page-home.instructions.single', [$a->slug], 'document-text', [
             'description' => Str::limit(strip_tags((string) $a->short_description), 150),
+            'instruction' => $a,
         ])));
 
         if (!$preview) {
             $requests = collect();
             foreach (RequestLifecycle::TYPES as $kind => [$model, $label]) {
-                $records = $model::query()->where('user_id', $user->id)->latest()->get();
+                $records = $model::query()->with(RequestLifecycle::relations($kind))->where('user_id', $user->id)->latest()->get();
                 foreach ($records as $record) {
-                    if (!$matches($label, '#'.$record->id, $record->comment, $record->admin_comment)) {
+                    if (!$matches($label, '#'.$record->id, $record->comment, $record->reason, $record->admin_comment)) {
                         continue;
                     }
+                    $status = app(RequestLifecycle::class)->describe($record, $kind);
                     $requests->push($this->item($label, '№ '.$record->id.' · '.$record->created_at?->format('d.m.Y'), 'page-applications', ['request' => $kind.':'.$record->id], 'clipboard-document-list', [
-                        'description' => Str::limit(strip_tags((string) $record->comment), 120),
+                        'description' => Str::limit(strip_tags((string) ($record->comment ?? $record->reason)), 120),
+                        'request_kind' => $kind,
+                        'status' => $status['label'], 'tone' => $status['tone'],
                         'date' => $record->created_at?->getTimestamp() ?? 0,
                     ]));
                 }
@@ -220,9 +276,12 @@ final class AcademySearch
                 ->with(['apartment:id,name', 'cleaner:id,name'])
                 ->latest()->get(['id', 'apartment_id', 'cleaner_id', 'result_zone', 'inspection_date', 'comment'])
                 ->filter(fn ($c) => $matches('Контроль', '#'.$c->id, $c->apartment?->name, $c->cleaner?->name, $c->comment));
-            $add('controls', 'Контроли', $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, '№ '.$c->id.' · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', ['description' => $c->result_zone_label])));
+            $add('controls', 'Контроли', $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, '№ '.$c->id.' · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', ['description' => $c->cleaner?->name,
+                'status' => (!$user->canViewAllStaffActivity() && $c->result_zone === 'red') ? 'Есть замечания' : $c->result_zone_label,
+                'tone' => match ($c->result_zone) { 'green' => 'green', 'red' => $user->canViewAllStaffActivity() ? 'red' : 'orange', 'yellow' => 'orange', default => 'neutral' },
+                'check_kind' => 'control'])));
         }
 
-        return array_replace(array_intersect_key(array_flip(['pages', 'actions', 'apartments', 'users', 'instructions', 'wiki', 'requests', 'controls', 'attachments']), $groups), $groups);
+        return collect($groups)->sortByDesc(fn ($group) => self::relevance($group['items'][0], $needle))->all();
     }
 }
