@@ -8,6 +8,7 @@ use App\Services\Calendar\EmployeeWorkCalendarService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 final class FocusDayService
 {
@@ -30,20 +31,20 @@ final class FocusDayService
         });
     }
 
-    private function today(User $user, CarbonImmutable $now): Builder
+    private function today(User $user, CarbonImmutable $now, bool $carry = true): Builder
     {
         $start = $now->startOfDay();
         $end = $start->addDay();
 
         return self::assigned($user)->where('status', '!=', 'cancelled')
-            ->where(function (Builder $q) use ($start, $end, $user): void {
+            ->where(function (Builder $q) use ($start, $end, $user, $carry): void {
                 $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
                     ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end))
-                    ->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
+                    ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
                         ->whereNotExists(function ($mark) use ($user): void {
                             $mark->selectRaw('1')->from('focus_task_completions')
                                 ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
-                        }))
+                        })))
                     ->orWhere(fn (Builder $q) => $q->where('status', 'done')->where('completed_at', '>=', $start)->where('completed_at', '<', $end))
                     ->orWhereExists(function ($q) use ($user, $start, $end): void {
                         $q->selectRaw('1')->from('focus_task_completions')
@@ -53,12 +54,14 @@ final class FocusDayService
             });
     }
 
-    public function snapshot(User $user, CarbonImmutable $now): array
+    public function snapshot(User $user, CarbonImmutable $now, ?CarbonImmutable $selected = null): array
     {
-        $tasks = $this->today($user, $now)->get();
+        $selected ??= $now;
+        $isToday = $selected->toDateString() === $now->toDateString();
+        $tasks = $this->today($user, $selected, $isToday)->get();
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
-        $items = $tasks->map(function (Task $task) use ($marks, $now): array {
+        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
@@ -68,7 +71,7 @@ final class FocusDayService
                 'time' => $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $time?->timestamp,
                 'done' => $done,
-                'editable' => ! $task->isDone(),
+                'editable' => $isToday && ! $task->isDone(),
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
                 'url' => route('page-tasks.show', ['task' => $task->id], false),
@@ -78,14 +81,54 @@ final class FocusDayService
 
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
-            $start = $now->startOfMonth();
-            $end = $now->endOfMonth();
+            $start = $selected->startOfMonth()->startOfWeek(1);
+            $end = $selected->endOfMonth()->endOfWeek(0);
             $days = $this->calendar->forEmployee($user, $start, $end)->values()
                 ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending']])->all();
         }
 
         return ['tasks' => $items, 'calendar' => $days,
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
+    }
+
+    public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
+    {
+        if ($scope === 'mine') {
+            return $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $selected->toDateString()];
+        }
+
+        Gate::forUser($viewer)->authorize('view-employee-calendars');
+        $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
+            ->orderBy('name')->orderBy('id')->get();
+        $start = $selected->startOfMonth()->startOfWeek(1);
+        $end = $selected->endOfMonth()->endOfWeek(0);
+        if ($scope === 'employee') {
+            $employee = $employees->firstWhere('id', $employeeId);
+            abort_unless($employee, 404);
+            $projection = $this->calendar->forEmployee($employee, $start, $end);
+            return ['scope' => 'employee', 'date' => $selected->toDateString(),
+                'employee' => ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url],
+                'calendar' => $projection->values()->map(fn (array $day) => [
+                    'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
+                ])->all(), 'tasks' => [],
+                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)];
+        }
+
+        $projection = $this->calendar->forEmployees($employees, $start, $end);
+        $days = [];
+        for ($cursor = $start; $cursor->lte($end); $cursor = $cursor->addDay()) {
+            $key = $cursor->toDateString();
+            $working = $projection->filter(fn ($calendar) => ($calendar->get($key)['state'] ?? null) === 'planned_work')->count();
+            $days[] = ['date' => $key, 'working' => $working];
+        }
+        $date = $selected->toDateString();
+        $people = $employees->map(function (User $employee) use ($projection, $date): array {
+            $day = $projection->get($employee->id)?->get($date);
+            return ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url,
+                'state' => $day['state'] ?? 'unknown_schedule', 'pending' => (bool) ($day['pending'] ?? false)];
+        })->all();
+
+        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []];
     }
 
     public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
