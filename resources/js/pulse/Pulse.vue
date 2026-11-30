@@ -83,8 +83,12 @@ async function mark(task) {
         if (!response.ok) throw new Error('Not saved');
         if (disposed) return;
         // Update only from an authoritative fresh snapshot.
-        if (controller) refreshPending=true;
-        else await refresh();
+        if (controller) {
+            refreshPending=true;
+            // Keep the current request from overwriting the saved mark with
+            // an older snapshot; the finally handler starts a fresh GET.
+            controller.abort();
+        } else await refresh();
     } catch {
         if (!disposed) taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.';
     } finally {
@@ -222,7 +226,7 @@ const icons = {
                 :key="segment.id + ':' + JSON.stringify(segment)"
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
-                @click="go($event, destination(segment))"
+                @click="phase === 'ready' && go($event, destination(segment))"
                 :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id) }"
             ><img v-if="focusMode && segment.id === 'name' && avatar && !avatarFailed" :src="avatar" alt="" class="tris-pulse-avatar" @error="avatarFailed=true"><svg v-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
