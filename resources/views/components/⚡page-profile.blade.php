@@ -353,6 +353,7 @@ protected function isProfileComplete(): bool
             <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
                 @if(!$preview && $user->isAdmin())
                     <x-mobile.profile-link href="/admin" icon="cog-6-tooth" label="Админ-панель" :navigate="false" />
+                    <x-mobile.profile-link :href="\App\Filament\Pages\CompanyStatistics::getUrl(panel: 'admin')" icon="chart-bar-square" label="Статистика компании" :navigate="false" />
                 @endif
                 @if($canSeeSupervisorPanel)
                     <x-mobile.profile-link href="/admin/supervisor" icon="academic-cap" label="Панель супервайзера" :navigate="false" />
