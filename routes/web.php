@@ -138,6 +138,8 @@ Route::match(['GET', 'HEAD'], '/admin/education/{path?}', function (?string $pat
 
 Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
     ->middleware(['auth', 'throttle:60,1'])->name('focus.pulse');
+Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
+    ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 
 Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'show'])
