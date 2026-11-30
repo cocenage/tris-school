@@ -10,7 +10,7 @@
 <x-ui.protected-content>
 <section
     x-data="{
-        toc: [], active: '', compact: false, scrollRoot: null, onScroll: null, frame: 0,
+        toc: [], active: '', compact: false, readerRoot: null, scrollRoot: null, onScroll: null, frame: 0, jumpFrame: 0,
         searchOpen: false, query: '', searchBlocks: [],
         normalize(value) { return String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim(); },
         get matches() {
@@ -23,14 +23,15 @@
         },
         init() {
             this.$nextTick(() => {
-                this.scrollRoot = this.$el.closest('main');
-                this.toc = Array.from(this.$el.querySelectorAll('.article-body h2')).map((heading, index) => {
+                this.readerRoot = this.$el;
+                this.scrollRoot = this.readerRoot.closest('main');
+                this.toc = Array.from(this.readerRoot.querySelectorAll('.article-body h2')).map((heading, index) => {
                     const section = heading.closest('.article-section');
                     const id = heading.id || (section && section.querySelector('h2') === heading ? section.id : 'article-heading-' + index);
                     if (!heading.id && (!section || section.id !== id)) heading.id = id;
                     return { id, title: heading.textContent.trim() };
                 }).filter(item => item.title && item.id);
-                this.searchBlocks = Array.from(this.$el.querySelectorAll('.article-body > *')).map((block, index) => {
+                this.searchBlocks = Array.from(this.readerRoot.querySelectorAll('.article-body > *')).map((block, index) => {
                     if (!block.id) block.id = 'article-block-' + index;
                     return { id: block.id, title: block.querySelector('h2,h3,strong')?.textContent.trim() || 'Фрагмент статьи', text: block.textContent.replace(/\s+/g, ' ').trim() };
                 }).filter(item => item.text);
@@ -52,11 +53,12 @@
                 window.removeEventListener('resize', this.onScroll);
             }
             if (this.frame) cancelAnimationFrame(this.frame);
+            if (this.jumpFrame) cancelAnimationFrame(this.jumpFrame);
         },
-        offset() { return 52 + (this.toc.length > 1 ? 44 : 0) + 12; },
+        offset() { return 52 + 12; },
         syncToc() {
             const top = this.scrollRoot?.getBoundingClientRect().top || 0;
-            this.compact = this.$el.querySelector('[data-article-header]')?.getBoundingClientRect().bottom <= top;
+            this.compact = this.readerRoot.querySelector('[data-article-header]')?.getBoundingClientRect().bottom <= top;
             if (!this.toc.length) return;
             const line = top + this.offset();
             let current = this.toc[0].id;
@@ -64,25 +66,32 @@
                 const node = document.getElementById(item.id);
                 if (node && node.getBoundingClientRect().top <= line + 2) current = item.id;
             }
-            if (this.active === current) return;
             this.active = current;
-            this.$nextTick(() => {
-                const tabs = this.$el.querySelector('[data-article-tabs]');
-                const tab = Array.from(tabs?.children || []).find(node => node.dataset.section === current);
-                if (tab && (tab.offsetLeft < tabs.scrollLeft || tab.offsetLeft + tab.offsetWidth > tabs.scrollLeft + tabs.clientWidth)) {
-                    tabs.scrollTo({ left: Math.max(0, tab.offsetLeft - 20), behavior: 'instant' });
-                }
-            });
         },
         goTo(id, smooth = true) {
-            for (const ref of [this.$refs.contentsSheet, this.$refs.menuSheet]) if (ref?.open) ref.close();
+            // Alpine's $el is the clicked row in this expression, not the reader.
+            const reader = this.readerRoot;
             const node = document.getElementById(id);
-            if (!node || !this.$el.contains(node)) return;
-            const behavior = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
-            if (this.scrollRoot) {
-                this.scrollRoot.scrollTo({ top: this.scrollRoot.scrollTop + node.getBoundingClientRect().top - this.scrollRoot.getBoundingClientRect().top - this.offset(), behavior });
-            } else { node.scrollIntoView({ behavior, block: 'start' }); }
-            this.active = id;
+            if (!reader || !node || !reader.contains(node)) return;
+            const focused = document.activeElement;
+            if (focused?.matches('[data-article-search]')) focused.blur();
+            for (const sheet of reader.querySelectorAll('dialog[data-article-sheet][open]')) sheet.close();
+            if (this.jumpFrame) cancelAnimationFrame(this.jumpFrame);
+            const jump = () => {
+                this.jumpFrame = 0;
+                if (!node.isConnected || !reader.isConnected) return;
+                const behavior = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
+                const root = this.scrollRoot;
+                if (root) {
+                    const top = root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - this.offset();
+                    root.scrollTo({ top: Math.max(0, top), behavior });
+                } else {
+                    window.scrollTo({ top: Math.max(0, window.scrollY + node.getBoundingClientRect().top - this.offset()), behavior });
+                }
+                this.active = id;
+            };
+            // Native dialog close restores focus first; start scrolling on the next paint.
+            this.jumpFrame = requestAnimationFrame(jump);
         },
         showSearch() {
             this.searchOpen = true;
@@ -133,14 +142,6 @@
                 </figure>
             @endif
         @endif
-
-        <div class="article-toc-mobile" x-show="toc.length > 1" x-cloak data-article-toc :data-heading-count="toc.length">
-            <nav data-article-tabs aria-label="Разделы статьи" data-no-page-swipe>
-                <template x-for="item in toc" :key="item.id">
-                    <a :href="'#' + item.id" :data-section="item.id" :aria-current="active === item.id ? 'location' : null" @click.prevent="goTo(item.id)" x-text="item.title"></a>
-                </template>
-            </nav>
-        </div>
 
         <div class="article-body">
             @forelse (($instruction->blocks ?? []) as $index => $block)
@@ -333,7 +334,7 @@
         </div>
         <x-mobile.media-viewer label="Фотографии инструкции" :download="false" />
     </article>
-    <x-mobile.bottom-sheet title="Содержание" ref="articleContents" :compact-typography="true" x-ref="contentsSheet">
+    <x-mobile.bottom-sheet title="Содержание" ref="articleContents" :compact-typography="true" x-ref="contentsSheet" data-article-sheet data-sheet-native-scroll data-article-toc x-bind:data-heading-count="toc.length">
         <div class="article-sheet-list">
             <template x-for="(item, index) in toc" :key="item.id">
                 <button type="button" class="article-sheet-row" @click="goTo(item.id)" :aria-current="active === item.id ? 'location' : null">
@@ -344,11 +345,10 @@
             </template>
         </div>
     </x-mobile.bottom-sheet>
-    <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" x-on:close="resetMenu()">
+    <x-mobile.bottom-sheet title="Статья" ref="articleMenu" :compact-typography="true" x-ref="menuSheet" data-article-sheet data-sheet-native-scroll x-on:close="resetMenu()">
         <div x-show="!searchOpen" class="article-sheet-list">
             <button type="button" class="article-sheet-row" @click="showSearch()"><x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/> Поиск по статье</button>
             <button type="button" class="article-sheet-row" @click="$refs.menuSheet.close()" data-tris-copy-page><x-heroicon-o-link class="size-5 shrink-0 text-[#777777]"/> Скопировать ссылку</button>
-            <a class="article-sheet-row" href="{{ route('page-applications.feedback', ['instruction' => $instruction->slug]) }}" wire:navigate><x-heroicon-o-flag class="size-5 shrink-0 text-[#777777]"/> Сообщить об ошибке</a>
         </div>
         <div x-show="searchOpen" x-cloak>
             <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
@@ -418,28 +418,17 @@
     .article-cover img { display: block; width: 100%; max-height: 480px; height: auto; object-fit: contain; }
     .article-date { margin-top: 16px; color: #858585; font-size: 12px; line-height: 18px; }
     .article-page > header { margin-bottom: 22px; }
-    .article-toc-mobile {
-        position: sticky; top: 0; z-index: 15;
-        margin: 0 calc(-1 * var(--article-gutter)) 24px;
-        min-width: 0; background: #fff;
-        border-top: 1px solid #EAEAEA;
-        transition: top 180ms cubic-bezier(.22,.75,.22,1);
+    .instruction-reader dialog[data-article-sheet] .tris-sheet-panel {
+        max-height: min(85dvh, calc(100dvh - 32px));
+        min-height: 0;
     }
-    .instruction-reader[data-compact="true"] .article-toc-mobile { top: 52px; border-top-color: transparent; }
-    .article-toc-mobile nav {
-        position: relative; display: flex; align-items: stretch; gap: 20px;
-        min-width: 0; padding: 0 var(--article-gutter);
-        overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    .instruction-reader dialog[data-article-sheet] [data-sheet-scroll] {
+        min-height: 0;
+        overflow-y: auto;
+        touch-action: pan-y;
+        overscroll-behavior-y: contain;
+        -webkit-overflow-scrolling: touch;
     }
-    .article-toc-mobile nav::-webkit-scrollbar { display: none; }
-    .article-toc-mobile a {
-        display: flex; align-items: center; flex: none; max-width: min(75vw, 300px);
-        min-height: 43px; padding: 0 0 2px; border-bottom: 2px solid transparent;
-        overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-        color: #858585; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none;
-        touch-action: manipulation; transition: color 160ms ease-out, border-color 160ms ease-out;
-    }
-    .article-toc-mobile a[aria-current="location"] { color: #2A1F1A; border-bottom-color: #2A1F1A; font-weight: 600; }
     .article-sheet-list { display: grid; }
     .article-sheet-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 0; color: #2A1F1A; font-size: 15px; border-bottom: 1px solid #F0F0F0; text-decoration: none; }
     .article-sheet-row:last-child { border-bottom: 0; }
@@ -447,7 +436,6 @@
     .article-sheet-index { color: #858585; font-size: 12px; font-variant-numeric: tabular-nums; }
     .article-sheet-row.flex-col { align-items: flex-start; gap: 4px; }
     .instruction-reader [data-article-search] { user-select: text !important; -webkit-user-select: text !important; }
-    @media(prefers-reduced-motion: reduce) { .article-toc-mobile, .article-toc-mobile a { transition: none; } }
     .article-body {
         min-width: 0; max-width: 100%; margin-top: 24px;
         color: var(--article-muted); font-size: 16px; line-height: 26px;
