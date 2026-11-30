@@ -17,6 +17,9 @@ new class extends Component
     #[Url] public string $dateTo = '';
     #[Url] public string $apartment = '';
     #[Url] public string $author = '';
+    #[Url] public string $apartmentId = '';
+    #[Url] public string $checkerId = '';
+    #[Url] public string $fillerId = '';
     #[Url] public string $employee = '';
     #[Url] public string $employeeId = '';
 
@@ -28,10 +31,19 @@ new class extends Component
 
     public function updated(string $property): void
     {
+        if ($property === 'apartmentId') {
+            $this->apartment = '';
+        }
+        if (in_array($property, ['checkerId', 'fillerId'], true)) {
+            $this->author = '';
+        }
+        if ($property === 'employeeId') {
+            $this->employee = '';
+        }
         if ($property === 'employee') {
             $this->employeeId = '';
         }
-        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId'], true)) {
+        if (in_array($property, ['search', 'type', 'zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId'], true)) {
             $this->resetPage();
         }
     }
@@ -42,6 +54,9 @@ new class extends Component
             'search' => $this->search, 'type' => $this->type !== 'all' ? $this->type : '',
             'zone' => $this->zone !== 'all' ? $this->zone : '', 'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
+            'apartmentId' => ctype_digit($this->apartmentId) ? $this->apartmentId : '',
+            'checkerId' => ctype_digit($this->checkerId) ? $this->checkerId : '',
+            'fillerId' => ctype_digit($this->fillerId) ? $this->fillerId : '',
             'employee' => auth()->user()->canViewAllStaffActivity() ? $this->employee : '',
             'employeeId' => auth()->user()->canViewAllStaffActivity() && ctype_digit($this->employeeId) ? $this->employeeId : '',
         ], fn ($value) => $value !== '');
@@ -49,7 +64,7 @@ new class extends Component
 
     public function resetFilters(): void
     {
-        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId');
+        $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId');
         $this->resetPage();
     }
 
@@ -57,6 +72,11 @@ new class extends Component
     {
         $this->reset('search', 'type');
         $this->resetFilters();
+    }
+
+    public function getFilterOptionsProperty(): array
+    {
+        return app(UnifiedChecksHistory::class)->filterOptions(auth()->user());
     }
 
     public function getItemsProperty()
@@ -119,7 +139,7 @@ new class extends Component
     <x-mobile.page-action-bar class="tris-request-actions">
         @if($manager)
             <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-checkCreate" onclick="document.getElementById('tris-sheet-checkCreate').showModal(); this.setAttribute('aria-expanded', 'true')" aria-controls="tris-sheet-checkCreate" aria-expanded="false" aria-haspopup="dialog">
-                Создать
+                Новый контроль
             </button>
         @else
             <a href="{{ route('antigoccia.index') }}" class="tris-action-primary">Антикапля</a>
@@ -127,7 +147,7 @@ new class extends Component
     </x-mobile.page-action-bar>
 
     @if($manager)
-        <x-mobile.bottom-sheet title="Создать" ref="checkCreate" wire:ignore.self>
+        <x-mobile.bottom-sheet title="Новый контроль" ref="checkCreate" wire:ignore.self>
             <div class="divide-y divide-[#EAEAEA]">
                 @foreach([['control', $controlRoute, 'Контроль'], ['coaching', 'page-coachings.create', 'Коучинг'], ['anti', 'antigoccia.index', 'Антикапля']] as [$kind, $route, $label])
                     <a href="{{ route($route) }}" class="tris-mobile-press flex min-h-16 items-center gap-3 py-3 text-[#2A1F1A]">
@@ -145,29 +165,43 @@ new class extends Component
             <button type="button" wire:click="resetFilters" class="text-sm text-[#777777]">Сбросить</button>
         </x-slot:actions>
         <div class="space-y-5 pb-3">
-            <div>
-                <div class="mb-2 text-sm text-[#777777]">Период</div>
+            <section>
+                <h3 class="mb-3 text-[15px] font-semibold text-[#2A1F1A]">Период</h3>
                 <div class="grid grid-cols-2 gap-2">
-                    <label class="min-w-0 text-xs text-[#777777]">С даты<input type="date" wire:model.live="dateFrom" class="mt-1 h-11 w-full min-w-0 rounded-xl border-0 bg-[#F5F5F5] text-sm text-[#171717]" /></label>
-                    <label class="min-w-0 text-xs text-[#777777]">По дату<input type="date" wire:model.live="dateTo" class="mt-1 h-11 w-full min-w-0 rounded-xl border-0 bg-[#F5F5F5] text-sm text-[#171717]" /></label>
+                    @foreach(['dateFrom' => 'С', 'dateTo' => 'По'] as $field => $label)
+                        @php($dateValue = $this->{$field})
+                        <label class="tris-check-date relative flex min-h-12 min-w-0 items-center gap-2 rounded-full bg-[#F2F2F2] px-3">
+                            <span class="shrink-0 text-[12px] text-[#777777]">{{ $label }}</span>
+                            <span class="min-w-0 flex-1 truncate text-[14px] {{ $dateValue ? 'text-[#2A1F1A]' : 'text-[#999999]' }}">{{ preg_match('/^\d{4}-\d{2}-\d{2}$/D', $dateValue) ? implode('.', array_reverse(explode('-', $dateValue))) : 'Дата' }}</span>
+                            <x-heroicon-o-calendar-days class="size-[18px] shrink-0 text-[#777777]" />
+                            <input type="date" wire:model.live="{{ $field }}" aria-label="{{ $field === 'dateFrom' ? 'Дата начала' : 'Дата окончания' }}" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+                        </label>
+                    @endforeach
                 </div>
-            </div>
-            <div>
-                <div class="mb-2 text-sm text-[#777777]">Результат контроля</div>
-                <x-mobile.segmented-tabs :options="['all'=>'Все', 'green'=>'GREEN', 'yellow'=>'YELLOW']" :selected="$zone" model="zone" label="Результат контроля" />
-                @if($zone !== 'all')<p class="mt-2 text-xs text-[#777777]">Только контроли качества с выбранным результатом.</p>@endif
-            </div>
-            @if($manager && filled($filters['employeeId'] ?? null))
-                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F5F5F5] p-3 text-sm">
-                    <span class="min-w-0 break-words">Сотрудник: {{ $selectedEmployee?->name ?? '#'.$filters['employeeId'] }}</span>
-                    <button type="button" wire:click="$set('employeeId','')" class="shrink-0 text-[#777777]" aria-label="Снять фильтр сотрудника"><x-heroicon-o-x-mark class="size-5" /></button>
+                @if($dateFrom && $dateTo && $dateFrom > $dateTo)<p class="mt-2 text-xs text-[#C53B32]">Дата окончания должна быть не раньше даты начала.</p>@endif
+            </section>
+            <section>
+                <h3 class="mb-3 text-[15px] font-semibold text-[#2A1F1A]">Результат контроля</h3>
+                <div class="flex flex-wrap gap-[5px]" role="group" aria-label="Результат контроля">
+                    @foreach(['all' => 'Все', 'green' => 'Зелёный', 'yellow' => 'Жёлтый'] as $value => $label)
+                        <button type="button" wire:click="$set('zone', '{{ $value }}')" aria-pressed="{{ $zone === $value ? 'true' : 'false' }}"
+                            @class(['tris-mobile-press inline-flex h-9 items-center gap-2 rounded-full px-[14px] text-[14px] font-medium', 'bg-[#2A1F1A] text-white' => $zone === $value, 'bg-[#F2F2F2] text-[#555555]' => $zone !== $value])>
+                            @if($value !== 'all')<span class="size-2.5 rounded-full {{ $value === 'green' ? 'bg-[#60A779]' : 'bg-[#D8AD55]' }}"></span>@endif
+                            {{ $label }}
+                        </button>
+                    @endforeach
                 </div>
+            </section>
+            @php($choices = $this->filterOptions)
+            <x-mobile.filter-select label="Квартира" model="apartmentId" :options="$choices['apartments']" :value="$apartmentId" :legacy="$apartment" placeholder="Все квартиры" />
+            <x-mobile.filter-select label="Кто проверил" model="checkerId" :options="$choices['checkers']" :value="$checkerId" placeholder="Все проверяющие" />
+            <x-mobile.filter-select label="Кто заполнил" model="fillerId" :options="$choices['fillers']" :value="$fillerId" placeholder="Все сотрудники" hint="Антикапля" />
+            @if($manager)
+                <x-mobile.filter-select label="Кого проверили" model="employeeId" :options="$choices['employees']" :value="$employeeId" :legacy="$employee" placeholder="Все сотрудники" />
             @endif
-            @foreach(['apartment' => 'Квартира', 'author' => 'Кто проверил / заполнил'] + ($manager ? ['employee' => 'Кого проверили'] : []) as $field => $label)
-                <label class="block text-sm text-[#777777]">{{ $label }}
-                    <input type="search" wire:model.live.debounce.250ms="{{ $field }}" maxlength="160" placeholder="Все" class="mt-2 h-11 w-full rounded-xl border-0 bg-[#F5F5F5] px-3 text-sm text-[#171717]" />
-                </label>
-            @endforeach
+            @if(filled($author))
+                <button type="button" wire:click="$set('author','')" class="tris-mobile-press flex w-full items-center justify-between rounded-full bg-[#F2F2F2] px-4 py-3 text-[14px]">Автор: {{ $author }}<x-heroicon-o-x-mark class="size-4"/></button>
+            @endif
         </div>
     </x-mobile.bottom-sheet>
 </div>

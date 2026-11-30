@@ -19,7 +19,7 @@ new class extends Component
 ?>
 
 @php
-    $back = route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','page']), 'is_string'));
+    $back = route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','page']), 'is_string'));
     $canViewPhotos = app(ApartmentAccessService::class)->canView(auth()->user(), $report->apartment);
 @endphp
 

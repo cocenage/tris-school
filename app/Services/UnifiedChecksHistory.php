@@ -35,6 +35,17 @@ class UnifiedChecksHistory
                 $q->where('r.'.$subject, (int) $filters['employeeId']);
             }
 
+            foreach (['apartmentId' => 'apartment_id', 'checkerId' => $author, 'fillerId' => $author] as $key => $column) {
+                if (! ctype_digit((string) ($filters[$key] ?? ''))) {
+                    continue;
+                }
+                if (($key === 'checkerId' && $kind === 'anti') || ($key === 'fillerId' && $kind !== 'anti')) {
+                    $q->whereRaw('1 = 0');
+                } else {
+                    $q->where('r.'.$column, (int) $filters[$key]);
+                }
+            }
+
             $type = $filters['type'] ?? 'all';
             if (in_array($type, ['control', 'coaching', 'anti'], true) && $type !== $kind) {
                 $q->whereRaw('1 = 0');
@@ -101,6 +112,40 @@ class UnifiedChecksHistory
         })->filter()->values());
 
         return $page;
+    }
+
+    public function filterOptions(User $actor): array
+    {
+        abort_unless($actor->isApproved() && in_array($actor->role, ['cleaner', 'supervisor', 'admin'], true), 403);
+
+        $options = ['apartments' => [], 'checkers' => [], 'fillers' => [], 'employees' => []];
+        foreach ([
+            ['control_responses', 'cleaner_id', 'supervisor_id', 'checkers'],
+            ['coachings', 'user_id', 'supervisor_id', 'checkers'],
+            ['antigoccia_reports', 'user_id', 'user_id', 'fillers'],
+        ] as [$table, $subject, $author, $group]) {
+            $query = DB::table($table.' as r')
+                ->leftJoin('apartments as a', 'a.id', '=', 'r.apartment_id')
+                ->leftJoin('users as s', 's.id', '=', 'r.'.$subject)
+                ->leftJoin('users as u', 'u.id', '=', 'r.'.$author);
+            if (! $actor->canViewAllStaffActivity()) {
+                $query->where('r.'.$subject, $actor->id);
+            }
+            $columns = [
+                'apartments' => ['a.id', 'a.name'],
+                $group => ['u.id', 'u.name'],
+            ];
+            if ($actor->canViewAllStaffActivity()) {
+                $columns['employees'] = ['s.id', 's.name'];
+            }
+            foreach ($columns as $key => [$id, $name]) {
+                foreach ((clone $query)->whereNotNull($id)->whereNotNull($name)->select($id.' as id', $name.' as name')->distinct()->get() as $row) {
+                    $options[$key][$row->id] = ['id' => (string) $row->id, 'name' => (string) $row->name];
+                }
+            }
+        }
+
+        return array_map(fn ($items) => collect($items)->sortBy(fn ($item) => Str::lower($item['name']))->values()->all(), $options);
     }
 
     private function terms(string $value): array
