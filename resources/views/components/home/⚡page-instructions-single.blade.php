@@ -32,6 +32,6 @@ new class extends Component
 ?>
 
 <x-slot:header><span class="sr-only">Инструкция</span></x-slot:header>
-<div class="min-h-full bg-white">
+<div class="tris-mobile-instruction min-h-full bg-white" data-tris-instruction-page>
     <x-instruction-reader :instruction="$instruction" />
 </div>
