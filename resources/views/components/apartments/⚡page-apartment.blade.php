@@ -129,19 +129,16 @@ new class extends Component {
                         <p class="mt-2 text-[12px] text-[#777777]">Скрытый раздел</p>
                     @endif
                 </header>
-                @if($selectedSection && filled($selectedSection->content))
-                    <div class="whitespace-pre-line break-words text-[16px] leading-[26px]">{{ $selectedSection->content }}</div>
-                @endif
-                @php
-                    $attachments = $selectedSection ? $selectedSection->attachments : $files;
-                @endphp
-                <div class="mt-5 space-y-4">
-                    @foreach($attachments as $attachment)
-                        <x-apartments.information-attachment :apartment="$apartment" :attachment="$attachment" />
-                    @endforeach
-                </div>
-                @if($attachments->isEmpty() && !filled($selectedSection?->content))
-                    <x-mobile.empty-state title="Пока нет материалов" />
+                @if($selectedSection)
+                    <x-apartments.content-blocks :apartment="$apartment" :section="$selectedSection" />
+                @else
+                    <div class="space-y-4">
+                        @forelse($files as $attachment)
+                            <x-apartments.information-attachment :apartment="$apartment" :attachment="$attachment" />
+                        @empty
+                            <x-mobile.empty-state title="Пока нет материалов" />
+                        @endforelse
+                    </div>
                 @endif
             @else
                 <header class="mb-5">
