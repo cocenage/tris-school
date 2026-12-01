@@ -22,39 +22,36 @@
             <div
                 x-show="toast.visible"
                 x-transition:enter="transition ease-out duration-300"
-                x-transition:enter-start="opacity-0 translate-x-[22px] scale-[0.98]"
-                x-transition:enter-end="opacity-100 translate-x-0 scale-100"
+                x-transition:enter-start="opacity-0 -translate-y-2 scale-[0.98]"
+                x-transition:enter-end="opacity-100 translate-y-0 scale-100"
                 x-transition:leave="transition ease-in duration-200"
-                x-transition:leave-start="opacity-100 translate-x-0 scale-100"
-                x-transition:leave-end="opacity-0 translate-x-[18px] scale-[0.98]"
+                x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                x-transition:leave-end="opacity-0 -translate-y-2 scale-[0.98]"
                 data-tris-toast-item class="pointer-events-auto relative overflow-hidden rounded-[26px] border px-[18px] py-[16px] shadow-[0_18px_45px_rgba(15,23,42,0.12)] backdrop-blur-xl"
                 :class="toast.theme.wrapper"
             >
                 <div class="flex items-center gap-[16px]">
-                    <div class="shrink-0" :class="toast.theme.icon">
+                    <div class="shrink-0" :class="toast.theme.icon" data-tris-toast-icon>
                         <template x-if="toast.type === 'success'">
-                            <x-heroicon-o-check-circle class="h-[38px] w-[38px] stroke-[1.9]" />
+                            <x-mobile.dock-icon name="approved" />
                         </template>
-
                         <template x-if="toast.type === 'warning'">
-                            <x-heroicon-o-exclamation-triangle class="h-[38px] w-[38px] stroke-[1.9]" />
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path opacity=".3" d="M10.25 3.8a2 2 0 0 1 3.5 0l8 14.2a2 2 0 0 1-1.75 3H4a2 2 0 0 1-1.75-3z"/><path d="M11 8a1 1 0 0 1 2 0v5a1 1 0 1 1-2 0zm1 9a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4"/></svg>
                         </template>
-
-                        <template x-if="toast.type === 'info'">
-                            <x-heroicon-o-exclamation-circle class="h-[38px] w-[38px] stroke-[1.9]" />
-                        </template>
-
                         <template x-if="toast.type === 'error'">
-                            <x-heroicon-o-exclamation-circle class="h-[38px] w-[38px] stroke-[1.9]" />
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity=".3"/><path d="M8.3 8.3a1 1 0 0 1 1.4 0l2.3 2.3 2.3-2.3a1 1 0 0 1 1.4 1.4L13.4 12l2.3 2.3a1 1 0 0 1-1.4 1.4L12 13.4l-2.3 2.3a1 1 0 0 1-1.4-1.4l2.3-2.3-2.3-2.3a1 1 0 0 1 0-1.4"/></svg>
+                        </template>
+                        <template x-if="!['success','warning','error'].includes(toast.type)">
+                            <x-mobile.profile-data-icon name="bell" class="size-6" />
                         </template>
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <div data-tris-toast-title class="truncate text-[18px] font-semibold leading-[1.15]" :class="toast.theme.title" x-text="toast.title"></div>
+                        <div data-tris-toast-title class="text-[16px] font-semibold leading-[1.35]" :class="toast.theme.title" x-text="toast.title"></div>
 
                         <div
                             x-show="toast.message"
-                            class="mt-[4px] truncate text-[14px] leading-[1.25]"
+                            class="mt-[3px] text-[14px] leading-[1.45]"
                             :class="toast.theme.message"
                             x-text="toast.message"
                         ></div>
