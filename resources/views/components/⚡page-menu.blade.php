@@ -54,7 +54,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Поиск</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-[86px] pb-8 text-[#222222]"
+<section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-[86px] pb-8 text-[#222222]" data-tris-global-search
     x-data="academySearch({
         words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : [], ['Найти нужный файл', 'Поиск по Академии'])),
         historyKey: @js('tris-global-search-v2-' . auth()->id() . '-' . auth()->user()->role),
@@ -65,7 +65,7 @@ new class extends Component {
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
         <h1 class="sr-only">Поиск по Академии</h1>
-        <div class="flex items-center gap-3">
+        <x-mobile.page-action-bar class="tris-global-search-actions">
             <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
                 <x-mobile.dock-icon name="search" />
                 <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
@@ -74,11 +74,11 @@ new class extends Component {
                     placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
                     aria-label="Глобальный поиск по Академии"
                     >
-                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-8 shrink-0 place-items-center rounded-full text-white/80">
+                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-8 shrink-0 place-items-center rounded-full text-[#777777]">
                     <x-heroicon-o-x-mark class="size-4"/>
                 </button>
             </div>
-        </div>
+        </x-mobile.page-action-bar>
 
         <div x-cloak x-show="focused && !query.trim()" class="min-w-0 space-y-5">
             <template x-if="history.length">
