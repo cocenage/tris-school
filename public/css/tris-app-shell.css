@@ -179,10 +179,12 @@
 .tris-app-shell:not(:has(dialog[data-apartment-contents])) [data-apartment-contents-button]{display:none}
 .tris-app-shell [data-tris-apartment-page] h1 {padding-block-start:0}
 
-/* Focus's animated layers must not overlap the native navigation hit area. */
-.tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate}
-.tris-app-shell:has(>main>.tris-focus-root)>footer{position:relative;z-index:40;flex:none}
+/* Focus has a real, independent navigation strip, not a floating hit area. */
+.tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate;min-height:0}
+.tris-app-shell:has(>main>.tris-focus-root)>footer{position:relative;z-index:40;flex:none;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:#fff}
 .tris-app-shell:has(>main>.tris-focus-root) .tris-dock{z-index:41}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock{transform:none;visibility:visible;opacity:1;pointer-events:none}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock-scroll{pointer-events:auto;touch-action:pan-x}
 .tris-app-shell:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:auto;touch-action:manipulation}
+.tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root)>footer{height:0}
+.tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:none}
