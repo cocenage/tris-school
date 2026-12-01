@@ -107,7 +107,11 @@ new class extends Component {
     $regular = $sections->reject(fn ($section) => $section->is_pinned);
     $important = $regular->where('type', 'warnings');
     $rooms = $regular->where('type', 'room');
+    $facts = $regular->where('type', 'general')->filter(fn ($section) => $section->is_visible)
+        ->flatMap(fn ($section) => collect($section->blocks ?? [])->where('type', 'facts')->flatMap(fn ($block) => (array) data_get($block, 'data.items', [])))
+        ->filter(fn ($item) => filled(data_get($item, 'label')) && filled(data_get($item, 'value')))->values();
     $materials = $regular->reject(fn ($section) => in_array($section->type, ['warnings','room'], true));
+    $blockLabels = ['text' => 'Текст', 'facts' => 'Характеристики', 'inventory' => 'Комплектация', 'steps' => 'Инструкция', 'checklist' => 'Чек-лист', 'warning' => 'Важное', 'gallery' => 'Фотографии и файлы'];
 @endphp
 
 <x-ui.protected-content>
@@ -217,6 +221,19 @@ new class extends Component {
                         </section>
                     @endif
 
+                    @if($facts->isNotEmpty())
+                        <section class="mt-7">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Паспорт</h2>
+                            <dl class="divide-y divide-[#E4E4E4] rounded-[22px] bg-[#F5F5F5] px-4">
+                                @foreach($facts as $item)
+                                    <div class="grid grid-cols-2 items-baseline gap-3 py-3 text-[14px] leading-5">
+                                        <dt class="min-w-0 break-words text-[#777777]">{{ data_get($item, 'label') }}</dt>
+                                        <dd class="min-w-0 break-words text-right font-medium">{{ data_get($item, 'value') }}</dd>
+                                    </div>
+                                @endforeach
+                            </dl>
+                        </section>
+                    @endif
                     @if($rooms->isNotEmpty())
                         <section class="mt-7">
                             <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Помещения</h2>
@@ -230,10 +247,21 @@ new class extends Component {
 
                     @if($materials->isNotEmpty())
                         <section class="mt-7">
-                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Особенности квартиры</h2>
-                            <div class="grid grid-cols-2 gap-3">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Документы и инструкции</h2>
+                            <div class="divide-y divide-[#E8E8E8]">
                                 @foreach($materials as $section)
-                                    <x-apartments.section-card :apartment="$apartment" :section="$section" :href="$sectionUrl($section)" wire:key="material-{{ $section->id }}" />
+                                    @php
+                                        $labels = collect($section->blocks ?? [])->pluck('type')->unique()->map(fn ($type) => $blockLabels[$type] ?? null)->filter();
+                                        $description = $labels->isNotEmpty() ? $labels->take(2)->implode(' · ') : ($section->attachments->isNotEmpty() ? 'Фото и файлы' : 'Инструкция');
+                                    @endphp
+                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="material-{{ $section->id }}" class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                        <x-apartments.section-icon :type="$section->type" class="size-7" />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block break-words text-[15px] font-medium leading-5">{{ $section->title }}</span>
+                                            <span class="mt-0.5 block text-[12px] leading-4 text-[#777777]">{{ $section->is_visible ? $description : 'Скрытый раздел' }}</span>
+                                        </span>
+                                        <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                                    </a>
                                 @endforeach
                             </div>
                         </section>
