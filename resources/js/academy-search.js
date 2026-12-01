@@ -44,7 +44,11 @@ export function academySearch(options) {
             this.keyboardObserver?.disconnect();
             cancelAnimationFrame(this.scrollFrame);
         },
-        // Keep natural top-to-bottom reading; preserve the viewport on return.
+        resultsViewport() {
+            const surface = this.$refs.resultsScroll;
+            return surface?.closest('.tris-app-shell') ? surface : surface?.closest('main');
+        },
+        // New results start at the top of their independent scroll surface.
         scrollToResults(scrollTop = 0) {
             this.$nextTick(() => {
                 if (this.disposed) return;
@@ -52,7 +56,7 @@ export function academySearch(options) {
                 this.scrollFrame = requestAnimationFrame(() => {
                     this.scrollFrame = 0;
                     if (this.disposed) return;
-                    const scroll = this.$el.closest('main');
+                    const scroll = this.resultsViewport();
                     if (scroll) scroll.scrollTop = Math.max(0, scrollTop);
                 });
             });
@@ -110,6 +114,7 @@ export function academySearch(options) {
             if (value.length < 2) { this.pending = false; return; }
             const seq = ++this.sequence;
             this.pending = true; this.error = false; this.group = group;
+            this.scrollToResults();
             if (navigator.onLine === false) { this.pending = false; this.error = true; return; }
             this.requestTimeout = setTimeout(() => {
                 if (seq === this.sequence) { this.pending = false; this.error = true; }
@@ -164,7 +169,7 @@ export function academySearch(options) {
             this.saveQuery(query);
             try {
                 sessionStorage.setItem(this.historyKey + '-return', JSON.stringify({
-                    query, group: this.query.trim() ? this.group : '', scroll: this.$el.closest('main')?.scrollTop || 0
+                    query, group: this.query.trim() ? this.group : '', scroll: this.resultsViewport()?.scrollTop || 0
                 }));
             } catch {}
         },
