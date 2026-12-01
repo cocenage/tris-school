@@ -32,9 +32,15 @@
     let enabled = meta()?.content === 'enabled';
     let registering = false;
     const show = (message, path) => {
+        if (document.querySelector('[data-tris-toast]')) {
+            window.dispatchEvent(new CustomEvent('toast', {detail:{
+                type:'info', title:message.replace(/^TRIS (?:DEV|Academy) · /, ''), path, duration:6000
+            }}));
+            return;
+        }
         const toast = document.createElement('button');
         toast.textContent = message;
-        Object.assign(toast.style, { position: 'fixed', top: '20px', left: '16px', right: '16px', zIndex: '999999', padding: '16px', border: '1px solid #ddd', borderRadius: '12px', background: '#fff', color: '#111' });
+        Object.assign(toast.style, { position: 'fixed', top: '20px', left: '16px', right: '16px', zIndex: '999999', padding: '16px', border: '0', borderRadius: '22px', background: '#EAEAEA', color: '#2A1F1A', fontFamily: 'Manrope, Akt, sans-serif' });
         toast.onclick = () => location.assign(path);
         document.body.append(toast);
         setTimeout(() => toast.remove(), 6000);
