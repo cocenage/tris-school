@@ -38,6 +38,8 @@ new class extends Component {
             <template data-focus-icon="request"><x-mobile.dock-icon name="clipboard" /></template>
             <template data-focus-icon="calendar"><x-mobile.request-icon type="schedule" /></template>
             <template data-focus-icon="sun"><x-mobile.request-icon type="day_off" /></template>
+            <template data-focus-icon="day_off"><x-mobile.request-icon type="day_off" /></template>
+            <template data-focus-icon="vacation"><x-mobile.request-icon type="vacation" /></template>
             <template data-focus-icon="inventory"><x-mobile.request-icon type="inventory" /></template>
             <div class="px-5 pt-10 text-[#858585]">Загрузка Пульса…</div>
         </div>
