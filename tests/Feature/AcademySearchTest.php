@@ -82,3 +82,38 @@ it('renders a request result using the existing request icon and status componen
     ]);
     expect($html)->toContain('Одобрено', 'Отпуск', 'vacation%3A25', '<svg');
 });
+
+
+it('tries known working-language phrases and both keyboard layouts', function () {
+    expect(\App\Services\SearchLanguage::alternatives('не пришли деньги'))->toContain('зарплата')
+        ->and(\App\Services\SearchLanguage::alternatives('gthxfnrb'))->toContain('перчатки')
+        ->and(\App\Services\SearchLanguage::alternatives('ыфмщтф'))->toContain('savona');
+});
+
+it('tolerates one Unicode typo or adjacent transposition without broad numeric matches', function () {
+    expect(\App\Services\SearchLanguage::fuzzy('перчтки', 'Перчатки'))->toBeTrue()
+        ->and(\App\Services\SearchLanguage::fuzzy('перчтаки', 'Перчатки'))->toBeTrue()
+        ->and(\App\Services\SearchLanguage::fuzzy('перчтко', 'Перчатки'))->toBeFalse()
+        ->and(\App\Services\SearchLanguage::fuzzy('12345', '12346'))->toBeFalse();
+});
+
+it('finds an instruction excerpt at the rendered block rather than a media path', function () {
+    $article = new Instruction(['title' => 'Поверхности', 'blocks' => [
+        ['type'=>'image', 'data'=>['image'=>'marble.png','caption'=>'Образец']],
+        ['type'=>'text', 'data'=>['title'=>'Натуральный камень','content'=>'<p>Для очистки мрамора используется подходящее средство.</p>']],
+    ]]);
+    $result = \App\Services\InstructionSearchFragment::find($article, 'мрамор');
+    expect($result['anchor'])->toBe('section-1')
+        ->and($result['section'])->toBe('Натуральный камень')
+        ->and($result['description'])->toContain('мрамора')
+        ->and(\App\Services\InstructionSearchFragment::find($article, 'marble.png'))->toBeNull();
+});
+
+it('links inventory search cards directly to a product without altering original spelling', function () {
+    $url = route('page-applications.inventory', ['product'=>42]);
+    $html = \Illuminate\Support\Facades\Blade::render('<x-mobile.search-result :item="$item" group="inventory" query="перч" />', [
+        'item' => ['title'=>'Перчатки', 'subtitle'=>'Расходники', 'url'=>$url, 'icon'=>'cube'],
+    ]);
+    expect($html)->toContain('product=42', '<strong class="font-bold">Перч</strong>атки')
+        ->not->toContain('</strong> атки');
+});
