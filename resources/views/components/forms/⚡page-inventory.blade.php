@@ -481,7 +481,7 @@ new class extends Component
                 default => 'товаров',
             };
         @endphp
-        <div class="mb-5 flex items-start justify-between gap-2"><x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" /><x-mobile.academy-help article-key="inventory" guide-key="inventory-request-guide-v2" inline-only /></div>
+        <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-5" />
         <div class="flex items-center gap-2.5" data-guide-target="inventory-search">
             <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
             <x-mobile.filter-button data-sheet-open="tris-sheet-inventoryFilters"
@@ -641,5 +641,13 @@ new class extends Component
         </x-ui.bottom-sheet>
     </div>
 
-    
+    <x-ui.guide
+        guide-key="inventory-request-guide-v2"
+        mode="spotlight"
+        :steps="[
+            
+            ['target' => 'inventory-catalog', 'title' => 'Выберите товар и количество', 'text' => 'Откройте карточку, выберите характеристики и количество, затем добавьте товар в корзину.'],
+            ['target' => 'inventory-submit', 'title' => 'Отправка', 'text' => 'Откройте корзину, проверьте позиции и отправьте заявку.'],
+        ]"
+    />
 </div>

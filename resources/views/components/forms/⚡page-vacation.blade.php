@@ -590,7 +590,7 @@ public function getFormButtonTextProperty(): string
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Заявка на отпуск" />
-            <x-mobile.academy-help article-key="vacation" guide-key="vacation-request-guide-v2" inline-only />
+            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
         <div class="mb-[24px]" data-guide-target="vacation-period">
                         <h2 class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">
@@ -732,5 +732,13 @@ public function getFormButtonTextProperty(): string
         </x-ui.bottom-sheet>
     </div>
 
-    
+    <x-ui.guide
+        guide-key="vacation-request-guide-v2"
+        mode="spotlight"
+        :steps="[
+            ['target' => 'vacation-period', 'title' => 'Период отпуска', 'text' => 'Нажмите на дату начала, затем на дату окончания. Проверьте, что выделен весь нужный период.'],
+            ['target' => 'vacation-reason', 'title' => 'Причина', 'text' => 'Кратко объясните, почему вам нужен отпуск. Указанная причина относится ко всему периоду.'],
+            ['target' => 'vacation-submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранный период и причину, затем нажмите «Отправить» для передачи заявки на рассмотрение.'],
+        ]"
+    />
 </div>

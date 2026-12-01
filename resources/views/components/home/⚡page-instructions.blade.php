@@ -131,7 +131,7 @@ new class extends Component {
                 default => $words[2],
             };
         @endphp
-            <div class="mb-5 flex items-start justify-between gap-2"><x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" />@if(!$this->category)<x-mobile.academy-help article-key="knowledge" guide-key="academy-knowledge-first-v1" :auto="app()->environment('mobiledev')" />@endif</div>
+            <x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" class="mb-5" />
 
         <div class="flex items-center gap-2.5">
             <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск инструкций" maxlength="200" />

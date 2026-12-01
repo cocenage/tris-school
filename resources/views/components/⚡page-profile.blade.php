@@ -335,7 +335,7 @@ protected function isProfileComplete(): bool
 <div x-data="{ profileTab: 0, profileSheetOpen: @entangle('profileEditOpen').live }"
     x-on:open-profile-edit.window="$wire.openProfileEdit()"
     class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
-    <div class="mb-5 flex items-start justify-between gap-2"><x-mobile.page-header title="Профиль" /><x-mobile.academy-help article-key="profile" guide-key="academy-profile-v1" /></div>
+    <x-mobile.page-header title="Профиль" class="mb-5" />
     <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" />
 
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">

@@ -699,7 +699,7 @@ public function getFormButtonTextProperty(): string
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Запрос выходного" />
-            <x-mobile.academy-help article-key="weekend" guide-key="day-off-request-guide-v5" inline-only />
+            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
         <div class="mb-[24px]" x-ref="calendarBlock" data-guide-target="calendar">
                         <h2 class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">
@@ -923,5 +923,9 @@ public function getFormButtonTextProperty(): string
         </x-ui.modal>
     </div>
 
-
+<x-ui.guide guide-key="day-off-request-guide-v5" mode="spotlight" :steps="[
+    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Создавать новую заявку для каждой даты не нужно.'],
+    ['target' => 'reason', 'title' => 'Причина', 'text' => 'Теперь укажите, почему вам необходимы выходные. Одна причина относится ко всей заявке с выбранными датами.'],
+    ['target' => 'submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранные даты и причину. После отправки все даты попадут в одну заявку на рассмотрение.'],
+]" />
 </div>
