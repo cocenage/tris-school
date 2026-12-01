@@ -8,6 +8,9 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 final class EmployeeDossier
 {
@@ -44,21 +47,46 @@ final class EmployeeDossier
             ->select('records.*', 'authors.name as author_name');
     }
 
-    public function add(User $employee, string $kind, string $body): void
+    public function add(User $employee, string $kind, string $body, array $photos = []): void
     {
         $actor = $this->authorize($employee);
         abort_unless(in_array($kind, ['portrait', 'attention', ...array_keys(self::NOTE_TYPES)], true), 422);
         $body = trim($body);
         abort_unless($body !== '' && mb_strlen($body) <= 4000, 422);
 
-        DB::table('employee_dossier_records')->insert([
-            'employee_id' => $employee->id,
-            'author_id' => $actor->id,
-            'kind' => $kind,
-            'body' => $body,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        abort_unless($photos === [] || isset(self::NOTE_TYPES[$kind]), 422);
+        Validator::make(['dossierPhotos' => $photos], [
+            'dossierPhotos' => ['array', 'max:5'],
+            'dossierPhotos.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120',
+                'dimensions:max_width=8192,max_height=8192'],
+        ])->validate();
+
+        $paths = [];
+        try {
+            foreach ($photos as $photo) {
+                $path = $photo->store('employee-dossier/'.$employee->id, 'local');
+                if (! $path) {
+                    throw ValidationException::withMessages(['dossierPhotos' => 'Не удалось сохранить фото. Попробуйте ещё раз.']);
+                }
+                $paths[] = $path;
+            }
+            DB::transaction(function () use ($employee, $actor, $kind, $body, $paths): void {
+                $id = DB::table('employee_dossier_records')->insertGetId([
+                    'employee_id' => $employee->id,
+                    'author_id' => $actor->id,
+                    'kind' => $kind,
+                    'body' => $body,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                foreach ($paths as $path) {
+                    DB::table('employee_dossier_photos')->insert(['record_id' => $id, 'path' => $path]);
+                }
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($paths);
+            throw $e;
+        }
     }
 
     public function closeAttention(User $employee, int $record): void
@@ -90,9 +118,12 @@ final class EmployeeDossier
         if (in_array($filter, ['all', 'notes'], true)) {
             $manual = $this->records($employee)->whereIn('kind', array_keys(self::NOTE_TYPES))
                 ->latest('records.created_at')->orderByDesc('records.id')->limit($limit)->get();
+            $photos = DB::table('employee_dossier_photos')->whereIn('record_id', $manual->pluck('id'))
+                ->orderBy('id')->get(['id', 'record_id'])->groupBy('record_id');
             foreach ($manual as $record) {
                 $items->push($this->event('manual-'.$record->id, self::NOTE_TYPES[$record->kind],
-                    $record->body, $record->created_at, $record->author_name));
+                    $record->body, $record->created_at, $record->author_name, photos: $photos->get($record->id, collect())
+                        ->map(fn ($photo) => route('page-users.dossier.photo', ['employee' => $employee->id, 'photo' => $photo->id]))->all()));
             }
         }
 
@@ -146,13 +177,13 @@ final class EmployeeDossier
     }
 
     private function event(string $key, string $title, string $body, mixed $date, ?string $author,
-        string $type = 'note', ?string $url = null, ?string $tone = null): ?array
+        string $type = 'note', ?string $url = null, ?string $tone = null, array $photos = []): ?array
     {
         if (! $date) {
             return null;
         }
 
-        return compact('key', 'title', 'body', 'author', 'type', 'url', 'tone')
+        return compact('key', 'title', 'body', 'author', 'type', 'url', 'tone', 'photos')
             + ['date' => Carbon::parse($date, 'Europe/Rome')->locale('ru')];
     }
 }
