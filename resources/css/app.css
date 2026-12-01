@@ -429,7 +429,7 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 .tris-floating-header[data-visible="true"] .tris-floating-header-surface { opacity: 1; transform: none; visibility: visible; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s; }
 @media(prefers-reduced-motion: reduce) { .tris-floating-header-surface, .tris-floating-header[data-visible="true"] .tris-floating-header-surface { transition: none; } }
 
-/* Articles use a readable sans-serif editorial hierarchy; page titles elsewhere keep their own style. */
-.tris-app-shell .instruction-reader h1.article-title { font-family: "Manrope", "Akt", sans-serif; font-style: normal; font-size: 32px; font-weight: 600; line-height: 1.18; letter-spacing: -.045em; padding-block-start: 0; }
-@media(max-width:360px){.tris-app-shell .instruction-reader h1.article-title{font-size:30px}}
+/* Article reading type is distinct from italic navigation headings. */
+.tris-app-shell .instruction-reader h1.article-title { font-family: "Manrope", "Akt", sans-serif; font-style: normal; font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; padding-block-start: 0; }
+@media(max-width:360px){.tris-app-shell .instruction-reader h1.article-title{font-size:28px}}
 .tris-mobile-search input::-webkit-search-cancel-button { display:none; -webkit-appearance:none; }
