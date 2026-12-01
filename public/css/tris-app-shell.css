@@ -172,3 +172,9 @@
 .tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:13px;font-weight:400;line-height:19px;color:#777;white-space:normal}
 .tris-app-shell [data-tris-toast-item] button{padding:0;color:#777;background:transparent}
 .tris-app-shell [data-tris-toast-item] button svg{width:20px;height:20px}
+
+/* Apartment information is a white reading surface with the shared dock. */
+.tris-app-shell:has(>main [data-tris-apartment-page]),.tris-app-shell>main:has([data-tris-apartment-page]) {background:#fff}
+.tris-app-shell:has(>main [data-tris-apartment-page]) :is(.tris-dock-pill,.tris-action-back){background:#F3F3F3}
+.tris-app-shell:not(:has(dialog[data-apartment-contents])) [data-apartment-contents-button]{display:none}
+.tris-app-shell [data-tris-apartment-page] h1 {padding-block-start:0}
