@@ -138,7 +138,7 @@
                     data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false" aria-haspopup="dialog">
                     <x-heroicon-o-list-bullet class="size-5" />
                 </button>
-                @if($dockInstruction && !$previewRoleLabel)
+                @if($dockInstruction && !$rolePreview->isActive())
                     @php($articleSaved = \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->where('instruction_id', $dockInstruction->id)->exists())
                     <button type="button" class="tris-action-back tris-article-bookmark" data-favorite-url="{{ route('page-home.instructions.favorite', $dockInstruction->slug) }}"
                         data-saved="{{ $articleSaved ? 'true' : 'false' }}" aria-pressed="{{ $articleSaved ? 'true' : 'false' }}"
