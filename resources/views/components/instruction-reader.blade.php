@@ -401,14 +401,13 @@
     }
     .instruction-reader *, .instruction-reader *::before, .instruction-reader *::after { box-sizing: border-box; }
     .article-page { width: 100%; max-width: 640px; min-width: 0; margin-inline: auto; }
-    .article-page > header { margin-bottom: 28px; }
     .article-title {
         margin: 0;
         color: var(--article-ink);
-        font-size: 32px;
-        line-height: 1.18;
-        font-weight: 600;
-        letter-spacing: -.045em;
+        font-size: 30px;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -.025em;
         overflow-wrap: anywhere;
     }
     .article-lead { margin: 12px 0 0; color: #777777; font-size: 15px; line-height: 1.55; }
@@ -445,7 +444,7 @@
     .instruction-reader [data-article-search] { user-select: text !important; -webkit-user-select: text !important; }
     .article-body {
         min-width: 0; max-width: 100%; margin-top: 24px;
-        color: #34302D; font-size: 16px; line-height: 25px;
+        color: #2A1F1A; font-size: 16px; line-height: 26px; font-weight: 400; letter-spacing: -.01em;
         overflow-wrap: anywhere; word-break: normal;
     }
     .article-content { min-width: 0; max-width: 100%; }
@@ -453,10 +452,10 @@
     .article-body h1, .article-body h2, .article-body h3, .article-body h4 {
         color: var(--article-ink); font-weight: 600; overflow-wrap: anywhere;
     }
-    .article-body h1 { font-size: 30px; line-height: 1.2; margin: 32px 0 18px; letter-spacing: -.03em; }
-    .article-body h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; letter-spacing: -.025em; }
+    .article-body h1 { font-size: 24px; line-height: 1.2; margin: 32px 0 18px; letter-spacing: -.03em; }
+    .article-body h2 { font-size: 20px; line-height: 1.35; margin: 0 0 10px; letter-spacing: -.02em; }
     .article-content h2:not(:first-child) { margin-top: 32px; }
-    .article-body h3 { font-size: 18px; line-height: 1.4; margin: 24px 0 10px; letter-spacing: -.015em; }
+    .article-body h3 { font-size: 17px; line-height: 1.4; margin: 20px 0 8px; letter-spacing: -.015em; }
     .article-body h4 { font-size: 16px; line-height: 1.5; margin: 22px 0 10px; }
     .article-body p { margin: 0 0 14px; color: inherit; }
     .article-body strong { color: var(--article-ink); font-weight: 600; }
@@ -472,7 +471,7 @@
         margin: 28px 0 32px; padding: 18px; background: #F5F5F5;
         border-radius: 24px; color: #555555; line-height: 26px;
     }
-    .article-note strong { display: block; font-size: 20px; line-height: 1.3; margin-bottom: 14px; }
+    .article-note strong { display: block; font-size: 17px; line-height: 1.3; margin-bottom: 14px; }
     .article-note ul { margin: 0; padding-left: 20px; }
     .article-body [data-callout-type] { margin: 32px 0 40px; border-radius: 24px; border-left-width: 0; padding: 20px; gap: 12px; }
     .article-body [data-callout-type] strong { font-size: 17px; margin-bottom: 8px; }
@@ -480,7 +479,7 @@
     .article-body [data-callout-type="info"] svg { color: #555555; }
     .article-steps { display: grid; gap: 22px; }
     .article-step { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; align-items: start; }
-    .article-step-number { color: #777777; font-size: 25px; line-height: 1.1; font-weight: 500; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .article-step-number { color: #858585; font-size: 20px; line-height: 1.1; font-weight: 500; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
     .article-step-copy { min-width: 0; }
     .article-step h3 { margin: 0 0 8px; font-size: 17px; line-height: 1.4; }
     .article-body .article-checklist { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 14px; }
@@ -527,7 +526,7 @@
     }
     @media (max-width: 360px) {
         .instruction-reader { --article-gutter: 20px; padding-top: 28px; }
-        .article-title { font-size: 30px; }
+        .article-title { font-size: 28px; }
         .article-step { grid-template-columns: 30px minmax(0,1fr); gap: 10px; }
     }
 </style>
