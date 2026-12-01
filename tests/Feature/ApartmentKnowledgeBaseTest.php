@@ -108,6 +108,7 @@ beforeEach(function () {
         $table->text('content');
         $table->unsignedInteger('sort_order')->default(0);
         $table->boolean('is_visible')->default(true);
+        $table->boolean('is_pinned')->default(false);
         $table->unsignedBigInteger('created_by')->nullable();
         $table->unsignedBigInteger('updated_by')->nullable();
         $table->timestamps();
@@ -409,4 +410,30 @@ it('opens passport sections separately and rejects section ids from other apartm
     $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))->assertOk()
         ->assertSee('Detailed passport instruction');
     $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $foreign->id]))->assertNotFound();
+});
+
+
+it('shows only explicitly pinned visible sections in apartment quick access without duplicating them', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Pin test home');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $pinned = $apartment->informationSections()->create([
+        'type' => 'wifi', 'title' => 'Pinned demo network', 'content' => 'Network instruction', 'is_pinned' => true,
+    ]);
+    $apartment->informationSections()->create([
+        'type' => 'keys', 'title' => 'Unpinned demo keys', 'content' => 'Key instruction',
+    ]);
+    $apartment->informationSections()->create([
+        'type' => 'custom', 'title' => 'Hidden pinned material', 'content' => 'Hidden instruction',
+        'is_pinned' => true, 'is_visible' => false,
+    ]);
+    $url = route('page-apartments.show', $apartment);
+    $response = $this->actingAs($cleaner)->get($url)->assertOk()
+        ->assertSee('Быстрый доступ')->assertSeeInOrder(['Быстрый доступ', 'Pinned demo network', 'Особенности квартиры', 'Unpinned demo keys'])
+        ->assertDontSee('Hidden pinned material');
+    expect(substr_count($response->getContent(), 'Pinned demo network'))->toBe(1);
+
+    $pinned->update(['is_pinned' => false]);
+    $this->get($url)->assertOk()->assertDontSee('data-apartment-pinned', false)->assertSee('Pinned demo network');
 });
