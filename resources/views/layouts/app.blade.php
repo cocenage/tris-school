@@ -6,7 +6,7 @@
     $trisBottomFade = match (true) {
         request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
         request()->routeIs('page-home.instructions.single') => 'instruction',
-        request()->routeIs('page-home.instructions', 'page-home.instructions.category', 'page-home.instructions.favorites') => 'knowledge',
+        request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',
         request()->routeIs('page-profile.checks.result') => 'requests',
@@ -121,8 +121,8 @@
 
         @if($trisMobileShell && request()->routeIs('page-applications.*') && !request()->routeIs('page-applications.inventory', 'page-applications.salary', 'page-applications.schedule', 'page-applications.feedback', 'page-applications.vacation', 'page-applications.weekend'))
             <x-mobile.page-action-bar :back="route('page-applications')" />
-        @elseif($trisMobileShell && (request()->routeIs('page-home.instructions.category', 'page-home.instructions.favorites') || (request()->routeIs('page-home.instructions') && request()->query('audience') === 'favorites')))
-            <x-mobile.page-action-bar :back="route('page-home.instructions')" />
+        @elseif($trisMobileShell && request()->routeIs('page-home.instructions.category'))
+            <x-mobile.page-action-bar :back="route('page-home.instructions')" class="tris-knowledge-actions" />
         @elseif($trisMobileShell && request()->routeIs('page-home.instructions.single'))
             @php
                 $articleParam = request()->route('instruction');
@@ -131,24 +131,13 @@
                     : \App\Models\Instruction::query()->where('slug', $articleParam)->first();
                 $dockCategory = $dockInstruction?->instruction_category_id ? $dockInstruction->category : null;
                 $dockRoot = $dockCategory?->parent_id ? $dockCategory->parent : $dockCategory;
-                $articleBack = request()->query('from') === 'favorites' && !$rolePreview->isActive()
-                    ? route('page-home.instructions.favorites')
-                    : ($dockRoot ? route('page-home.instructions.category', $dockRoot->slug) : route('page-home.instructions'));
+                $articleBack = $dockRoot ? route('page-home.instructions.category', $dockRoot->slug) : route('page-home.instructions');
             @endphp
             <x-mobile.page-action-bar :back="$articleBack" class="tris-article-actions">
                 <button type="button" class="tris-action-back" data-article-contents-button aria-label="Содержание" title="Содержание"
                     data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false" aria-haspopup="dialog">
                     <x-heroicon-o-list-bullet class="size-5" />
                 </button>
-                @if($dockInstruction && !$rolePreview->isActive())
-                    @php($articleSaved = \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->where('instruction_id', $dockInstruction->id)->exists())
-                    <button type="button" class="tris-action-back tris-article-bookmark" data-favorite-url="{{ route('page-home.instructions.favorite', $dockInstruction->slug) }}"
-                        data-saved="{{ $articleSaved ? 'true' : 'false' }}" aria-pressed="{{ $articleSaved ? 'true' : 'false' }}"
-                        aria-label="{{ $articleSaved ? 'Убрать из избранного' : 'В избранное' }}" title="{{ $articleSaved ? 'Убрать из избранного' : 'В избранное' }}">
-                        <span data-favorite-empty><x-heroicon-o-bookmark class="size-5" /></span>
-                        <span data-favorite-filled><x-heroicon-s-bookmark class="size-5" /></span>
-                    </button>
-                @endif
                 <button type="button" class="tris-action-back" data-sheet-open="tris-sheet-articleSearch" aria-controls="tris-sheet-articleSearch" aria-expanded="false" aria-haspopup="dialog" aria-label="Поиск по статье" title="Поиск по статье">
                     <x-heroicon-o-magnifying-glass class="size-5" />
                 </button>
