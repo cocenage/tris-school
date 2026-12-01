@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
-use Illuminate\Support\Str;
 
 new class extends Component {
     public Apartment $apartment;
@@ -104,13 +103,13 @@ new class extends Component {
     $canSeeStaff = $canOpenHistory && auth()->user()?->canViewAllStaffActivity();
     $relatedStaff = $view === 'staff' && $canSeeStaff ? $this->relatedStaff : [];
     $selectedSection = $view === 'section' ? $sections->firstWhere('id', $sectionId) : null;
-    $queryText = Str::limit(trim($query), 160, '');
+    $queryText = \Illuminate\Support\Str::limit(trim($query), 160, '');
     $queryParams = $queryText !== '' ? ['q' => $queryText] : [];
     $passportUrl = route('page-apartments.show', ['apartment' => $apartment] + $queryParams);
-    $needle = Str::lower(str_replace('ё', 'е', Str::lower($queryText)));
+    $needle = \Illuminate\Support\Str::lower(str_replace('ё', 'е', \Illuminate\Support\Str::lower($queryText)));
     $matchingSections = $queryText === '' ? collect() : $sections->filter(function ($section) use ($needle) {
         $parts = [$section->title, $section->content, json_encode($section->blocks ?? [], JSON_UNESCAPED_UNICODE), $section->attachments->pluck('caption')->implode(' '), $section->attachments->pluck('original_name')->implode(' ')];
-        return str_contains(str_replace('ё', 'е', Str::lower(implode(' ', $parts))), $needle);
+        return str_contains(str_replace('ё', 'е', \Illuminate\Support\Str::lower(implode(' ', $parts))), $needle);
     });
     $staffUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'staff']);
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
@@ -237,7 +236,10 @@ new class extends Component {
                                         <x-apartments.section-icon type="warnings" class="mt-0.5 size-6 shrink-0" />
                                         <span class="min-w-0 flex-1">
                                             <span class="block break-words text-[15px] font-semibold">{{ $section->title }}</span>
-                                            @if(filled($section->content))<span class="mt-1 block whitespace-pre-line break-words text-[14px] leading-[21px]">{{ \Illuminate\Support\Str::limit($section->content, 220) }}</span>@endif
+                                            @php
+                                                $warningPreview = filled($section->content) ? $section->content : data_get(collect($section->blocks ?? [])->firstWhere('type', 'warning'), 'data.content');
+                                            @endphp
+                                            @if(filled($warningPreview))<span class="mt-1 block whitespace-pre-line break-words text-[14px] leading-[21px]">{{ \Illuminate\Support\Str::limit($warningPreview, 220) }}</span>@endif
                                             @if(!$section->is_visible)<span class="mt-1 block text-[12px] text-[#777777]">Скрытый раздел</span>@endif
                                         </span>
                                         <x-heroicon-o-chevron-right class="mt-1 size-4 shrink-0 text-[#777777]" />
