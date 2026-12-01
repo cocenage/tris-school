@@ -144,9 +144,8 @@
                 </button>
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
-            <x-mobile.page-action-bar :back="route('page-apartments')" class="tris-article-actions">
-                <button type="button" class="tris-action-back" data-apartment-contents-button data-sheet-open="tris-sheet-apartmentContents" aria-controls="tris-sheet-apartmentContents" aria-expanded="false" aria-haspopup="dialog" aria-label="Содержание"><x-heroicon-o-list-bullet class="size-5" /></button>
-            </x-mobile.page-action-bar>
+            @php($apartmentBack = request()->has('section') || request()->query('view') === 'files' ? route('page-apartments.show', request()->route('apartment')) : route('page-apartments'))
+            <x-mobile.page-action-bar :back="$apartmentBack" class="tris-article-actions" />
         @endif
         @if($trisMobileShell && $trisBottomFade)
             <div class="tris-bottom-fade" aria-hidden="true"></div>
