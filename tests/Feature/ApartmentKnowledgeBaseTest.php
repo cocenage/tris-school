@@ -106,6 +106,7 @@ beforeEach(function () {
         $table->string('type', 40);
         $table->string('title');
         $table->text('content');
+        $table->json('blocks')->nullable();
         $table->unsignedInteger('sort_order')->default(0);
         $table->boolean('is_visible')->default(true);
         $table->boolean('is_pinned')->default(false);
@@ -436,4 +437,25 @@ it('shows only explicitly pinned visible sections in apartment quick access with
 
     $pinned->update(['is_pinned' => false]);
     $this->get($url)->assertOk()->assertDontSee('data-apartment-pinned', false)->assertSee('Pinned demo network');
+});
+
+
+it('renders structured apartment content while retaining legacy text and scoping galleries to the current section', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Structured home');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $section = $apartment->informationSections()->create([
+        'type' => 'general', 'title' => 'Structured passport', 'content' => 'Legacy introduction',
+        'blocks' => [
+            ['type' => 'facts', 'data' => ['items' => [['label' => 'Area demo', 'value' => '62 m2']]]],
+            ['type' => 'inventory', 'data' => ['items' => [['name' => 'Towels demo', 'quantity' => '4']]]],
+            ['type' => 'checklist', 'data' => ['items' => [['text' => 'Check demo windows']]]],
+            ['type' => 'gallery', 'data' => ['attachment_ids' => [999999]]],
+            ['type' => 'warning', 'data' => ['title' => 'Warning demo', 'content' => '<script>alert(1)</script>']],
+        ],
+    ]);
+    $this->actingAs($cleaner)->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))
+        ->assertOk()->assertSeeInOrder(['Legacy introduction','Area demo','62 m2','Towels demo','Check demo windows','Warning demo'])
+        ->assertDontSee('<script>alert(1)</script>', false);
 });
