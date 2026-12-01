@@ -144,7 +144,11 @@
                 </button>
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
-            @php($apartmentBack = request()->has('section') || request()->query('view') === 'files' ? route('page-apartments.show', request()->route('apartment')) : route('page-apartments'))
+            @php
+                $apartmentBack = request()->has('section') || request()->query('view') === 'files'
+                    ? route('page-apartments.show', request()->route('apartment'))
+                    : route('page-apartments');
+            @endphp
             <x-mobile.page-action-bar :back="$apartmentBack" class="tris-article-actions" />
         @endif
         @if($trisMobileShell && $trisBottomFade)
