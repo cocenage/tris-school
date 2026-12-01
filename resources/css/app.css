@@ -218,6 +218,33 @@ p {
 .tris-mobile-search input::-webkit-search-decoration,
 .tris-mobile-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
+/* Global search is a primary surface; local list filters keep the standard 48px input. */
+.tris-mobile-search.tris-global-search-field {
+    height: 64px;
+    gap: 14px;
+    padding-inline: 20px;
+    background: #2A1F1A;
+    color: #fff;
+    border-radius: 24px;
+}
+.tris-mobile-search.tris-global-search-field:focus-within { background: #222; }
+.tris-global-search-field > svg,
+.tris-global-search-field:focus-within > svg {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    color: #fff;
+}
+.tris-global-search-field input {
+    color: #fff;
+    caret-color: #fff;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -.015em;
+    min-width: 0;
+}
+.tris-global-search-field input::placeholder { color: #D8D2CE; opacity: 1; }
+
 /* The keyboard must not push the search landing's bottom shortcuts upward. */
 .tris-app-shell[data-keyboard-open="true"] [data-global-search-shortcuts] { display: none !important; }
 
