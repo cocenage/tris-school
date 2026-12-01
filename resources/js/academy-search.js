@@ -21,7 +21,7 @@ export function academySearch(options) {
                     if (saved && typeof saved.query === 'string' && saved.query.trim().length >= 2) {
                         this.query = saved.query.slice(0, 200);
                         this.group = typeof saved.group === 'string' ? saved.group : '';
-                        this.runSearch(this.group, Number(saved.bottomOffset) || 0);
+                        this.runSearch(this.group, Number(saved.scroll) || 0);
                     }
                 } catch {}
             }
@@ -33,7 +33,6 @@ export function academySearch(options) {
                 this.keyboardObserver = new MutationObserver(() => {
                     const open = shell.dataset.keyboardOpen === 'true';
                     if (wasOpen && !open && this.focused) this.$refs.searchInput?.blur();
-                    if (open !== wasOpen) this.scrollToResults();
                     wasOpen = open;
                 });
                 this.keyboardObserver.observe(shell, {attributes: true, attributeFilter: ['data-keyboard-open']});
@@ -45,8 +44,8 @@ export function academySearch(options) {
             this.keyboardObserver?.disconnect();
             cancelAnimationFrame(this.scrollFrame);
         },
-        // Keep ordinary DOM/scroll direction, but start reading at the bottom.
-        scrollToResults(bottomOffset = 0) {
+        // Keep natural top-to-bottom reading; preserve the viewport on return.
+        scrollToResults(scrollTop = 0) {
             this.$nextTick(() => {
                 if (this.disposed) return;
                 cancelAnimationFrame(this.scrollFrame);
@@ -54,7 +53,7 @@ export function academySearch(options) {
                     this.scrollFrame = 0;
                     if (this.disposed) return;
                     const scroll = this.$el.closest('main');
-                    if (scroll) scroll.scrollTop = Math.max(0, scroll.scrollHeight - scroll.clientHeight - bottomOffset);
+                    if (scroll) scroll.scrollTop = Math.max(0, scrollTop);
                 });
             });
         },
@@ -81,8 +80,10 @@ export function academySearch(options) {
         },
         focusSearch() {
             this.focused = true; clearTimeout(this.timer);
-            if (!this.query.trim()) this.loadRecent();
-            this.scrollToResults();
+            if (!this.query.trim()) {
+                this.loadRecent();
+                this.scrollToResults();
+            }
         },
         blurSearch() {
             this.focused = false; this.startTyping();
@@ -103,7 +104,7 @@ export function academySearch(options) {
             if (this.query.trim().length < 2) return;
             this.debounce = setTimeout(() => this.runSearch(), 250);
         },
-        async runSearch(group = '', bottomOffset = 0) {
+        async runSearch(group = '', restoreScroll = 0) {
             clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
             const value = this.query.trim();
             if (value.length < 2) { this.pending = false; return; }
@@ -122,7 +123,7 @@ export function academySearch(options) {
                     this.historyTimer = setTimeout(() => {
                         if (seq === this.sequence) this.saveQuery(value);
                     }, 1000);
-                    this.scrollToResults(bottomOffset);
+                    this.scrollToResults(restoreScroll);
                 }
             } catch {
                 if (seq === this.sequence) {
@@ -163,13 +164,9 @@ export function academySearch(options) {
             this.saveQuery(query);
             try {
                 sessionStorage.setItem(this.historyKey + '-return', JSON.stringify({
-                    query, group: this.query.trim() ? this.group : '', bottomOffset: this.bottomOffset()
+                    query, group: this.query.trim() ? this.group : '', scroll: this.$el.closest('main')?.scrollTop || 0
                 }));
             } catch {}
-        },
-        bottomOffset() {
-            const scroll = this.$el.closest('main');
-            return scroll ? Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop) : 0;
         },
         async loadRecent() {
             if (!this.allowHistory || !this.opened.length || this.recentPending) return;
