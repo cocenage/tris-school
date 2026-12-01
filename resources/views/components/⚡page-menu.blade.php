@@ -213,7 +213,7 @@ new class extends Component {
                 @forelse($visibleGroups as $key => $group)
                     <section wire:key="global-group-{{ $key }}" class="min-w-0 space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <h2 class="text-[13px] font-medium text-[#777777]">{{ $group['label'] }} <span class="ml-1 text-[#999999]">{{ $group['total'] }}</span></h2>
+                            <h2 class="text-[13px] font-medium text-[#777777]">{{ $group['label'] }}@if($expandedGroup !== '' || $group['total'] <= count($group['items'])) <span class="ml-1 text-[#999999]">{{ $group['total'] }}</span>@endif</h2>
                             @if($expandedGroup === '' && $group['total'] > count($group['items']))
                                 <button type="button" x-on:click="runSearch(@js($key))" class="shrink-0 text-[13px] text-[#555555]">Все {{ $group['total'] }}</button>
                             @endif
