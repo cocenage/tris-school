@@ -36,6 +36,22 @@ new class extends Component {
             ->get();
     }
 
+    public function getRelatedStaffProperty(): array
+    {
+        $actor = auth()->user();
+        abort_unless(app(ApartmentAccessService::class)->canView($actor, $this->apartment), 403);
+
+        if (! $actor?->canViewAllStaffActivity() || app(\App\Services\RolePreviewContext::class)->isActive()) {
+            return ['access' => collect(), 'controls' => collect()];
+        }
+
+        $directory = app(\App\Services\StaffDirectory::class)->query($actor);
+        return [
+            'access' => (clone $directory)->whereIn('id', $this->apartment->accessGrants()->active()->select('user_id'))->orderBy('name')->get(),
+            'controls' => (clone $directory)->whereIn('id', $this->apartment->controlResponses()->where('status', \App\Models\ControlResponse::STATUS_SENT)->select('cleaner_id'))->orderBy('name')->get(),
+        ];
+    }
+
     public function imageUrl(?string $path): ?string
     {
         return filled($path) ? Storage::disk('public')->url($path) : null;
@@ -49,6 +65,9 @@ new class extends Component {
     $sections = $this->sections;
     $files = $this->unassignedAttachments;
     $cover = $this->imageUrl($apartment->image);
+    $canOpenHistory = auth()->user()?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive();
+    $canSeeStaff = $canOpenHistory && auth()->user()?->canViewAllStaffActivity();
+    $relatedStaff = $canSeeStaff ? $this->relatedStaff : [];
 @endphp
 
 <x-ui.protected-content>
@@ -111,14 +130,57 @@ new class extends Component {
                 </div>
             @endif
 
-            <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press mt-5 flex items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
-                <svg viewBox="0 0 24 24" fill="currentColor" class="size-[26px] shrink-0" aria-hidden="true"><path opacity=".3" d="M12 2C9 6 4 11 4 16a8 8 0 0 0 16 0c0-5-5-10-8-14Z"/><path d="M8 16a4 4 0 0 0 4 4 1 1 0 0 0 0-2 2 2 0 0 1-2-2 1 1 0 0 0-2 0Z"/></svg>
-                <span class="min-w-0 flex-1">
-                    <span class="block text-[15px] font-semibold">AntiGoccia</span>
-                    <span class="mt-0.5 block text-[13px] text-[#777777]">Анкета и история</span>
-                </span>
-                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
-            </a>
+            @if($canOpenHistory)
+                <section id="apartment-activity" class="mt-6 scroll-mt-4">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">Работа с квартирой</h2>
+                        <a href="{{ route('page-checks', ['apartmentId' => $apartment->id, 'completed' => '1']) }}" wire:navigate class="text-[13px] text-[#777777]">Вся история</a>
+                    </div>
+                    <div class="divide-y divide-[#E8E8E8]">
+                        @foreach(['control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля'] as $kind => $label)
+                            <a href="{{ route('page-checks', ['apartmentId' => $apartment->id, 'type' => $kind, 'completed' => '1']) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                <x-controls.history-icon :type="$kind" />
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">{{ $label }}</span>
+                                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                            </a>
+                        @endforeach
+                    </div>
+                    <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press mt-3 flex items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
+                        <svg viewBox="0 0 24 24" fill="currentColor" class="size-[26px] shrink-0" aria-hidden="true"><path opacity=".3" d="M12 2C9 6 4 11 4 16a8 8 0 0 0 16 0c0-5-5-10-8-14Z"/><path d="M8 16a4 4 0 0 0 4 4 1 1 0 0 0 0-2 2 2 0 0 1-2-2 1 1 0 0 0-2 0Z"/></svg>
+                        <span class="min-w-0 flex-1 text-[15px] font-semibold">Заполнить AntiGoccia</span>
+                        <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                    </a>
+                </section>
+            @endif
+
+            @if($canSeeStaff)
+                <section id="apartment-staff" class="mt-7 scroll-mt-4">
+                    <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Сотрудники</h2>
+                    @foreach(['access' => 'Действующий доступ', 'controls' => 'Клинеры в завершённых контролях'] as $key => $label)
+                        <details class="border-b border-[#E8E8E8] py-3" @if($loop->first) open @endif>
+                            <summary class="flex cursor-pointer list-none items-center gap-2 text-[14px] font-medium [&::-webkit-details-marker]:hidden">
+                                <span class="min-w-0 flex-1">{{ $label }}</span>
+                                <span class="text-[#777777] tabular-nums">{{ $relatedStaff[$key]->count() }}</span>
+                                <x-heroicon-o-chevron-down class="size-4 text-[#777777]" />
+                            </summary>
+                            <div class="mt-2 divide-y divide-[#EEEEEE]">
+                                @forelse($relatedStaff[$key] as $employee)
+                                    <a href="{{ route('page-users.show', $employee) }}" wire:navigate class="tris-mobile-press flex items-center gap-3 py-2.5">
+                                        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-[#F5F5F5]"><x-mobile.profile-data-icon name="user" /></span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block break-words text-[14px] font-medium">{{ $employee->name }}</span>
+                                            <span class="block text-[12px] text-[#777777]">{{ \App\Services\StaffDirectory::roleLabel($employee->role) }}</span>
+                                        </span>
+                                        <x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
+                                    </a>
+                                @empty
+                                    <p class="py-2 text-[13px] text-[#777777]">Пока нет записей</p>
+                                @endforelse
+                            </div>
+                        </details>
+                    @endforeach
+                </section>
+            @endif
 
             <div class="mt-7">
                 @forelse($sections as $section)
