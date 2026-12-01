@@ -186,14 +186,11 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home/instructions', 'home.page-instructions')
         ->name('page-home.instructions');
 
-    Route::livewire('/home/instructions/collections/favorites', 'home.page-instructions')
+    Route::get('/home/instructions/collections/favorites', fn () => redirect()->route('page-home.instructions'))
         ->name('page-home.instructions.favorites');
 
     Route::livewire('/home/instructions/category/{categorySlug}', 'home.page-instructions')
         ->name('page-home.instructions.category');
-
-    Route::put('/home/instructions/{instruction:slug}/favorite', \App\Http\Controllers\InstructionFavoriteController::class)
-        ->middleware(['throttle:60,1'])->name('page-home.instructions.favorite');
 
     Route::livewire('/home/instructions/{instruction:slug}', 'home.page-instructions-single')
         ->name('page-home.instructions.single');
