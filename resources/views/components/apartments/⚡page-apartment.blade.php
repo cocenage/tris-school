@@ -54,10 +54,12 @@ new class extends Component {
 <x-ui.protected-content>
     <div data-tris-apartment-page
         x-data="{
+            pageRoot: null,
+            init() { this.pageRoot = this.$el; },
             jump(id) {
                 const node = document.getElementById(id);
-                const root = this.$el;
-                if (!node || !root.contains(node)) return;
+                const root = this.pageRoot;
+                if (!node || !root || !root.contains(node)) return;
                 const sheet = root.querySelector('dialog[data-apartment-contents]');
                 if (sheet?.open) sheet.close();
                 requestAnimationFrame(() => {
