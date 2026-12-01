@@ -165,10 +165,12 @@
 .tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
 
 /* Compact monochrome in-app feedback, not an operating-system notification. */
-.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px)}
-.tris-app-shell [data-tris-toast-item]{background:#fff!important;border:1px solid #E8E8E8!important;box-shadow:none!important;border-radius:22px;padding:12px 14px;backdrop-filter:none}
-.tris-app-shell [data-tris-toast-item]>div{gap:10px}
-.tris-app-shell [data-tris-toast-item] svg{width:20px;height:20px;color:#2A1F1A}
-.tris-app-shell [data-tris-toast-title]{font-size:14px;line-height:20px;color:#2A1F1A;white-space:normal}
-.tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:12px;color:#777;white-space:normal}
-.tris-app-shell [data-tris-toast-item] button{padding:0}
+.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 32px);max-width:430px;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell [data-tris-toast-item]{background:#EAEAEA!important;border:0!important;box-shadow:none!important;border-radius:22px;padding:14px 16px;backdrop-filter:none;color:#2A1F1A}
+.tris-app-shell [data-tris-toast-item]>div{gap:12px}
+.tris-app-shell [data-tris-toast-icon]{color:#2A1F1A!important}
+.tris-app-shell [data-tris-toast-icon] svg{width:26px;height:26px;display:block}
+.tris-app-shell [data-tris-toast-title]{font-size:15px;font-weight:600;line-height:21px;letter-spacing:-.015em;color:#2A1F1A;white-space:normal}
+.tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:13px;font-weight:400;line-height:19px;color:#777;white-space:normal}
+.tris-app-shell [data-tris-toast-item] button{padding:0;color:#777;background:transparent}
+.tris-app-shell [data-tris-toast-item] button svg{width:20px;height:20px}
