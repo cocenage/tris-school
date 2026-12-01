@@ -78,6 +78,11 @@ use Illuminate\Support\Str;
             ['appliances', 'Техника и оборудование', "Стиральная машина — демонстрационная инструкция.\nКондиционер — пульт в гостиной.\nКофемашина — очистить поддон, проверить резервуар.\nПри обнаружении неисправности сообщить супервайзеру."],
             ['wifi', 'Wi-Fi', "Сеть: TRIS-DEMO\nПароль: DEMO-ONLY (условное значение, не действующий пароль)"],
             ['warnings', 'Важно', "Не использовать абразивные губки на стекле и нержавеющей стали.\nНе перемещать оборудование без согласования.\nНе оставлять влажный текстиль в шкафу."],
+            ['waste', 'Мусор', "Демонстрационная инструкция.\nСортировать отходы и вынести перед завершением уборки. Место контейнеров в реальной квартире будет указано отдельно."],
+            ['room', 'Гостиная', "Как должно выглядеть\nДиван собран, подушки на месте, стол свободен.\n\nЧто проверить\nПульт кондиционера, поверхность стола, пространство под диваном."],
+            ['room', 'Спальня', "Как должно выглядеть\nКровать заправлена, чистое бельё, тумбочки свободны.\n\nЧто проверить\nМатрас, запасные комплекты, пространство под кроватью."],
+            ['room', 'Кухня', "Как должно выглядеть\nЧистые столешницы, посуда убрана, раковина сухая.\n\nЧто проверить\nДуховка, холодильник, кофемашина, расходники."],
+            ['room', 'Ванная', "Как должно выглядеть\nЧистое зеркало, сухое стекло душевой, сложенные полотенца.\n\nЧто проверить\nСлив, налёт на стекле, наличие мыла."],
             ['contacts', 'К кому обратиться', "По вопросам объекта — ответственный супервайзер.\nПо расходникам — заявка на инвентарь.\nПо неисправностям — сообщить руководителю."],
         ];
 
@@ -192,6 +197,36 @@ use Illuminate\Support\Str;
             'mime_type' => 'image/png', 'file_size' => strlen($bytes), 'caption' => 'Условный план квартиры · DEMO',
             'sort_order' => 10, 'uploaded_by' => $admin->id,
         ]);
+
+        // These are schematic crops of the demo floor plan, not actual room photographs.
+        foreach ([
+            ['Гостиная', 'living', 65, 100, 431, 261],
+            ['Спальня', 'bedroom', 505, 100, 431, 261],
+            ['Кухня', 'kitchen', 65, 370, 286, 221],
+            ['Ванная', 'bathroom', 650, 370, 286, 221],
+        ] as [$title, $key, $x, $y, $width, $height]) {
+            $source = imagecreatefromstring($bytes);
+            $crop = imagecrop($source, ['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height]);
+            imagedestroy($source);
+            if ($crop === false) {
+                continue;
+            }
+            ob_start();
+            imagepng($crop);
+            $roomBytes = ob_get_clean();
+            imagedestroy($crop);
+            $roomPath = "tris-mobile-demo/apartment-24-room-{$key}.png";
+            if (!Storage::disk('local')->put($roomPath, $roomBytes)) {
+                throw new RuntimeException('Cannot write demo room illustration.');
+            }
+            $roomSection = $apartment->informationSections()->where('type', 'room')->where('title', $title)->firstOrFail();
+            $apartment->informationAttachments()->updateOrCreate(['disk' => 'local', 'path' => $roomPath], [
+                'information_section_id' => $roomSection->id, 'original_name' => "demo-{$key}.png",
+                'mime_type' => 'image/png', 'file_size' => strlen($roomBytes),
+                'caption' => 'Условная схема помещения · DEMO',
+                'sort_order' => 10, 'uploaded_by' => $admin->id,
+            ]);
+        }
     } else {
         echo "GD unavailable: demo image skipped.\n";
     }
