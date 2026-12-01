@@ -3,6 +3,7 @@
 namespace App\Services\Telegram;
 
 use App\Jobs\RefreshTelegramOksOpening;
+use App\Jobs\RefreshTelegramOksCard;
 use App\Models\ShiftDuty;
 use App\Models\TelegramScheduledMessageDelivery;
 use App\Models\User;
@@ -337,18 +338,123 @@ class TelegramShiftOpening
             });
         });
 
-        $edited = $this->syncQuick($delivery, $telegram);
-        if (! $edited && config('queue.connections.'.config('queue.default').'.driver') !== 'sync') {
-            try {
-                RefreshTelegramOksOpening::dispatch((int) $delivery->id);
-            } catch (Throwable $exception) {
-                Log::warning('OKS correction saved but refresh could not be queued.', [
-                    'delivery_id' => $delivery->id, 'exception' => class_basename($exception),
-                ]);
+        $edited = false;
+        try {
+            $edited = $this->syncQuick($delivery, $telegram);
+        } catch (Throwable $exception) {
+            Log::warning('OKS correction saved but opening sync failed.', [
+                'delivery_id' => $delivery->id, 'exception' => class_basename($exception),
+            ]);
+        }
+
+        try {
+            if (config('queue.connections.'.config('queue.default').'.driver') !== 'sync') {
+                if ($saved || ! $edited) {
+                    RefreshTelegramOksOpening::dispatch((int) $delivery->id);
+                }
+            } elseif ($saved) {
+                $this->reconcileCorrectedCards($delivery);
             }
+        } catch (Throwable $exception) {
+            Log::warning('OKS correction saved but refresh could not be completed.', [
+                'delivery_id' => $delivery->id, 'exception' => class_basename($exception),
+            ]);
         }
 
         return [$saved, $edited];
+    }
+
+    /**
+     * Add newly opened districts to published current-day OKS cards.
+     * Never delete past answers, reassign answered districts, reopen skipped
+     * deliveries, or resend messages with uncertain delivery status.
+     */
+    public function reconcileCorrectedCards(TelegramScheduledMessageDelivery $opening): void
+    {
+        $opening->refresh();
+        if ($opening->isOksTest() || $opening->control_type !== ScheduledControlTypes::SHIFT_OPENING
+            || $opening->status !== 'sent' || ! $this->day($opening)->isToday()
+            || empty($opening->sequence_context['opening_history'])) {
+            return;
+        }
+
+        $refreshIds = Cache::lock('oks-opening:'.$opening->id, 30)->block(3, function () use ($opening): array {
+            $opening->refresh();
+            $context = $opening->sequence_context ?? [];
+            $corrected = array_filter($context['opening_draft'] ?? [], fn ($id, $district): bool =>
+                (int) $id > 0 && collect($context['opening_history'] ?? [])->contains(
+                    fn (array $entry): bool => $entry['district'] === $district && (int) $entry['old'] === 0 && (int) $entry['new'] > 0
+                ), ARRAY_FILTER_USE_BOTH);
+            if ($corrected === []) {
+                return [];
+            }
+
+            $deliveries = TelegramScheduledMessageDelivery::query()
+                ->where('bot_type', 'work')->where('status', 'sent')
+                ->where('chat_id', $opening->chat_id)->where('message_thread_id', $opening->message_thread_id)
+                ->whereIn('control_type', array_keys(OksControlSchedule::LABELS))
+                ->whereNotNull('telegram_message_id')
+                ->where('scheduled_for', '>', $opening->getRawOriginal('scheduled_for'))
+                ->where('scheduled_for', '<', $this->day($opening)->addDay()->format('Y-m-d H:i:s'))
+                ->orderBy('id')->get();
+            $ids = [];
+
+            foreach ($deliveries as $delivery) {
+                $changed = Cache::lock('scheduled_control_delivery:'.$delivery->id, 15)->block(3,
+                    function () use ($delivery, $opening, $corrected): bool {
+                        return DB::transaction(function () use ($delivery, $opening, $corrected): bool {
+                            $card = TelegramScheduledMessageDelivery::query()->lockForUpdate()->findOrFail($delivery->id);
+                            $context = $card->sequence_context ?? [];
+                            if ($card->status !== 'sent' || ! is_array($context['oks_assignments'] ?? null)
+                                || isset($context['eligible_districts'])) {
+                                return false;
+                            }
+
+                            $live = $this->assignmentsFor($card) ?? [];
+                            $changed = false;
+                            $refresh = false;
+                            foreach ($corrected as $district => $userId) {
+                                if ((int) ($live[$district] ?? 0) !== (int) $userId) {
+                                    continue;
+                                }
+                                if (array_key_exists($district, $context['oks_assignments'])) {
+                                    $refresh = $refresh || (
+                                        (int) ($context['opening_correction_added'][$district]['opening_id'] ?? 0) === (int) $opening->id
+                                        && (int) $context['oks_assignments'][$district] === (int) $userId
+                                    );
+                                    continue;
+                                }
+                                if ($card->responses()->where('district_key', $district)->exists()) {
+                                    continue;
+                                }
+                                $context['oks_assignments'][$district] = $userId;
+                                $context['opening_correction_added'][$district] = [
+                                    'opening_id' => $opening->id,
+                                    'version' => $this->answerVersion($opening, $district),
+                                ];
+                                $changed = true;
+                            }
+                            if ($changed) {
+                                $card->update(['sequence_context' => $context]);
+                            }
+
+                            return $changed || $refresh;
+                        });
+                    });
+                if ($changed) {
+                    $ids[] = (int) $delivery->id;
+                }
+            }
+
+            return $ids;
+        });
+
+        foreach ($refreshIds as $id) {
+            $card = TelegramScheduledMessageDelivery::query()->findOrFail($id);
+            if ($card->render_hash !== app(TelegramOksControlCards::class)->payload($card)['render_hash']) {
+                RefreshTelegramOksCard::dispatch($id);
+            }
+        }
     }
 
     private function quickAnswer(array $callback, array $parts, TelegramBotService $telegram): string
