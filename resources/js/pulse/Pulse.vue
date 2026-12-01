@@ -486,12 +486,13 @@ const icons = {
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
             <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
+            <div :key="selected.slice(0,7)" class="tris-focus-month-content" :class="'month-'+monthMotion">
             <div class="tris-focus-date-grid tris-focus-weekdays">
                 <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
             </div>
             <div v-for="week in weeks" :key="week.key" class="tris-focus-week">
                 <div class="tris-focus-date-grid is-month">
-                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??shiftLabels[cell.level]??'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
+                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??shiftLabels[cell.level]??'')+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
                 </div>
                 <template v-if="scope==='team'">
                     <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
@@ -502,33 +503,50 @@ const icons = {
             </div>
             </div>
             </div>
+            </div>
         </div>
         <div class="tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
                 <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
                 <template v-else>
-                    <button v-if="scope==='team' && selectedDay" type="button" class="tris-focus-shift" :class="selectedDay.level" :aria-expanded="showPeople" @click="showPeople=!showPeople">
-                        <strong>{{ selectedDay.working }}<small>/{{ selectedDay.total }}</small></strong><span>Клинеры на смене<small>{{ shiftLabels[selectedDay.level] }}</small></span><span class="tris-focus-chevron">{{ showPeople?'⌃':'⌄' }}</span>
-                    </button>
-                    <template v-if="scope==='team' && showPeople">
-                        <input v-model="peopleSearch" type="search" class="tris-focus-person-search" placeholder="Найти сотрудника" aria-label="Найти сотрудника">
-                        <button v-for="person in filteredPeople" :key="person.id" type="button" class="tris-focus-person" @click="openCalendar('employee',person.id)">
-                            <span class="tris-focus-person-avatar">{{ person.name.slice(0,1) }}<img v-if="person.avatar" :src="person.avatar" alt="" @error="$event.target.style.display='none'"></span>
-                            <span class="tris-focus-task-title">{{ person.name }}</span><small>{{ stateLabels[person.state] || 'График неизвестен' }}</small>
-                        </button>
-                    </template>
+                    <div v-if="scope==='team' && currentPlanner.staff_summary" class="tris-focus-staff-summary">
+                        <div class="tris-focus-summary-heading">
+                            <span>Состав смены</span>
+                            <small v-if="selectedDay" :class="'shift-text-'+selectedDay.level">{{ shiftLabels[selectedDay.level] }}</small>
+                        </div>
+                        <p v-if="selectedDay?.unknown" class="tris-focus-summary-note"><span aria-hidden="true">ⓘ</span> График клинеров подтверждён не полностью</p>
+                        <section v-for="group in [{key:'cleaner',title:'Клинеры'},{key:'supervisor',title:'Супервайзеры'}]" :key="group.key" class="tris-focus-role-summary">
+                            <div class="tris-focus-role-heading">
+                                <span>{{ group.title }}</span>
+                                <strong>{{ currentPlanner.staff_summary[group.key].working }} <small>из {{ currentPlanner.staff_summary[group.key].total }}</small></strong>
+                            </div>
+                            <p v-if="currentPlanner.staff_summary[group.key].unknown" class="tris-focus-summary-note">График не подтверждён: {{ currentPlanner.staff_summary[group.key].unknown }}</p>
+                            <template v-if="group.key==='cleaner'">
+                                <p v-if="currentPlanner.staff_summary.cleaner.absent" class="tris-focus-absent-label">Не работают: {{ currentPlanner.staff_summary.cleaner.absent }}</p>
+                                <button v-for="person in currentPlanner.staff_summary.cleaner.absent_people" :key="person.id" type="button" class="tris-focus-summary-person" @click="openCalendar('employee',person.id)">
+                                    <span>{{ person.name }}</span><small>{{ person.label }}</small>
+                                </button>
+                                <p v-if="!currentPlanner.staff_summary.cleaner.absent" class="tris-focus-summary-note">Нет подтверждённых отсутствий</p>
+                            </template>
+                            <template v-else>
+                                <button v-for="person in currentPlanner.staff_summary.supervisor.people" :key="person.id" type="button" class="tris-focus-summary-person" @click="openCalendar('employee',person.id)">
+                                    <span>{{ person.name }}</span><small :class="person.state==='planned_work'?'shift-text-good':person.state==='unknown_schedule'?'shift-text-unknown':'shift-text-personal'">{{ person.label }}</small>
+                                </button>
+                            </template>
+                        </section>
+                    </div>
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
-                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(currentPlanner.regular_days_off?.length??0) }}</small></div>
+                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(scope==='team'?0:(currentPlanner.regular_days_off?.length??0)) }}</small></div>
                     <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
                         <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
                         <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
                         <time v-if="event.time">{{ event.time }}</time>
                     </component>
-                    <template v-if="currentPlanner.regular_days_off?.length">
+                    <template v-if="scope!=='team' && currentPlanner.regular_days_off?.length">
                         <button type="button" class="tris-focus-regular" :aria-expanded="showRegular" @click="showRegular=!showRegular"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Выходные по графику</span><small>{{ currentPlanner.regular_days_off.length }} {{ showRegular?'⌃':'⌄' }}</small></button>
                         <div v-if="showRegular" class="tris-focus-regular-list"><div v-for="person in currentPlanner.regular_days_off" :key="person.id">{{ person.name }}</div></div>
                     </template>
-                    <p v-if="!currentPlanner.events?.length && !currentPlanner.regular_days_off?.length" class="tris-focus-empty">Нет событий на этот день.</p>
+                    <p v-if="!currentPlanner.events?.length && (scope==='team' || !currentPlanner.regular_days_off?.length)" class="tris-focus-empty">Нет событий на этот день.</p>
                 </template>
             </template>
             <template v-else>
@@ -766,4 +784,26 @@ const icons = {
 .tris-focus-return{flex:0 0 34px;width:34px;min-height:44px;touch-action:manipulation}
 .tris-focus-month-swipe{touch-action:pan-y}
 .tris-focus-month-swipe button{touch-action:pan-y}
+
+.tris-focus-staff-summary{padding:10px 0 0}
+.tris-focus-summary-heading,.tris-focus-role-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tris-focus-summary-heading{font-size:15px;font-weight:600;margin-bottom:8px}
+.tris-focus-summary-heading small{font-size:11px;font-weight:500}
+.tris-focus-summary-note{font-size:12px;color:#858585;line-height:1.45;margin:5px 0}
+.tris-focus-role-summary{padding:12px 0;border-bottom:1px dashed #DDD}
+.tris-focus-role-heading{font-size:16px;font-weight:600;margin-bottom:6px}
+.tris-focus-role-heading strong{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.tris-focus-role-heading strong small{font-size:13px;font-weight:400;color:#858585;letter-spacing:0}
+.tris-focus-absent-label{font-size:12px;color:#777;margin:8px 0 2px}
+.tris-focus-summary-person{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:32px;text-align:left;background:none;border:0;padding:5px 0;font-size:13px}
+.tris-focus-summary-person span{min-width:0;overflow-wrap:anywhere}
+.tris-focus-summary-person small{flex:0 1 50%;font-size:11px;color:#777;text-align:right}
+.shift-text-good{color:#417850!important}.shift-text-warning{color:#94701F!important}.shift-text-critical{color:#A83C3C!important}.shift-text-unknown{color:#777!important}.shift-text-personal{color:#796098!important}
+.tris-focus-detail-icon{background:var(--event-bg);border-radius:8px;padding:4px;width:32px;height:32px;flex-basis:32px;color:#222}
+.tris-focus-detail-body small{color:var(--event-ink)}
+.tris-focus-month-content.month-forward{animation:tris-month-forward 210ms cubic-bezier(.22,.61,.36,1) both}
+.tris-focus-month-content.month-backward{animation:tris-month-backward 210ms cubic-bezier(.22,.61,.36,1) both}
+@keyframes tris-month-forward{from{transform:translateX(24px);opacity:.65}to{transform:none;opacity:1}}
+@keyframes tris-month-backward{from{transform:translateX(-24px);opacity:.65}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tris-focus-month-content.month-forward,.tris-focus-month-content.month-backward{animation:none}}
 </style>
