@@ -218,31 +218,8 @@ p {
 .tris-mobile-search input::-webkit-search-decoration,
 .tris-mobile-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 
-/* Global search uses the same white capsule as the secondary navigation. */
-.tris-mobile-search.tris-global-search-field {
-    height: 50px;
-    gap: 12px;
-    padding-inline: 16px;
-    background: #fff;
-    color: #2A1F1A;
-    border-radius: 999px;
-}
-.tris-mobile-search.tris-global-search-field:focus-within { background: #fff; }
-.tris-global-search-field > svg,
-.tris-global-search-field:focus-within > svg {
-    width: 24px;
-    height: 24px;
-    flex-shrink: 0;
-    color: #2A1F1A;
-}
-.tris-global-search-field input {
-    color: #171717;
-    caret-color: #171717;
-    font-size: 16px;
-    font-weight: 500;
-    min-width: 0;
-}
-.tris-global-search-field input::placeholder { color: #777; opacity: 1; }
+/* Global input uses the exact same colors, typography and 48px geometry
+   as local search; its prominence comes from the secondary dock position. */
 body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-button { display: none; }
 
 /* The keyboard must not push the search landing's bottom shortcuts upward. */
