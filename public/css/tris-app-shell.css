@@ -178,3 +178,11 @@
 .tris-app-shell:has(>main [data-tris-apartment-page]) :is(.tris-dock-pill,.tris-action-back){background:#F3F3F3}
 .tris-app-shell:not(:has(dialog[data-apartment-contents])) [data-apartment-contents-button]{display:none}
 .tris-app-shell [data-tris-apartment-page] h1 {padding-block-start:0}
+
+/* Focus's animated layers must not overlap the native navigation hit area. */
+.tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate}
+.tris-app-shell:has(>main>.tris-focus-root)>footer{position:relative;z-index:40;flex:none}
+.tris-app-shell:has(>main>.tris-focus-root) .tris-dock{z-index:41}
+.tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock{transform:none;visibility:visible;opacity:1;pointer-events:none}
+.tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock-scroll{pointer-events:auto;touch-action:pan-x}
+.tris-app-shell:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:auto;touch-action:manipulation}
