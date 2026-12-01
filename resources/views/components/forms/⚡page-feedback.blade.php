@@ -231,19 +231,18 @@ activity()
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
     }" x-on:feedback-suggestion-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <div class="mb-[26px] flex items-start justify-between gap-2">
+        <div class="mb-5 flex items-start justify-between gap-2">
             <x-mobile.page-header title="Обратная связь" />
             <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
         <x-mobile.request-text-fields :options="['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
-            subject="Тема" comment-label="Сообщение" placeholder="Расскажите, что хотите предложить или сообщить…" />
+            subject="Тема" comment-label="Сообщение" placeholder="Что хотите сообщить?" compact />
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
-            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
             <button type="submit" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
-                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
+                <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
@@ -252,36 +251,17 @@ activity()
 
 
     <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
-        <x-ui.bottom-sheet x-model="sheetOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/success.webp') }}"
-                    alt="success"
-                >
-
-                <h2 class="mt-[28px] text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Ваше обращение успешно отправлено
-                </h2>
-
-                <p class="pt-[18px] text-[15px] leading-[1.5] text-black/55">
-                    {{ $successMessage }}
-                </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-                        variant="secondary"
-                        href="{{ route('page-profile.applications') }}"
-                    >
-                        К заявкам
-                    </x-ui.button>
-
-                    <x-ui.button
-                        variant="primary"
-                        @click="sheetOpen = false"
-                    >
-                        Понятно
-                    </x-ui.button>
+        <x-ui.bottom-sheet x-model="sheetOpen" flat>
+            <div class="px-5 pb-5 pt-4 text-[#2A1F1A]">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-12 shrink-0 place-items-center rounded-full bg-[#EAF7EF] text-[#1F7A45]"><x-heroicon-o-check class="size-6"/></span>
+                    <h2 class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em]">Отправлено</h2>
+                </div>
+                <p class="mt-4 text-[15px] leading-6 text-[#555555]">{{ $successMessage }}</p>
+                <p class="mt-2 text-[14px] leading-5 text-[#777777]">Ответ появится в разделе «Заявки».</p>
+                <div class="mt-6 flex items-center gap-2">
+                    <button type="button" @click="sheetOpen = false" class="tris-mobile-press min-h-11 flex-1 rounded-full bg-[#EAEAEA] px-4 text-[14px] font-medium text-[#2A1F1A]">Закрыть</button>
+                    <a href="{{ route('page-applications') }}" @if(app()->environment('mobiledev')) wire:navigate @endif @click="sheetOpen = false" class="tris-mobile-press flex min-h-11 flex-1 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">К заявкам</a>
                 </div>
             </div>
         </x-ui.bottom-sheet>

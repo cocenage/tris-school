@@ -3,6 +3,7 @@
     'open' => false,
     'model' => null,
     'locked' => false,
+    'flat' => false,
 ])
 
 <div
@@ -153,7 +154,7 @@
                 @touchend.stop="end($event)"
                 @touchcancel.stop="end($event)"
                 :style="`transform: translateY(${translateY}px)`"
-                class="pointer-events-auto relative w-full max-w-[768px] rounded-[28px] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.22)] overscroll-contain"
+                @class(['pointer-events-auto relative w-full max-w-[768px] rounded-[28px] bg-white overscroll-contain', 'shadow-[0_20px_60px_rgba(0,0,0,0.22)]' => !$flat])
             >
                 <div class="flex justify-center pt-3">
                     <div class="h-1.5 w-12 rounded-full bg-[#D6DEE8]"></div>

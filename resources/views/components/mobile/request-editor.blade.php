@@ -1,20 +1,22 @@
-@props(['comment', 'label' => 'Сообщение', 'placeholder' => 'Напишите сообщение…', 'limit' => 2000, 'attachments' => null, 'rows' => 5, 'debounce' => 400])
+@props(['comment', 'label' => 'Сообщение', 'placeholder' => 'Напишите сообщение…', 'limit' => 2000, 'attachments' => null, 'rows' => 5, 'debounce' => 400, 'compact' => false])
 <section>
-    <label for="tris-request-comment" class="mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]">{{ $label }}</label>
+    <label for="tris-request-comment" @class(['sr-only' => $compact, 'mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]' => !$compact])>{{ $label }}</label>
     <div class="rounded-[24px] bg-white px-4 pb-3 pt-4 focus-within:ring-1 focus-within:ring-[#D0CBC8]">
         <textarea id="tris-request-comment" x-ref="reasonInput" wire:model.live.debounce.{{ $debounce }}ms="comment"
             rows="{{ $rows }}" maxlength="{{ $limit }}" placeholder="{{ $placeholder }}"
-            class="block min-h-[112px] w-full resize-y border-0 bg-transparent p-0 text-[15px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0"></textarea>
-        <div class="flex min-h-8 items-center justify-between gap-2">
+            @class(['block w-full border-0 bg-transparent p-0 text-[15px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0', 'min-h-[152px] resize-none' => $compact, 'min-h-[112px] resize-y' => !$compact])></textarea>
+        <div @class(['flex min-h-8 items-center justify-between gap-2', 'mt-3 border-t border-[#EAEAEA] pt-2' => $compact])>
             @if($attachments !== null)
                 <label class="tris-mobile-press inline-flex min-h-10 cursor-pointer items-center gap-2 text-[13px] font-medium text-[#555555]">
                     <input type="file" wire:model="attachments" multiple accept="image/*,video/*" class="sr-only">
                     <x-heroicon-o-paper-clip class="size-5 shrink-0 text-[#777777]" />
-                    <span wire:loading.remove wire:target="attachments">Фото или видео</span>
+                    <span wire:loading.remove wire:target="attachments">{{ $compact ? 'Прикрепить' : 'Фото или видео' }}</span>
                     <span wire:loading wire:target="attachments">Загружаем…</span>
                 </label>
             @endif
-            <span class="ml-auto shrink-0 text-[12px] tabular-nums text-[#777777]">{{ mb_strlen($comment) }}/{{ $limit }}</span>
+            @if(!$compact || mb_strlen($comment) >= $limit * 0.9)
+                <span @class(['ml-auto shrink-0 text-[12px] tabular-nums', 'text-[#C53B32]' => mb_strlen($comment) >= $limit, 'text-[#777777]' => mb_strlen($comment) < $limit])>{{ mb_strlen($comment) }}/{{ $limit }}</span>
+            @endif
         </div>
         @if($attachments !== null && !empty($attachments))
             <div class="mt-2 flex gap-2 overflow-x-auto tris-scroll-tabs">
