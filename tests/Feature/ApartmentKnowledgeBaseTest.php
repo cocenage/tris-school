@@ -48,6 +48,29 @@ beforeEach(function () {
         $table->unsignedBigInteger('cleaner_id')->nullable();
         $table->unsignedBigInteger('supervisor_id')->nullable();
         $table->string('status')->nullable();
+        $table->string('result_zone')->nullable();
+        $table->date('inspection_date')->nullable();
+        $table->date('cleaning_date')->nullable();
+        $table->timestamp('sent_at')->nullable();
+        $table->text('comment')->nullable();
+        $table->timestamps();
+    });
+    $schema->create('coachings', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('apartment_id')->nullable();
+        $table->unsignedBigInteger('user_id')->nullable();
+        $table->unsignedBigInteger('supervisor_id')->nullable();
+        $table->date('inspection_date')->nullable();
+        $table->text('reason')->nullable();
+        $table->string('status')->nullable();
+        $table->timestamps();
+    });
+    $schema->create('antigoccia_reports', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('apartment_id')->nullable();
+        $table->unsignedBigInteger('user_id')->nullable();
+        $table->string('cleaner_name')->nullable();
+        $table->date('cleaning_date')->nullable();
         $table->timestamps();
     });
     $schema->create('user_panel_accesses', function (Blueprint $table): void {
@@ -277,8 +300,8 @@ it('rejects an attachment linked to a section from another apartment', function 
 it('escapes section content instead of rendering arbitrary html', function () {
     $admin = apartmentTestUser('admin', 'Admin');
     $apartment = apartmentTestRecord('Safe content apartment');
-    $apartment->informationSections()->create(['type' => 'general', 'title' => 'Описание', 'content' => '<script>alert(1)</script>']);
-    $response = $this->actingAs($admin)->get(route('page-apartments.show', $apartment));
+    $section = $apartment->informationSections()->create(['type' => 'general', 'title' => 'Описание', 'content' => '<script>alert(1)</script>']);
+    $response = $this->actingAs($admin)->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]));
     $response->assertOk();
     expect($response->getContent())->not->toContain('<script>alert(1)</script>');
 });
@@ -341,7 +364,8 @@ it('does not expose attachments of hidden apartment sections to staff with apart
     ]);
     $url = route('page-apartments.attachment', [$apartment, $attachment]);
     $this->actingAs($cleaner)->get($url)->assertForbidden();
-    $this->get(route('page-apartments.show', $apartment))->assertOk()->assertDontSee('Hidden test content');
+    $this->get(route('page-apartments.show', $apartment))->assertOk()->assertDontSee('Hidden test section');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))->assertNotFound();
     $this->actingAs($admin)->get($url)->assertOk();
     $section->update(['is_visible' => true]);
     $this->actingAs($cleaner)->get($url)->assertOk();
@@ -362,11 +386,27 @@ it('separates active apartment grants from completed control participants and hi
         ['apartment_id' => $apartment->id, 'cleaner_id' => $checked->id, 'status' => 'sent'],
         ['apartment_id' => $apartment->id, 'cleaner_id' => $draft->id, 'status' => 'draft'],
     ]);
-    $url = route('page-apartments.show', $apartment);
+    $url = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'journal']);
     $this->actingAs($admin)->get($url)->assertOk()
         ->assertSee('Granted test employee')->assertSee('Checked test employee')
         ->assertDontSee('Draft test employee')->assertDontSee('Expired test employee');
     $this->actingAs($viewer)->get($url)->assertOk()
         ->assertDontSee('Granted test employee')->assertDontSee('Checked test employee');
     expect(app(ApartmentAccessService::class)->canView($checked, $apartment))->toBeFalse();
+});
+
+
+it('opens passport sections separately and rejects section ids from other apartments', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $viewer = apartmentTestUser('cleaner', 'Viewer');
+    $apartment = apartmentTestRecord('Passport home');
+    $other = apartmentTestRecord('Other home');
+    grantApartmentAccess($apartment, $viewer, null, $admin);
+    $section = $apartment->informationSections()->create(['type' => 'cleaning', 'title' => 'Passport cleaning', 'content' => 'Detailed passport instruction']);
+    $foreign = $other->informationSections()->create(['type' => 'access', 'title' => 'Foreign section', 'content' => 'Foreign content']);
+    $this->actingAs($viewer)->get(route('page-apartments.show', $apartment))->assertOk()
+        ->assertSee('Passport cleaning')->assertDontSee('Detailed passport instruction');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))->assertOk()
+        ->assertSee('Detailed passport instruction');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $foreign->id]))->assertNotFound();
 });
