@@ -13,6 +13,9 @@ new class extends Component {
     #[Locked]
     public ?string $categorySlug = null;
 
+    #[Locked]
+    public bool $favoritesPage = false;
+
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
@@ -34,6 +37,7 @@ new class extends Component {
     #[Computed]
     public function selectedAudience(): string
     {
+        if ($this->favoritesPage) return 'favorites';
         return match ($this->audience) {
             'favorites' => !app(\App\Services\RolePreviewContext::class)->isActive() ? 'favorites' : 'all',
             'cleaner' => 'cleaner',
@@ -44,6 +48,8 @@ new class extends Component {
 
     public function mount(?string $categorySlug = null): void
     {
+        $this->favoritesPage = request()->routeIs('page-home.instructions.favorites');
+        abort_if($this->favoritesPage && app(\App\Services\RolePreviewContext::class)->isActive(), 403);
         $this->categorySlug = $categorySlug;
         if ($categorySlug !== null) {
             abort_unless($this->category, 404);
@@ -107,6 +113,14 @@ new class extends Component {
         return $this->articles->whereIn('id', $ids->all())->sortBy(fn ($article) => $ids->search($article->id))->values();
     }
 
+    public function removeFavorite(int $id): void
+    {
+        app(\App\Services\RolePreviewContext::class)->assertWritable();
+        abort_unless($this->selectedAudience === 'favorites', 403);
+        \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->where('instruction_id', $id)->delete();
+        unset($this->favoriteArticles, $this->results);
+    }
+
     #[Computed]
     public function results()
     {
@@ -134,7 +148,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">База знаний</span></x-slot:header>
 
-<section data-tris-knowledge @if($this->category) data-tris-knowledge-category="{{ $this->category->slug }}" @else data-tris-knowledge-root @if($this->selectedAudience === 'favorites') data-tris-knowledge-category="__favorites" @endif @endif class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
+<section data-tris-knowledge @if($this->category) data-tris-knowledge-category="{{ $this->category->slug }}" @else @if($this->selectedAudience === 'favorites') data-tris-knowledge-category="__favorites" @else data-tris-knowledge-root @endif @endif class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
     <div class="mx-auto max-w-[640px]">
         @php
             $count = $this->category ? $this->articles->count() : $this->collections->count();
@@ -146,10 +160,7 @@ new class extends Component {
             };
         @endphp
         @if(!$this->category && $this->selectedAudience === 'favorites')
-            <div class="mb-5 flex items-center gap-3">
-                <a href="{{ route('page-home.instructions') }}" wire:navigate aria-label="Назад в базу знаний" class="grid size-10 shrink-0 place-items-center rounded-full bg-white"><x-heroicon-o-arrow-left class="size-5" /></a>
-                <x-mobile.page-header title="Избранное" />
-            </div>
+            <x-mobile.page-header title="Избранное" :subtitle="$this->favoriteArticles->count() . ' · Сохранённые статьи'" class="mb-5" />
         @else
             <x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" class="mb-5" />
         @endif
@@ -180,7 +191,7 @@ new class extends Component {
             <p class="text-[13px] text-[#858585]">Найдено: {{ $this->results->count() }}</p>
             <div class="space-y-3">
                 @forelse ($this->results as $instruction)
-                    <a wire:key="search-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="flex items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
+                    <a wire:key="search-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', ['instruction' => $instruction->slug] + ($this->selectedAudience === 'favorites' ? ['from' => 'favorites'] : [])) }}" class="flex items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
                         <div class="h-[76px] w-[58px] shrink-0 rounded-[10px] bg-[#F2F2F2] p-1"><x-knowledge.document-preview :instruction="$instruction" :compact="true" /></div>
                         <div class="min-w-0 flex-1">
                             <div class="text-[16px] font-semibold leading-[22px]">{{ $instruction->title }}</div>
@@ -196,14 +207,21 @@ new class extends Component {
         @elseif ($this->category || $this->selectedAudience === 'favorites')
             <div class="grid grid-cols-2 gap-3">
                 @forelse ($this->results as $instruction)
-                    <x-knowledge.article-card :instruction="$instruction" :category="$this->category" wire:key="record-{{ $instruction->id }}" />
+                    @if($this->selectedAudience === 'favorites')
+                        <div class="relative min-w-0" wire:key="favorite-{{ $instruction->id }}">
+                            <x-knowledge.article-card :instruction="$instruction" :from-favorites="true" />
+                            <button type="button" wire:click="removeFavorite({{ $instruction->id }})" wire:loading.attr="disabled" wire:target="removeFavorite({{ $instruction->id }})" class="absolute right-2 top-2 grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]" aria-label="Убрать из избранного"><x-heroicon-s-bookmark class="size-5" /></button>
+                        </div>
+                    @else
+                        <x-knowledge.article-card :instruction="$instruction" :category="$this->category" wire:key="record-{{ $instruction->id }}" />
+                    @endif
                 @empty
                     <p class="col-span-2 py-8 text-center text-[14px] text-[#858585]">{{ $this->selectedAudience === 'favorites' && !$this->category ? 'В избранном пока ничего нет.' : 'В этой категории пока нет записей.' }}</p>
                 @endforelse
             </div>
         @else
             @unless(app(\App\Services\RolePreviewContext::class)->isActive())
-                <x-knowledge.collection-card :group="['category' => (object) ['title' => 'Избранное', 'slug' => '__favorites'], 'articles' => $this->favoriteArticles]" :href="route('page-home.instructions', ['audience' => 'favorites'])" wire:key="collection-favorites" />
+                <x-knowledge.collection-card :group="['category' => (object) ['title' => 'Избранное', 'slug' => '__favorites'], 'articles' => $this->favoriteArticles]" :href="route('page-home.instructions.favorites')" wire:key="collection-favorites" />
             @endunless
             @foreach ($this->collections as $group)
                 <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
