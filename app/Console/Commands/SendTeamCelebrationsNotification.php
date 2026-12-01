@@ -255,6 +255,7 @@ class SendTeamCelebrationsNotification extends Command
             $handledDigest = TelegramOutboundOperation::query()
                 ->where('notification_type', 'calendar')
                 ->where('source_id', $date->toDateString())
+                ->where('operation_key', '!=', $context['operation_key'])
                 ->whereIn('source_type', ['TeamCelebrationDigest', 'TeamCelebrationNonBirthdayDigest', 'TeamCelebrationEventsDigest'])
                 ->whereIn('status', ['expected', 'pending', 'sent', 'edited', 'uncertain'])
                 ->exists();
