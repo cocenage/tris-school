@@ -47,12 +47,12 @@
         </div>
     @endif
     <div class="min-w-0 flex-1">
-        <p class="break-words text-[15px] font-medium leading-5 text-[#222222]">@foreach($parts($item['title']) as $i => $part)@if($i % 2 === 1)<strong class="font-bold">{{ $part }}</strong>@else{{ $part }}@endif @endforeach</p>
+        <p class="break-words text-[15px] font-medium leading-5 text-[#222222]">@foreach($parts($item['title']) as $i => $part)@if($i % 2 === 1)<strong class="font-bold">{{ $part }}</strong>@else{{ $part }}@endif{{-- --}}@endforeach</p>
         @if(filled($item['subtitle'] ?? null))
             <p class="mt-1 line-clamp-2 break-words text-[12px] leading-4 text-[#777777]">{{ $item['subtitle'] }}</p>
         @endif
         @if(filled($item['description'] ?? null))
-            <p class="mt-1 line-clamp-2 break-words text-[13px] leading-[18px] text-[#777777]">@foreach($parts($item['description']) as $i => $part)@if($i % 2 === 1)<strong class="font-semibold text-[#333333]">{{ $part }}</strong>@else{{ $part }}@endif @endforeach</p>
+            <p class="mt-1 line-clamp-2 break-words text-[13px] leading-[18px] text-[#777777]">@foreach($parts($item['description']) as $i => $part)@if($i % 2 === 1)<strong class="font-semibold text-[#333333]">{{ $part }}</strong>@else{{ $part }}@endif{{-- --}}@endforeach</p>
         @endif
         @if(filled($item['status'] ?? null))
             <x-mobile.status-chip :label="$item['status']" :tone="$item['tone'] ?? 'neutral'" class="mt-2"/>
