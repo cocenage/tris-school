@@ -195,8 +195,26 @@
     --tris-search-row: calc(var(--tris-nav-height, 50px) + 10px);
     --tris-fade-height: calc(var(--tris-dock-bottom) + var(--tris-search-row) + 68px);
 }
-.tris-app-shell [data-tris-global-search] { padding-top: 42px; padding-bottom: 12px; }
+/* Keep the input outside the scrollable results: IME focus must not scroll
+ * the entire page down to the dock. The results occupy only the usable area. */
+.tris-app-shell [data-tris-global-search] {
+    height: 100%;
+    min-height: 0;
+    padding-top: 42px;
+    padding-bottom: 12px;
+}
+.tris-app-shell [data-tris-global-search] > div { min-height: 0; }
+.tris-app-shell .tris-global-search-scroll {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    overflow-anchor: none;
+    scroll-behavior: auto;
+    scrollbar-width: none;
+}
+.tris-app-shell .tris-global-search-scroll > * { flex-shrink: 0; }
 .tris-app-shell:has([data-tris-global-search]) > main {
+    overflow: hidden;
+    overflow-anchor: none;
     padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
     scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
 }
