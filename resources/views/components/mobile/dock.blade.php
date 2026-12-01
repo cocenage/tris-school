@@ -12,8 +12,8 @@
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-home.instructions') }}" wire:navigate aria-label="База" @if($base) aria-current="page" @endif>
                 <x-mobile.dock-icon name="book-3" /><span class="tris-dock-label"><span>База</span></span>
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" wire:navigate aria-label="Меню" @if($menu) aria-current="page" @endif>
-                <x-mobile.dock-icon name="app" /><span class="tris-dock-label"><span>Меню</span></span>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" wire:navigate aria-label="Поиск" @if($menu) aria-current="page" @endif>
+                <x-mobile.dock-icon name="search" /><span class="tris-dock-label"><span>Поиск</span></span>
             </a>
             <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" wire:navigate aria-label="Трис" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>
