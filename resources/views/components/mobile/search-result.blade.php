@@ -1,8 +1,9 @@
-@props(['item', 'group', 'query' => ''])
+@props(['item', 'group', 'query' => '', 'contextual' => false])
 
 @php
     $url = $item['url'].(isset($item['anchor']) ? '#'.$item['anchor'] : '');
     $fullNavigation = ($item['full_navigation'] ?? false) || isset($item['anchor']);
+    $query = $item['matched_query'] ?? $query;
     $tokens = collect(preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY) ?: [])
         ->filter(fn ($token) => mb_strlen($token) >= 2)
         ->map(fn ($token) => preg_quote($token, '/'))->take(8)->implode('|');
@@ -11,9 +12,10 @@
         ->map(fn ($word) => mb_strtoupper(mb_substr($word, 0, 1)))->implode('');
 @endphp
 
+<div {{ $attributes->class(['min-w-0']) }}>
 <a href="{{ $url }}" @unless($fullNavigation) wire:navigate @endunless
     x-on:click="rememberResult($el.href)"
-    {{ $attributes->class(['tris-mobile-press flex min-h-[68px] min-w-0 items-center gap-3 px-3.5 py-3 text-left']) }}>
+    class="tris-mobile-press flex min-h-[68px] min-w-0 items-center gap-3 px-3.5 py-3 text-left">
     @if($group === 'instructions' && isset($item['instruction']))
         <div class="h-[66px] w-[50px] shrink-0 overflow-hidden rounded-[8px] border border-[#EEEEEE]">
             <x-knowledge.document-preview :instruction="$item['instruction']" :compact="true"/>
@@ -30,6 +32,14 @@
             <x-heroicon-o-home-modern class="size-6"/>
             @if(filled($item['image'] ?? null))
                 <img src="{{ $item['image'] }}" alt="" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" x-on:error="$el.style.display = 'none'"/>
+            @endif
+        </span>
+    @elseif($group === 'inventory')
+        <span class="relative grid size-[62px] shrink-0 place-items-center overflow-hidden rounded-[12px] text-[#555555]">
+            @if(filled($item['image'] ?? null))
+                <img src="{{ $item['image'] }}" alt="" loading="lazy" decoding="async" class="size-full object-contain" />
+            @else
+                <x-heroicon-o-cube class="size-8"/>
             @endif
         </span>
     @elseif(isset($item['request_kind']))
@@ -51,6 +61,9 @@
         @if(filled($item['subtitle'] ?? null))
             <p class="mt-1 line-clamp-2 break-words text-[12px] leading-4 text-[#777777]">{{ $item['subtitle'] }}</p>
         @endif
+        @if(filled($item['section'] ?? null))
+            <p class="mt-2 truncate text-[12px] font-medium text-[#555555]">{{ $item['section'] }}</p>
+        @endif
         @if(filled($item['description'] ?? null))
             <p class="mt-1 line-clamp-2 break-words text-[13px] leading-[18px] text-[#777777]">@foreach($parts($item['description']) as $i => $part)@if($i % 2 === 1)<strong class="font-semibold text-[#333333]">{{ $part }}</strong>@else{{ $part }}@endif{{-- --}}@endforeach</p>
         @endif
@@ -66,3 +79,15 @@
         <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#AAAAAA]"/>
     @endif
 </a>
+@if($contextual && !empty($item['related']))
+    <div class="mx-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#EEEEEE] py-3">
+        @foreach($item['related'] as $action)
+            <a href="{{ $action['url'] }}" wire:navigate x-on:click="rememberNavigation()"
+                class="tris-mobile-press inline-flex min-h-8 items-center gap-2 text-[13px] font-medium text-[#444444]">
+                <x-dynamic-component :component="'heroicon-o-'.$action['icon']" class="size-5"/>
+                {{ $action['label'] }}
+            </a>
+        @endforeach
+    </div>
+@endif
+</div>
