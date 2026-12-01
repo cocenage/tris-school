@@ -145,7 +145,7 @@
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
             @php
-                $apartmentBack = request()->has('section') || request()->query('view') === 'files'
+                $apartmentBack = request()->has('section') || in_array(request()->query('view'), ['files', 'staff', 'journal'], true)
                     ? route('page-apartments.show', request()->route('apartment'))
                     : route('page-apartments');
             @endphp
