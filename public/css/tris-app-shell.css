@@ -187,3 +187,54 @@
 .tris-app-shell:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:auto;touch-action:manipulation}
 .tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root)>footer{height:0}
 .tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:none}
+
+
+/* Search alone places the full-width secondary input below the main dock.
+ * Keep one real input in the Livewire/Alpine component in both IME states. */
+.tris-app-shell:has([data-tris-global-search]) {
+    --tris-search-row: calc(var(--tris-nav-height, 50px) + 10px);
+    --tris-fade-height: calc(var(--tris-dock-bottom) + var(--tris-search-row) + 68px);
+}
+.tris-app-shell [data-tris-global-search] { padding-top: 42px; padding-bottom: 12px; }
+.tris-app-shell:has([data-tris-global-search]) > main {
+    padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
+    scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
+}
+.tris-app-shell:has([data-tris-global-search]) .tris-dock {
+    bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row));
+}
+.tris-app-shell .tris-global-search-actions {
+    bottom: var(--tris-dock-bottom);
+    left: var(--tris-nav-track-center, 50%);
+    width: min(calc(100% - 24px), var(--tris-nav-track-width, 100%), 640px);
+    z-index: 36;
+}
+.tris-app-shell .tris-global-search-actions .tris-page-actions-inner { padding: 0; }
+.tris-app-shell .tris-global-search-actions .tris-page-actions-content {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+.tris-app-shell .tris-global-search-actions .tris-global-search-field { flex: 1 1 0; min-width: 0; }
+
+/* Android adjustResize already moves the viewport; only compensate for a
+ * remaining visual viewport gap (overlay keyboard), not keyboard height twice. */
+.tris-app-shell[data-keyboard-open="true"]:has([data-tris-global-search]) > main {
+    padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
+    scroll-padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions {
+    bottom: calc(8px + var(--tris-search-ime-gap, 0px));
+    left: 50%;
+    width: min(calc(100% - 24px), 640px);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: none;
+    transition: none;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-page-actions-content,
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-global-search-field {
+    pointer-events: auto;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-preview-exit-button { display: none; }
