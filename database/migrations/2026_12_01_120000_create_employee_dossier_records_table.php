@@ -19,10 +19,16 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['employee_id', 'kind', 'created_at'], 'dossier_employee_kind_date');
         });
+        Schema::create('employee_dossier_photos', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('record_id')->constrained('employee_dossier_records')->cascadeOnDelete();
+            $table->string('path');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('employee_dossier_photos');
         Schema::dropIfExists('employee_dossier_records');
     }
 };
