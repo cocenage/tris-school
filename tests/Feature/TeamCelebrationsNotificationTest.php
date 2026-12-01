@@ -503,6 +503,27 @@ it('refuses to send events outside tomorrow Rome date', function () {
     Http::assertNothingSent();
 });
 
+it('sends a greeting to the configured general chat even when the work digest route is missing', function () {
+    config([
+        'services.telegram.thread_id_celebrations' => null,
+        'services.telegram.chat_id_calendar' => null,
+    ]);
+    $path = tempnam(sys_get_temp_dir(), 'tris-card-');
+    file_put_contents($path, 'fixture-image-bytes');
+    teamCelebrationServiceReturning([teamCelebrationTestEvent(['photo_path' => $path])]);
+    Http::fake(['https://api.telegram.org/*/sendPhoto' => Http::response(['ok' => true, 'result' => ['message_id' => 72]], 200)]);
+
+    try {
+        expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
+            && $request->data()['chat_id'] === 'celebrations-test-chat'
+            && ! isset($request->data()['message_thread_id']));
+    } finally {
+        @unlink($path);
+    }
+});
+
 it('schedules the celebration command at 06:05 after the 06:00 calendar digest in Europe Rome', function () {
     expect(base_path())->toBe(getcwd());
     expect(app(Kernel::class)->all())
