@@ -58,7 +58,20 @@
                 this.syncToc();
                 if (location.hash) {
                     const id = location.hash.slice(1);
-                    if (this.toc.some(item => item.id === id)) this.goTo(id, false);
+                    if (/^section-\d+$/.test(id)) {
+                        const section = document.getElementById(id);
+                        if (section && body?.contains(section)) {
+                            const needle = this.normalize(new URLSearchParams(location.search).get('find'));
+                            const words = needle.split(/\s+/).filter(Boolean);
+                            const matching = Array.from(section.querySelectorAll('h1,h2,h3,h4,p,li,summary,figcaption,strong,a'))
+                                .filter(node => !node.querySelector('h1,h2,h3,h4,p,li,summary,figcaption'))
+                                .find(node => needle && (this.normalize(node.textContent).includes(needle) || words.every(word => this.normalize(node.textContent).includes(word))));
+                            if (matching && !matching.id) matching.id = id + '-global-match';
+                            this.goTo(matching?.id || id, false, !!needle);
+                        }
+                    } else if (this.toc.some(item => item.id === id) || this.searchBlocks.some(item => item.id === id)) {
+                        this.goTo(id, false);
+                    }
                 }
             });
         },
@@ -283,7 +296,7 @@
                     @endphp
 
                     @if ($imageUrl)
-                        <figure class="article-image-block">
+                        <figure id="{{ $sectionId }}" class="article-image-block">
                             <button
                                 type="button"
                                 class="article-image-frame"
