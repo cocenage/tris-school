@@ -18,7 +18,11 @@
             if (!needle) return [];
             return this.searchBlocks.filter(item => this.normalize(item.text).includes(needle)).map(item => {
                 const index = this.normalize(item.text).indexOf(needle);
-                return { ...item, excerpt: (index > 35 ? '…' : '') + item.text.slice(Math.max(0, index - 35), index + needle.length + 70) + (item.text.length > index + needle.length + 70 ? '…' : '') };
+                return { ...item,
+                    before: (index > 40 ? '…' : '') + item.text.slice(Math.max(0,index-40),index),
+                    match: item.text.slice(index,index+needle.length),
+                    after: item.text.slice(index+needle.length,index+needle.length+85) + (item.text.length > index+needle.length+85 ? '…' : '')
+                };
             });
         },
         init() {
@@ -31,10 +35,21 @@
                     if (!heading.id && (!section || section.id !== id)) heading.id = id;
                     return { id, title: heading.textContent.trim() };
                 }).filter(item => item.title && item.id);
-                this.searchBlocks = Array.from(this.readerRoot.querySelectorAll('.article-body > *')).map((block, index) => {
-                    if (!block.id) block.id = 'article-block-' + index;
-                    return { id: block.id, title: block.querySelector('h2,h3,strong')?.textContent.trim() || 'Фрагмент статьи', text: block.textContent.replace(/\s+/g, ' ').trim() };
-                }).filter(item => item.text);
+                this.searchBlocks = [];
+                const body = this.readerRoot.querySelector('.article-body');
+                const selector = 'h1,h2,h3,h4,p,li,summary,figcaption';
+                const blocks = Array.from(body?.children || []);
+                blocks.forEach(block => {
+                    let nodes = Array.from(block.querySelectorAll(selector)).filter(node => !node.querySelector(selector));
+                    if (!nodes.length) nodes = [block];
+                    const title = block.querySelector('h2,h3')?.textContent.trim() || '';
+                    nodes.forEach(node => {
+                        const text = node.textContent.replace(/\s+/g,' ').trim();
+                        if (!text) return;
+                        if (!node.id) node.id = 'article-search-' + this.searchBlocks.length;
+                        this.searchBlocks.push({id:node.id,title: text === title ? '' : title,text});
+                    });
+                });
                 this.onScroll = () => {
                     if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.syncToc(); });
                 };
@@ -67,11 +82,14 @@
             }
             this.active = current;
         },
-        goTo(id, smooth = true) {
+        goTo(id, smooth = true, search = false) {
             // Alpine's $el is the clicked row in this expression, not the reader.
             const reader = this.readerRoot;
             const node = document.getElementById(id);
             if (!reader || !node || !reader.contains(node)) return;
+            const detail = node.closest('details');
+            if (detail) detail.open = true;
+            if (search) { node.classList.add('article-search-target'); setTimeout(() => node.classList.remove('article-search-target'), 2200); }
             const focused = document.activeElement;
             if (focused?.matches('[data-article-search]')) focused.blur();
             for (const sheet of reader.querySelectorAll('dialog[data-article-sheet][open]')) sheet.close();
@@ -339,17 +357,15 @@
         </div>
     </x-mobile.bottom-sheet>
     <x-mobile.bottom-sheet title="Поиск по статье" ref="articleSearch" :compact-typography="true" data-article-sheet data-sheet-native-scroll x-on:close="resetSearch()">
-        <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
-            <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#777777]"/>
-            <input x-ref="searchInput" data-article-search x-model="query" type="search" autofocus maxlength="160" placeholder="Найти в статье" aria-label="Найти в статье" class="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[15px] outline-none" />
-            <button type="button" x-show="query.length" x-cloak @click="query = ''; $refs.searchInput.focus({preventScroll:true})" class="grid size-8 shrink-0 place-items-center rounded-full text-[#777777]" aria-label="Очистить поиск"><x-heroicon-o-x-mark class="size-4"/></button>
+        <div class="article-search-field">
+            <x-mobile.search-bar :local="true" model="query" x-model="query" data-article-search autofocus maxlength="160" placeholder="Поиск по статье" />
         </div>
-        <p class="py-3 text-xs text-[#777777]" x-show="query.trim()" aria-live="polite" x-text="matches.length ? 'Найдено фрагментов: ' + matches.length : 'Ничего не найдено'"></p>
+        <p class="py-5 text-center text-[14px] text-[#777777]" x-show="query.trim() && !matches.length" aria-live="polite" x-cloak>Ничего не найдено</p>
         <div class="article-sheet-list">
             <template x-for="item in matches" :key="item.id">
-                <button type="button" class="article-sheet-row flex-col items-start text-left" @click="goTo(item.id)">
-                    <span class="font-semibold" x-text="item.title"></span>
-                    <span class="text-sm text-[#666666]" x-text="item.excerpt"></span>
+                <button type="button" class="article-sheet-row flex-col items-start text-left w-full" @click="goTo(item.id, true, true)">
+                    <span class="text-[13px] text-[#777777]" x-show="item.title" x-text="item.title"></span>
+                    <span class="article-search-excerpt"><span x-text="item.before"></span><mark x-text="item.match"></mark><span x-text="item.after"></span></span>
                 </button>
             </template>
         </div>
@@ -389,13 +405,13 @@
     .article-title {
         margin: 0;
         color: var(--article-ink);
-        font-size: clamp(30px, 8.5vw, 38px);
-        line-height: 1.12;
+        font-size: 32px;
+        line-height: 1.18;
         font-weight: 600;
-        letter-spacing: -.035em;
+        letter-spacing: -.045em;
         overflow-wrap: anywhere;
     }
-    .article-lead { margin: 14px 0 0; color: #777777; font-size: 16px; line-height: 1.6; }
+    .article-lead { margin: 12px 0 0; color: #777777; font-size: 15px; line-height: 1.55; }
     .article-cover { margin: 0 0 24px; overflow: hidden; border-radius: 24px; }
     .article-cover-button, .article-image-frame {
         position: relative; display: block; width: 100%; min-width: 0; max-width: 100%;
@@ -422,23 +438,27 @@
     .article-sheet-row[aria-current="location"] { font-weight: 600; }
     .article-sheet-index { color: #858585; font-size: 12px; font-variant-numeric: tabular-nums; }
     .article-sheet-row.flex-col { align-items: flex-start; gap: 4px; }
+    .article-search-field .tris-mobile-search { background: #F5F5F5; }
+    .article-search-excerpt { font-size: 15px; line-height: 22px; white-space: normal; }
+    .article-search-excerpt mark { background: #E8DFD6; color: #2A1F1A; border-radius: 3px; }
+    .article-search-target { background-color: #F1ECE6; border-radius: 4px; transition: background-color 200ms ease; }
     .instruction-reader [data-article-search] { user-select: text !important; -webkit-user-select: text !important; }
     .article-body {
         min-width: 0; max-width: 100%; margin-top: 24px;
-        color: var(--article-muted); font-size: 16px; line-height: 26px;
+        color: #34302D; font-size: 16px; line-height: 25px;
         overflow-wrap: anywhere; word-break: normal;
     }
     .article-content { min-width: 0; max-width: 100%; }
-    .article-section { margin-bottom: 32px; scroll-margin-top: 16px; min-width: 0; }
+    .article-section { margin-bottom: 28px; scroll-margin-top: 16px; min-width: 0; }
     .article-body h1, .article-body h2, .article-body h3, .article-body h4 {
         color: var(--article-ink); font-weight: 600; overflow-wrap: anywhere;
     }
     .article-body h1 { font-size: 30px; line-height: 1.2; margin: 32px 0 18px; letter-spacing: -.03em; }
-    .article-body h2 { font-size: 24px; line-height: 1.25; margin: 0 0 14px; letter-spacing: -.025em; }
+    .article-body h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; letter-spacing: -.025em; }
     .article-content h2:not(:first-child) { margin-top: 32px; }
-    .article-body h3 { font-size: 20px; line-height: 1.35; margin: 28px 0 12px; letter-spacing: -.015em; }
+    .article-body h3 { font-size: 18px; line-height: 1.4; margin: 24px 0 10px; letter-spacing: -.015em; }
     .article-body h4 { font-size: 16px; line-height: 1.5; margin: 22px 0 10px; }
-    .article-body p { margin: 0 0 18px; color: inherit; }
+    .article-body p { margin: 0 0 14px; color: inherit; }
     .article-body strong { color: var(--article-ink); font-weight: 600; }
     .article-body ul, .article-body ol { margin: 16px 0 22px; padding-left: 24px; }
     .article-body ul { list-style: disc; }
