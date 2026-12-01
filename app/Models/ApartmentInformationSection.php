@@ -23,6 +23,7 @@ class ApartmentInformationSection extends Model
         'content',
         'sort_order',
         'is_visible',
+        'is_pinned',
         'created_by',
         'updated_by',
     ];
@@ -30,6 +31,7 @@ class ApartmentInformationSection extends Model
     protected $casts = [
         'sort_order' => 'integer',
         'is_visible' => 'boolean',
+        'is_pinned' => 'boolean',
     ];
 
     protected static function booted(): void
