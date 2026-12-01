@@ -124,7 +124,9 @@ new class extends Component {
             @endunless
 
             @if(in_array($view, ['section','files'], true))
-                @php(abort_if($view === 'section' && !$selectedSection, 404))
+                @php
+                    abort_if($view === 'section' && !$selectedSection, 404);
+                @endphp
                 <header class="mb-6">
                     <a href="{{ $passportUrl }}" wire:navigate class="text-[13px] text-[#777777]">{{ $apartment->name }}</a>
                     <h1 class="mt-2 text-[36px] font-normal leading-[1.14] tracking-[-0.035em] break-words" style="font-family:Georgia,'Noto Serif',serif;font-style:italic">{{ $selectedSection?->title ?? 'Файлы' }}</h1>
@@ -135,7 +137,9 @@ new class extends Component {
                 @if($selectedSection && filled($selectedSection->content))
                     <div class="whitespace-pre-line break-words text-[16px] leading-[26px]">{{ $selectedSection->content }}</div>
                 @endif
-                @php($attachments = $selectedSection ? $selectedSection->attachments : $files)
+                @php
+                    $attachments = $selectedSection ? $selectedSection->attachments : $files;
+                @endphp
                 <div class="mt-5 space-y-4">
                     @foreach($attachments as $attachment)
                         <x-apartments.information-attachment :apartment="$apartment" :attachment="$attachment" />
@@ -169,7 +173,7 @@ new class extends Component {
                     @if($cover)
                         <button type="button" class="block w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
                             data-control-media data-kind="image" data-url="{{ $cover }}" data-caption="{{ $apartment->name }}"
-                            @click="open($el)" aria-label="Открыть фотографию квартиры">
+                            x-on:click="open($el)" aria-label="Открыть фотографию квартиры">
                             <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block max-h-[320px] w-full object-contain">
                         </button>
                     @endif
@@ -179,7 +183,9 @@ new class extends Component {
                                 <h2 class="mb-2 text-[20px] font-semibold tracking-[-0.02em]">{{ $group }}</h2>
                                 <div class="divide-y divide-[#E8E8E8]">
                                     @foreach($grouped[$group] as $section)
-                                        @php($thumbnail = $section->attachments->first(fn ($a) => in_array($a->mime_type, ['image/jpeg','image/png','image/webp'], true)))
+                                        @php
+                                            $thumbnail = $section->attachments->first(fn ($a) => in_array($a->mime_type, ['image/jpeg','image/png','image/webp'], true));
+                                        @endphp
                                         <a href="{{ $sectionUrl($section) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3" wire:key="passport-section-{{ $section->id }}">
                                             @if($thumbnail)
                                                 <img src="{{ route('page-apartments.attachment', [$apartment, $thumbnail]) }}" alt="" loading="lazy" class="size-[52px] shrink-0 rounded-[12px] bg-[#F5F5F5] object-cover">
