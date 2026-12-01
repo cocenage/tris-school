@@ -1,4 +1,4 @@
-@props(['group'])
+@props(['group', 'href' => null])
 @php
     $category = $group['category'];
     $articles = $group['articles'];
@@ -23,12 +23,15 @@
         default => [5, -3, 3, -5],
     };
 @endphp
-<a href="{{ route('page-home.instructions.category', $category->slug) }}" wire:navigate data-tris-collection="{{ $category->slug }}"
+<a href="{{ $href ?? route('page-home.instructions.category', $category->slug) }}" wire:navigate data-tris-collection="{{ $category->slug }}"
     {{ $attributes->class(['tris-mobile-press relative isolate block overflow-hidden rounded-[24px] bg-white px-4 pt-4 pb-[14px] text-center text-[#171717]']) }}>
     <div class="relative z-10 text-[16px] font-semibold leading-[22px]">{{ $category->title }}</div>
     <div class="relative mx-auto flex h-[140px] max-w-[320px] items-center justify-center" aria-hidden="true">
         <div class="pointer-events-none absolute inset-x-0 inset-y-2 -z-10 opacity-50"
             style="background-image:radial-gradient(circle,#D4D4D4 .8px,transparent .9px);background-size:13px 13px;mask-image:radial-gradient(ellipse,black 30%,transparent 78%)"></div>
+        @if($previews->isEmpty())
+            <x-heroicon-o-bookmark class="size-12 text-[#B9B2AE]" />
+        @endif
         @foreach ($previews as $instruction)
             @php
                 $width = match ($total) { 1 => 'w-[84px]', 2 => 'w-[80px]', 3 => 'w-[29%] max-w-[78px]', default => 'w-[25%] max-w-[70px]' };
