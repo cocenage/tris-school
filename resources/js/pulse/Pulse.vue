@@ -37,15 +37,12 @@ const monthOpen = ref(false);
 const peopleSearch = ref('');
 const showPeople = ref(false);
 const showRegular = ref(false);
-const filter = ref('all');
 const expandedWeeks = ref({});
 const swipeOffset=ref(0);
 const monthMotion=ref('forward');
-const filterLabels = {all:'Все',workflow:'Рабочие',tasks:'Задачи',holiday:'Праздники',day_off:'Выходные',vacation:'Отпуска',peak:'Нагрузка',strike:'Забастовки',finance:'Финансы'};
 const eventTone = event => event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
-const visibleFilters = computed(()=>['all',...Object.keys(filterLabels).filter(key=>key!=='all'&&(calendarProjection.value?.event_types??[]).includes(key))]);
 const weeks = computed(()=>{
-    const cells=dateCells.value, events=(calendarProjection.value?.month_events??[]).filter(event=>filter.value==='all'||event.type===filter.value);
+    const cells=dateCells.value, events=(calendarProjection.value?.month_events??[]);
     const result=[];
     for(let i=0;i<cells.length;i+=7){
         const days=cells.slice(i,i+7), first=days[0].date,last=days[6].date, lanes=[];
@@ -61,7 +58,7 @@ const weeks = computed(()=>{
     }
     return result;
 });
-function resetCalendarView(){filter.value='all';expandedWeeks.value={};showPeople.value=false;showRegular.value=false;peopleSearch.value='';}
+function resetCalendarView(){expandedWeeks.value={};showPeople.value=false;showRegular.value=false;peopleSearch.value='';}
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
@@ -86,26 +83,34 @@ function changeMonth(direction){
 }
 let monthGesture=null, monthSuppress=0;
 function monthDown(e){
-    if(!e.isPrimary||e.button!==0)return;
-    monthGesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};
+    if(e.touches.length!==1){monthGesture=null;return;}
+    const t=e.touches[0];
+    monthGesture={id:t.identifier,x:t.clientX,y:t.clientY,axis:null};
 }
 function monthMove(e){
-    if(!monthGesture||e.pointerId!==monthGesture.id)return;
-    const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y;
-    if(!monthGesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>10){
-        monthGesture.axis=Math.abs(dx)>Math.abs(dy)*1.25?'x':'y';
-        if(monthGesture.axis==='x')e.currentTarget.setPointerCapture(e.pointerId);
+    if(!monthGesture)return;
+    const t=Array.from(e.touches).find(t=>t.identifier===monthGesture.id);
+    if(!t)return;
+    const dx=t.clientX-monthGesture.x,dy=t.clientY-monthGesture.y;
+    if(!monthGesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>8){
+        monthGesture.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';
     }
-    if(monthGesture.axis==='x')swipeOffset.value=Math.max(-90,Math.min(90,dx*.32));
+    if(monthGesture.axis==='x'){
+        if(e.cancelable)e.preventDefault();
+        swipeOffset.value=Math.max(-110,Math.min(110,dx*.4));
+    }
 }
 function cancelMonthGesture(){monthGesture=null;swipeOffset.value=0;}
 function monthUp(e){
-    if(!monthGesture||e.pointerId!==monthGesture.id)return;
-    const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y,axis=monthGesture.axis;
+    if(!monthGesture)return;
+    const t=Array.from(e.changedTouches).find(t=>t.identifier===monthGesture.id);
+    if(!t)return;
+    const dx=t.clientX-monthGesture.x,dy=t.clientY-monthGesture.y,axis=monthGesture.axis;
     cancelMonthGesture();
-    if(axis==='x'){
-        monthSuppress=performance.now()+400;
-        if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25)changeMonth(dx<0?1:-1);
+    if(axis==='x'||(!axis&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2)){
+        monthSuppress=performance.now()+350;
+        if(e.cancelable)e.preventDefault();
+        if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2)changeMonth(dx<0?1:-1);
     }
 }
 function suppressMonthClick(e){if(performance.now()<monthSuppress){e.preventDefault();e.stopPropagation();}}
@@ -190,6 +195,7 @@ function closePlanner() {
     expanded.value=false;
     monthOpen.value=false;
     selectedDate.value='';
+    dragTop.value=null;gesture=null;skipClickUntil=0;
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
@@ -213,7 +219,7 @@ function go(event, url) {
     window.Livewire.navigate(url);
 }
 function beginDrag(event) {
-    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value) return;
+    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value || event.target.closest("button,a,input")) return;
     skipClickUntil = 0;
     gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
 }
@@ -252,7 +258,6 @@ function openPlanner(showMonth=false) {
     }
 }
 function togglePanel() {
-    if (performance.now()<skipClickUntil) return;
     if (expanded.value) closePlanner();
     else openPlanner();
 }
@@ -474,15 +479,12 @@ const icons = {
                 <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Мой график</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Общий календарь</button>
             </div>
-            <button v-if="expanded" type="button" class="tris-focus-return" aria-label="Вернуться к Пульсу" @click="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button type="button" class="tris-focus-return" :aria-label="expanded?'Вернуться к Пульсу':'Раскрыть задачи'" :aria-expanded="expanded" @click.stop="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="expanded?'m6 9 6 6 6-6':'m6 15 6-6 6 6'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
-            <div v-if="scope==='team'" class="tris-focus-filters" aria-label="Фильтр событий">
-                <button v-for="type in visibleFilters" :key="type" type="button" :aria-pressed="filter===type" @click="filter=type;expandedWeeks={}">{{ filterLabels[type] }}</button>
-            </div>
-            <div class="tris-focus-month-swipe" :class="monthMotion" @pointerdown="monthDown" @pointermove="monthMove" @pointerup="monthUp" @pointercancel="cancelMonthGesture" @lostpointercapture="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
+            <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
             <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
             <div class="tris-focus-date-grid tris-focus-weekdays">
                 <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
@@ -756,4 +758,12 @@ const icons = {
 .tris-focus-bar-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tris-focus-detail-icon{color:#222}
 .tris-focus-regular .tris-focus-shared-icon{color:#222}
+
+.tris-focus-scroll{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:20px;scroll-padding-bottom:20px}
+.tris-focus-panel-header{touch-action:pan-y}
+.tris-focus-tabs{overflow:visible;flex:1;gap:clamp(8px,2.7vw,16px)}
+.tris-focus-tabs button{touch-action:manipulation;font-size:clamp(12px,3.3vw,15px)}
+.tris-focus-return{flex:0 0 34px;width:34px;min-height:44px;touch-action:manipulation}
+.tris-focus-month-swipe{touch-action:pan-y}
+.tris-focus-month-swipe button{touch-action:pan-y}
 </style>
