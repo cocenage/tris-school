@@ -288,8 +288,8 @@ final class AcademySearch
                     ->orWhereHas('section', fn ($q) => $q->where('is_visible', true))))
                 ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'information_section_id', 'original_name', 'caption', 'mime_type'])
                 ->filter(fn ($a) => $matches($a->original_name, $a->caption));
-            $add('attachments', 'Вложения', $attachments->map(fn ($a) => $this->item($a->original_name ?: 'Вложение', $a->apartment?->name ?? 'Квартира', 'page-apartments.show', ['apartment'=>$a->apartment_id, 'view'=>'files'], 'paper-clip', [
-                'record_key' => 'attachment-'.$a->id,
+            $add('attachments', 'Вложения', $attachments->map(fn ($a) => $this->item($a->original_name ?: 'Вложение', $a->apartment?->name ?? 'Квартира', 'page-apartments.show', $a->information_section_id ? ['apartment'=>$a->apartment_id, 'section'=>$a->information_section_id] : ['apartment'=>$a->apartment_id, 'view'=>'files'], 'paper-clip', [
+                'anchor' => 'attachment-'.$a->id,
                 'file_type' => Str::upper(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)) ?: match(true) { str_starts_with((string) $a->mime_type, 'image/') => 'Фото', str_starts_with((string) $a->mime_type, 'video/') => 'Видео', default => 'Файл' },
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
