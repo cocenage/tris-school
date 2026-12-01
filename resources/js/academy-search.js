@@ -8,7 +8,7 @@ export function academySearch(options) {
         debounce: null, historyTimer: null, requestTimeout: null, sequence: 0,
         pending: false, error: false, group: '', history: [], opened: [], recent: [],
         recentPending: false, recentError: false, recentSequence: 0,
-        keyboardObserver: null, disposed: false,
+        keyboardObserver: null, disposed: false, scrollFrame: 0,
 
         init() {
             if (this.allowHistory) {
@@ -21,7 +21,7 @@ export function academySearch(options) {
                     if (saved && typeof saved.query === 'string' && saved.query.trim().length >= 2) {
                         this.query = saved.query.slice(0, 200);
                         this.group = typeof saved.group === 'string' ? saved.group : '';
-                        this.runSearch(this.group, Number(saved.scroll) || 0);
+                        this.runSearch(this.group, Number(saved.bottomOffset) || 0);
                     }
                 } catch {}
             }
@@ -33,6 +33,7 @@ export function academySearch(options) {
                 this.keyboardObserver = new MutationObserver(() => {
                     const open = shell.dataset.keyboardOpen === 'true';
                     if (wasOpen && !open && this.focused) this.$refs.searchInput?.blur();
+                    if (open !== wasOpen) this.scrollToResults();
                     wasOpen = open;
                 });
                 this.keyboardObserver.observe(shell, {attributes: true, attributeFilter: ['data-keyboard-open']});
@@ -42,6 +43,20 @@ export function academySearch(options) {
             this.disposed = true; this.sequence++; this.recentSequence++;
             [this.timer, this.debounce, this.historyTimer, this.requestTimeout].forEach(clearTimeout);
             this.keyboardObserver?.disconnect();
+            cancelAnimationFrame(this.scrollFrame);
+        },
+        // Keep ordinary DOM/scroll direction, but start reading at the bottom.
+        scrollToResults(bottomOffset = 0) {
+            this.$nextTick(() => {
+                if (this.disposed) return;
+                cancelAnimationFrame(this.scrollFrame);
+                this.scrollFrame = requestAnimationFrame(() => {
+                    this.scrollFrame = 0;
+                    if (this.disposed) return;
+                    const scroll = this.$el.closest('main');
+                    if (scroll) scroll.scrollTop = Math.max(0, scroll.scrollHeight - scroll.clientHeight - bottomOffset);
+                });
+            });
         },
         startTyping() {
             clearTimeout(this.timer);
@@ -67,6 +82,7 @@ export function academySearch(options) {
         focusSearch() {
             this.focused = true; clearTimeout(this.timer);
             if (!this.query.trim()) this.loadRecent();
+            this.scrollToResults();
         },
         blurSearch() {
             this.focused = false; this.startTyping();
@@ -77,6 +93,7 @@ export function academySearch(options) {
             clearTimeout(this.timer); clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
             this.sequence++;
             this.pending = this.query.trim().length >= 2;
+            this.scrollToResults();
             if (!this.query.trim()) {
                 this.pending = false;
                 if (this.focused) this.loadRecent();
@@ -86,7 +103,7 @@ export function academySearch(options) {
             if (this.query.trim().length < 2) return;
             this.debounce = setTimeout(() => this.runSearch(), 250);
         },
-        async runSearch(group = '', restoreScroll = null) {
+        async runSearch(group = '', bottomOffset = 0) {
             clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
             const value = this.query.trim();
             if (value.length < 2) { this.pending = false; return; }
@@ -105,8 +122,7 @@ export function academySearch(options) {
                     this.historyTimer = setTimeout(() => {
                         if (seq === this.sequence) this.saveQuery(value);
                     }, 1000);
-                    const scroll = this.$el.closest('main');
-                    if (scroll) this.$nextTick(() => requestAnimationFrame(() => { scroll.scrollTop = restoreScroll ?? 0; }));
+                    this.scrollToResults(bottomOffset);
                 }
             } catch {
                 if (seq === this.sequence) {
@@ -147,9 +163,13 @@ export function academySearch(options) {
             this.saveQuery(query);
             try {
                 sessionStorage.setItem(this.historyKey + '-return', JSON.stringify({
-                    query, group: this.query.trim() ? this.group : '', scroll: this.$el.closest('main')?.scrollTop || 0
+                    query, group: this.query.trim() ? this.group : '', bottomOffset: this.bottomOffset()
                 }));
             } catch {}
+        },
+        bottomOffset() {
+            const scroll = this.$el.closest('main');
+            return scroll ? Math.max(0, scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop) : 0;
         },
         async loadRecent() {
             if (!this.allowHistory || !this.opened.length || this.recentPending) return;
@@ -159,6 +179,7 @@ export function academySearch(options) {
                 const result = await this.$wire.$call('loadRecent', this.opened.slice(0, 5));
                 if (this.disposed || seq !== this.recentSequence) return;
                 this.recent = Array.isArray(result) ? result : [];
+                if (this.focused && !this.query.trim()) this.scrollToResults();
             } catch {
                 if (seq === this.recentSequence) this.recentError = true;
             } finally {
