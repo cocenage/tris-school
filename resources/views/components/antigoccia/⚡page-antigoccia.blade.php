@@ -338,7 +338,7 @@ new class extends Component {
 ?>
 <x-slot:header>
     <div class="flex h-[70px] w-full items-center justify-between px-4">
-        <a href="{{ route('page-checks') }}" aria-label="Назад к контролям" class="flex size-11 items-center justify-center rounded-full bg-[#E9EDF3] text-[#20386B] transition-colors hover:bg-[#DFE8F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20386B]">
+        <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll @if(app()->environment('mobiledev')) wire:navigate @endif aria-label="Назад" class="flex size-11 items-center justify-center rounded-full bg-[#E9EDF3] text-[#20386B] transition-colors hover:bg-[#DFE8F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20386B]">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
         <span class="text-[16px] font-bold tracking-[-0.02em] text-[#20386B]">Антикапля</span>
