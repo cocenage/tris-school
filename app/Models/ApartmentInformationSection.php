@@ -13,7 +13,7 @@ class ApartmentInformationSection extends Model
 
     public const TYPES = [
         'general', 'access', 'keys', 'cleaning', 'laundry', 'supplies',
-        'appliances', 'wifi', 'warnings', 'contacts', 'custom',
+        'appliances', 'wifi', 'warnings', 'contacts', 'custom', 'room', 'waste',
     ];
 
     protected $fillable = [
