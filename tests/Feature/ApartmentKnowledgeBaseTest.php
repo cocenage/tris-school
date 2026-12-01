@@ -47,6 +47,7 @@ beforeEach(function () {
         $table->unsignedBigInteger('apartment_id')->nullable();
         $table->unsignedBigInteger('cleaner_id')->nullable();
         $table->unsignedBigInteger('supervisor_id')->nullable();
+        $table->string('status')->nullable();
         $table->timestamps();
     });
     $schema->create('user_panel_accesses', function (Blueprint $table): void {
@@ -321,4 +322,51 @@ it('creates one pending access request and applies an authorized decision withou
     expect($service->decide($admin, $request->id, 'week')->status)->toBe('approved')
         ->and(app(ApartmentAccessService::class)->canView($cleaner, $apartment))->toBeTrue()
         ->and($service->decide($admin, $request->id, 'reject')->status)->toBe('approved');
+});
+
+
+it('does not expose attachments of hidden apartment sections to staff with apartment access', function () {
+    Storage::fake('local');
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Hidden attachment apartment');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $section = $apartment->informationSections()->create([
+        'type' => 'access', 'title' => 'Hidden test section', 'content' => 'Hidden test content', 'is_visible' => false,
+    ]);
+    Storage::disk('local')->put('apartment-information/hidden.pdf', 'test');
+    $attachment = $apartment->informationAttachments()->create([
+        'information_section_id' => $section->id, 'disk' => 'local', 'path' => 'apartment-information/hidden.pdf',
+        'original_name' => 'hidden.pdf', 'mime_type' => 'application/pdf', 'file_size' => 4,
+    ]);
+    $url = route('page-apartments.attachment', [$apartment, $attachment]);
+    $this->actingAs($cleaner)->get($url)->assertForbidden();
+    $this->get(route('page-apartments.show', $apartment))->assertOk()->assertDontSee('Hidden test content');
+    $this->actingAs($admin)->get($url)->assertOk();
+    $section->update(['is_visible' => true]);
+    $this->actingAs($cleaner)->get($url)->assertOk();
+});
+
+it('separates active apartment grants from completed control participants and hides staff lists from cleaners', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $viewer = apartmentTestUser('cleaner', 'Viewer');
+    $grantee = apartmentTestUser('cleaner', 'Granted test employee');
+    $checked = apartmentTestUser('cleaner', 'Checked test employee');
+    $draft = apartmentTestUser('cleaner', 'Draft test employee');
+    $expired = apartmentTestUser('cleaner', 'Expired test employee');
+    $apartment = apartmentTestRecord('Linked apartment');
+    grantApartmentAccess($apartment, $viewer, null, $admin);
+    grantApartmentAccess($apartment, $grantee, null, $admin);
+    grantApartmentAccess($apartment, $expired, now()->subDay(), $admin);
+    DB::table('control_responses')->insert([
+        ['apartment_id' => $apartment->id, 'cleaner_id' => $checked->id, 'status' => 'sent'],
+        ['apartment_id' => $apartment->id, 'cleaner_id' => $draft->id, 'status' => 'draft'],
+    ]);
+    $url = route('page-apartments.show', $apartment);
+    $this->actingAs($admin)->get($url)->assertOk()
+        ->assertSee('Granted test employee')->assertSee('Checked test employee')
+        ->assertDontSee('Draft test employee')->assertDontSee('Expired test employee');
+    $this->actingAs($viewer)->get($url)->assertOk()
+        ->assertDontSee('Granted test employee')->assertDontSee('Checked test employee');
+    expect(app(ApartmentAccessService::class)->canView($checked, $apartment))->toBeFalse();
 });
