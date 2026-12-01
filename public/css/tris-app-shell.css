@@ -165,3 +165,12 @@
 .tris-app-shell .tris-article-actions { width:min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 760px); }
 .tris-app-shell .tris-article-actions .tris-page-actions-inner { padding-inline:0; }
 .tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
+
+/* Compact monochrome in-app feedback, not an operating-system notification. */
+.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px)}
+.tris-app-shell [data-tris-toast-item]{background:#fff!important;border:1px solid #E8E8E8!important;box-shadow:none!important;border-radius:22px;padding:12px 14px;backdrop-filter:none}
+.tris-app-shell [data-tris-toast-item]>div{gap:10px}
+.tris-app-shell [data-tris-toast-item] svg{width:20px;height:20px;color:#2A1F1A}
+.tris-app-shell [data-tris-toast-title]{font-size:14px;line-height:20px;color:#2A1F1A;white-space:normal}
+.tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:12px;color:#777;white-space:normal}
+.tris-app-shell [data-tris-toast-item] button{padding:0}
