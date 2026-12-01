@@ -22,7 +22,11 @@ new class extends Component {
 
         $this->apartment = $apartment;
         $mode = request()->query('view', 'passport');
-        $this->view = in_array($mode, ['passport', 'journal', 'files'], true) ? $mode : 'passport';
+        // Old journal links now lead to the staff page for managers.
+        $this->view = in_array($mode, ['staff', 'files'], true) ? $mode : 'passport';
+        if ($mode === 'journal' && $this->canOpenHistory() && auth()->user()?->canViewAllStaffActivity()) {
+            $this->view = 'staff';
+        }
         if (request()->has('section')) {
             $id = request()->query('section');
             abort_unless(is_string($id) && ctype_digit($id), 404);
@@ -30,8 +34,8 @@ new class extends Component {
             $this->view = 'section';
             abort_unless($this->sections->contains('id', $this->sectionId), 404);
         }
-        if ($this->view === 'journal') {
-            abort_unless($this->canOpenHistory(), 403);
+        if ($this->view === 'staff') {
+            abort_unless($this->canOpenHistory() && auth()->user()?->canViewAllStaffActivity(), 403);
         }
     }
 
@@ -40,14 +44,6 @@ new class extends Component {
         return auth()->user()?->isApproved()
             && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true)
             && !app(\App\Services\RolePreviewContext::class)->isActive();
-    }
-
-    public function getJournalProperty()
-    {
-        abort_unless($this->canOpenHistory() && app(ApartmentAccessService::class)->canView(auth()->user(), $this->apartment), 403);
-        return app(\App\Services\UnifiedChecksHistory::class)->paginate(auth()->user(), [
-            'apartmentId' => (string) $this->apartment->id, 'completed' => '1',
-        ], 5, 'apartmentJournal', 1);
     }
 
     public function getSectionsProperty(): Collection
@@ -101,10 +97,10 @@ new class extends Component {
     $cover = $this->imageUrl($apartment->image);
     $canOpenHistory = auth()->user()?->isApproved() && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true) && !app(\App\Services\RolePreviewContext::class)->isActive();
     $canSeeStaff = $canOpenHistory && auth()->user()?->canViewAllStaffActivity();
-    $relatedStaff = $view === 'journal' && $canSeeStaff ? $this->relatedStaff : [];
+    $relatedStaff = $view === 'staff' && $canSeeStaff ? $this->relatedStaff : [];
     $selectedSection = $view === 'section' ? $sections->firstWhere('id', $sectionId) : null;
     $passportUrl = route('page-apartments.show', $apartment);
-    $journalUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'journal']);
+    $staffUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'staff']);
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
     $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]);
     $groups = [
@@ -120,7 +116,7 @@ new class extends Component {
         <article class="mx-auto max-w-[640px] min-w-0" x-data="controlMediaGallery"
             data-media-group="apartment-{{ $apartment->id }}" data-media-title="{{ $apartment->name }}">
             @unless(app()->environment('mobiledev'))
-                <a href="{{ in_array($view, ['section','files'], true) ? $passportUrl : route('page-apartments') }}" wire:navigate class="mb-4 inline-flex items-center gap-2 text-[14px] text-[#777777]"><x-heroicon-o-arrow-left class="size-4" /> {{ in_array($view, ['section','files'], true) ? 'Квартира' : 'Квартиры' }}</a>
+                <a href="{{ in_array($view, ['section','files','staff'], true) ? $passportUrl : route('page-apartments') }}" wire:navigate class="mb-4 inline-flex items-center gap-2 text-[14px] text-[#777777]"><x-heroicon-o-arrow-left class="size-4" /> {{ in_array($view, ['section','files','staff'], true) ? 'Квартира' : 'Квартиры' }}</a>
             @endunless
 
             @if(in_array($view, ['section','files'], true))
@@ -161,14 +157,6 @@ new class extends Component {
                         <span class="mt-3 inline-flex rounded-full bg-[#F0F0F0] px-3 py-1 text-[12px] text-[#777777]">{{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}</span>
                     @endif
                 </header>
-                @if($canOpenHistory)
-                    <nav class="mb-6 flex gap-[5px]" aria-label="Разделы квартиры">
-                        @foreach(['passport' => ['Паспорт', $passportUrl], 'journal' => ['Журнал', $journalUrl]] as $key => [$label, $url])
-                            <a href="{{ $url }}" wire:navigate @if($view === $key) aria-current="page" @endif @class(['tris-mobile-press inline-flex h-9 items-center rounded-full px-[14px] text-[14px] font-medium', 'bg-[#2A1F1A] text-white' => $view === $key, 'bg-[#EAEAEA] text-[#666666]' => $view !== $key])>{{ $label }}</a>
-                        @endforeach
-                    </nav>
-                @endif
-
                 @if($view === 'passport')
                     @if($cover)
                         <button type="button" class="block w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
@@ -176,6 +164,27 @@ new class extends Component {
                             x-on:click="open($el)" aria-label="Открыть фотографию квартиры">
                             <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block max-h-[320px] w-full object-contain">
                         </button>
+                    @endif
+                    @if($canOpenHistory)
+                        <div class="mt-5 divide-y divide-[#E8E8E8] rounded-[22px] bg-[#F5F5F5] px-4">
+                            <a href="{{ route('page-checks', ['apartmentId' => (string) $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                <x-controls.history-icon type="control" />
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">Контроли</span>
+                                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                            </a>
+                            @if($canSeeStaff)
+                                <a href="{{ $staffUrl }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                    <x-mobile.profile-data-icon name="team" />
+                                    <span class="min-w-0 flex-1 text-[15px] font-medium">Сотрудники</span>
+                                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                                </a>
+                            @endif
+                            <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                <x-controls.history-icon type="anti" />
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">Заполнить AntiGoccia</span>
+                                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                            </a>
+                        </div>
                     @endif
                     @foreach(['Важно','Об объекте','Доступ','Уборка и оснащение','Оборудование и связь','Контакты','Другие материалы'] as $group)
                         @if($grouped->has($group))
@@ -219,34 +228,10 @@ new class extends Component {
                     @if($apartment->information_updated_at)
                         <p class="mt-6 text-[12px] leading-5 text-[#777777]">Обновлено {{ $apartment->information_updated_at->format('d.m.Y') }}</p>
                     @endif
-                @else
+                @elseif($view === 'staff')
                     @php
-                        $journal = $this->journal;
-                        $filters = ['apartmentId' => (string) $apartment->id, 'completed' => '1'];
+                        abort_unless($canSeeStaff, 403);
                     @endphp
-                    <section>
-                        <div class="mb-3 flex items-center justify-between gap-2">
-                            <h2 class="text-[20px] font-semibold tracking-[-0.02em]">Последние проверки</h2>
-                            <a href="{{ route('page-checks', $filters) }}" wire:navigate class="text-[13px] text-[#777777]">Все · {{ $journal->total() }}</a>
-                        </div>
-                        <div class="space-y-2.5">
-                            @forelse($journal as $record)
-                                <x-controls.history-card :record="$record" :list-state="$filters" class="border border-[#E8E8E8]" wire:key="apartment-journal-{{ $record->history_type }}-{{ $record->id }}" />
-                            @empty
-                                <p class="rounded-[22px] bg-[#F5F5F5] p-4 text-[14px] text-[#777777]">Пока нет доступных завершённых проверок.</p>
-                            @endforelse
-                        </div>
-                        <div class="mt-5 divide-y divide-[#E8E8E8]">
-                            @foreach(['control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля'] as $kind => $label)
-                                <a href="{{ route('page-checks', $filters + ['type' => $kind]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
-                                    <x-controls.history-icon :type="$kind" /><span class="flex-1 text-[15px] font-medium">{{ $label }}</span><x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
-                                </a>
-                            @endforeach
-                        </div>
-                        <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press mt-3 flex items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
-                            <x-controls.history-icon type="anti" /><span class="flex-1 text-[15px] font-semibold">Заполнить AntiGoccia</span><x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
-                        </a>
-                    </section>
             @if($canSeeStaff)
                 <section id="apartment-staff" class="mt-7 scroll-mt-4">
                     <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Сотрудники</h2>
