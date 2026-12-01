@@ -34,6 +34,8 @@ class RefreshTelegramOksOpening implements ShouldQueue
             return;
         }
 
+        $opening->reconcileCorrectedCards($delivery);
+
         if (! $opening->syncQuick($delivery, $telegram)) {
             throw new RuntimeException('Telegram did not confirm the OKS opening edit.');
         }

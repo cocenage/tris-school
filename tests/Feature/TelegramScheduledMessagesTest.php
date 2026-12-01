@@ -1079,6 +1079,97 @@ it('starts the new OKS shift with individual district answers and only sends con
         && str_contains($request['rich_message']['html'], 'oksc:'.$control->id.':check:navigli:yes'));
 });
 
+it('corrects an OKS opening with permissions, versions, history and existing-card reconciliation', function (): void {
+    (require database_path('migrations/2026_10_03_000000_allow_replyless_scheduled_control_responses.php'))->up();
+    (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
+    (require database_path('migrations/2026_11_15_000000_create_shift_duties_table.php'))->up();
+    Schema::create('users', function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+        $table->string('role');
+        $table->string('status');
+        $table->boolean('is_active');
+        $table->string('telegram_id')->nullable();
+        $table->timestamps();
+    });
+
+    foreach ([['First', 'supervisor', '102'], ['Second', 'supervisor', '103'], ['Admin', 'admin', '104']] as [$name, $role, $telegramId]) {
+        DB::table('users')->insert(['name' => $name, 'role' => $role, 'status' => 'approved', 'is_active' => true, 'telegram_id' => $telegramId]);
+    }
+    $owner = User::query()->where('telegram_id', '102')->firstOrFail();
+    $other = User::query()->where('telegram_id', '103')->firstOrFail();
+    $admin = User::query()->where('telegram_id', '104')->firstOrFail();
+    config(['services.telegram.bot_token' => 'test-work', 'services.telegram.bot_username' => 'test_work_bot']);
+    Queue::fake();
+    Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 777]]));
+
+    $anchor = makeScheduledTelegramMessage();
+    $opening = $anchor->deliveries()->create([
+        'control_type' => ScheduledControlTypes::SHIFT_OPENING, 'bot_type' => 'work', 'status' => 'sent',
+        'scheduled_for' => '2026-09-28 09:00:00', 'sent_at' => '2026-09-28 09:00:02', 'telegram_message_id' => 777,
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['opening_quick' => true, 'oks_rich_card' => true, 'opening_draft' => ['certosa' => 0]],
+    ]);
+    $service = app(\App\Services\Telegram\TelegramShiftOpening::class);
+    $bot = app(TelegramBotService::class);
+    expect($service->canCorrect($opening, 'certosa', $owner))->toBeFalse()
+        ->and($service->canCorrect($opening, 'certosa', $admin))->toBeTrue();
+    $service->mark($opening, 'como', $owner, 'no', $bot);
+    $service->mark($opening, 'navigli', $other, 'yes', $bot);
+    $opening->refresh();
+    expect($opening->sequence_context['opening_authors']['como'])->toBe($owner->id)
+        ->and($service->answerVersion($opening, 'como'))->toBe(1)
+        ->and($service->payload($opening)['rich_message']['html'])->toContain('Изменить ответ');
+
+    $card = $anchor->deliveries()->create([
+        'control_type' => 'oks_schedule', 'bot_type' => 'work', 'status' => 'sent',
+        'scheduled_for' => '2026-09-28 09:30:00', 'sent_at' => '2026-09-28 09:30:02', 'telegram_message_id' => 778,
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['oks_assignments' => ['navigli' => $other->id], 'oks_rich_card' => true],
+    ]);
+    $cards = app(TelegramOksControlCards::class);
+    $cards->save($card, 'check', 'navigli', $other, 'yes', 'Проверили');
+    $replyId = $card->responses()->sole()->id;
+    $route = route('oks.card.save', [$opening, 'como']);
+    $answer = ['answers' => ['opening' => ['choice' => 'yes', 'version' => 1]]];
+
+    $this->actingAs($other)->get(route('oks.card.show', [$opening, 'como']))->assertForbidden();
+    $this->post($route, $answer)->assertForbidden();
+    $this->actingAs($owner)->get(route('oks.card.show', [$opening, 'como']))->assertOk()
+        ->assertSee('Подтвердить изменение');
+    $this->post($route, $answer)->assertOk()->assertSee('Ответ исправлен.');
+    expect($opening->refresh()->sequence_context['opening_draft'])->toBe(['certosa' => 0, 'como' => $owner->id, 'navigli' => $other->id])
+        ->and($service->answerVersion($opening, 'como'))->toBe(2)
+        ->and($opening->sequence_context['opening_history'][0]['old'])->toBe(0)
+        ->and($opening->sequence_context['opening_history'][0]['new'])->toBe($owner->id)
+        ->and($opening->sequence_context['opening_history'][0]['actor_id'])->toBe($owner->id)
+        ->and(ShiftDuty::query()->where('district_key', 'como')->sole()->user_id)->toBe($owner->id)
+        ->and($service->assignmentsFor($card))->toBe(['como' => $owner->id, 'navigli' => $other->id]);
+
+    // Replayed or outdated forms must not change the current answer.
+    $this->post($route, ['answers' => ['opening' => ['choice' => 'no', 'version' => 1]]])->assertConflict();
+    expect($service->answerVersion($opening->refresh(), 'como'))->toBe(2);
+    Queue::assertPushed(RefreshTelegramOksOpening::class);
+    $service->reconcileCorrectedCards($opening);
+    $service->reconcileCorrectedCards($opening);
+    expect($card->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $other->id, 'como' => $owner->id])
+        ->and($card->responses()->sole()->id)->toBe($replyId);
+    Queue::assertPushed(RefreshTelegramOksCard::class);
+
+    // Admin may correct another user's answer; previously sent cards are not erased.
+    $this->actingAs($admin)->post($route, ['answers' => ['opening' => ['choice' => 'no', 'version' => 2]]])
+        ->assertOk()->assertSee('Ответ исправлен.');
+    $service->reconcileCorrectedCards($opening);
+    expect($opening->refresh()->sequence_context['opening_draft']['como'])->toBe(0)
+        ->and($service->answerVersion($opening, 'como'))->toBe(3)
+        ->and($opening->sequence_context['opening_history'][1]['actor_id'])->toBe($admin->id)
+        ->and(ShiftDuty::query()->where('district_key', 'como')->exists())->toBeFalse()
+        ->and($service->assignmentsFor($card))->toBe(['navigli' => $other->id])
+        ->and($card->refresh()->sequence_context['oks_assignments']['como'])->toBe($owner->id)
+        ->and($card->responses()->sole()->id)->toBe($replyId);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') || str_ends_with($request->url(), '/sendRichMessage'));
+});
+
 it('runs interactive OKS cards in the requested topic without altering the work shift or summary', function (): void {
     (require database_path('migrations/2026_10_03_000000_allow_replyless_scheduled_control_responses.php'))->up();
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();

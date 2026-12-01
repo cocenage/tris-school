@@ -39,11 +39,19 @@ class TelegramOksCardController extends Controller
         $districts = $this->districts($request, $card);
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]), 403);
-            $validated = $request->validate(['answers.opening.choice' => ['required', Rule::in(['yes', 'no'])]]);
-            [$saved, $synced] = $this->opening->mark($card, $district, $request->user(), $validated['answers']['opening']['choice'], $telegram);
+            $validated = $request->validate([
+                'answers.opening.choice' => ['required', Rule::in(['yes', 'no'])],
+                'answers.opening.version' => ['sometimes', 'required', 'integer', 'min:0'],
+            ]);
+            $answer = $validated['answers']['opening'];
+            $version = (int) ($answer['version'] ?? 0);
+            [$saved, $synced] = $version > 0
+                ? $this->opening->correct($card, $district, $request->user(), $answer['choice'], $version, $telegram)
+                : $this->opening->mark($card, $district, $request->user(), $answer['choice'], $telegram);
+            $card->refresh();
 
-            return $this->page($card, $this->opening->remainingDistricts($card), $district,
-                $saved ? 'Отметка сохранена.' : 'Район уже отмечен.', $synced);
+            return $this->page($card, $this->opening->editableDistricts($card, $request->user()), $district,
+                $version > 0 ? ($saved ? 'Ответ исправлен.' : 'Ответ не изменился.') : ($saved ? 'Отметка сохранена.' : 'Район уже отмечен.'), $synced);
         }
 
         abort_unless(isset($districts[$district]), 403);
@@ -74,7 +82,7 @@ class TelegramOksCardController extends Controller
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless($this->opening->canMark($card, $request->user()), 403);
 
-            return $this->opening->remainingDistricts($card);
+            return $this->opening->editableDistricts($card, $request->user());
         }
 
         $districts = $this->cards->districtsFor($card, $request->user());
@@ -86,9 +94,17 @@ class TelegramOksCardController extends Controller
     private function page(TelegramScheduledMessageDelivery $card, array $districts, ?string $district, ?string $result = null, ?bool $synced = null): View
     {
         $opening = $card->control_type === ScheduledControlTypes::SHIFT_OPENING;
+        $openingVersion = $opening && $district !== null ? $this->opening->answerVersion($card, $district) : 0;
+        $openingChoice = $district === null ? null : ($card->sequence_context['opening_draft'][$district] ?? null);
         $questions = match (true) {
             $district === null || $result !== null => [],
-            $opening => ['opening' => ['title' => 'Есть уборки в этом районе?', 'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'], 'selected' => null]],
+            $opening => ['opening' => [
+                'title' => 'Есть уборки в этом районе?',
+                'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'],
+                'selected' => $openingChoice === null ? null : ($openingChoice ? 'yes' : 'no'),
+                'version' => $openingVersion,
+                'details' => $openingVersion > 0 ? 'При выборе «Есть» вместо «Нет уборок» вы станете дежурным района. Уже отправленные проверки и ответы не удаляются.' : '',
+            ]],
             default => $this->cards->formQuestions($card, $district),
         };
 
@@ -96,6 +112,8 @@ class TelegramOksCardController extends Controller
             'card' => $card,
             'title' => $opening ? 'Открытие смены' : OksControlSchedule::LABELS[$card->control_type],
             'districts' => $districts,
+            'opening' => $opening,
+            'openingEditing' => $openingVersion > 0 && $result === null,
             'district' => $district,
             'districtName' => ScheduledControlTypes::DISTRICTS[$district] ?? null,
             'questions' => $questions,
