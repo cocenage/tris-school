@@ -249,7 +249,7 @@ new class extends Component {
     </div>
 
     @if(count($tabs) > 1)
-        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Район квартиры" class="mt-[15px] mb-[26px]" />
+        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Район квартиры" :scrollable="true" class="mt-[15px] mb-[26px]" />
     @endif
 
     <x-mobile.applied-filters :items="$applied" :options="$this->categoryLabels()" :selected="$selected" reset-action="resetSheetFilters" :class="count($tabs) > 1 ? '-mt-3 mb-4' : 'mt-4'" />
