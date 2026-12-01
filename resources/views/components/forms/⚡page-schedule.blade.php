@@ -221,7 +221,7 @@ public function resetForm(): void
             <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
         <x-mobile.request-text-fields :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
-            subject="Тема вопроса" comment-label="Опишите ситуацию" placeholder="Например: не получается выйти в смену или нужно обсудить изменение графика" />
+            subject="Тема" comment-label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" />
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
             <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>

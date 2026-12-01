@@ -702,8 +702,8 @@ public function getFormButtonTextProperty(): string
             <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
         </div>
         <div class="mb-[24px]" x-ref="calendarBlock" data-guide-target="calendar">
-                        <h2 class="mb-[14px] text-[16px] font-semibold text-[#2A1F1A]">
-                           Когда нужен выходной?
+                        <h2 class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">
+                           Даты выходного
                         </h2>
 
                         <div class="rounded-[24px] bg-white py-4 px-2">
@@ -716,7 +716,7 @@ public function getFormButtonTextProperty(): string
     <x-heroicon-o-chevron-left class="h-[20px] w-[20px] stroke-[2.5px] transition-transform duration-200 group-hover:-translate-x-[2px]" />
 </button>
 
-                                <div class="text-[17px] tracking-[-0.02em] text-[#2A1F1A] capitalize">
+                                <div class="text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A] capitalize">
                                     {{ $month->translatedFormat('F Y') }}
                                 </div>
 
@@ -807,10 +807,7 @@ public function getFormButtonTextProperty(): string
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FDE2E2] border border-[#B42318]"></span>Пиковая нагрузка</span>
         </div>
         <section x-ref="reasonBlock" data-guide-target="reason" class="mt-[26px]">
-            <label for="tris-request-comment" class="mb-3 block text-[16px] font-semibold">Причина</label>
-            <textarea id="tris-request-comment" x-ref="reasonInput" wire:model.live.debounce.500ms="comment" rows="5" maxlength="500" placeholder="Например: нужен выходной в выбранные даты" class="tris-form-textarea"></textarea>
-            <p class="mt-2 text-right text-[12px] text-[#777777]">{{ mb_strlen($comment) }}/500</p>
-                    @error('comment')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <x-mobile.request-editor :comment="$comment" :limit="500" :rows="4" :debounce="500" label="Причина" placeholder="Почему нужен выходной?" />
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         </section>
         <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">

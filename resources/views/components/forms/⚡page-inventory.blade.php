@@ -474,7 +474,7 @@ new class extends Component
     x-data="trisInventory">
     <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
         @php
-            $total = count($catalog);
+            $total = count($this->filteredCatalog);
             $countLabel = $total.' '.match(true) {
                 $total % 10 === 1 && $total % 100 !== 11 => 'товар',
                 in_array($total % 10,[2,3,4]) && !in_array($total % 100,[12,13,14]) => 'товара',
@@ -525,7 +525,7 @@ new class extends Component
                 <div class="mt-5 space-y-4 rounded-[24px] bg-white p-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
                         <div>
-                            <div class="mb-2 text-[14px] text-[#777777]" x-text="group.key"></div>
+                            <div class="mb-2 text-[13px] font-medium leading-5 text-[#777777]" x-text="group.key"></div>
                             <div class="flex flex-wrap gap-[5px]">
                                 <template x-for="value in group.values" :key="value">
                                     <button type="button" @click="changeOption(group.key,value)"
@@ -595,8 +595,8 @@ new class extends Component
         </button>
     </x-mobile.page-action-bar>
 
-    <x-mobile.bottom-sheet title="Фильтры" ref="inventoryFilters" wire:ignore.self>
-        <div class="mb-3 text-[14px] font-medium text-[#777777]">Сортировка</div>
+    <x-mobile.bottom-sheet title="Фильтры" ref="inventoryFilters" compact-typography wire:ignore.self>
+        <div class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Сортировка</div>
         <x-mobile.segmented-tabs :options="['default' => 'По умолчанию', 'name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А']"
             :selected="$sort" model="sort" label="Порядок товаров" />
         <x-slot:footer>

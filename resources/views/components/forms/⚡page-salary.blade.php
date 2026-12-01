@@ -262,7 +262,7 @@ public function resetForm(): void
         </div>
         <div class="space-y-5">
             <section>
-                <label for="salary-topic" class="mb-2.5 block text-[15px] font-semibold">Тема обращения</label>
+                <label for="salary-topic" class="mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]">Тема</label>
                 <div class="relative flex min-h-12 items-center rounded-full bg-white">
                     <select id="salary-topic" wire:model.live="type" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
                         <option value="" disabled>Выберите тему</option>
@@ -275,7 +275,7 @@ public function resetForm(): void
                 @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             </section>
             <section>
-                <label for="salary-period" class="mb-2.5 block text-[15px] font-semibold">Расчётный период</label>
+                <label for="salary-period" class="mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]">Расчётный период</label>
                 <div class="relative flex min-h-12 items-center rounded-full bg-white">
                     <select id="salary-period" wire:model.live="period" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
                         <option value="">Выберите период</option>
@@ -287,48 +287,15 @@ public function resetForm(): void
                 </div>
                 @error('period')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             </section>
-            <section class="rounded-[24px] bg-white p-4">
-                <label for="tris-salary-comment" class="block text-[16px] font-semibold">Что произошло?</label>
-                <textarea id="tris-salary-comment" wire:model.live.debounce.250ms="comment" rows="5" maxlength="{{ $this->commentLimit }}"
-                    placeholder="{{ $salaryPlaceholder }}" class="mt-2 block min-h-[120px] w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-6 text-[#2A1F1A] placeholder:text-[#858585] focus:ring-0"></textarea>
-                @error('comment')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-                <div class="mt-3 border-t border-[#EAEAEA] pt-3">
-                    <label class="tris-mobile-press flex min-h-10 cursor-pointer items-center gap-3 text-[14px] text-[#777777]">
-                        <input type="file" wire:model="attachments" multiple accept="image/*,video/*" class="sr-only">
-                        <x-heroicon-o-paper-clip class="size-5 shrink-0"/>
-                        <span class="flex-1">
-                            <span wire:loading.remove wire:target="attachments">Прикрепить фото или видео</span>
-                            <span wire:loading wire:target="attachments">Загружаем…</span>
-                        </span>
-                        <x-heroicon-o-plus class="size-5 shrink-0"/>
-                    </label>
-                </div>
-            @if(!empty($attachments))
-                <div class="mt-3 flex gap-2 overflow-x-auto pb-2 tris-scroll-tabs">
-                    @foreach($attachments as $index => $file)
-                        <div wire:key="request-upload-{{ $index }}-{{ sha1($file->getClientOriginalName()) }}" class="relative w-[104px] shrink-0 overflow-hidden rounded-[18px] bg-white">
-                            @if(str_starts_with((string) $file->getMimeType(), 'image/'))
-                                <img src="{{ $file->temporaryUrl() }}" alt="" class="h-[96px] w-full object-cover">
-                            @else
-                                <div class="grid h-[96px] place-items-center text-[#777777]"><x-heroicon-o-video-camera class="size-8"/></div>
-                            @endif
-                            <div class="truncate px-2 py-2 text-[11px] text-[#777777]">{{ $file->getClientOriginalName() }}</div>
-                            <button type="button" wire:click="removeAttachment({{ $index }})" aria-label="Удалить вложение" class="tris-mobile-press absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-white"><x-heroicon-o-x-mark class="size-4"/></button>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
-            @error('attachments')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            @error('attachments.*')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            </section>
-            <p class="px-1 text-[13px] leading-5 text-[#777777]">Укажите даты и суммы, если они помогут быстрее разобраться. Ответ появится в истории заявок.</p>
+            <x-mobile.request-editor :comment="$comment" :attachments="$attachments" :limit="$this->commentLimit" :placeholder="$salaryPlaceholder" label="Сообщение" :debounce="250" />
         </div>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
+            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
             <button type="submit" form="tris-salary-form" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
-                <span wire:loading.remove wire:target="submit">Отправить</span>
+                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
