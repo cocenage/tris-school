@@ -150,7 +150,7 @@
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
             @php
                 $apartmentBack = request()->has('section') || in_array(request()->query('view'), ['files', 'staff', 'journal'], true)
-                    ? route('page-apartments.show', request()->route('apartment'))
+                    ? route('page-apartments.show', ['apartment' => request()->route('apartment')] + (is_string(request()->query('q')) && filled(request()->query('q')) ? ['q' => \Illuminate\Support\Str::limit(request()->query('q'), 160, '')] : []))
                     : route('page-apartments');
             @endphp
             <x-mobile.page-action-bar :back="$apartmentBack" class="tris-article-actions" />
