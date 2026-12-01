@@ -21,6 +21,7 @@ class ApartmentInformationSection extends Model
         'type',
         'title',
         'content',
+        'blocks',
         'sort_order',
         'is_visible',
         'is_pinned',
@@ -29,6 +30,7 @@ class ApartmentInformationSection extends Model
     ];
 
     protected $casts = [
+        'blocks' => 'array',
         'sort_order' => 'integer',
         'is_visible' => 'boolean',
         'is_pinned' => 'boolean',
