@@ -1,5 +1,8 @@
-@props(['employee', 'status' => 'unknown', 'role' => '', 'preview' => false])
+@props(['employee', 'status' => 'unknown', 'role' => '', 'preview' => false, 'dossier' => false])
 @php
+    $tabs = ['Качество', 'Развитие', 'Данные'];
+    if ($dossier) $tabs[] = 'Досье';
+    $tabCount = count($tabs);
     $roleLabel = \App\Services\StaffDirectory::roleLabel(($role ?? '') ?: $employee->role);
     $city = $preview ? '' : \App\Services\StaffDirectory::city($employee);
     $district = $preview ? '' : \App\Services\StaffDirectory::district($employee);
@@ -28,18 +31,18 @@
         <h2 class="break-words text-[24px] font-semibold leading-tight tracking-[-0.035em]">{{ $employee->name ?: 'Сотрудник' }}</h2>
         @if(!$preview && filled($employee->tris_id))<p class="mt-1.5 text-[12px] text-[#777777]">TRIS ID · {{ $employee->tris_id }}</p>@endif
     </div>
-    <div class="relative mx-4 grid grid-cols-3 border-t border-[#EEEEEE]" role="tablist" aria-label="Разделы профиля">
-        @foreach(['Качество', 'Развитие', 'Данные'] as $index => $label)
+    <div class="relative mx-4 grid {{ $dossier ? 'grid-cols-4' : 'grid-cols-3' }} border-t border-[#EEEEEE]" role="tablist" aria-label="Разделы профиля">
+        @foreach($tabs as $index => $label)
             <button type="button" role="tab" id="profile-tab-{{ $index }}" aria-controls="profile-panel-{{ $index }}"
                 x-bind:aria-selected="profileTab === {{ $index }}" x-bind:tabindex="profileTab === {{ $index }} ? 0 : -1"
                 x-on:click="profileTab = {{ $index }}"
-                x-on:keydown.right.prevent="profileTab = (profileTab + 1) % 3; $nextTick(() => document.getElementById('profile-tab-' + profileTab)?.focus())"
-                x-on:keydown.left.prevent="profileTab = (profileTab + 2) % 3; $nextTick(() => document.getElementById('profile-tab-' + profileTab)?.focus())"
+                x-on:keydown.right.prevent="profileTab = (profileTab + 1) % {{ $tabCount }}; $nextTick(() => document.getElementById('profile-tab-' + profileTab)?.focus())"
+                x-on:keydown.left.prevent="profileTab = (profileTab + {{ $tabCount - 1 }}) % {{ $tabCount }}; $nextTick(() => document.getElementById('profile-tab-' + profileTab)?.focus())"
                 class="min-h-[52px] px-1 pb-1 text-[14px] transition-colors duration-200"
                 x-bind:class="profileTab === {{ $index }} ? 'font-semibold text-[#2A1F1A]' : 'font-normal text-[#888888]'">{{ $label }}</button>
         @endforeach
         <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 flex">
-            <div class="flex w-1/3 justify-center transition-transform duration-300 ease-out motion-reduce:transition-none" x-bind:style="'transform:translateX(' + (profileTab * 100) + '%)'">
+            <div class="flex {{ $dossier ? 'w-1/4' : 'w-1/3' }} justify-center transition-transform duration-300 ease-out motion-reduce:transition-none" x-bind:style="'transform:translateX(' + (profileTab * 100) + '%)'">
                 <span class="h-[3px] w-[60%] rounded-full bg-[#2A1F1A]"></span>
             </div>
         </div>
