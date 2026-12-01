@@ -140,6 +140,11 @@ export function academySearch(options) {
             this.saveQuery(query);
             this.opened = [{query, url, opened_at: Date.now()}, ...this.opened.filter(item => item.url !== url)].slice(0, 5);
             this.persistHistory();
+            this.rememberNavigation(query);
+        },
+        rememberNavigation(query = this.query.trim()) {
+            if (!this.allowHistory || query.length < 2) return;
+            this.saveQuery(query);
             try {
                 sessionStorage.setItem(this.historyKey + '-return', JSON.stringify({
                     query, group: this.query.trim() ? this.group : '', scroll: this.$el.closest('main')?.scrollTop || 0
