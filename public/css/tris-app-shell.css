@@ -176,7 +176,6 @@
 /* Apartment information is a white reading surface with the shared dock. */
 .tris-app-shell:has(>main [data-tris-apartment-page]),.tris-app-shell>main:has([data-tris-apartment-page]) {background:#fff}
 .tris-app-shell:has(>main [data-tris-apartment-page]) :is(.tris-dock-pill,.tris-action-back){background:#F3F3F3}
-.tris-app-shell:not(:has(dialog[data-apartment-contents])) [data-apartment-contents-button]{display:none}
 .tris-app-shell [data-tris-apartment-page] h1 {padding-block-start:0}
 
 /* Focus has a real, independent navigation strip, not a floating hit area. */
