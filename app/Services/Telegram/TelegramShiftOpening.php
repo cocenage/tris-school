@@ -211,7 +211,15 @@ class TelegramShiftOpening
                 }
             }
 
-            return app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows, 'Отметить районы', $sections);
+            $editUrl = TelegramOksRichCard::miniAppUrl('oks_card_'.$delivery->id);
+            if ($choices !== [] && $editUrl !== null) {
+                $sections[] = ['name' => 'Исправление', 'questions' => [['buttons' => [
+                    ['text' => 'Изменить ответ', 'url' => $editUrl],
+                ]]]];
+            }
+
+            return app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows,
+                $this->remainingDistricts($delivery) === [] ? 'Изменить ответ' : 'Отметить районы', $sections);
         }
         $lines = ['<b>ОКС · Открытие смены</b>', $this->day($delivery)->format('d.m.Y').' · Europe/Rome', '', 'Есть уборки в вашем районе?'];
         if ($delivery->isOksTest()) {
@@ -250,6 +258,97 @@ class TelegramShiftOpening
     public function remainingDistricts(TelegramScheduledMessageDelivery $delivery): array
     {
         return array_diff_key(ScheduledControlTypes::DISTRICTS, $delivery->sequence_context['opening_draft'] ?? []);
+    }
+
+    public function answerVersion(TelegramScheduledMessageDelivery $delivery, string $district): int
+    {
+        $context = $delivery->sequence_context ?? [];
+        if (! array_key_exists($district, $context['opening_draft'] ?? [])) {
+            return 0;
+        }
+
+        return (int) ($context['opening_versions'][$district] ?? 1);
+    }
+
+    public function canCorrect(TelegramScheduledMessageDelivery $delivery, string $district, User $actor): bool
+    {
+        if (! $this->canMark($delivery, $actor) || ! isset(ScheduledControlTypes::DISTRICTS[$district])) {
+            return false;
+        }
+        $context = $delivery->sequence_context ?? [];
+        $choices = $context['opening_draft'] ?? [];
+        if (! array_key_exists($district, $choices)) {
+            return false;
+        }
+        // Old negative answers did not store their author. Only an admin may correct those.
+        $owner = $context['opening_authors'][$district] ?? ($choices[$district] ?: null);
+
+        return $actor->role === 'admin' || (int) $owner === (int) $actor->id;
+    }
+
+    public function editableDistricts(TelegramScheduledMessageDelivery $delivery, User $actor): array
+    {
+        if (! $this->canMark($delivery, $actor)) {
+            return [];
+        }
+
+        return array_filter(ScheduledControlTypes::DISTRICTS, fn (string $district): bool =>
+            $this->answerVersion($delivery, $district) === 0 || $this->canCorrect($delivery, $district, $actor),
+            ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return array{bool, bool} */
+    public function correct(TelegramScheduledMessageDelivery $delivery, string $district, User $actor, string $action, int $version, TelegramBotService $telegram): array
+    {
+        abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]) && in_array($action, ['yes', 'no'], true), 422);
+
+        $saved = Cache::lock('oks-opening:'.$delivery->id, 30)->block(3, function () use ($delivery, $district, $actor, $action, $version): bool {
+            return DB::transaction(function () use ($delivery, $district, $actor, $action, $version): bool {
+                $current = TelegramScheduledMessageDelivery::query()->withOksTests()->lockForUpdate()->findOrFail($delivery->id);
+                abort_unless($this->canCorrect($current, $district, $actor), 403);
+                abort_if($this->answerVersion($current, $district) !== $version, 409, 'Ответ уже изменился. Откройте форму заново.');
+                $context = $current->sequence_context;
+                $old = (int) $context['opening_draft'][$district];
+                if (($old !== 0) === ($action === 'yes')) {
+                    return false;
+                }
+
+                $new = $action === 'yes' ? (int) $actor->id : 0;
+                if (! $current->isOksTest()) {
+                    $date = $this->day($current)->toDateString();
+                    if ($new !== 0) {
+                        ShiftDuty::query()->updateOrCreate(['date' => $date, 'district_key' => $district], ['user_id' => $new]);
+                    } else {
+                        ShiftDuty::query()->where('date', $date)->where('district_key', $district)->delete();
+                    }
+                }
+                $context['opening_history'][] = [
+                    'district' => $district, 'old' => $old, 'new' => $new,
+                    'previous_author_id' => $context['opening_authors'][$district] ?? ($old ?: null),
+                    'actor_id' => (int) $actor->id, 'changed_at' => now()->toIso8601String(),
+                    'version' => $version + 1,
+                ];
+                $context['opening_draft'][$district] = $new;
+                $context['opening_authors'][$district] = (int) $actor->id;
+                $context['opening_versions'][$district] = $version + 1;
+                $current->update(['sequence_context' => $context]);
+
+                return true;
+            });
+        });
+
+        $edited = $this->syncQuick($delivery, $telegram);
+        if (! $edited && config('queue.connections.'.config('queue.default').'.driver') !== 'sync') {
+            try {
+                RefreshTelegramOksOpening::dispatch((int) $delivery->id);
+            } catch (Throwable $exception) {
+                Log::warning('OKS correction saved but refresh could not be queued.', [
+                    'delivery_id' => $delivery->id, 'exception' => class_basename($exception),
+                ]);
+            }
+        }
+
+        return [$saved, $edited];
     }
 
     private function quickAnswer(array $callback, array $parts, TelegramBotService $telegram): string
@@ -297,6 +396,8 @@ class TelegramShiftOpening
                     }
                 }
                 $choices[$district] = $action === 'yes' ? $actor->id : 0;
+                $context['opening_authors'][$district] = (int) $actor->id;
+                $context['opening_versions'][$district] = 1;
                 $current->update(['sequence_context' => [...$context, 'opening_draft' => $choices]]);
 
                 return true;
