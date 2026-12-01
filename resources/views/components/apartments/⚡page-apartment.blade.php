@@ -104,10 +104,8 @@ new class extends Component {
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
     $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]);
     $important = $sections->where('type', 'warnings');
-    $quick = $sections->filter(fn ($section) => in_array($section->type, ['access','keys','waste'], true));
     $rooms = $sections->where('type', 'room');
-    $materials = $sections->reject(fn ($section) => in_array($section->type, ['warnings','access','keys','waste','room'], true));
-    $quickLabels = ['access' => 'Как попасть', 'keys' => 'Ключи', 'waste' => 'Мусор'];
+    $materials = $sections->reject(fn ($section) => in_array($section->type, ['warnings','room'], true));
 @endphp
 
 <x-ui.protected-content>
@@ -123,7 +121,7 @@ new class extends Component {
                     abort_if($view === 'section' && !$selectedSection, 404);
                 @endphp
                 <header class="mb-6">
-                    <a href="{{ $passportUrl }}" wire:navigate class="text-[13px] text-[#777777]">{{ $apartment->name }}</a>
+                    <a href="{{ $passportUrl }}" wire:navigate data-tris-restore-scroll class="text-[13px] text-[#777777]">{{ $apartment->name }}</a>
                     <h1 class="mt-2 text-[36px] font-normal leading-[1.14] tracking-[-0.035em] break-words" style="font-family:Georgia,'Noto Serif',serif;font-style:italic">{{ $selectedSection?->title ?? 'Файлы' }}</h1>
                     @if($selectedSection && !$selectedSection->is_visible)
                         <p class="mt-2 text-[12px] text-[#777777]">Скрытый раздел</p>
@@ -158,15 +156,15 @@ new class extends Component {
                 </header>
                 @if($view === 'passport')
                     @if($cover)
-                        <button type="button" class="block w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
+                        <button type="button" class="block aspect-[16/10] w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
                             data-control-media data-kind="image" data-url="{{ $cover }}" data-caption="{{ $apartment->name }}"
                             x-on:click="open($el)" aria-label="Открыть фотографию квартиры">
-                            <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block max-h-[320px] w-full object-contain">
+                            <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block h-full w-full object-contain">
                         </button>
                     @endif
                     @if($canOpenHistory)
                         <div class="mt-5 divide-y divide-[#E8E8E8] rounded-[22px] bg-[#F5F5F5] px-4">
-                            <a href="{{ route('page-checks', ['apartmentId' => (string) $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                            <a href="{{ route('page-checks', ['apartmentId' => (string) $apartment->id, 'fromApartment' => (string) $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
                                 <x-controls.history-icon type="control" />
                                 <span class="min-w-0 flex-1 text-[15px] font-medium">Контроли</span>
                                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
@@ -178,25 +176,13 @@ new class extends Component {
                                     <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
                                 </a>
                             @endif
-                            <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                            <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id, 'fromApartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
                                 <x-controls.history-icon type="anti" />
                                 <span class="min-w-0 flex-1 text-[15px] font-medium">Заполнить AntiGoccia</span>
                                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
                             </a>
                         </div>
                     @endif
-                    @if($quick->isNotEmpty())
-                        <div class="mt-6 grid grid-cols-3 gap-2">
-                            @foreach($quick as $section)
-                                <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="quick-{{ $section->id }}" class="tris-mobile-press flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-[20px] bg-[#F5F5F5] p-3 text-center">
-                                    <x-apartments.section-icon :type="$section->type" class="size-8" />
-                                    <span class="break-words text-[13px] font-medium leading-[18px]">{{ $quick->where('type', $section->type)->count() === 1 ? $quickLabels[$section->type] : $section->title }}</span>
-                                    @if(!$section->is_visible)<span class="text-[11px] text-[#777777]">Скрыт</span>@endif
-                                </a>
-                            @endforeach
-                        </div>
-                    @endif
-
                     @if($important->isNotEmpty())
                         <section class="mt-7">
                             <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Обратите внимание</h2>
@@ -265,7 +251,7 @@ new class extends Component {
                             </summary>
                             <div class="mt-2 divide-y divide-[#EEEEEE]">
                                 @forelse($relatedStaff[$key] as $employee)
-                                    <a href="{{ route('page-users.show', $employee) }}" wire:navigate class="tris-mobile-press flex items-center gap-3 py-2.5">
+                                    <a href="{{ ($employee->id === auth()->id() ? route('page-profile', ['fromApartment' => $apartment->id]) : route('page-users.show', ['employee' => $employee, 'fromApartment' => $apartment->id])) }}" wire:navigate class="tris-mobile-press flex items-center gap-3 py-2.5">
                                         <span class="grid size-9 shrink-0 place-items-center rounded-full"><x-mobile.profile-data-icon name="user" /></span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block break-words text-[14px] font-medium">{{ $employee->name }}</span>
