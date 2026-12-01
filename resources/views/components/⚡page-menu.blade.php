@@ -80,7 +80,7 @@ new class extends Component {
             </div>
         </x-mobile.page-action-bar>
 
-        <div x-cloak x-show="focused && !query.trim()" class="mt-auto min-w-0 space-y-5">
+        <div x-cloak x-show="focused && !query.trim()" class="min-w-0 space-y-5">
             <template x-if="history.length">
                 <section class="space-y-2">
                     <div class="flex items-center justify-between">
@@ -88,7 +88,7 @@ new class extends Component {
                         <button type="button" class="text-[13px] text-[#777777]" x-on:pointerdown.prevent x-on:click="clearQueries()">Очистить</button>
                     </div>
                     <div class="space-y-1">
-                        <template x-for="value in [...history].reverse()" :key="value">
+                        <template x-for="value in history" :key="value">
                             <div class="flex min-h-10 items-center gap-3">
                                 <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left" x-on:pointerdown.prevent x-on:click="choose(value)">
                                     <x-heroicon-o-clock class="size-5 shrink-0 text-[#999999]"/>
@@ -111,7 +111,7 @@ new class extends Component {
                     <div x-show="recentPending" class="h-[64px] animate-pulse rounded-[22px] bg-white"></div>
                     <p x-show="recentError" class="text-[13px] text-[#777777]">Не удалось загрузить историю. <button type="button" class="underline" x-on:pointerdown.prevent x-on:click="loadRecent()">Повторить</button></p>
                     <div x-show="recent.length && !recentPending" class="overflow-hidden rounded-[22px] bg-white divide-y divide-[#F2F2F2]">
-                        <template x-for="item in [...recent].reverse()" :key="item.url">
+                        <template x-for="item in recent" :key="item.url">
                             <button type="button" x-on:pointerdown.prevent x-on:click="openRecent(item)" class="tris-mobile-press flex min-h-16 w-full items-center gap-3 px-3.5 py-3 text-left">
                                 <template x-if="item.image"><img :src="item.image" alt="" :class="item.kind === 'users' ? 'size-9 rounded-full object-cover' : 'size-9 rounded-[9px] object-cover'" class="shrink-0" x-on:error="$el.style.display='none'"></template>
                                 <template x-if="!item.image"><x-heroicon-o-clock class="size-6 shrink-0 text-[#555555]"/></template>
@@ -169,8 +169,8 @@ new class extends Component {
             @endforeach
         </div>
 
-        <p x-cloak x-show="query.trim().length === 1" class="mt-auto py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
-        <div x-cloak x-show="query.trim().length >= 2 && pending" class="mt-auto space-y-2 motion-safe:animate-pulse" aria-label="Поиск" aria-busy="true">
+        <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
+        <div x-cloak x-show="query.trim().length >= 2 && pending" class="space-y-2 motion-safe:animate-pulse" aria-label="Поиск" aria-busy="true">
             @foreach(range(1,3) as $placeholder)
                 <div class="flex min-h-[72px] items-center gap-3 rounded-[22px] bg-white p-3">
                     <div class="size-10 shrink-0 rounded-full bg-[#EEEEEE]"></div>
@@ -178,13 +178,13 @@ new class extends Component {
                 </div>
             @endforeach
         </div>
-        <div x-cloak x-show="query.trim().length >= 2 && !pending && error" class="mt-auto flex flex-col items-center gap-3 py-12 text-center" role="status">
+        <div x-cloak x-show="query.trim().length >= 2 && !pending && error" class="flex flex-col items-center gap-3 py-12 text-center" role="status">
             <x-heroicon-o-wifi class="size-9 text-[#999999]"/>
             <p class="text-[18px] font-semibold">Поиск недоступен</p>
             <p class="max-w-[260px] text-[14px] text-[#777777]">Проверьте подключение и попробуйте ещё раз.</p>
             <button type="button" x-on:click="runSearch(group)" class="tris-mobile-press rounded-full bg-[#2A1F1A] px-5 py-2.5 text-[14px] text-white">Повторить</button>
         </div>
-        <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="mt-auto min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
+        <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
                 @php
                     $groups = $this->searchResponse['groups'];
@@ -201,7 +201,23 @@ new class extends Component {
                         $visibleGroups = array_filter($visibleGroups, fn ($resultGroup) => $resultGroup['items'] !== []);
                     }
                 @endphp
-                @forelse(array_reverse($visibleGroups, true) as $key => $group)
+                @if($groups && filled(reset($groups)['matched_query'] ?? null))
+                    <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
+                @elseif($groups && (reset($groups)['approximate'] ?? false))
+                    <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
+                @endif
+                @if($best)
+                    <section class="space-y-2" wire:key="global-best">
+                        <h2 class="text-[13px] font-medium text-[#777777]">Лучшее совпадение</h2>
+                        <x-mobile.search-result :item="$best['item']" :group="$best['group']" :query="$search" :contextual="true" class="rounded-[22px] bg-white"/>
+                    </section>
+                @endif
+                @if($expandedGroup !== '')
+                    <button type="button" x-on:click="runSearch()" class="tris-mobile-press flex items-center gap-2 text-[14px] font-medium">
+                        <x-heroicon-o-arrow-left class="size-4"/> Все категории
+                    </button>
+                @endif
+                @forelse($visibleGroups as $key => $group)
                     <section wire:key="global-group-{{ $key }}" class="min-w-0 space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <h2 class="text-[13px] font-medium text-[#777777]">{{ $group['label'] }}@if($expandedGroup !== '' || $group['total'] <= count($group['items'])) <span class="ml-1 text-[#999999]">{{ $group['total'] }}</span>@endif</h2>
@@ -210,7 +226,7 @@ new class extends Component {
                             @endif
                         </div>
                         <div @class(['min-w-0', 'overflow-hidden rounded-[22px] bg-white divide-y divide-[#F2F2F2]' => in_array($key,['pages','actions','admin']), 'space-y-2' => !in_array($key,['pages','actions','admin'])])>
-                            @foreach(array_reverse($group['items']) as $item)
+                            @foreach($group['items'] as $item)
                                 <x-mobile.search-result :item="$item" :group="$key" :query="$search" :contextual="in_array($key, ['apartments','users'])"
                                     wire:key="global-result-{{ $key }}-{{ md5($item['url'].($item['anchor'] ?? '')) }}"
                                     :class="!in_array($key, ['pages','actions','admin']) ? 'rounded-[22px] bg-white' : ''"/>
@@ -229,22 +245,6 @@ new class extends Component {
                     </div>
                     @endunless
                 @endforelse
-                @if($groups && filled(reset($groups)['matched_query'] ?? null))
-                    <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
-                @elseif($groups && (reset($groups)['approximate'] ?? false))
-                    <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
-                @endif
-                @if($best)
-                    <section class="space-y-2" wire:key="global-best">
-                        <h2 class="text-[13px] font-medium text-[#777777]">Лучшее совпадение</h2>
-                        <x-mobile.search-result :item="$best['item']" :group="$best['group']" :query="$search" :contextual="true" class="rounded-[22px] bg-white"/>
-                    </section>
-                @endif
-                @if($expandedGroup !== '')
-                    <button type="button" x-on:click="runSearch()" class="tris-mobile-press flex items-center gap-2 text-[14px] font-medium">
-                        <x-heroicon-o-arrow-left class="size-4"/> Все категории
-                    </button>
-                @endif
             @endif
         </div>
     </div>
