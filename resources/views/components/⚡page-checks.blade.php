@@ -143,7 +143,7 @@ new class extends Component
     }
     if (isset($filters['author'])) $addFilter('author', 'Автор: '.$filters['author']);
     if (isset($filters['completed'])) $addFilter('completed', 'Только завершённые');
-    $filterCount = count(array_diff_key($filters, array_flip(['search', 'type'])));
+    $filterCount = count($applied);
     $originApartment = \App\Services\Apartments\ApartmentReturn::resolve($fromApartment);
     $apartmentBack = $originApartment ? route('page-apartments.show', $originApartment) : null;
     $listState = $filters + ($originApartment ? ['fromApartment' => (string) $originApartment->id] : []) + ($items->currentPage() > 1 ? ['page' => (string) $items->currentPage()] : []);
