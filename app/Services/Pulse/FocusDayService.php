@@ -96,90 +96,156 @@ final class FocusDayService
 
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
     {
+        $start = $selected->startOfMonth()->startOfWeek(1);
+        $end = $selected->endOfMonth()->endOfWeek(0);
+        $date = $selected->toDateString();
         if ($scope === 'mine') {
-            return $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $selected->toDateString()]
-                + $this->calendarEvents($viewer, $selected);
+            $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
+            $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
+            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection, false);
         }
 
         Gate::forUser($viewer)->authorize('view-employee-calendars');
         $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
             ->orderBy('name')->orderBy('id')->get();
-        $start = $selected->startOfMonth()->startOfWeek(1);
-        $end = $selected->endOfMonth()->endOfWeek(0);
         if ($scope === 'employee') {
             $employee = $employees->firstWhere('id', $employeeId);
             abort_unless($employee, 404);
-            $projection = $this->calendar->forEmployee($employee, $start, $end);
-            return ['scope' => 'employee', 'date' => $selected->toDateString(),
+            $projection = $this->calendar->forEmployees([$employee], $start, $end);
+            return ['scope' => 'employee', 'date' => $date,
                 'employee' => ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url],
-                'calendar' => $projection->values()->map(fn (array $day) => [
+                'calendar' => $projection->get($employee->id)->values()->map(fn (array $day) => [
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
                 ])->all(), 'tasks' => [],
-                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)];
+                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)]
+                + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection, false);
         }
 
         $projection = $this->calendar->forEmployees($employees, $start, $end);
         $days = [];
         for ($cursor = $start; $cursor->lte($end); $cursor = $cursor->addDay()) {
             $key = $cursor->toDateString();
-            $working = $projection->filter(fn ($calendar) => ($calendar->get($key)['state'] ?? null) === 'planned_work')->count();
-            $days[] = ['date' => $key, 'working' => $working];
+            $states = $employees->where('role', 'cleaner')->map(fn ($person) =>
+                $projection->get($person->id)?->get($key)['state'] ?? 'unknown_schedule')
+                ->reject(fn ($state) => $state === 'not_employed');
+            $total = $states->count();
+            $working = $states->filter(fn ($state) => $state === 'planned_work')->count();
+            $unknown = $states->filter(fn ($state) => $state === 'unknown_schedule')->count();
+            $percent = $total > 0 && $unknown === 0 ? (int) round(100 * $working / $total) : null;
+            $days[] = ['date' => $key, 'working' => $working, 'total' => $total, 'unknown' => $unknown,
+                'level' => $percent === null ? 'unknown' : ($percent < 60 ? 'critical' : ($percent < 80 ? 'warning' : 'good'))];
         }
-        $date = $selected->toDateString();
         $people = $employees->map(function (User $employee) use ($projection, $date): array {
             $day = $projection->get($employee->id)?->get($date);
             return ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url,
-                'state' => $day['state'] ?? 'unknown_schedule', 'pending' => (bool) ($day['pending'] ?? false)];
-        })->all();
+                'role' => $employee->role, 'state' => $day['state'] ?? 'unknown_schedule', 'pending' => (bool) ($day['pending'] ?? false)];
+        })->reject(fn ($person) => $person['state'] === 'not_employed')->values()->all();
 
         return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []]
-            + $this->calendarEvents($viewer, $selected);
+            + $this->calendarEvents($viewer, $selected, $employees, $projection, true);
     }
 
-    /**
-     * Public work events only, with the same category permissions as the
-     * existing general calendar. Absence details stay in staff calendars.
-     */
-    private function calendarEvents(User $viewer, CarbonImmutable $selected): array
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $team): array
     {
-        $allowed = array_intersect(
-            app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer),
-            ['workflow', 'finance', 'holiday', 'peak', 'strike']
-        );
-        if ($allowed === []) {
-            return ['events' => [], 'event_counts' => []];
-        }
-
+        $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
         $start = $selected->startOfMonth()->startOfWeek(1);
         $end = $selected->endOfMonth()->endOfWeek(0);
-        $events = app(CalendarEventsService::class)
-            ->getExpandedEvents(Carbon::instance($start), Carbon::instance($end)->endOfDay())
-            ->filter(fn (array $event) => in_array($event['type'], $allowed, true));
-        $counts = [];
-        $items = [];
         $date = $selected->toDateString();
-
+        $from = Carbon::parse($start->toDateString(), 'Europe/Rome')->startOfDay();
+        $through = Carbon::parse($end->toDateString(), 'Europe/Rome')->endOfDay();
+        $items = [];
+        $month = [];
+        $regular = [];
+        $events = app(CalendarEventsService::class)->getExpandedEvents($from, $through)
+            ->filter(fn (array $event) => in_array($event['type'], $allowed, true)
+                && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
+        if (in_array('tasks', $allowed, true)) {
+            $events = $events->merge(app(\\App\\Services\\Calendar\\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
+        }
         foreach ($events as $event) {
-            $first = $event['start']->toDateString();
-            $last = $event['end']->toDateString();
-            for ($cursor = $start; $cursor->lte($end); $cursor = $cursor->addDay()) {
-                $key = $cursor->toDateString();
-                if ($key >= $first && $key <= $last) {
-                    $counts[$key] = ($counts[$key] ?? 0) + 1;
-                }
-            }
-            if ($date >= $first && $date <= $last) {
-                $items[] = [
-                    'id' => (string) $event['id'],
-                    'title' => $event['title'],
-                    'type' => $event['type'],
-                    'start' => $first,
-                    'end' => $last,
-                ];
+            $row = ['id' => (string) $event['id'], 'title' => $event['title'], 'type' => $event['type'],
+                'subtype' => $event['subtype'] ?? null, 'start' => $event['start']->toDateString(),
+                'end' => $event['end']->toDateString(), 'priority' => (int) ($event['priority'] ?? 0)];
+            $month[] = $row;
+            if ($date >= $row['start'] && $date <= $row['end']) {
+                $items[] = $row + ['description' => $event['description'] ?? null,
+                    'time' => $event['meta']['deadline_time'] ?? null,
+                    'url' => isset($event['source_id']) && ($event['source'] ?? null) === 'task'
+                        ? route('page-tasks.show', ['task' => $event['source_id']], false) : null];
             }
         }
 
-        return ['events' => $items, 'event_counts' => $counts];
+        // Build absence tracks from effective request-day projections, not a min/max
+        // range across rejected or superseded days. Reasons are sent only for the selected day.
+        foreach ($employees as $employee) {
+            $own = (int) $employee->id === (int) $viewer->id;
+            $canSeeAbsence = $own || in_array('vacation', $allowed, true);
+            if (! $canSeeAbsence) {
+                continue;
+            }
+            $ranges = [];
+            foreach ($projection->get($employee->id, collect()) as $key => $day) {
+                if ($day['state'] === 'not_employed') {
+                    continue;
+                }
+                if ($key === $date && $day['state'] === 'regular_day_off') {
+                    $regular[] = ['id' => $employee->id, 'name' => $employee->name];
+                }
+                foreach ($day['sources'] ?? [] as $source) {
+                    if (! in_array($source['type'], ['vacation', 'day_off'], true) || $source['superseded']
+                        || ! in_array($source['status'], ['approved', 'pending'], true)) {
+                        continue;
+                    }
+                    $type = $source['type'];
+                    $label = $type === 'vacation' ? 'Отпуск' : 'Выходной';
+                    $group = $type.':'.$employee->id.':'.$source['request_id'];
+                    if ($key === $date) {
+                        $items[] = ['id' => $group.':'.$source['request_day_id'], 'title' => $employee->name,
+                            'type' => $type, 'label' => $label, 'start' => $key, 'end' => $key,
+                            'status' => $source['status'], 'description' => $source['reason'], 'priority' => 80,
+                            'employee_id' => $employee->id];
+                    }
+                    if ($source['status'] !== 'approved' || $day['state'] !== 'approved_absence') {
+                        continue;
+                    }
+                    $last = array_key_last($ranges[$group] ?? []);
+                    if ($last !== null && CarbonImmutable::parse($ranges[$group][$last]['end'])->addDay()->toDateString() === $key) {
+                        $ranges[$group][$last]['end'] = $key;
+                    } else {
+                        $ranges[$group][] = ['id' => $group.':'.$key, 'title' => $employee->name.' · '.$label,
+                            'type' => $type, 'start' => $key, 'end' => $key, 'priority' => 80,
+                            'employee_id' => $employee->id];
+                    }
+                }
+            }
+            foreach ($ranges as $segments) {
+                foreach ($segments as $segment) {
+                    $month[] = $segment;
+                }
+            }
+        }
+        foreach ($items as &$item) {
+            if (isset($item['employee_id']) && $item['status'] === 'approved') {
+                foreach ($month as $segment) {
+                    if (isset($segment['employee_id']) && $segment['employee_id'] === $item['employee_id']
+                        && $segment['type'] === $item['type'] && str_starts_with($item['id'], substr($segment['id'], 0, strrpos($segment['id'], ':')).':')
+                        && $date >= $segment['start'] && $date <= $segment['end']) {
+                        $item['start'] = $segment['start'];
+                        $item['end'] = $segment['end'];
+                        break;
+                    }
+                }
+            }
+        }
+        unset($item);
+        $filters = array_values(array_intersect($allowed, ['workflow', 'tasks', 'holiday', 'peak', 'strike', 'finance']));
+        if (in_array('vacation', $allowed, true)) {
+            $filters[] = 'day_off';
+            $filters[] = 'vacation';
+        }
+        return ['events' => collect($items)->sortByDesc('priority')->values()->all(),
+            'month_events' => collect($month)->sortByDesc('priority')->values()->all(),
+            'regular_days_off' => $regular, 'event_types' => $filters];
     }
 
     public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
