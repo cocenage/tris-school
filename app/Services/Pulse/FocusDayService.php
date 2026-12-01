@@ -132,17 +132,50 @@ final class FocusDayService
             $total = $states->count();
             $working = $states->filter(fn ($state) => $state === 'planned_work')->count();
             $unknown = $states->filter(fn ($state) => $state === 'unknown_schedule')->count();
-            $percent = $total > 0 && $unknown === 0 ? (int) round(100 * $working / $total) : null;
+            // Confirmed availability is a conservative lower bound; unknown staff are not counted as working.
+            $percent = $total > 0 && $unknown < $total ? (int) round(100 * $working / $total) : null;
             $days[] = ['date' => $key, 'working' => $working, 'total' => $total, 'unknown' => $unknown,
-                'level' => $percent === null ? 'unknown' : ($percent < 60 ? 'critical' : ($percent < 80 ? 'warning' : 'good'))];
+                'level' => $percent === null ? 'unknown' : ($percent < 60 ? 'critical' : ($percent < 80 ? 'warning' : 'good')),
+                'partial' => $unknown > 0, 'working_percent' => $percent];
         }
         $people = $employees->map(function (User $employee) use ($projection, $date): array {
             $day = $projection->get($employee->id)?->get($date);
-            return ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url,
-                'role' => $employee->role, 'state' => $day['state'] ?? 'unknown_schedule', 'pending' => (bool) ($day['pending'] ?? false)];
+            $state = $day['state'] ?? 'unknown_schedule';
+            $label = match ($state) {
+                'planned_work' => 'Работает',
+                'regular_day_off' => 'Регулярный выходной',
+                'no_work' => 'Работа не назначена',
+                'approved_absence' => 'Согласованное отсутствие',
+                default => 'График не подтверждён',
+            };
+            if ($state === 'approved_absence') {
+                $sources = collect($day['sources'] ?? [])->reject(fn ($source) => ($source['superseded'] ?? false) || ($source['is_reversal'] ?? false));
+                $manual = $sources->last(fn ($source) => $source['type'] === 'manual_adjustment'
+                    && in_array($source['category'] ?? null, ['vacation', 'day_off', 'unpaid_leave'], true));
+                $kind = $manual['category'] ?? ($sources->contains(fn ($source) => $source['type'] === 'vacation' && ($source['status'] ?? null) === 'approved') ? 'vacation'
+                    : ($sources->contains(fn ($source) => $source['type'] === 'day_off' && ($source['status'] ?? null) === 'approved') ? 'day_off' : null));
+                $label = match ($kind) {
+                    'vacation' => 'Отпуск', 'day_off' => 'Выходной', 'unpaid_leave' => 'Неоплачиваемый отпуск',
+                    default => $label,
+                };
+            }
+            return ['id' => $employee->id, 'name' => $employee->name,
+                'role' => $employee->role, 'state' => $state, 'label' => $label, 'pending' => (bool) ($day['pending'] ?? false)];
         })->reject(fn ($person) => $person['state'] === 'not_employed')->values()->all();
 
-        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []]
+        $byRole = [];
+        foreach (['cleaner', 'supervisor'] as $role) {
+            $group = collect($people)->where('role', $role)->values();
+            $working = $group->where('state', 'planned_work')->values();
+            $unknown = $group->where('state', 'unknown_schedule')->values();
+            $absent = $group->whereNotIn('state', ['planned_work', 'unknown_schedule'])->values();
+            $byRole[$role] = [
+                'total' => $group->count(), 'working' => $working->count(), 'unknown' => $unknown->count(),
+                'absent' => $absent->count(), 'absent_people' => $absent->all(),
+                'people' => $role === 'supervisor' ? $group->all() : [],
+            ];
+        }
+        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'staff_summary' => $byRole, 'tasks' => []]
             + $this->calendarEvents($viewer, $selected, $employees, $projection);
     }
 
