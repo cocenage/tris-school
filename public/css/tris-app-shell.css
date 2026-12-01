@@ -189,7 +189,7 @@
 .tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:none}
 
 
-/* Search alone places the full-width secondary input below the main dock.
+/* Search places the full-width input in the shared secondary row above the main dock.
  * Keep one real input in the Livewire/Alpine component in both IME states. */
 .tris-app-shell:has([data-tris-global-search]) {
     --tris-search-row: calc(var(--tris-nav-height, 50px) + 10px);
@@ -200,11 +200,8 @@
     padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
     scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
 }
-.tris-app-shell:has([data-tris-global-search]) .tris-dock {
-    bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row));
-}
 .tris-app-shell .tris-global-search-actions {
-    bottom: var(--tris-dock-bottom);
+    bottom: calc(var(--tris-dock-bottom) + var(--tris-dock-lift));
     left: var(--tris-nav-track-center, 50%);
     width: min(calc(100% - 24px), var(--tris-nav-track-width, 100%), 640px);
     z-index: 36;
