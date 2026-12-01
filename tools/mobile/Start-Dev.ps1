@@ -120,6 +120,7 @@ if ($NativeTelegram) {
     $env:TRIS_NATIVE_TELEGRAM_ENABLED = 'true'
     Write-Host 'Native Telegram DEV login enabled.'
 }
+& (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android')
 Run { npm.cmd ci }
 Run { npm.cmd run build }
 Run { php tools/mobile/bootstrap-dev.php }
