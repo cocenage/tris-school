@@ -553,7 +553,13 @@
     });
     document.addEventListener('livewire:navigate', event => {
         const target = positionKey(event.detail?.url || location.href);
-        pendingPage = {from:pageState() || previousPage, target, restore:!!event.detail?.history || (!!clickedBack && clickedBack === target)};
+        const history = !!event.detail?.history;
+        const live = pageState();
+        // On popstate, the address bar may already point at the destination
+        // while the outgoing DOM is still mounted.
+        const from = history && live && positionKey(live.url) === target
+            ? previousPage || live : live || previousPage;
+        pendingPage = {from, target, restore:history || (!!clickedBack && clickedBack === target)};
         clickedBack = null;
     });
     document.addEventListener('livewire:navigated',mount);
