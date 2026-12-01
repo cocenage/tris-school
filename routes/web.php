@@ -294,6 +294,8 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
     Route::livewire('/users', 'profile.page-users')->middleware(SafeguardRolePreviewData::class)->name('page-users');
     Route::livewire('/users/{employee}', 'profile.page-user')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-users.show');
+    Route::get('/users/{employee}/dossier/photos/{photo}', \App\Http\Controllers\EmployeeDossierPhotoController::class)
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['employee', 'photo'])->name('page-users.dossier.photo');
     Route::livewire('/profile/employees/history', 'profile.page-staff-history')->middleware(SafeguardRolePreviewData::class)->name('page-profile.staff-history');
     Route::livewire('/profile/employees/{employee}/history', 'profile.page-employee-history')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
     Route::get('/profile/applications', fn () => redirect()->route('page-applications'))->middleware(SafeguardRolePreviewData::class)->name('page-profile.applications');
