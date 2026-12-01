@@ -2,7 +2,11 @@
     if (window.__trisPageLinks) return;
     window.__trisPageLinks = true;
 
-    function notify(message) {
+    function notify(message, type = 'success') {
+        if (document.querySelector('[data-tris-toast]')) {
+            window.dispatchEvent(new CustomEvent('toast', {detail:{type,title:message,duration:1800}}));
+            return;
+        }
         let node = document.getElementById('tris-link-feedback');
         if (!node) {
             node = document.createElement('div');
@@ -105,7 +109,7 @@
             button.setAttribute('aria-label', result.saved ? 'Убрать из избранного' : 'В избранное');
             button.title = button.getAttribute('aria-label');
             notify(result.saved ? 'Добавлено в избранное' : 'Удалено из избранного');
-        } catch { notify('Не удалось изменить избранное. Попробуйте ещё раз.'); }
+        } catch { notify('Не удалось изменить избранное', 'error'); }
         finally { button.disabled = false; }
     });
 
