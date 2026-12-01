@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         registerPlugin(TrisTelegramLoginPlugin.class);
         super.onCreate(savedInstanceState);
+        enforceSecureWindow();
     }
 
     @Override
@@ -23,5 +24,25 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         super.onNewIntent(intent);
+    }
+
+    // TRIS DEV SECURE LIFECYCLE
+    private void enforceSecureWindow() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        boolean secure = (getWindow().getAttributes().flags
+                & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0;
+        android.util.Log.i("TrisSecure", "FLAG_SECURE=" + secure);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        enforceSecureWindow();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enforceSecureWindow();
     }
 }
