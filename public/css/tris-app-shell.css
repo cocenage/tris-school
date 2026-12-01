@@ -156,14 +156,12 @@
 .tris-app-shell .tris-page-actions :is(.tris-action-back,.tris-action-primary) { min-height:var(--tris-nav-height); }
 .tris-app-shell .tris-page-actions .tris-action-back { width:var(--tris-nav-cell); min-width:var(--tris-nav-cell); }
 .tris-app-shell .tris-page-actions .tris-action-back svg { width:26px;height:26px; }
-.tris-article-bookmark[data-saved="true"] [data-favorite-empty],
-.tris-article-bookmark:not([data-saved="true"]) [data-favorite-filled] { display:none; }
 .tris-article-bookmark[data-saved="true"] { color:#2A1F1A; }
 .tris-article-bookmark:disabled { opacity:.55; }
 
 /* Match the visible outer edges of the primary row on article pages. */
-.tris-app-shell .tris-article-actions { width:min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 760px); }
-.tris-app-shell .tris-article-actions .tris-page-actions-inner { padding-inline:0; }
+.tris-app-shell :is(.tris-article-actions,.tris-knowledge-actions) { left:var(--tris-nav-track-center,50%); width:min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 760px); }
+.tris-app-shell :is(.tris-article-actions,.tris-knowledge-actions) .tris-page-actions-inner { padding-inline:0; }
 .tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
 
 /* Compact monochrome in-app feedback, not an operating-system notification. */
