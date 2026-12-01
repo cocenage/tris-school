@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Apartments\RelationManagers;
 
 use App\Services\Apartments\ApartmentAccessService;
+use App\Filament\Resources\Apartments\Schemas\ApartmentContentBuilder;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -51,11 +52,14 @@ class InformationSectionsRelationManager extends RelationManager
                 ->maxLength(255),
 
             Textarea::make('content')
-                ->label('Содержание')
-                ->required()
+                ->label('Основной текст (необязательно)')
+                ->default('')
+                ->dehydrateStateUsing(fn ($state): string => (string) ($state ?? ''))
                 ->maxLength(20000)
                 ->rows(8)
                 ->columnSpanFull(),
+
+            ApartmentContentBuilder::make(),
 
             TextInput::make('sort_order')
                 ->label('Порядок')
