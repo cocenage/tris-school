@@ -66,7 +66,8 @@ class InstructionForm
 
                                     Grid::make(2)->schema([
                                         Select::make('instruction_category_id')
-                                            ->label('Категория')
+                                            ->label('Основная категория')
+                                            ->helperText('Определяет основное расположение и действующие ограничения видимости.')
                                             ->relationship('category', 'title')
                                             ->searchable()
                                             ->preload(),
@@ -81,6 +82,22 @@ class InstructionForm
                                             ->default('draft')
                                             ->required(),
                                     ]),
+
+                                    Select::make('additionalCategories')
+                                        ->label('Дополнительные категории')
+                                        ->multiple()
+                                        ->relationship('additionalCategories', 'title')
+                                        ->searchable()
+                                        ->preload()
+                                        ->helperText('Одна запись может находиться в нескольких разделах без копирования. Основную категорию повторять не нужно. Доступ не расширяется.')
+                                        ->columnSpanFull(),
+
+                                    Select::make('importance')
+                                        ->label('Важность')
+                                        ->options(\App\Models\Instruction::IMPORTANCE_OPTIONS)
+                                        ->default('normal')
+                                        ->required()
+                                        ->helperText('Пока только классификация; подтверждение ознакомления не требуется.'),
 
                                     FileUpload::make('cover_image')
                                         ->label('Обложка')

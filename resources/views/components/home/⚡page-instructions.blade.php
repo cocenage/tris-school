@@ -63,11 +63,15 @@ new class extends Component {
     #[Computed]
     public function articles()
     {
-        $query = app(\App\Services\AcademySearch::class)->instructions();
+        $query = app(\App\Services\AcademySearch::class)->instructions()
+            ->with(['additionalCategories' => fn ($query) => $query->where('instruction_categories.is_active', true)
+                ->where(fn ($query) => $query->whereNull('parent_id')
+                    ->orWhereHas('parent', fn ($parent) => $parent->where('is_active', true)))]);
 
         if ($this->category) {
             $ids = $this->category->children()->where('is_active', true)->pluck('id')->push($this->category->id);
-            $query->whereIn('instruction_category_id', $ids);
+            $query->where(fn ($query) => $query->whereIn('instruction_category_id', $ids)
+                ->orWhereHas('additionalCategories', fn ($categories) => $categories->whereIn('instruction_categories.id', $ids)));
         }
 
         return $query->get();
@@ -80,7 +84,7 @@ new class extends Component {
             ->with(['children' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order')])
             ->orderBy('sort_order')->orderBy('id')->get()->map(function ($category) {
                 $ids = $category->children->pluck('id')->push($category->id);
-                return ['category' => $category, 'articles' => $this->articles->whereIn('instruction_category_id', $ids)->values()];
+                return ['category' => $category, 'articles' => $this->articles->filter(fn ($article) => $article->matchesCategoryIds($ids))->values()];
             })->filter(fn ($group) => $group['articles']->isNotEmpty())
             ->when($this->sort === 'name', fn ($groups) => $groups->sortBy(fn ($group) => Str::lower($group['category']->title)))
             ->when($this->sort === 'newest', fn ($groups) => $groups->sortByDesc(fn ($group) => $group['articles']->max('updated_at')))
@@ -92,7 +96,7 @@ new class extends Component {
     {
         return $this->category
             ? $this->category->children()->where('is_active', true)->orderBy('sort_order')->orderBy('id')->get()
-                ->filter(fn ($child) => $this->articles->contains('instruction_category_id', $child->id))
+                ->filter(fn ($child) => $this->articles->contains(fn ($article) => $article->matchesCategoryIds([$child->id])))
             : collect();
     }
 
@@ -103,7 +107,7 @@ new class extends Component {
         if ($this->category && $this->tab !== '') {
             $child = $this->subcategories->firstWhere('slug', $this->tab);
             if ($child) {
-                $articles = $articles->where('instruction_category_id', $child->id);
+                $articles = $articles->filter(fn ($article) => $article->matchesCategoryIds([$child->id]));
             }
         }
 
@@ -190,10 +194,10 @@ new class extends Component {
             @foreach ($this->collections as $group)
                 <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
             @endforeach
-            @if ($this->articles->whereNull('instruction_category_id')->isNotEmpty())
+            @if ($this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty())->isNotEmpty())
                 <h2 class="text-[20px] font-semibold">Без категории</h2>
                 <div class="grid grid-cols-2 gap-3">
-                    @foreach ($this->articles->whereNull('instruction_category_id') as $instruction)
+                    @foreach ($this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty()) as $instruction)
                         <x-knowledge.article-card :instruction="$instruction" wire:key="uncategorized-{{ $instruction->id }}" />
                     @endforeach
                 </div>

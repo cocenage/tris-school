@@ -4,11 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Instruction extends Model
 {
     use SoftDeletes;
+
+    public const IMPORTANCE_OPTIONS = [
+        'normal' => 'Обычная',
+        'important' => 'Важная',
+        'required' => 'Обязательная',
+    ];
 
     protected $fillable = [
         'instruction_category_id',
@@ -21,6 +28,9 @@ class Instruction extends Model
         'emoji',
         'color',
         'blocks',
+        'importance',
+        'content_schema_version',
+        'source_metadata',
         'status',
         'is_featured',
         'is_public',
@@ -34,6 +44,8 @@ class Instruction extends Model
 
     protected $casts = [
         'blocks' => 'array',
+        'content_schema_version' => 'integer',
+        'source_metadata' => 'array',
         'is_featured' => 'boolean',
         'is_public' => 'boolean',
         'is_emergency_safe' => 'boolean',
@@ -56,6 +68,22 @@ class Instruction extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(InstructionCategory::class, 'instruction_category_id');
+    }
+
+    /** Extra discovery locations; the original category remains the access anchor. */
+    public function additionalCategories(): BelongsToMany
+    {
+        return $this->belongsToMany(InstructionCategory::class, 'instruction_additional_categories');
+    }
+
+    public function matchesCategoryIds(iterable $ids): bool
+    {
+        $ids = collect($ids)->map(fn ($id) => (int) $id);
+        if ($this->instruction_category_id !== null && $ids->contains((int) $this->instruction_category_id)) {
+            return true;
+        }
+
+        return $this->additionalCategories->contains(fn (InstructionCategory $category) => $ids->contains((int) $category->id));
     }
 
     public function author(): BelongsTo

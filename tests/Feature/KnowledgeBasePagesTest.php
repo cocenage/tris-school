@@ -18,6 +18,7 @@ beforeEach(function (): void {
         '2026_04_27_033240_create_instructions_table.php',
         '2026_05_21_104841_add_telegram_keywords_to_instructions_table.php',
         '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
+        '2026_12_02_120000_extend_instruction_knowledge_foundation.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }
@@ -99,4 +100,29 @@ it('uses the shared media viewer for the cover and multiple article images witho
         ->assertSee('Следующее вложение')
         ->assertDontSee('Попробуйте скачать оригинал.')
         ->assertDontSee('Скачать');
+});
+
+
+it('discovers one existing article in multiple categories without changing its identity or access', function (): void {
+    $other = InstructionCategory::create(['title' => 'Текстиль', 'slug' => 'textile']);
+    $this->article->additionalCategories()->attach($other->id);
+    $this->article->update(['importance' => 'important', 'source_metadata' => [
+        'provider' => 'telegram',
+        'chat_id' => 'example-chat',
+        'topic_id' => 'example-topic',
+        'message_ids' => ['100', '101'],
+    ]]);
+
+    expect($this->article->fresh()->content_schema_version)->toBe(1)
+        ->and($this->article->fresh()->source_metadata['message_ids'])->toBe(['100', '101'])
+        ->and($this->article->fresh()->slug)->toBe('oven');
+
+    $this->get(route('page-home.instructions.category', 'textile'))->assertOk()
+        ->assertSee('Очистка духовки');
+    $this->get(route('page-home.instructions.single', 'oven'))->assertOk();
+
+    $this->rootCategory->update(['is_active' => false]);
+    $this->get(route('page-home.instructions.category', 'textile'))->assertOk()
+        ->assertDontSee('Очистка духовки');
+    $this->get(route('page-home.instructions.single', 'oven'))->assertNotFound();
 });
