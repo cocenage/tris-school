@@ -8,6 +8,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         registerPlugin(TrisTelegramLoginPlugin.class);
         super.onCreate(savedInstanceState);
     }
