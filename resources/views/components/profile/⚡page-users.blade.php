@@ -105,7 +105,7 @@ new class extends Component
     $cities = $this->categoryLabels();
     $selectedCities = array_values(array_intersect(array_keys($cities), $categories));
     $statuses = app(StaffDirectory::class)->todayStatuses($visible);
-    $total = $employees->count();
+    $total = $visible->count();
     $totalLabel = $total.' '.match(true) {
         $total % 10 === 1 && $total % 100 !== 11 => 'сотрудник',
         in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'сотрудника',
@@ -120,6 +120,8 @@ new class extends Component
         <x-mobile.filter-button data-sheet-open="tris-sheet-userFilters" onclick="document.getElementById('tris-sheet-userFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-userFilters" aria-haspopup="dialog" :count="count($selectedCities)" label="Фильтры пользователей" />
     </div>
     <x-mobile.segmented-tabs :options="$this->tabs()" :selected="$tab" model="tab" label="Роль сотрудника" class="mt-[15px] mb-[26px]" />
+
+    <x-mobile.applied-filters :options="$cities" :selected="$selectedCities" reset-action="resetCategories" class="-mt-3 mb-4" />
 
     <div wire:key="users-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $employee)

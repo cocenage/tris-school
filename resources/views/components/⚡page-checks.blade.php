@@ -65,6 +65,25 @@ new class extends Component
         ], fn ($value) => $value !== '');
     }
 
+    public function removeFilter(string $filter): void
+    {
+        $fields = match ($filter) {
+            'zone' => ['zone'],
+            'period' => ['dateFrom', 'dateTo'],
+            'apartment' => ['apartment', 'apartmentId'],
+            'checker' => ['checkerId'],
+            'filler' => ['fillerId'],
+            'employee' => ['employee', 'employeeId'],
+            'author' => ['author'],
+            'completed' => ['completed'],
+            default => [],
+        };
+        if ($fields) {
+            $this->reset(...$fields);
+            $this->resetPage();
+        }
+    }
+
     public function resetFilters(): void
     {
         $this->reset('zone', 'dateFrom', 'dateTo', 'apartment', 'author', 'employee', 'employeeId', 'apartmentId', 'checkerId', 'fillerId', 'completed');
@@ -98,7 +117,32 @@ new class extends Component
     $previousCheckDay = null;
     $manager = auth()->user()->canViewAllStaffActivity();
     $filters = $this->filters();
-    $selectedEmployee = $manager && filled($filters['employeeId'] ?? null) ? \App\Models\User::query()->find((int) $filters['employeeId']) : null;
+    $choices = $this->filterOptions;
+    $applied = [];
+    $addFilter = function ($key, $label, $aria = null) use (&$applied) {
+        $applied[$key] = ['label' => $label, 'action' => "removeFilter('".$key."')", 'aria' => $aria];
+    };
+    $formatDate = fn ($value) => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) ? implode('.', array_reverse(explode('-', $value))) : $value;
+    if (isset($filters['dateFrom']) || isset($filters['dateTo'])) {
+        $from = isset($filters['dateFrom']) ? $formatDate($filters['dateFrom']) : '';
+        $to = isset($filters['dateTo']) ? $formatDate($filters['dateTo']) : '';
+        $addFilter('period', $from && $to ? $from.' – '.$to : ($from ? 'С '.$from : 'По '.$to));
+    }
+    if (isset($filters['zone'])) {
+        $addFilter('zone', 'Результат: '.(['green' => 'Зелёный', 'yellow' => 'Жёлтый'][$filters['zone']] ?? $filters['zone']));
+    }
+    foreach ([
+        ['apartment', 'apartmentId', 'apartment', 'apartments', 'Квартира', 'Снять фильтр квартиры'],
+        ['checker', 'checkerId', null, 'checkers', 'Кто проверил', null],
+        ['filler', 'fillerId', null, 'fillers', 'Кто заполнил', null],
+        ['employee', 'employeeId', 'employee', 'employees', 'Кого проверили', 'Снять фильтр сотрудника'],
+    ] as [$key, $field, $legacy, $group, $label, $aria]) {
+        $id = $filters[$field] ?? null;
+        $name = $id !== null ? (collect($choices[$group])->firstWhere('id', $id)['name'] ?? '#'.$id) : ($legacy ? ($filters[$legacy] ?? null) : null);
+        if (filled($name)) $addFilter($key, $label.': '.$name, $aria);
+    }
+    if (isset($filters['author'])) $addFilter('author', 'Автор: '.$filters['author']);
+    if (isset($filters['completed'])) $addFilter('completed', 'Только завершённые');
     $filterCount = count(array_diff_key($filters, array_flip(['search', 'type'])));
     $originApartment = \App\Services\Apartments\ApartmentReturn::resolve($fromApartment);
     $apartmentBack = $originApartment ? route('page-apartments.show', $originApartment) : null;
@@ -122,20 +166,7 @@ new class extends Component
     </div>
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
 
-    @if($manager && filled($filters['employeeId'] ?? null))
-        <div class="-mt-3 mb-4 flex">
-            <button type="button" wire:click="$set('employeeId','')" class="tris-mobile-press flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 text-[13px] text-[#2A1F1A]" aria-label="Снять фильтр сотрудника">
-                <x-heroicon-o-user-circle class="size-4 shrink-0" /><span class="truncate">{{ $selectedEmployee?->name ?? 'Сотрудник #'.$filters['employeeId'] }}</span><x-heroicon-o-x-mark class="size-4 shrink-0 text-[#777777]" />
-            </button>
-        </div>
-    @endif
-    @if($originApartment && ($filters['apartmentId'] ?? '') === (string) $originApartment->id)
-        <div class="-mt-3 mb-4 flex">
-            <button type="button" wire:click="$set('apartmentId','')" class="tris-mobile-press flex max-w-full items-center gap-2 rounded-full bg-white px-3 py-2 text-[13px] text-[#2A1F1A]" aria-label="Снять фильтр квартиры">
-                <x-heroicon-o-home class="size-4 shrink-0" /><span class="truncate">{{ $originApartment->name }}</span><x-heroicon-o-x-mark class="size-4 shrink-0 text-[#777777]" />
-            </button>
-        </div>
-    @endif
+    <x-mobile.applied-filters :items="$applied" reset-action="resetFilters" class="-mt-3 mb-4" />
     <div wire:key="checks-tab-{{ $type }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($items as $item)
             @php
@@ -227,9 +258,6 @@ new class extends Component
             @if($completed === '1')
                 <button type="button" wire:click="$set('completed','')" class="tris-mobile-press flex w-full items-center justify-between rounded-full bg-[#F2F2F2] px-4 py-3 text-[14px]">Только завершённые<x-heroicon-o-x-mark class="size-4"/></button>
             @endif
-            @php
-                $choices = $this->filterOptions;
-            @endphp
             <x-mobile.filter-select label="Квартира" model="apartmentId" :options="$choices['apartments']" :value="$apartmentId" :legacy="$apartment" placeholder="Все квартиры" />
             <x-mobile.filter-select label="Кто проверил" model="checkerId" :options="$choices['checkers']" :value="$checkerId" placeholder="Все проверяющие" />
             <x-mobile.filter-select label="Кто заполнил" model="fillerId" :options="$choices['fillers']" :value="$fillerId" placeholder="Все сотрудники" hint="Антикапля" />

@@ -152,6 +152,12 @@ new class extends Component {
             <div class="h-[26px]"></div>
         @endif
 
+        @php
+            $sortLabels = ['name' => 'По названию', 'newest' => 'Недавно обновлённые'];
+            $appliedSort = isset($sortLabels[$sort]) ? ['sort' => ['label' => $sortLabels[$sort], 'action' => "\$set('sort','default')"]] : [];
+        @endphp
+        <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
+
         <div class="space-y-[12px]">
         @if (!$this->category && $this->selectedAudience === 'supervisor')
             <x-mobile.empty-state title="Пока нет материалов" description="Отдельные инструкции для супервайзеров ещё не выделены." />

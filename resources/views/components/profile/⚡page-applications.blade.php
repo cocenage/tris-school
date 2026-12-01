@@ -453,6 +453,8 @@ new class extends Component
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные', 'completed' => 'Завершённые']"
         :selected="$tab" model="tab" label="Раздел заявок" class="mt-[15px] mb-[26px]" />
 
+    <x-mobile.applied-filters :options="$this->categoryLabels()" :selected="$categories" reset-action="resetCategories" class="-mt-3 mb-4" />
+
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $request)
             @php

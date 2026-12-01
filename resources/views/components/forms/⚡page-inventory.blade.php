@@ -495,6 +495,12 @@ new class extends Component
                 :count="$sort === 'default' ? 0 : 1" label="Сортировка" />
         </div>
         <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" :scrollable="true" class="mt-[15px] mb-[26px]" />
+        @php
+            $sortLabels = ['name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А'];
+            $appliedSort = isset($sortLabels[$sort]) ? ['sort' => ['label' => $sortLabels[$sort], 'action' => "\$set('sort','default')"]] : [];
+        @endphp
+        <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
+
         <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
             @forelse($this->filteredCatalog as $product)
                 <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"

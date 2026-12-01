@@ -124,6 +124,12 @@ new class extends Component {
         $this->resetPage();
     }
 
+    public function resetSheetFilters(): void
+    {
+        $this->reset('categories', 'publication', 'onlyAccessible');
+        $this->resetPage();
+    }
+
     public function resetListFilters(): void
     {
         $this->reset('search', 'tab', 'categories', 'publication', 'onlyAccessible');
@@ -218,6 +224,11 @@ new class extends Component {
     $total = $this->total;
     $selected = $this->selectedCategories();
     $tabs = $this->tabs();
+    $applied = [];
+    if (auth()->user()?->isAdmin() && $publication !== 'all' && array_key_exists($publication, $this->publicationOptions())) {
+        $applied['publication'] = ['label' => $this->publicationOptions()[$publication], 'action' => "\$set('publication','all')"];
+    }
+    if ($onlyAccessible) $applied['access'] = ['label' => 'Только доступные', 'action' => "\$set('onlyAccessible',false)"];
     $totalLabel = $total.' '.match(true) {
         $total % 10 === 1 && $total % 100 !== 11 => 'квартира',
         in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'квартиры',
@@ -240,6 +251,8 @@ new class extends Component {
     @if(count($tabs) > 1)
         <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Район квартиры" class="mt-[15px] mb-[26px]" />
     @endif
+
+    <x-mobile.applied-filters :items="$applied" :options="$this->categoryLabels()" :selected="$selected" reset-action="resetSheetFilters" :class="count($tabs) > 1 ? '-mt-3 mb-4' : 'mt-4'" />
 
     <div wire:key="apartments-tab-{{ $tab }}" @class(['tris-mobile-tab-panel space-y-[12px]', 'mt-[26px]' => count($tabs) === 1]) aria-live="polite">
         @forelse($apartments as $apartment)
