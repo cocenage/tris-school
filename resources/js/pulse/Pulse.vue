@@ -12,6 +12,22 @@ let disposed = false;
 let refreshPending = false;
 const panel = ref(null);
 const frame = ref(null);
+const pulseSection = ref(null);
+const pulseContent = ref(null);
+const plannerScroll = ref(null);
+const restingTop = ref(null);
+let focusResizeObserver;
+function measureFocus() {
+    if (!props.focusMode || !frame.value || !pulseSection.value || !pulseContent.value) return;
+    const height=frame.value.clientHeight;
+    if (!height) return;
+    const styles=getComputedStyle(pulseSection.value);
+    const needed=parseFloat(styles.paddingTop)+pulseContent.value.getBoundingClientRect().height+parseFloat(styles.paddingBottom)+10;
+    // Keep the reference's resting proportions, but give longer real summaries room.
+    const maxTop=Math.max(height*.48,height-225);
+    restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.48,needed)));
+}
+const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.48);
 const expanded = ref(false);
 const dragTop = ref(null);
 const scope = ref('mine');
@@ -31,7 +47,7 @@ function shiftDay(value, count) {
 const currentPlanner = computed(() => {
     const plan=snapshot.value?.planner;
     if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
-    if (scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
+    if (!monthOpen.value && scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
     return null;
 });
 const currentAvatar = computed(() => snapshot.value?.focus?.avatar || props.avatar || '');
@@ -41,7 +57,15 @@ const canViewTeam = computed(() => !!snapshot.value?.focus?.can_view_team);
 const selectedWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(selected.value)));
 const selectedLabel = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(parseDay(selected.value)));
 const selectedMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(parseDay(selected.value)));
-const selectedCalendar = computed(() => currentPlanner.value?.calendar ?? []);
+const calendarProjection = computed(()=>{
+    const plan=snapshot.value?.planner;
+    const matches=plan?.scope===scope.value && plan?.date?.slice(0,7)===selected.value.slice(0,7)
+        && (scope.value!=='employee'||plan.employee?.id===employee.value);
+    if(matches) return plan;
+    if(scope.value==='mine' && todayKey.value.slice(0,7)===selected.value.slice(0,7)) return snapshot.value?.focus;
+    return null;
+});
+const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
 const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
 const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
 const filteredPeople = computed(() => (currentPlanner.value?.employees??[]).filter(p=>p.name.toLowerCase().includes(peopleSearch.value.trim().toLowerCase())));
@@ -67,7 +91,7 @@ function stepDate(direction) {
 function setScope(value,id=null) {
     scope.value=value;employee.value=id;peopleSearch.value='';
 }
-watch([expanded,selectedDate,scope,employee],()=>{
+watch([expanded,selectedDate,scope,employee,monthOpen],()=>{
     if (!props.focusMode || disposed) return;
     if (controller) {refreshPending=true;controller.abort();} else refresh();
 },{flush:'post'});
@@ -77,9 +101,10 @@ const avatarFailed = ref(false);
 let gesture = null, skipClickUntil = 0;
 const expandedTop = '0px';
 const motionProgress = computed(() => dragTop.value !== null && frame.value?.clientHeight
-    ? Math.max(0, Math.min(1,1-dragTop.value/(frame.value.clientHeight*.48)))
+    ? Math.max(0, Math.min(1,1-dragTop.value/Math.max(1,restingPosition.value)))
     : expanded.value ? 1 : 0);
-const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : '48%');
+const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'48%':restingTop.value+'px');
+watch([expanded,monthOpen,scope],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
 function topLimit() { return 0; }
 function closePlanner() {
     expanded.value=false;
@@ -118,7 +143,7 @@ function moveDrag(event) {
         gesture.moved=true;
         event.currentTarget.setPointerCapture(event.pointerId);
     }
-    dragTop.value = Math.max(topLimit(), Math.min(frame.value.clientHeight*.48,gesture.top+dy));
+    dragTop.value = Math.max(topLimit(), Math.min(restingPosition.value,gesture.top+dy));
 }
 function finishDrag(event, cancelled=false) {
     if (!gesture || gesture.id !== event.pointerId) return;
@@ -126,7 +151,7 @@ function finishDrag(event, cancelled=false) {
         skipClickUntil = performance.now()+350;
         if (!cancelled) {
             const dy = event.clientY-gesture.y;
-            const shouldExpand = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+frame.value.clientHeight*.48)/2;
+            const shouldExpand = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+restingPosition.value)/2;
             if (shouldExpand) expanded.value=true;
             else closePlanner();
         }
@@ -138,8 +163,11 @@ function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
     expanded.value=true;
     monthOpen.value=showMonth===true;
-    if (!monthOpen.value) setScope('mine');
-    else if (canViewTeam.value && !snapshot.value?.focus?.calendar) setScope('team');
+    if (!monthOpen.value) {
+        setScope('mine');
+    } else if (canViewTeam.value && !snapshot.value?.focus?.calendar) {
+        setScope('team');
+    }
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
@@ -272,6 +300,13 @@ function onOffline() {
     phase.value = 'offline';
 }
 onMounted(() => {
+    if (props.focusMode && typeof ResizeObserver !== 'undefined') {
+        focusResizeObserver=new ResizeObserver(measureFocus);
+        if(frame.value) focusResizeObserver.observe(frame.value);
+        if(pulseContent.value) focusResizeObserver.observe(pulseContent.value);
+    }
+    measureFocus();
+    document.fonts?.ready?.then(()=>{if(!disposed)measureFocus();});
     refresh();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('online', refresh);
@@ -280,6 +315,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     disposed = true;
+    focusResizeObserver?.disconnect();
     clearTimeout(timer);
     controller?.abort();
     document.removeEventListener('visibilitychange', onVisibility);
@@ -308,11 +344,11 @@ const icons = {
             </button>
         <Journal v-if="journalEndpoint" v-show="!expanded" :endpoint="journalEndpoint" :icon-templates="iconTemplates" />
         </div>
-        <button type="button" class="tris-pulse-date-meta tris-focus-date-meta-button" aria-label="Открыть календарь месяца" @click="openPlanner(!expanded || !monthOpen)">
+        <button type="button" class="tris-pulse-date-meta tris-focus-date-meta-button" aria-label="Открыть календарь месяца" @click="openPlanner(true)">
             <span>{{ headerWeekday }}</span><span>{{ headerMonth }}</span>
         </button>
     </header>
-    <section class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop===null" aria-label="Пульс">
+    <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop===null" aria-label="Пульс">
         <div v-if="!focusMode" class="tris-pulse-date">
             <div class="tris-pulse-day">
                 <span>{{ day.padStart(2,'0') }}</span>
@@ -323,6 +359,7 @@ const icons = {
                 <span>{{ month }}</span>
             </div>
         </div>
+        <div ref="pulseContent" class="tris-pulse-content">
         <div v-if="snapshot" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
             <component
                 v-for="segment in snapshot.segments"
@@ -343,14 +380,17 @@ const icons = {
             <span v-if="snapshot">{{ phase === 'offline' ? 'Нет сети · последние данные' : 'Не удалось обновить · последние данные' }}</span>
             <button v-if="phase === 'error'" type="button" @click="refresh">Повторить</button>
         </div>
+        </div>
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
         <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
             <div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
-                <button type="button" :class="{active:!expanded || !monthOpen}" @click="openPlanner(false)">Задачи</button>
-                <button type="button" :class="{active:expanded && monthOpen}" @click="openPlanner(true)">Календарь</button>
+                <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
+                <button type="button" :class="{active:expanded && monthOpen}" :aria-pressed="expanded && monthOpen" @click="openPlanner(true)">Календарь</button>
             </div>
+            <button v-if="expanded" type="button" class="tris-focus-return" aria-label="Вернуться к Пульсу" @click="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
+        <div ref="plannerScroll" class="tris-focus-scroll">
         <div class="tris-focus-calendar-reveal" :class="{'is-open':expanded}" :inert="!expanded">
         <div class="tris-focus-planner-calendar">
             <div v-if="canViewTeam && monthOpen" class="tris-focus-context" role="group" aria-label="Чей график">
@@ -360,13 +400,13 @@ const icons = {
             </div>
             <div class="tris-focus-week-nav">
                 <button type="button" aria-label="Предыдущий период" @click="stepDate(-1)">‹</button>
-                <button type="button" @click="openPlanner(!monthOpen)">{{ monthOpen?selectedMonth:'Неделя' }} {{ monthOpen?'⌃':'⌄' }}</button>
+                <span class="tris-focus-period-label">{{ selectedMonth }}</span>
                 <button type="button" aria-label="Следующий период" @click="stepDate(1)">›</button>
             </div>
             <div class="tris-focus-date-grid" :class="{'is-month':monthOpen}">
                 <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
                 <button v-for="cell in dateCells" :key="cell.date" type="button" :class="[cell.state,{'selected':cell.date===selected,'outside':!cell.inMonth&&monthOpen}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??'')" @click="selectDate(cell.date)">
-                    <span>{{ cell.day }}</span><small v-if="scope==='team' && cell.working!==undefined">{{ cell.working }}</small><i v-else-if="cell.state" :class="cell.state"></i><b v-if="monthOpen && currentPlanner?.event_counts?.[cell.date]" class="tris-focus-event-count">{{ currentPlanner.event_counts[cell.date] }}</b>
+                    <span>{{ cell.day }}</span><small v-if="scope==='team' && cell.working!==undefined">{{ cell.working }}</small><i v-else-if="cell.state" :class="cell.state"></i><em v-if="cell.pending" class="tris-focus-pending" aria-label="Заявка на рассмотрении"></em><b v-if="monthOpen && calendarProjection?.event_counts?.[cell.date]" class="tris-focus-event-count">{{ calendarProjection.event_counts[cell.date] }}</b>
                 </button>
             </div>
         </div>
@@ -411,6 +451,7 @@ const icons = {
                     </div>
                 </template>
             </template>
+        </div>
         </div>
     </section>
     </div>
@@ -468,7 +509,9 @@ const icons = {
 .tris-focus-shared-date .tris-pulse-mascot-slot {display:none}
 .tris-pulse-mobile .tris-pulse-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em}
 .tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#444}
-.tris-pulse-mobile .tris-pulse-copy {font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:normal}
+.tris-pulse-mobile .tris-pulse-copy{font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:anywhere}
+.tris-pulse-mobile{scrollbar-width:none}
+.tris-pulse-content{min-width:0}
 .tris-pulse-mobile .tris-pulse-accent {font-weight:500}
 .tris-pulse-mobile .tris-pulse-name {white-space:nowrap}
 .tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -482,7 +525,12 @@ const icons = {
 .tris-focus-tabs {display:flex;gap:20px;align-items:center}
 .tris-focus-tabs button {padding:8px 0;border:0;background:none;color:#858585;font-size:clamp(14px,3.6vw,18px);font-weight:500;line-height:1.3;cursor:pointer;letter-spacing:-.025em}
 .tris-focus-tabs button.active {color:#161616;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
-.tris-focus-panel-content {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:0 var(--focus-gutter) calc(76px + var(--tris-dock-bottom,40px));scrollbar-width:none}
+.tris-focus-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(68px + var(--tris-dock-bottom,40px));scroll-padding-bottom:calc(68px + var(--tris-dock-bottom,40px))}
+.tris-focus-panel-content{padding:0 var(--focus-gutter)}
+.tris-focus-return{margin-left:auto;width:44px;height:40px;display:grid;place-items:center;color:#858585;background:none;border:0;flex:none}
+.tris-focus-return svg{width:21px;height:21px}
+.tris-focus-period-label{font-size:14px;color:#444;font-weight:500;text-transform:capitalize}
+.tris-focus-pending{position:absolute;bottom:4px;right:4px;width:4px;height:4px;background:#2D6494;border-radius:50%}
 .tris-focus-task {display:flex;align-items:center;gap:7px;min-height:clamp(50px,13vw,65px);border-bottom:1px dashed #D9D9D9;font-size:clamp(14px,3.4vw,17px);font-weight:500;color:#111}
 .tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
@@ -511,7 +559,7 @@ const icons = {
 .tris-focus-panel-header{padding-top:calc(var(--focus-panel-pad) + (var(--focus-date-bottom) - var(--focus-panel-pad)) * var(--focus-open-progress));transition:padding-top var(--focus-motion)}
 .tris-focus-calendar-reveal{display:grid;grid-template-rows:0fr;opacity:0;flex:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease;min-height:0;overflow:hidden}
 .tris-focus-calendar-reveal.is-open{grid-template-rows:1fr;opacity:1}
-.tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:min(55vh,450px);overflow:auto;padding-bottom:0}
+.tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:none;overflow:hidden;padding-bottom:0}
 .tris-focus-calendar-reveal.is-open>.tris-focus-planner-calendar{padding-bottom:10px}
 .tris-focus-frame.is-focus-dragging .tris-focus-panel-header,.tris-focus-frame.is-focus-dragging .tris-pulse-mobile{transition:none}
 .tris-focus-open{width:100%;height:40px;display:flex;align-items:center;justify-content:space-between;border:0;background:none;color:#777;font-size:14px;font-weight:500}
@@ -523,7 +571,7 @@ const icons = {
 .tris-focus-date-title i{width:10px;height:10px;background:#ef655c;border-radius:50%}
 .tris-focus-month-toggle{margin-left:auto;text-align:right;font-size:16px;font-weight:500;line-height:1.2;background:none;color:#2A1F1A}
 .tris-focus-month-toggle span{color:#858585;font-size:14px}
-.tris-focus-planner-calendar{padding:0 20px 10px;flex:none;max-height:55%;overflow:auto}
+.tris-focus-planner-calendar{padding:0 var(--focus-gutter) 10px;flex:none;min-width:0}
 .tris-focus-context{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:6px 0 12px}
 .tris-focus-context button{background:none;color:#858585;padding:8px 0;font-size:14px;font-weight:500;letter-spacing:-.02em}
 .tris-focus-context button[aria-pressed=true]{color:#111;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
@@ -540,7 +588,14 @@ const icons = {
 .tris-focus-event small{font-size:10px;color:#858585;text-align:right;max-width:35%}
 .tris-focus-event-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#CFE8FF}
 .tris-focus-event-dot.event-finance{background:#8FDCAB}.tris-focus-event-dot.event-holiday{background:#F3B8B8}.tris-focus-event-dot.event-peak{background:#E4CF6F}.tris-focus-event-dot.event-strike{background:#F4C9A8}
-.tris-focus-date-grid button.selected{color:#2A1F1A;border-color:#DDD;font-weight:650;background:#F8F8F8}
+.tris-focus-date-grid button[aria-current=date]{font-weight:700;color:#111}
+.tris-focus-date-grid button.selected{color:#111;border-color:#CBCBCB;font-weight:650;background:#F5F5F5}
+.tris-focus-date-grid.is-month button.planned_work{background:#E7F6EC;color:#27683C}
+.tris-focus-date-grid.is-month button.regular_day_off{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.approved_absence{background:#FFF2CC;color:#805B00}
+.tris-focus-date-grid.is-month button.no_work,.tris-focus-date-grid.is-month button.unknown_schedule{background:#F1F2F4;color:#666B73}
+.tris-focus-date-grid.is-month button.selected{border-color:#222}
+.tris-focus-date-grid.is-month button i{display:none}
 .tris-focus-date-grid button.outside{opacity:.4}
 .tris-focus-date-grid button small{font-size:10px;color:#858585}
 .tris-focus-date-grid button i{width:5px;height:5px;border-radius:50%;background:#BBB}
