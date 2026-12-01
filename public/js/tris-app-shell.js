@@ -7,6 +7,34 @@
     let previousPage = null;
     let pendingPage = null;
     let mountedMain = null;
+    // Keep positions in the current SPA session, not persistent storage.
+    // Forward links start at the top; contextual back links and browser history
+    // restore their exact destination, including filters and section query params.
+    const returnPositions = new Map();
+    let clickedBack = null;
+    const returnScope = path => /^\/(?:apartments|checks|users|profile|antigoccia|coachings)(?:\/|$)/.test(path);
+    function positionKey(value) {
+        try {
+            const url = new URL(value, location.origin);
+            if (url.origin !== location.origin) return null;
+            url.searchParams.sort();
+            return url.pathname + url.search;
+        } catch { return null; }
+    }
+    function rememberPosition(from, main) {
+        if (!from || !main || !returnScope(from.path)) return;
+        const key = positionKey(from.url);
+        if (!key) return;
+        returnPositions.delete(key);
+        returnPositions.set(key, main.scrollTop);
+        while (returnPositions.size > 48) returnPositions.delete(returnPositions.keys().next().value);
+    }
+    document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[href]');
+        clickedBack = link?.matches('.tris-action-back, [data-tris-restore-scroll]') && event.button === 0
+            && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+            ? positionKey(link.href) : null;
+    }, true);
     const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     function pageState() {
         return document.querySelector('.tris-app-shell') ? {path:location.pathname,url:location.pathname+location.search} : null;
@@ -355,13 +383,29 @@
     function mount() {
         const shell = document.querySelector('.tris-app-shell');
         const main = shell?.querySelector(':scope > main');
-        if (!main) { clearDocumentFlights(); docSnapshot = null; docReturn = null; collectionReturn = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; return; }
+        if (!main) { clearDocumentFlights(); docSnapshot = null; docReturn = null; collectionReturn = null; clearPageReveal(); dispose(); mountedMain = null; previousPage = null; previousSection = null; pendingPage = null; returnPositions.clear(); clickedBack = null; return; }
         if (main === mountedMain) return;
         dispose();
         mountedMain = main;
         const currentPage = pageState();
         const from = pendingPage?.from || previousPage;
-        if (pendingPage && from && currentPage && from.path !== currentPage.path) {
+        const currentKey = currentPage && positionKey(currentPage.url);
+        const returning = !!(pendingPage?.restore && currentKey && pendingPage.target === currentKey && returnPositions.has(currentKey));
+        if (returning) {
+            const top = returnPositions.get(currentKey);
+            main.scrollTop = top;
+            // Livewire and the browser can restore scroll during the first paint.
+            // Reapply once, unless the user has already started interacting.
+            let interrupted = false;
+            const stop = () => { interrupted = true; };
+            for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) {
+                main.addEventListener(event, stop, {once:true, passive:true});
+            }
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (!interrupted && mountedMain === main && positionKey(location.href) === currentKey) main.scrollTop = top;
+                for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) main.removeEventListener(event, stop);
+            }));
+        } else if (pendingPage && from && currentPage && from.path !== currentPage.path) {
             if (!revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
         }
         docSnapshot = null;
@@ -500,14 +544,17 @@
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
-        pendingPage = {from:pendingPage?.from || previousPage || pageState()};
+        pendingPage = {...pendingPage, from:pendingPage?.from || previousPage || pageState()};
+        rememberPosition(pendingPage.from, mountedMain);
         clearDocumentFlights();
         docSnapshot = captureDocuments();
         clearPageReveal();
         dispose(); mountedMain = null;
     });
-    document.addEventListener('livewire:navigate', () => {
-        pendingPage = {from:pageState() || previousPage};
+    document.addEventListener('livewire:navigate', event => {
+        const target = positionKey(event.detail?.url || location.href);
+        pendingPage = {from:pageState() || previousPage, target, restore:!!event.detail?.history || (!!clickedBack && clickedBack === target)};
+        clickedBack = null;
     });
     document.addEventListener('livewire:navigated',mount);
 })();
