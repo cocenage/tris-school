@@ -431,7 +431,7 @@ it('shows only explicitly pinned visible sections in apartment quick access with
     ]);
     $url = route('page-apartments.show', $apartment);
     $response = $this->actingAs($cleaner)->get($url)->assertOk()
-        ->assertSee('Быстрый доступ')->assertSeeInOrder(['Быстрый доступ', 'Pinned demo network', 'Особенности квартиры', 'Unpinned demo keys'])
+        ->assertSee('Быстрый доступ')->assertSeeInOrder(['Быстрый доступ', 'Pinned demo network', 'Документы и инструкции', 'Unpinned demo keys'])
         ->assertDontSee('Hidden pinned material');
     expect(substr_count($response->getContent(), 'Pinned demo network'))->toBe(1);
 
