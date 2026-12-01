@@ -103,9 +103,11 @@ new class extends Component {
     $staffUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'staff']);
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
     $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]);
-    $important = $sections->where('type', 'warnings');
-    $rooms = $sections->where('type', 'room');
-    $materials = $sections->reject(fn ($section) => in_array($section->type, ['warnings','room'], true));
+    $pinned = $sections->filter(fn ($section) => $section->is_pinned);
+    $regular = $sections->reject(fn ($section) => $section->is_pinned);
+    $important = $regular->where('type', 'warnings');
+    $rooms = $regular->where('type', 'room');
+    $materials = $regular->reject(fn ($section) => in_array($section->type, ['warnings','room'], true));
 @endphp
 
 <x-ui.protected-content>
@@ -182,6 +184,22 @@ new class extends Component {
                                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
                             </a>
                         </div>
+                    @endif
+                    @if($pinned->isNotEmpty())
+                        <section class="mt-6" data-apartment-pinned aria-label="Закреплённые разделы">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Быстрый доступ</h2>
+                            <div class="grid grid-cols-3 gap-2">
+                                @foreach($pinned as $section)
+                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="pinned-{{ $section->id }}" class="tris-mobile-press relative flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-[20px] bg-[#F5F5F5] p-3 text-center">
+                                        <x-apartments.section-icon :type="$section->type" class="size-8" />
+                                        <span class="break-words text-[13px] font-medium leading-[18px]">{{ $section->title }}</span>
+                                        @if(!$section->is_visible)
+                                            <span class="text-[11px] text-[#777777]">Скрыт</span>
+                                        @endif
+                                    </a>
+                                @endforeach
+                            </div>
+                        </section>
                     @endif
                     @if($important->isNotEmpty())
                         <section class="mt-7">
