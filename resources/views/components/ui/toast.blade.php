@@ -13,7 +13,8 @@
 
 <div
     x-data="toastSystem()"
-    x-init="init()"
+    data-tris-toast
+    x-on:toast.window="push($event.detail || {})"
     class="fixed {{ $positionClasses }} z-[9999] w-[calc(100%-30px)] max-w-[430px] pointer-events-none"
 >
     <div class="flex flex-col gap-[14px]">
@@ -26,7 +27,7 @@
                 x-transition:leave="transition ease-in duration-200"
                 x-transition:leave-start="opacity-100 translate-x-0 scale-100"
                 x-transition:leave-end="opacity-0 translate-x-[18px] scale-[0.98]"
-                class="pointer-events-auto relative overflow-hidden rounded-[26px] border px-[18px] py-[16px] shadow-[0_18px_45px_rgba(15,23,42,0.12)] backdrop-blur-xl"
+                data-tris-toast-item class="pointer-events-auto relative overflow-hidden rounded-[26px] border px-[18px] py-[16px] shadow-[0_18px_45px_rgba(15,23,42,0.12)] backdrop-blur-xl"
                 :class="toast.theme.wrapper"
             >
                 <div class="flex items-center gap-[16px]">
@@ -49,7 +50,7 @@
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <div class="truncate text-[18px] font-semibold leading-[1.15]" :class="toast.theme.title" x-text="toast.title"></div>
+                        <div data-tris-toast-title class="truncate text-[18px] font-semibold leading-[1.15]" :class="toast.theme.title" x-text="toast.title"></div>
 
                         <div
                             x-show="toast.message"
@@ -61,7 +62,7 @@
 
                     <button
                         type="button"
-                        class="shrink-0 rounded-full p-[4px] transition-all duration-300 active:scale-[0.9]"
+                        aria-label="Закрыть уведомление" class="shrink-0 rounded-full p-[4px] transition-all duration-300 active:scale-[0.9]"
                         :class="toast.theme.close"
                         @click="remove(toast.id)"
                     >
@@ -107,18 +108,6 @@
                     message: 'text-[#C91616]/70',
                     close: 'text-[#C91616] hover:bg-[#C91616]/10',
                 },
-            },
-
-            init() {
-                if (window.__toastSystemRegistered) {
-                    return
-                }
-
-                window.__toastSystemRegistered = true
-
-                window.addEventListener('toast', (event) => {
-                    this.push(event.detail || {})
-                })
             },
 
             push(payload) {
