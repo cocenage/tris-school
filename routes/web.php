@@ -186,6 +186,9 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home/instructions', 'home.page-instructions')
         ->name('page-home.instructions');
 
+    Route::livewire('/home/instructions/collections/favorites', 'home.page-instructions')
+        ->name('page-home.instructions.favorites');
+
     Route::livewire('/home/instructions/category/{categorySlug}', 'home.page-instructions')
         ->name('page-home.instructions.category');
 
