@@ -459,6 +459,16 @@
             if (!open && !typing && unzoomed) keyboardState.height = Math.max(keyboardState.height, height);
             keyboardState.open = open;
             shell.dataset.keyboardOpen = String(open);
+            // The search capsule is the only secondary control retained above IME.
+            // Avoid adding the keyboard height when Android has already resized.
+            if (main.querySelector('[data-tris-global-search]')) {
+                const gap = open && unzoomed && viewport
+                    ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
+                    : 0;
+                shell.style.setProperty('--tris-search-ime-gap', Math.round(gap) + 'px');
+            } else {
+                shell.style.removeProperty('--tris-search-ime-gap');
+            }
             if (wasOpen && !open) {
                 show();
                 last = Math.max(0, surface.scrollTop);
@@ -479,6 +489,7 @@
         window.addEventListener('keyboardDidHide', nativeHide, opts);
         window.addEventListener('resize', keyboard, opts);
         viewport?.addEventListener('resize', keyboard, opts);
+        viewport?.addEventListener('scroll', scheduleKeyboard, opts);
         document.addEventListener('focusin', keyboard, opts);
         document.addEventListener('focusout', scheduleKeyboard, opts);
         shell.addEventListener('focusin', e => { if(e.target.closest?.('.tris-dock')) show(); }, opts);
