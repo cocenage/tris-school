@@ -16,11 +16,21 @@
             <label class="block text-[13px] text-[#777777]">Описание
                 <textarea wire:model="dossierBody" rows="4" maxlength="4000" class="mt-1 w-full rounded-xl border border-[#DDDDDD] bg-white p-3 text-[15px] leading-6 text-[#171717]" placeholder="Рабочее наблюдение, факты и рекомендации"></textarea>
             </label>
+            @if($dossierKind === 'note')
+                <label class="block text-[13px] text-[#777777]">Фотографии (до 5)
+                    <input type="file" wire:model="dossierPhotos" multiple accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full text-[13px]"/>
+                </label>
+                <p wire:loading wire:target="dossierPhotos" class="text-[13px] text-[#777777]">Загрузка фотографий…</p>
+                @error('dossierPhotos') <p role="alert" class="text-sm text-[#C53B32]">{{ $message }}</p> @enderror
+                @foreach($errors->get('dossierPhotos.*') as $messages)
+                    @foreach($messages as $message)<p role="alert" class="text-sm text-[#C53B32]">{{ $message }}</p>@endforeach
+                @endforeach
+            @endif
             @error('dossierBody') <p role="alert" class="text-sm text-[#C53B32]">{{ $message }}</p> @enderror
             @error('dossierNoteType') <p role="alert" class="text-sm text-[#C53B32]">{{ $message }}</p> @enderror
             <div class="flex items-center justify-end gap-4">
                 <button type="button" wire:click="cancelDossierEntry" class="min-h-11 px-2 text-[14px] text-[#777777]">Отмена</button>
-                <button type="submit" wire:loading.attr="disabled" wire:target="saveDossierEntry" class="min-h-11 rounded-full bg-[#2A1F1A] px-5 text-[14px] font-semibold text-white">Сохранить</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="saveDossierEntry,dossierPhotos" class="min-h-11 rounded-full bg-[#2A1F1A] px-5 text-[14px] font-semibold text-white">Сохранить</button>
             </div>
         </form>
     @endif
@@ -109,6 +119,13 @@
                                     </div>
                                 @endif
                                 @if($item['body'] !== '')<p class="mt-1 whitespace-pre-wrap break-words text-[14px] leading-5 {{ $item['type'] === 'control' ? $tone : '' }}">{{ $item['body'] }}</p>@endif
+                                @if($item['photos'] !== [])
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        @foreach($item['photos'] as $url)
+                                            <a href="{{ $url }}" target="_blank" rel="noopener" aria-label="Открыть фотографию"><img src="{{ $url }}" alt="Фото к наблюдению" loading="lazy" class="size-16 rounded-lg object-cover"/></a>
+                                        @endforeach
+                                    </div>
+                                @endif
                                 @if($item['author'])<p class="mt-1.5 text-[12px] text-[#777777]">{{ $item['author'] }}</p>@endif
                             </div>
                         </div>
