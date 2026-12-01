@@ -47,3 +47,14 @@ New versioned decisions use PUSH first, with the existing Telegram personal mess
 ### Android content protection
 
 The DEV launcher applies Android WindowManager.LayoutParams.FLAG_SECURE to MainActivity before starting Capacitor. This covers the full app window, including instruction previews and the recent-apps snapshot; it also prevents normal OS screenshot/screen recording of other pages. It is not DRM, and does not protect browser/Telegram rendering, external photographs or compromised devices. The generated release activity must independently retain this flag. The installer refuses non-DEV packages or unknown activity code. Rebuild and reinstall the APK after updating the launcher. Verify capture attempts and normal reading, article search, and photo viewer on the actual device.
+
+#### Verify the installed secure build
+
+After updating the branch, stop the old DEV launcher and rerun `tools/mobile/Start-Dev.ps1` (preserve the existing `-NativeTelegram` option if used). The installer applies the flag on create, resume and focus and logs the actual native Window flags. Open **TRIS DEV**, not the same URL in Chrome/Telegram. In a separate PowerShell:
+
+```powershell
+adb shell dumpsys activity activities | Select-String 'mResumedActivity|topResumedActivity'
+adb logcat -d -s TrisSecure:I '*:S'
+```
+
+Expect the resumed DEV package and `FLAG_SECURE=true`. Manually test screenshots and screen recording while the article and its image viewer are foregrounded. If capture is still possible, collect the foreground package and log output; do not claim protection based solely on a successful build. This implementation deliberately protects the entire app window, not just articles.
