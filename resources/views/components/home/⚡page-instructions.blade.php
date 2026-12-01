@@ -35,7 +35,7 @@ new class extends Component {
     public function selectedAudience(): string
     {
         return match ($this->audience) {
-            'favorites' => 'favorites',
+            'favorites' => !app(\App\Services\RolePreviewContext::class)->isActive() ? 'favorites' : 'all',
             'cleaner' => 'cleaner',
             'supervisor' => $this->canOpenSupervisorTab ? 'supervisor' : 'all',
             default => 'all',
@@ -98,13 +98,21 @@ new class extends Component {
     }
 
     #[Computed]
+    public function favoriteArticles()
+    {
+        if (app(\App\Services\RolePreviewContext::class)->isActive()) {
+            return collect();
+        }
+        $ids = \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->orderByDesc('created_at')->pluck('instruction_id');
+        return $this->articles->whereIn('id', $ids->all())->sortBy(fn ($article) => $ids->search($article->id))->values();
+    }
+
+    #[Computed]
     public function results()
     {
         $articles = $this->articles;
         if (!$this->category && $this->selectedAudience === 'favorites') {
-            $ids = app(\App\Services\RolePreviewContext::class)->displayRole() !== null ? collect()
-                : \Illuminate\Support\Facades\DB::table('instruction_favorites')->where('user_id', auth()->id())->pluck('instruction_id');
-            $articles = $articles->whereIn('id', $ids->all());
+            $articles = $this->favoriteArticles;
         }
         if ($this->category && $this->tab !== '') {
             $child = $this->subcategories->firstWhere('slug', $this->tab);
@@ -126,7 +134,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">База знаний</span></x-slot:header>
 
-<section data-tris-knowledge @if($this->category) data-tris-knowledge-category="{{ $this->category->slug }}" @else data-tris-knowledge-root @endif class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
+<section data-tris-knowledge @if($this->category) data-tris-knowledge-category="{{ $this->category->slug }}" @else data-tris-knowledge-root @if($this->selectedAudience === 'favorites') data-tris-knowledge-category="__favorites" @endif @endif class="tris-mobile-knowledge min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
     <div class="mx-auto max-w-[640px]">
         @php
             $count = $this->category ? $this->articles->count() : $this->collections->count();
@@ -137,7 +145,14 @@ new class extends Component {
                 default => $words[2],
             };
         @endphp
-        <x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" class="mb-5" />
+        @if(!$this->category && $this->selectedAudience === 'favorites')
+            <div class="mb-5 flex items-center gap-3">
+                <a href="{{ route('page-home.instructions') }}" wire:navigate aria-label="Назад в базу знаний" class="grid size-10 shrink-0 place-items-center rounded-full bg-white"><x-heroicon-o-arrow-left class="size-5" /></a>
+                <x-mobile.page-header title="Избранное" />
+            </div>
+        @else
+            <x-mobile.page-header :title="$this->category?->title ?? 'База знаний'" :subtitle="$this->category ? null : $countLabel" class="mb-5" />
+        @endif
 
         <div class="flex items-center gap-2.5">
             <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск инструкций" maxlength="200" />
@@ -147,10 +162,10 @@ new class extends Component {
                 :count="in_array($sort, ['name', 'newest'], true) ? 1 : 0" label="Сортировка" />
         </div>
 
-        @if (!$this->category)
-            <x-mobile.segmented-tabs :options="['all' => 'Все', 'favorites' => 'Избранное', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
+        @if (!$this->category && $this->selectedAudience !== 'favorites')
+            <x-mobile.segmented-tabs :options="['all' => 'Все', 'cleaner' => 'Клинерам', 'supervisor' => 'Суперам']"
                 :selected="$this->selectedAudience" model="audience" label="Материалы для сотрудников"
-                :disabled-options="array_merge($this->canOpenSupervisorTab ? [] : ['supervisor'], app(\App\Services\RolePreviewContext::class)->displayRole() !== null ? ['favorites'] : [])" class="mt-[15px] mb-[26px]" />
+                :disabled-options="$this->canOpenSupervisorTab ? [] : ['supervisor']" class="mt-[15px] mb-[26px]" />
         @elseif ($this->subcategories->isNotEmpty())
             <x-mobile.segmented-tabs :options="['' => 'Все'] + $this->subcategories->pluck('title', 'slug')->all()"
                 :selected="$tab" model="tab" label="Подкатегории" class="mt-[15px] mb-[26px]" />
@@ -187,6 +202,9 @@ new class extends Component {
                 @endforelse
             </div>
         @else
+            @unless(app(\App\Services\RolePreviewContext::class)->isActive())
+                <x-knowledge.collection-card :group="['category' => (object) ['title' => 'Избранное', 'slug' => '__favorites'], 'articles' => $this->favoriteArticles]" :href="route('page-home.instructions', ['audience' => 'favorites'])" wire:key="collection-favorites" />
+            @endunless
             @foreach ($this->collections as $group)
                 <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
             @endforeach
