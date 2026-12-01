@@ -455,15 +455,24 @@
             });
         };
         const syncActionGrid = () => {
-            if (track) shell.style.setProperty('--tris-nav-track-width', Math.ceil(track.getBoundingClientRect().width) + 'px');
+            if (!track || !scroll) return;
+            const tr = track.getBoundingClientRect(), sr = scroll.getBoundingClientRect();
+            const left = Math.max(tr.left, sr.left + scroll.clientLeft + 4);
+            const right = Math.min(tr.right, sr.right - 4);
+            if (right <= left) return;
+            shell.style.setProperty('--tris-nav-track-width', Math.floor(right - left) + 'px');
+            shell.style.setProperty('--tris-nav-track-center', ((left + right) / 2) + 'px');
         };
         syncActionGrid();
         const gridObserver = typeof ResizeObserver === 'function' && track ? new ResizeObserver(syncActionGrid) : null;
         gridObserver?.observe(track);
+        if (gridObserver && scroll) gridObserver.observe(scroll);
+        scroll?.addEventListener('scroll', syncActionGrid, opts);
         const centerSelected = () => {
             syncActionGrid();
             if (!selected || !scroll || scroll.scrollWidth <= scroll.clientWidth) return;
             scroll.scrollLeft = Math.max(0,selected.offsetLeft + selected.offsetWidth / 2 - scroll.clientWidth / 2);
+            syncActionGrid();
         };
         measure();
         if (outgoing && selected && outgoing !== selected && !reducedMotion()) {
