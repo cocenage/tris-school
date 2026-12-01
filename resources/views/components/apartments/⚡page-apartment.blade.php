@@ -6,6 +6,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Illuminate\Support\Str;
 
 new class extends Component {
     public Apartment $apartment;
@@ -15,6 +17,9 @@ new class extends Component {
 
     #[Locked]
     public ?int $sectionId = null;
+
+    #[Url(as: 'q')]
+    public string $query = '';
 
     public function mount(Apartment $apartment, ApartmentAccessService $access): void
     {
@@ -99,10 +104,17 @@ new class extends Component {
     $canSeeStaff = $canOpenHistory && auth()->user()?->canViewAllStaffActivity();
     $relatedStaff = $view === 'staff' && $canSeeStaff ? $this->relatedStaff : [];
     $selectedSection = $view === 'section' ? $sections->firstWhere('id', $sectionId) : null;
-    $passportUrl = route('page-apartments.show', $apartment);
+    $queryText = Str::limit(trim($query), 160, '');
+    $queryParams = $queryText !== '' ? ['q' => $queryText] : [];
+    $passportUrl = route('page-apartments.show', ['apartment' => $apartment] + $queryParams);
+    $needle = Str::lower(str_replace('ё', 'е', Str::lower($queryText)));
+    $matchingSections = $queryText === '' ? collect() : $sections->filter(function ($section) use ($needle) {
+        $parts = [$section->title, $section->content, json_encode($section->blocks ?? [], JSON_UNESCAPED_UNICODE), $section->attachments->pluck('caption')->implode(' '), $section->attachments->pluck('original_name')->implode(' ')];
+        return str_contains(str_replace('ё', 'е', Str::lower(implode(' ', $parts))), $needle);
+    });
     $staffUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'staff']);
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
-    $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]);
+    $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id] + $queryParams);
     $pinned = $sections->filter(fn ($section) => $section->is_pinned);
     $regular = $sections->reject(fn ($section) => $section->is_pinned);
     $important = $regular->where('type', 'warnings');
@@ -158,8 +170,22 @@ new class extends Component {
                     @endif
                 </header>
                 @if($view === 'passport')
+                    <x-mobile.search-bar model="query" wire:model.live.debounce.250ms="query" placeholder="Поиск по квартире" maxlength="160" class="mb-1" />
+                    @if($queryText !== '')
+                        <div class="mt-5 divide-y divide-[#E8E8E8]" aria-live="polite">
+                            @forelse($matchingSections as $section)
+                                <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="apartment-search-{{ $section->id }}" class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
+                                    <x-apartments.section-icon :type="$section->type" class="size-7" />
+                                    <span class="min-w-0 flex-1 break-words text-[15px] font-medium">{{ $section->title }}</span>
+                                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                                </a>
+                            @empty
+                                <x-mobile.empty-state title="Ничего не найдено" description="Попробуйте другой запрос." />
+                            @endforelse
+                        </div>
+                    @else
                     @if($cover)
-                        <button type="button" class="block aspect-[16/10] w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
+                        <button type="button" class="mt-5 block aspect-[16/10] w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
                             data-control-media data-kind="image" data-url="{{ $cover }}" data-caption="{{ $apartment->name }}"
                             x-on:click="open($el)" aria-label="Открыть фотографию квартиры">
                             <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block h-full w-full object-contain">
@@ -277,6 +303,7 @@ new class extends Component {
                     @endif
                     @if($apartment->information_updated_at)
                         <p class="mt-6 text-[12px] leading-5 text-[#777777]">Обновлено {{ $apartment->information_updated_at->format('d.m.Y') }}</p>
+                    @endif
                     @endif
                 @elseif($view === 'staff')
                     @php
