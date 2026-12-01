@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 class UnifiedChecksHistory
 {
-    public function paginate(User $actor, array $filters = []): LengthAwarePaginator
+    public function paginate(User $actor, array $filters = [], int $perPage = 20, string $pageName = 'page', ?int $pageNumber = null): LengthAwarePaginator
     {
         abort_unless($actor->isApproved() && in_array($actor->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
@@ -95,7 +95,7 @@ class UnifiedChecksHistory
             }
         }
 
-        $page = $query->orderByDesc('sort_date')->orderBy('item_type')->orderByDesc('id')->paginate(20);
+        $page = $query->orderByDesc('sort_date')->orderBy('item_type')->orderByDesc('id')->paginate(max(1, min($perPage, 100)), ['*'], $pageName, $pageNumber);
         $models = [];
         foreach ([
             'control' => [ControlResponse::class, ['apartment', 'cleaner', 'supervisor']],
