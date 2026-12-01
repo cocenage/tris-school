@@ -218,7 +218,7 @@ public function resetForm(): void
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Вопрос по графику работы" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
+            <x-mobile.academy-help article-key="schedule" guide-key="schedule-question-guide-v1" inline-only />
         </div>
         <x-mobile.request-text-fields :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
             subject="Тема" comment-label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" />
@@ -272,12 +272,5 @@ public function resetForm(): void
         </x-ui.bottom-sheet>
     </div>
 
-    <x-ui.guide
-        guide-key="schedule-question-guide-v1"
-        :steps="[
-            ['title' => 'Вопрос по графику', 'text' => 'Выберите тему, опишите ситуацию и приложите материалы, если они нужны для ответа.'],
-            ['title' => 'Добавьте детали', 'text' => 'Укажите дату, смену и желаемое изменение графика, чтобы обращение можно было быстро проверить.'],
-            ['title' => 'Отправьте обращение', 'text' => 'Проверьте текст и нажмите «Отправить». До отправки форма только сохраняет черновик.'],
-        ]"
-    />
+    
 </div>

@@ -30,7 +30,7 @@ new class extends Component {
 </x-slot:header>
 <div @class(['tris-focus-root' => $mobileFocus])>
     @if($mobileFocus)
-        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true"
+        <div class="tris-focus-island" data-guide-target="academy-focus" wire:ignore data-tris-pulse data-focus="true"
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
             @unless($preview) data-journal-endpoint="{{ route('focus.journal', [], false) }}" data-avatar="{{ auth()->user()?->avatar_url }}" @endunless>
             <template data-focus-icon="task"><x-mobile.dock-icon name="approved" /></template>
@@ -41,6 +41,9 @@ new class extends Component {
             <template data-focus-icon="inventory"><x-mobile.request-icon type="inventory" /></template>
             <div class="px-5 pt-10 text-[#858585]">Загрузка Пульса…</div>
         </div>
+        @unless($preview)
+            <x-ui.guide guide-key="academy-welcome-v1" mode="spotlight" :steps="app(\App\Services\AcademyHelp::class)->tour()" :force="request()->query('tour') === '1'" mascot />
+        @endunless
     @else
     @if(auth()->user()?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive())
         <div wire:ignore data-tris-pulse data-endpoint="{{ route('focus.pulse', [], false) }}"></div>

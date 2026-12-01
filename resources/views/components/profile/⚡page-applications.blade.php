@@ -445,7 +445,7 @@ new class extends Component
             default => 'записей',
         };
     @endphp
-    <x-mobile.page-header title="Заявки" :subtitle="$totalLabel" class="mb-5" />
+    <div class="mb-5 flex items-start justify-between gap-2"><x-mobile.page-header title="Заявки" :subtitle="$totalLabel" /><x-mobile.academy-help article-key="requests" guide-key="academy-requests-first-v1" :auto="app()->environment('mobiledev')" /></div>
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />

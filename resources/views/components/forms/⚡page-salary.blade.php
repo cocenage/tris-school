@@ -258,7 +258,7 @@ public function resetForm(): void
     <form id="tris-salary-form" wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Вопрос по зарплате" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
+            <x-mobile.academy-help article-key="salary" guide-key="salary-question-guide-v1" inline-only />
         </div>
         <div class="space-y-5">
             <section>
@@ -339,12 +339,5 @@ public function resetForm(): void
         </x-ui.bottom-sheet>
     </div>
 
-    <x-ui.guide
-        guide-key="salary-question-guide-v1"
-        :steps="[
-            ['title' => 'Вопрос по зарплате', 'text' => 'Выберите тему и расчётный период, подробно опишите вопрос и при необходимости приложите файл.'],
-            ['title' => 'Опишите ситуацию', 'text' => 'Укажите даты, суммы или другие детали, которые помогут быстрее разобраться.'],
-            ['title' => 'Отправьте обращение', 'text' => 'Проверьте данные и нажмите «Отправить». Ответ появится после рассмотрения.'],
-        ]"
-    />
+    
 </div>

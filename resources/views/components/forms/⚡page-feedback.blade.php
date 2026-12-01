@@ -233,7 +233,7 @@ activity()
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <div class="mb-[26px] flex items-start justify-between gap-2">
             <x-mobile.page-header title="Обратная связь" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
+            <x-mobile.academy-help article-key="feedback" guide-key="feedback-suggestion-guide-v1" inline-only />
         </div>
         <x-mobile.request-text-fields :options="['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
             subject="Тема" comment-label="Сообщение" placeholder="Расскажите, что хотите предложить или сообщить…" />
@@ -287,12 +287,5 @@ activity()
         </x-ui.bottom-sheet>
     </div>
 
-    <x-ui.guide
-        guide-key="feedback-suggestion-guide-v1"
-        :steps="[
-            ['title' => 'Обратная связь', 'text' => 'Выберите тему, опишите предложение или проблему и при необходимости приложите файл.'],
-            ['title' => 'Опишите подробнее', 'text' => 'Добавьте конкретные детали: где возникла проблема, что уже проверили и какого результата ожидаете.'],
-            ['title' => 'Отправьте обращение', 'text' => 'Проверьте текст и нажмите «Отправить». После отправки обращение попадёт ответственному сотруднику.'],
-        ]"
-    />
+    
 </div>

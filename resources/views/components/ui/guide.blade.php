@@ -1,4 +1,4 @@
-@props(['steps' => [], 'mode' => 'modal'])
+@props(['steps' => [], 'mode' => 'modal', 'force' => false, 'mascot' => false])
 
 @php
     $guideKey = $attributes->get('guide-key', 'default-guide');
@@ -24,6 +24,7 @@
         guideKey: @js($guideKey),
         steps: @js(array_values($steps)),
         current: 0,
+        saving: false,
         panes: [],
         lastRect: '',
         highlightStyle: '',
@@ -45,7 +46,7 @@
             this.$nextTick(() => {
                 if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
             });
-            if (!this.seen) this.autoTimer = window.setTimeout(() => this.start(), 350);
+            if (!this.seen || @js($force)) this.autoTimer = window.setTimeout(() => this.start(), 350);
         },
         destroy() {
             window.removeEventListener('open-guide', this.onOpen);
@@ -66,9 +67,9 @@
             this.lastRect = '';
             window.dispatchEvent(new CustomEvent('guide-step-target', { detail: this.steps[this.current].target }));
             const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
-            if (!target) return;
+            if (!target) { this.close(false); return; }
             this.$nextTick(() => {
-                target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'center' });
+                if (!target.closest('[data-tris-dock]')) target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'nearest' });
                 this.measure();
                 window.setTimeout(() => this.measure(), this.reduced ? 0 : 350);
             });
@@ -114,8 +115,8 @@
         close(save = true) {
             this.open = false;
             this.panes = [];
-            if (!save || this.seen) return;
-            this.seen = true;
+            if (!save || this.seen || this.saving) return;
+            this.saving = true;
             fetch(@js(route('form-guides.seen')), {
                 method: 'POST', credentials: 'same-origin',
                 headers: {
@@ -123,24 +124,25 @@
                     'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
                 },
                 body: JSON.stringify({ guide_key: this.guideKey }),
-            }).catch(() => {});
+            }).then(response => { if(response.ok) this.seen = true; }).catch(() => {}).finally(() => { this.saving = false; });
         }
-    }" @keydown.escape.window="close(true)">
+    }" @keydown.escape.window="if(open) close(true)">
         <template x-for="(pane, index) in panes" :key="index">
-            <div x-show="open" class="pointer-events-none fixed z-[130] bg-black/40 motion-reduce:transition-none" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
+            <div x-show="open" class="pointer-events-auto fixed z-[130] bg-black/40 motion-reduce:transition-none" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
         </template>
-        <div x-show="open" x-cloak class="pointer-events-none fixed z-[131] rounded-[20px] ring-2 ring-[#213259]" :style="highlightStyle"></div>
-        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[20px] bg-white p-4 text-[#213259] shadow-[0_16px_48px_rgba(0,0,0,0.22)]" role="dialog" aria-label="Как заполнить заявку">
+        <div x-show="open" x-cloak class="pointer-events-auto fixed z-[131] rounded-[20px] ring-2 ring-[#2A1F1A]" :style="highlightStyle"></div>
+        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[24px] bg-white p-4 text-[#2A1F1A]" role="dialog" aria-label="Знакомство с приложением">
             <div class="mb-2 flex items-start justify-between gap-3">
                 <h2 class="text-[16px] font-semibold" x-text="steps[current]?.title"></h2>
                 <button type="button" @click="close(true)" class="text-[14px] text-[#52627A]" aria-label="Закрыть обучение">Закрыть</button>
             </div>
-            <p class="text-[14px] leading-[1.5]" x-text="steps[current]?.text"></p>
+            @if($mascot)<img src="{{ asset('images/mascot/journal-calm.webp') }}" alt="" class="mb-2 size-14 object-contain"/>@endif
+            <p class="text-[14px] leading-[1.5] text-[#555555]" x-text="steps[current]?.text"></p>
             <div class="mt-4 flex items-center justify-between gap-3">
                 <span class="text-[12px] text-[#7D8CA3]" x-text="(current + 1) + ' / ' + steps.length"></span>
                 <div class="flex gap-2">
                     <button type="button" x-show="current > 0" @click="back()" class="rounded-full bg-[#F1F4F8] px-4 py-2 text-[14px]">Назад</button>
-                    <button type="button" @click="next()" class="rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
+                    <button type="button" @click="next()" class="rounded-full bg-[#2A1F1A] px-4 py-2 text-[14px] text-white" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
                 </div>
             </div>
         </div>

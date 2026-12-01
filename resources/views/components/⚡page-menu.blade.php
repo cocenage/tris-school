@@ -165,6 +165,11 @@ new class extends Component {
                     </div>
                 </a>
             @endforeach
+            @if(app()->environment('mobiledev') && !app(\App\Services\RolePreviewContext::class)->isActive())
+            <a href="{{ route('page-home', ['tour' => '1']) }}" wire:navigate class="tris-mobile-press flex min-h-12 items-center gap-3 px-1 text-[14px] text-[#555555]">
+                <x-heroicon-o-question-mark-circle class="size-5"/><span class="flex-1">Знакомство с Академией</span><x-heroicon-o-chevron-right class="size-4"/>
+            </a>
+            @endif
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
