@@ -7,9 +7,12 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 new class extends Component
 {
+    use WithFileUploads;
+
     #[Locked]
     public int $employeeId;
 
@@ -18,6 +21,7 @@ new class extends Component
 
     public string $dossierNoteType = 'note';
     public string $dossierBody = '';
+    public array $dossierPhotos = [];
     public string $dossierFilter = 'all';
 
     #[Locked]
@@ -54,6 +58,7 @@ new class extends Component
         $this->resetValidation();
         $this->dossierKind = $kind;
         $this->dossierNoteType = 'note';
+        $this->reset('dossierPhotos');
         $this->dossierBody = $kind === 'portrait'
             ? ($service->summary($employee)['portrait']->body ?? '') : '';
     }
@@ -61,7 +66,7 @@ new class extends Component
     public function cancelDossierEntry(): void
     {
         app(EmployeeDossier::class)->authorize($this->employee);
-        $this->reset('dossierKind', 'dossierBody', 'dossierNoteType');
+        $this->reset('dossierKind', 'dossierBody', 'dossierNoteType', 'dossierPhotos');
         $this->resetValidation();
     }
 
@@ -76,7 +81,7 @@ new class extends Component
             'dossierBody' => ['required', 'string', 'max:4000'],
             'dossierNoteType' => ['required', Rule::in(array_keys(EmployeeDossier::NOTE_TYPES))],
         ]);
-        $service->add($employee, $this->dossierKind === 'note' ? $this->dossierNoteType : $this->dossierKind, $this->dossierBody);
+        $service->add($employee, $this->dossierKind === 'note' ? $this->dossierNoteType : $this->dossierKind, $this->dossierBody, $this->dossierKind === 'note' ? $this->dossierPhotos : []);
         $this->cancelDossierEntry();
         unset($this->dossier);
     }
