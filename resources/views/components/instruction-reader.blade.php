@@ -10,7 +10,7 @@
 <x-ui.protected-content>
 <section
     x-data="{
-        toc: [], active: '', compact: false, readerRoot: null, scrollRoot: null, onScroll: null, frame: 0, jumpFrame: 0,
+        toc: [], active: '', readerRoot: null, scrollRoot: null, onScroll: null, frame: 0, jumpFrame: 0,
         query: '', searchBlocks: [],
         normalize(value) { return String(value || '').toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/\s+/g, ' ').trim(); },
         get matches() {
@@ -55,10 +55,9 @@
             if (this.frame) cancelAnimationFrame(this.frame);
             if (this.jumpFrame) cancelAnimationFrame(this.jumpFrame);
         },
-        offset() { return 52 + 12; },
+        offset() { return 16; },
         syncToc() {
             const top = this.scrollRoot?.getBoundingClientRect().top || 0;
-            this.compact = this.readerRoot.querySelector('[data-article-header]')?.getBoundingClientRect().bottom <= top;
             if (!this.toc.length) return;
             const line = top + this.offset();
             let current = this.toc[0].id;
@@ -95,7 +94,6 @@
         },
         resetSearch() { this.query = ''; }
     }"
-    :data-compact="compact ? 'true' : 'false'"
     class="instruction-reader"
 >
     <article data-tris-doc-reader="{{ $instruction->id }}" class="article-page" x-data="controlMediaGallery" data-media-group="instruction-{{ $instruction->id }}" data-media-title="{{ $instruction->title }}">
@@ -118,7 +116,6 @@
                 <div class="article-date">Обновлено {{ $instruction->updated_at->locale('ru')->translatedFormat('j F Y') }}</div>
             @endif
         </header>
-        <x-mobile.floating-header :title="$instruction->title" x-bind:data-visible="compact ? 'true' : 'false'" />
 
         @if ($instruction->cover_image)
             @php
@@ -432,7 +429,7 @@
         overflow-wrap: anywhere; word-break: normal;
     }
     .article-content { min-width: 0; max-width: 100%; }
-    .article-section { margin-bottom: 32px; scroll-margin-top: 72px; min-width: 0; }
+    .article-section { margin-bottom: 32px; scroll-margin-top: 16px; min-width: 0; }
     .article-body h1, .article-body h2, .article-body h3, .article-body h4 {
         color: var(--article-ink); font-weight: 600; overflow-wrap: anywhere;
     }
