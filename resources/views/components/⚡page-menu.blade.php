@@ -19,7 +19,7 @@ new class extends Component {
     public function runSearch(string $query, string $group = ''): array
     {
         $this->search = trim(Str::limit($query, 200, ''));
-        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments','tasks','knowledge'], true) ? $group : '';
+        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments','tasks','knowledge','inventory'], true) ? $group : '';
         unset($this->searchResponse);
         return ['ok' => !$this->searchResponse['failed']];
     }
@@ -199,10 +199,15 @@ new class extends Component {
                         $visibleGroups = array_filter($visibleGroups, fn ($resultGroup) => $resultGroup['items'] !== []);
                     }
                 @endphp
+                @if($groups && filled(reset($groups)['matched_query'] ?? null))
+                    <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
+                @elseif($groups && (reset($groups)['approximate'] ?? false))
+                    <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
+                @endif
                 @if($best)
                     <section class="space-y-2" wire:key="global-best">
                         <h2 class="text-[13px] font-medium text-[#777777]">Лучшее совпадение</h2>
-                        <x-mobile.search-result :item="$best['item']" :group="$best['group']" :query="$search" class="rounded-[22px] bg-white"/>
+                        <x-mobile.search-result :item="$best['item']" :group="$best['group']" :query="$search" :contextual="true" class="rounded-[22px] bg-white"/>
                     </section>
                 @endif
                 @if($expandedGroup !== '')
@@ -220,7 +225,7 @@ new class extends Component {
                         </div>
                         <div @class(['min-w-0', 'overflow-hidden rounded-[22px] bg-white divide-y divide-[#F2F2F2]' => in_array($key,['pages','actions','admin']), 'space-y-2' => !in_array($key,['pages','actions','admin'])])>
                             @foreach($group['items'] as $item)
-                                <x-mobile.search-result :item="$item" :group="$key" :query="$search"
+                                <x-mobile.search-result :item="$item" :group="$key" :query="$search" :contextual="in_array($key, ['apartments','users'])"
                                     wire:key="global-result-{{ $key }}-{{ md5($item['url'].($item['anchor'] ?? '')) }}"
                                     :class="!in_array($key, ['pages','actions','admin']) ? 'rounded-[22px] bg-white' : ''"/>
                             @endforeach
