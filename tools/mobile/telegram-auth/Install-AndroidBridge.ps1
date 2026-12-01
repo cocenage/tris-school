@@ -13,7 +13,7 @@ foreach ($path in @($main,$manifest,$settings,$appGradle)) {
     if (!(Test-Path $path)) { throw "Expected Capacitor file is missing: $path" }
 }
 $old = [IO.File]::ReadAllText($main)
-if ($old -notmatch 'TRIS DEV NATIVE TELEGRAM BRIDGE' -and $old -notmatch '(?s)^\s*package\s+eu\.trisservice\.academy\.dev\s*;\s*import\s+com\.getcapacitor\.BridgeActivity\s*;\s*public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}\s*$') {
+if ($old -notmatch 'TRIS DEV NATIVE TELEGRAM BRIDGE' -and $old -notmatch 'TRIS DEV SECURE ACTIVITY' -and $old -notmatch '(?s)^\s*package\s+eu\.trisservice\.academy\.dev\s*;\s*import\s+com\.getcapacitor\.BridgeActivity\s*;\s*public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}\s*$') {
     throw 'MainActivity is customized. Refusing to overwrite it automatically.'
 }
 $gradle = [IO.File]::ReadAllText($appGradle)
