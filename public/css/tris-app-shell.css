@@ -238,3 +238,10 @@
     pointer-events: auto;
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-preview-exit-button { display: none; }
+
+/* A contextual back button must align with the left edge of the main dock.
+   Keep the primary action centered independently; leave unlinked lists unchanged. */
+.tris-app-shell .tris-request-actions:has(.tris-action-back) {left:var(--tris-nav-track-center,50%);width:min(calc(100% - 8px),var(--tris-nav-track-width,100%),760px)}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-inner {position:relative;justify-content:center;padding-inline:0;min-width:0}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-action-back {position:absolute;inset-inline-start:0}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-content {margin-inline:calc(var(--tris-nav-cell,65px) + var(--tris-nav-gap,4px));min-width:0;justify-content:center}
