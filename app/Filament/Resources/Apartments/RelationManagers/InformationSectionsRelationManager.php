@@ -63,6 +63,11 @@ class InformationSectionsRelationManager extends RelationManager
                 ->minValue(0)
                 ->default(0),
 
+            Toggle::make('is_pinned')
+                ->label('Закрепить на странице квартиры')
+                ->helperText('Перемещает раздел в быстрый доступ. Порядок задаётся полем «Порядок». Скрытые разделы остаются скрытыми.')
+                ->default(false),
+
             Toggle::make('is_visible')
                 ->label('Показывать сотрудникам')
                 ->default(true),
@@ -83,6 +88,11 @@ class InformationSectionsRelationManager extends RelationManager
                 TextColumn::make('type')
                     ->label('Тип')
                     ->formatStateUsing(fn (?string $state): string => self::typeLabel($state)),
+
+                IconColumn::make('is_pinned')
+                    ->label('Закреплён')
+                    ->boolean()
+                    ->sortable(),
 
                 IconColumn::make('is_visible')
                     ->label('Виден')
