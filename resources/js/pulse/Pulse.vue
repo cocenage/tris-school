@@ -510,11 +510,13 @@ const icons = {
                 <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
                 <template v-else>
                     <div v-if="scope==='team' && currentPlanner.staff_summary" class="tris-focus-staff-summary">
-                        <div class="tris-focus-summary-heading">
-                            <span>Состав смены</span>
-                            <small v-if="selectedDay" :class="'shift-text-'+selectedDay.level">{{ shiftLabels[selectedDay.level] }}</small>
-                        </div>
-                        <p v-if="selectedDay?.unknown" class="tris-focus-summary-note"><span aria-hidden="true">ⓘ</span> График клинеров подтверждён не полностью</p>
+                        <button type="button" class="tris-focus-shift-toggle" :aria-expanded="showPeople" aria-controls="tris-focus-staff-details" @click="showPeople=!showPeople">
+                            <span class="tris-focus-shift-count" :class="'shift-text-'+(selectedDay?.level||'unknown')">{{ currentPlanner.staff_summary.cleaner.working }}<small>/{{ currentPlanner.staff_summary.cleaner.total }}</small></span>
+                            <span class="tris-focus-shift-copy"><span>Состав смены</span><small v-if="selectedDay?.unknown">График подтверждён не полностью</small><small v-else-if="selectedDay">{{ shiftLabels[selectedDay.level] }}</small><small>Супервайзеры · {{ currentPlanner.staff_summary.supervisor.working }}/{{ currentPlanner.staff_summary.supervisor.total }}</small></span>
+                            <svg class="tris-focus-shift-arrow" :class="{opened:showPeople}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <div id="tris-focus-staff-details" class="tris-focus-staff-collapse" :class="{opened:showPeople}" :inert="!showPeople" :aria-hidden="!showPeople">
+                        <div class="tris-focus-staff-inner">
                         <section v-for="group in [{key:'cleaner',title:'Клинеры'},{key:'supervisor',title:'Супервайзеры'}]" :key="group.key" class="tris-focus-role-summary">
                             <div class="tris-focus-role-heading">
                                 <span>{{ group.title }}</span>
@@ -534,6 +536,8 @@ const icons = {
                                 </button>
                             </template>
                         </section>
+                        </div>
+                        </div>
                     </div>
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
                     <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(scope==='team'?0:(currentPlanner.regular_days_off?.length??0)) }}</small></div>
@@ -799,8 +803,28 @@ const icons = {
 .tris-focus-summary-person span{min-width:0;overflow-wrap:anywhere}
 .tris-focus-summary-person small{flex:0 1 50%;font-size:11px;color:#777;text-align:right}
 .shift-text-good{color:#417850!important}.shift-text-warning{color:#94701F!important}.shift-text-critical{color:#A83C3C!important}.shift-text-unknown{color:#777!important}.shift-text-personal{color:#796098!important}
-.tris-focus-detail-icon{background:var(--event-bg);border-radius:8px;padding:4px;width:32px;height:32px;flex-basis:32px;color:#222}
-.tris-focus-detail-body small{color:var(--event-ink)}
+.tris-focus-detail-icon{background:none;border-radius:0;padding:0;width:26px;height:26px;flex:0 0 26px;color:var(--event-ink)}
+.tris-focus-detail-body small{color:#858585}
+/* Retain existing Duoicon shapes and replace only their monochrome layers. */
+.tris-focus-detail-icon :deep([fill="#B5B5B5"]){fill:currentColor;opacity:.3}
+.tris-focus-detail-icon :deep([fill="#222"]){fill:currentColor}
+.tris-focus-detail-icon :deep([stroke="#222"]){stroke:currentColor}
+.tris-focus-detail-icon :deep(svg){display:block;width:26px;height:26px}
+.tris-focus-regular .tris-focus-shared-icon{color:#796098}
+.tris-focus-regular .tris-focus-shared-icon :deep([fill="#B5B5B5"]){fill:currentColor;opacity:.3}
+.tris-focus-regular .tris-focus-shared-icon :deep([fill="#222"]){fill:currentColor}
+.tris-focus-regular .tris-focus-shared-icon :deep([stroke="#222"]){stroke:currentColor}
+.tris-focus-shift-toggle{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 0;background:none;border:0;border-bottom:1px dashed #DDD;touch-action:manipulation}
+.tris-focus-shift-count{flex:none;font-size:30px;font-weight:600;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
+.tris-focus-shift-count small{font-size:19px;color:#999;font-weight:400;letter-spacing:-.03em}
+.tris-focus-shift-copy{flex:1;min-width:0;display:grid;gap:3px;font-size:14px;color:#222;font-weight:500}
+.tris-focus-shift-copy small{color:#858585;font-size:11px;line-height:1.35;font-weight:400}
+.tris-focus-shift-arrow{width:20px;height:20px;flex:none;color:#858585;transition:transform 220ms ease}
+.tris-focus-shift-arrow.opened{transform:rotate(180deg)}
+.tris-focus-staff-collapse{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 260ms cubic-bezier(.22,.61,.36,1),opacity 180ms ease}
+.tris-focus-staff-collapse.opened{grid-template-rows:1fr;opacity:1}
+.tris-focus-staff-inner{min-height:0;overflow:hidden}
+@media(prefers-reduced-motion:reduce){.tris-focus-staff-collapse,.tris-focus-shift-arrow{transition:none}}
 .tris-focus-month-content.month-forward{animation:tris-month-forward 210ms cubic-bezier(.22,.61,.36,1) both}
 .tris-focus-month-content.month-backward{animation:tris-month-backward 210ms cubic-bezier(.22,.61,.36,1) both}
 @keyframes tris-month-forward{from{transform:translateX(24px);opacity:.65}to{transform:none;opacity:1}}
