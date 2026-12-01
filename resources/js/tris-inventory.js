@@ -31,7 +31,23 @@ export function trisInventory() {
     };
     return {
         screen:'catalog', product:null, choice:null, quantity:1, busy:false, scrollPosition:0,
-        init() { root = this.$el; },
+        init() {
+            root = this.$el;
+            const requested = new URLSearchParams(location.search).get('product');
+            if (!requested || !/^\d+$/.test(requested)) return;
+            this.$nextTick(() => {
+                if (disposed) return;
+                const card = [...root.querySelectorAll('[data-inventory-card]')].find(el => el.dataset.inventoryCard === requested);
+                if (!card) return;
+                try {
+                    const item = JSON.parse(card.dataset.inventoryProduct);
+                    this.product = item;
+                    this.choice = item.variants[0]?.key;
+                    this.quantity = 1;
+                    this.screen = 'product';
+                } catch { /* Missing or stale product: keep the catalog visible. */ }
+            });
+        },
         destroy() { disposed = true; cleanup(); },
         get variants() { return this.product?.variants ?? []; },
         get groups() {
