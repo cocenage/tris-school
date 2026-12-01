@@ -52,7 +52,7 @@ new class extends Component {
 };
 ?>
 
-<x-slot:header><span class="sr-only">Меню</span></x-slot:header>
+<x-slot:header><span class="sr-only">Поиск</span></x-slot:header>
 
 <section class="flex min-h-full flex-col bg-[#F2F2F2] px-5 pt-[86px] pb-8 text-[#222222]"
     x-data="academySearch({
@@ -66,15 +66,15 @@ new class extends Component {
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
         <h1 class="sr-only">Поиск по Академии</h1>
         <div class="flex items-center gap-3">
-            <div class="tris-mobile-search" x-on:click.self="$refs.searchInput.focus()">
-                <x-heroicon-o-magnifying-glass class="size-[18px] shrink-0 text-[#777777]" />
+            <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
+                <x-mobile.dock-icon name="search" />
                 <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                     x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
                     x-on:keydown.enter.prevent="enter()"
                     placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
                     aria-label="Глобальный поиск по Академии"
                     >
-                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
+                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-8 shrink-0 place-items-center rounded-full text-white/80">
                     <x-heroicon-o-x-mark class="size-4"/>
                 </button>
             </div>
@@ -133,35 +133,37 @@ new class extends Component {
             @foreach($this->directoryCards as $item)
                 @php
                     $isPeople = $item['title'] === 'Пользователи';
+                    $count = $item['count'];
+                    $noun = $isPeople ? ['сотрудник', 'сотрудника', 'сотрудников'] : ['объект', 'объекта', 'объектов'];
+                    $form = $count === null ? 2 : (in_array($count % 100, [11,12,13,14], true) ? 2 : match ($count % 10) { 1 => 0, 2,3,4 => 1, default => 2 });
+                    $subtitle = $count === null ? ($isPeople ? 'Сотрудники Академии' : 'Доступные объекты') : $count.' '.$noun[$form];
                 @endphp
-                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[102px] min-w-0 items-center gap-4 overflow-hidden rounded-[22px] bg-white px-4 py-3 transition-transform active:scale-[.985]">
-                    <div class="flex w-[104px] shrink-0 items-center justify-center sm:w-[120px]" aria-hidden="true">
+                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[88px] min-w-0 items-center gap-3 overflow-hidden rounded-[22px] bg-white px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <span class="block break-words text-[17px] font-semibold leading-6">{{ $item['title'] }}</span>
+                        <span class="mt-1 block text-[13px] leading-4 text-[#777777]">{{ $subtitle }}</span>
+                    </div>
+                    <div class="flex w-[106px] shrink-0 items-center justify-end" aria-hidden="true">
                         @foreach($item['photos'] as $photo)
                             <div @class([
-                                'relative shrink-0 overflow-hidden border-[2.5px] border-white bg-[#E4E4E4]',
-                                'size-[46px] rounded-full' => $isPeople,
-                                '-translate-y-2' => $isPeople && $loop->count === 3 && $loop->iteration === 2,
-                                'h-[62px] w-[43px] rounded-[11px]' => !$isPeople,
-                                '-ml-[18px]' => !$loop->first,
-                                'rotate-[-9deg]' => !$isPeople && $loop->first && $loop->count > 1,
-                                'rotate-[9deg]' => !$isPeople && $loop->last && $loop->count > 1,
+                                'relative shrink-0 overflow-hidden border-[2px] border-white bg-[#E4E4E4]',
+                                'size-[44px] rounded-full' => $isPeople,
+                                'h-[48px] w-[42px] rounded-[9px]' => !$isPeople,
+                                '-ml-[15px]' => !$loop->first,
+                                'rotate-[-7deg]' => !$isPeople && $loop->first && $loop->count > 1,
+                                'rotate-[7deg]' => !$isPeople && $loop->last && $loop->count > 1,
                             ])>
                                 <div class="absolute inset-0 grid place-items-center text-[#858585]">
                                     <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/>
                                 </div>
-                                <img src="{{ $photo }}" alt="" loading="lazy" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
+                                <img src="{{ $photo }}" alt="" loading="lazy" decoding="async" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
                             </div>
                         @endforeach
                         @if(empty($item['photos']))
-                            <div @class(['grid size-[56px] place-items-center text-[#555555]', 'rounded-full' => $isPeople, 'rounded-[16px]' => !$isPeople])>
-                                <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-7"/>
+                            <div class="grid size-[48px] place-items-center text-[#555555]">
+                                <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-8"/>
                             </div>
                         @endif
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <span class="block text-[28px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{{ $item['count'] ?? '—' }}</span>
-                        <span class="mt-1.5 block break-words text-[15px] font-medium leading-5">{{ $isPeople ? 'Все пользователи' : 'Квартиры' }}</span>
-                        <span class="mt-0.5 block truncate text-[12px] leading-4 text-[#858585]">{{ $isPeople ? 'Сотрудники Академии' : 'Доступные объекты' }}</span>
                     </div>
                 </a>
             @endforeach
