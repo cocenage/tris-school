@@ -192,6 +192,16 @@ new class extends Component {
             </div>
         </section>
 
+        @foreach(['Досье сотрудника' => $record->cleaner, 'Досье супервайзера' => $record->supervisor] as $label => $person)
+            @if(\App\Services\EmployeeDossier::canView(auth()->user(), $person))
+                <a href="{{ route('page-users.show', ['employee' => $person->id, 'tab' => 'dossier']) }}" wire:navigate class="flex min-h-11 items-center gap-3 border-b border-[#DADADA] pb-2 text-[14px] font-medium">
+                    <x-heroicon-o-identification class="size-6 shrink-0"/>
+                    <span class="min-w-0 flex-1">{{ $label }}<span class="block break-words text-[12px] font-normal text-[#777777]">{{ $person->name }}</span></span>
+                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]"/>
+                </a>
+            @endif
+        @endforeach
+
         <x-controls.detail-section title="Резюме">
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
         </x-controls.detail-section>

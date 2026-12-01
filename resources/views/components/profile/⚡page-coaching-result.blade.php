@@ -50,6 +50,16 @@ new class extends Component
         <x-controls.detail-summary type="coaching" :employee="$coaching->cleaner?->name" :apartment="$coaching->apartment?->name"
             :author="$coaching->supervisor?->name" :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
             :fields="$coaching->control ? ['Связанный контроль' => ($coaching->control->name ?: 'Контроль #'.$coaching->control->id)] : []" />
+        @foreach(['Досье сотрудника' => $coaching->cleaner, 'Досье супервайзера' => $coaching->supervisor] as $label => $person)
+            @if(\App\Services\EmployeeDossier::canView(auth()->user(), $person))
+                <a href="{{ route('page-users.show', ['employee' => $person->id, 'tab' => 'dossier']) }}" wire:navigate class="flex min-h-11 items-center gap-3 border-b border-[#DADADA] pb-2 text-[14px] font-medium">
+                    <x-heroicon-o-identification class="size-6 shrink-0"/>
+                    <span class="min-w-0 flex-1">{{ $label }}<span class="block break-words text-[12px] font-normal text-[#777777]">{{ $person->name }}</span></span>
+                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]"/>
+                </a>
+            @endif
+        @endforeach
+
         <x-controls.detail-section title="Что разобрали">
             <p class="rounded-[24px] bg-white p-4 whitespace-pre-wrap break-words text-[14px] leading-6">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
