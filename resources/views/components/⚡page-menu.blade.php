@@ -80,6 +80,7 @@ new class extends Component {
             </div>
         </x-mobile.page-action-bar>
 
+        <div x-ref="resultsScroll" class="tris-global-search-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5">
         <div x-cloak x-show="focused && !query.trim()" class="min-w-0 space-y-5">
             <template x-if="history.length">
                 <section class="space-y-2">
@@ -246,6 +247,7 @@ new class extends Component {
                     @endunless
                 @endforelse
             @endif
+        </div>
         </div>
     </div>
 </section>
