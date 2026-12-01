@@ -46,7 +46,7 @@
                         </template>
                     </div>
 
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-0 flex-1" :role="toast.path ? 'link' : null" :tabindex="toast.path ? 0 : null" :class="toast.path ? 'cursor-pointer' : ''" @click="open(toast)" @keydown.enter.prevent="open(toast)">
                         <div data-tris-toast-title class="text-[16px] font-semibold leading-[1.35]" :class="toast.theme.title" x-text="toast.title"></div>
 
                         <div
@@ -117,6 +117,7 @@
                     type,
                     title: payload.title ?? 'Уведомление',
                     message: payload.message ?? '',
+                    path: typeof payload.path === 'string' && /^\/(?:applications\?request=|profile\/push$)/.test(payload.path) ? payload.path : null,
                     theme: this.themes[type] ?? this.themes.info,
                 }
 
@@ -125,6 +126,12 @@
                 setTimeout(() => {
                     this.remove(id)
                 }, payload.duration ?? 3500)
+            },
+
+            open(toast) {
+                if (!toast.path) return;
+                this.remove(toast.id);
+                window.location.assign(toast.path);
             },
 
             remove(id) {
