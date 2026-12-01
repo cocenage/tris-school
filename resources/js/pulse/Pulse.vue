@@ -63,10 +63,13 @@ const weeks = computed(()=>{
 function resetCalendarView(){filter.value='all';expandedWeeks.value={};showPeople.value=false;showRegular.value=false;peopleSearch.value='';}
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
+    if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
+    if(value!=='mine'&&!canViewTeam.value)return;
     expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
 }
 function monthTap(){
     if(performance.now()<monthSuppress)return;
+    if(!snapshot?.value?.focus?.calendar&&!canViewTeam.value)return;
     if(!monthOpen.value)openCalendar(snapshot.value?.focus?.calendar?'mine':'team');
     monthPicker.value=!monthPicker.value;
 }
@@ -78,7 +81,8 @@ function changeMonth(direction){
     value.setUTCDate(Math.min(d,max));
     const key=dateKey(value);
     if(key<'2000-01-01'||key>'2100-12-31')return;
-    selectDate(key);expandedWeeks.value={};
+    const keepPicker=monthPicker.value;
+    selectDate(key);monthPicker.value=keepPicker;expandedWeeks.value={};
 }
 let monthGesture=null, monthSuppress=0;
 function monthDown(e){if(!e.isPrimary||e.button!==0)return;monthGesture={id:e.pointerId,x:e.clientX,y:e.clientY};}
@@ -87,6 +91,7 @@ function monthUp(e){
     if(!monthGesture||e.pointerId!==monthGesture.id)return;
     const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y;monthGesture=null;
     if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+    if(!snapshot.value?.focus?.calendar&&!canViewTeam.value)return;
     if(!monthOpen.value)openCalendar(snapshot.value?.focus?.calendar?'mine':'team');
     changeMonth((Math.abs(dx)>Math.abs(dy)?dx:dy)<0?1:-1);monthSuppress=performance.now()+400;
 }
@@ -410,7 +415,7 @@ const icons = {
         <div class="tris-focus-month-meta">
             <div class="tris-focus-month-choice">
                 <button v-if="monthPicker" type="button" aria-label="Предыдущий месяц" @click="changeMonth(-1)">‹</button>
-                <button type="button" class="tris-focus-month-name" :aria-expanded="monthPicker" aria-label="Выбрать месяц" @pointerdown="monthDown" @pointerup="monthUp" @pointercancel="cancelMonthGesture" @wheel.prevent="changeMonth($event.deltaY>0?1:-1)" @click="monthTap">
+                <button type="button" class="tris-focus-month-name" :aria-expanded="monthPicker" aria-label="Выбрать месяц" @pointerdown="monthDown" @pointerup="monthUp" @pointercancel="cancelMonthGesture" @wheel.prevent="monthOpen && changeMonth($event.deltaY>0?1:-1)" @click="monthTap">
                     <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
                 </button>
                 <button v-if="monthPicker" type="button" aria-label="Следующий месяц" @click="changeMonth(1)">›</button>
@@ -497,7 +502,7 @@ const icons = {
                         </button>
                     </template>
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
-                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}{{ currentPlanner.regular_days_off?.length?' + '+currentPlanner.regular_days_off.length:'' }}</small></div>
+                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(currentPlanner.regular_days_off?.length??0) }}</small></div>
                     <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
                         <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
                         <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
