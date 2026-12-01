@@ -103,7 +103,7 @@ class TelegramOksCardController extends Controller
                 'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'],
                 'selected' => $openingChoice === null ? null : ($openingChoice ? 'yes' : 'no'),
                 'version' => $openingVersion,
-                'details' => $openingVersion > 0 ? 'Изменение «Нет уборок» на «Есть» назначит вас дежурным этого района.' : '',
+                'details' => $openingVersion > 0 ? 'При выборе «Есть» вместо «Нет уборок» вы станете дежурным района. Уже отправленные проверки и ответы не удаляются.' : '',
             ]],
             default => $this->cards->formQuestions($card, $district),
         };
