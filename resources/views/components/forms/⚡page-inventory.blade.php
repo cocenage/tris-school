@@ -25,6 +25,12 @@ new class extends Component
     {
         $this->catalog = $this->buildCatalog();
         $this->restoreDraft();
+        $target = request()->query('product');
+        if (is_string($target) && ctype_digit($target) && collect($this->catalog)->contains(fn ($item) => (string) $item['id'] === $target)) {
+            // Show the requested item without modifying the existing cart.
+            $this->search = '';
+            $this->tab = 'all';
+        }
     }
 
     protected function toast(
