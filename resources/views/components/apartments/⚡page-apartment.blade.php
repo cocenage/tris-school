@@ -43,144 +43,141 @@ new class extends Component {
 };
 ?>
 
-<x-slot:header>
-    <div class="flex h-[70px] w-full items-center justify-between px-[15px]">
-        <button type="button" onclick="history.back()" class="flex h-[40px] w-[40px] items-center justify-center rounded-full bg-[#E9E9E9]">
-            <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4]" />
-        </button>
-        <span class="max-w-[62%] truncate text-[18px] leading-none">{{ $apartment->name }}</span>
-        <div class="h-[40px] w-[40px]"></div>
-    </div>
-</x-slot:header>
+<x-slot:header><span class="sr-only">{{ $apartment->name }}</span></x-slot:header>
 
-<div class="flex h-full min-h-0 flex-col bg-[#F4F7FB]">
-    <div class="min-h-full flex-1 overflow-y-auto rounded-t-[38px] bg-white px-[15px] pb-[110px] pt-[18px]">
-        <div class="overflow-hidden rounded-[30px] bg-[#F6F6F6]">
-            @if($this->imageUrl($apartment->image))
-                <img src="{{ $this->imageUrl($apartment->image) }}" alt="" class="h-[190px] w-full object-cover">
+@php
+    $sections = $this->sections;
+    $files = $this->unassignedAttachments;
+    $cover = $this->imageUrl($apartment->image);
+@endphp
+
+<x-ui.protected-content>
+    <div data-tris-apartment-page
+        x-data="{
+            jump(id) {
+                const node = document.getElementById(id);
+                const root = this.$el;
+                if (!node || !root.contains(node)) return;
+                const sheet = root.querySelector('dialog[data-apartment-contents]');
+                if (sheet?.open) sheet.close();
+                requestAnimationFrame(() => {
+                    const main = root.closest('main');
+                    if (main) {
+                        main.scrollTo({top: Math.max(0, main.scrollTop + node.getBoundingClientRect().top - main.getBoundingClientRect().top - 16), behavior: 'smooth'});
+                    } else {
+                        node.scrollIntoView({behavior: 'smooth', block: 'start'});
+                    }
+                });
+            }
+        }"
+        class="min-h-full bg-white px-5 pt-[42px] pb-10 text-[#2A1F1A]">
+        <article class="mx-auto max-w-[640px] min-w-0" x-data="controlMediaGallery"
+            data-media-group="apartment-{{ $apartment->id }}" data-media-title="{{ $apartment->name }}">
+            @unless(app()->environment('mobiledev'))
+                <a href="{{ route('page-apartments') }}" wire:navigate class="mb-4 inline-flex items-center gap-2 text-[14px] text-[#777777]"><x-heroicon-o-arrow-left class="size-4" /> Квартиры</a>
+            @endunless
+
+            <header class="mb-5">
+                @if($apartment->district_label)
+                    <p class="mb-1 text-[13px] font-medium text-[#777777]">{{ $apartment->district_label }}</p>
+                @endif
+                <h1 class="text-[36px] font-normal leading-[1.14] tracking-[-0.035em] break-words" style="font-family:Georgia,'Noto Serif',serif;font-style:italic">{{ $apartment->name }}</h1>
+                @if($apartment->address)
+                    <p class="mt-2 text-[15px] leading-[1.5] text-[#777777] break-words">{{ $apartment->address }}</p>
+                @endif
+                @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
+                    <span class="mt-3 inline-flex rounded-full bg-[#F0F0F0] px-3 py-1 text-[12px] text-[#777777]">{{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}</span>
+                @endif
+            </header>
+
+            @if($cover)
+                <button type="button" class="block w-full overflow-hidden rounded-[24px] bg-[#F5F5F5] text-left"
+                    data-control-media data-kind="image" data-url="{{ $cover }}" data-caption="{{ $apartment->name }}"
+                    @click="open($el)" aria-label="Открыть фотографию квартиры">
+                    <img src="{{ $cover }}" alt="{{ $apartment->name }}" decoding="async" class="block max-h-[320px] w-full object-contain">
+                </button>
             @endif
 
-            <div class="p-[17px]">
-                <div class="flex items-start justify-between gap-[12px]">
-                    <div class="min-w-0">
-                        <h1 class="text-[26px] font-semibold leading-none">{{ $apartment->name }}</h1>
-                        @if($apartment->district_label)
-                            <p class="mt-[8px] text-[13px] font-medium text-black/50">{{ $apartment->district_label }}</p>
-                        @endif
-                        @if($apartment->address)
-                            <p class="mt-[8px] text-[14px] leading-[1.35] text-black/50">{{ $apartment->address }}</p>
-                        @endif
-                    </div>
-
-                    @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
-                        <span class="shrink-0 rounded-full bg-white px-[9px] py-[6px] text-[11px] text-black/50">
-                            {{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}
-                        </span>
+            @if($sections->isNotEmpty() || $files->isNotEmpty())
+                <div class="mt-5 flex items-center gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Разделы квартиры">
+                    @foreach($sections as $section)
+                        <button type="button" @click="jump('section-{{ $section->id }}')" class="tris-mobile-press shrink-0 rounded-full bg-[#F5F5F5] px-4 py-2.5 text-[14px] font-medium">{{ $section->title }}</button>
+                    @endforeach
+                    @if($files->isNotEmpty())
+                        <button type="button" @click="jump('apartment-files')" class="tris-mobile-press shrink-0 rounded-full bg-[#F5F5F5] px-4 py-2.5 text-[14px] font-medium">Файлы</button>
                     @endif
                 </div>
+            @endif
+
+            <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" wire:navigate class="tris-mobile-press mt-5 flex items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="size-[26px] shrink-0" aria-hidden="true"><path opacity=".3" d="M12 2C9 6 4 11 4 16a8 8 0 0 0 16 0c0-5-5-10-8-14Z"/><path d="M8 16a4 4 0 0 0 4 4 1 1 0 0 0 0-2 2 2 0 0 1-2-2 1 1 0 0 0-2 0Z"/></svg>
+                <span class="min-w-0 flex-1">
+                    <span class="block text-[15px] font-semibold">AntiGoccia</span>
+                    <span class="mt-0.5 block text-[13px] text-[#777777]">Анкета и история</span>
+                </span>
+                <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+            </a>
+
+            <div class="mt-7">
+                @forelse($sections as $section)
+                    <section wire:key="apartment-section-{{ $section->id }}" id="section-{{ $section->id }}" class="scroll-mt-4 border-b border-[#E8E8E8] pb-6 mb-6 last:border-b-0">
+                        <div class="flex items-start gap-2">
+                            <h2 class="min-w-0 flex-1 text-[20px] font-semibold leading-[1.35] tracking-[-0.02em] break-words">{{ $section->title }}</h2>
+                            @if(auth()->user()?->isAdmin() && !$section->is_visible)
+                                <span class="shrink-0 rounded-full bg-[#F5F5F5] px-2 py-1 text-[11px] text-[#777777]">Скрыт</span>
+                            @endif
+                        </div>
+                        @if(filled($section->content))
+                            <div class="mt-3 whitespace-pre-line break-words text-[16px] leading-[26px]">{{ $section->content }}</div>
+                        @endif
+                        @if($section->attachments->isNotEmpty())
+                            <div class="mt-4 space-y-3">
+                                @foreach($section->attachments as $attachment)
+                                    <x-apartments.information-attachment :apartment="$apartment" :attachment="$attachment" />
+                                @endforeach
+                            </div>
+                        @endif
+                    </section>
+                @empty
+                    @if($files->isEmpty())
+                        <x-mobile.empty-state title="Информация пока не заполнена" description="Здесь появятся сведения и инструкции по этой квартире." />
+                    @endif
+                @endforelse
+
+                @if($files->isNotEmpty())
+                    <section id="apartment-files" class="scroll-mt-4">
+                        <h2 class="mb-3 text-[20px] font-semibold leading-[1.35] tracking-[-0.02em]">Файлы</h2>
+                        <div class="space-y-3">
+                            @foreach($files as $attachment)
+                                <x-apartments.information-attachment :apartment="$apartment" :attachment="$attachment" />
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
 
                 @if($apartment->information_updated_at)
-                    <p class="mt-[12px] text-[12px] text-black/35">
-                        Обновлено {{ $apartment->information_updated_at->format('d.m.Y H:i') }}
-                    </p>
+                    <p class="mt-6 text-[12px] leading-5 text-[#777777]">Обновлено {{ $apartment->information_updated_at->format('d.m.Y') }}</p>
                 @endif
             </div>
-        </div>
 
-        <a href="{{ route('antigoccia.index', ['apartment' => $apartment->id]) }}" class="mt-[14px] flex items-center justify-between rounded-[24px] bg-[#213259] px-[18px] py-[16px] text-[15px] font-semibold text-white">
-            <span>🧪 ANTIGOCCIA — анкета и история</span>
-            <x-heroicon-o-chevron-right class="h-[19px] w-[19px]" />
-        </a>
+            <x-mobile.media-viewer label="Фотографии квартиры" :download="false" />
+        </article>
 
-        <div class="mt-[14px] space-y-[10px]">
-            @forelse($this->sections as $section)
-                <section id="section-{{ $section->id }}" class="rounded-[28px] bg-[#F6F6F6] p-[17px]">
-                    <div class="flex items-start gap-[10px]">
-                        <div class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-white text-[#213259]">
-                            <x-heroicon-o-information-circle class="h-[19px] w-[19px]" />
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-start justify-between gap-[8px]">
-                                <h2 class="text-[18px] font-semibold leading-[1.15]">{{ $section->title }}</h2>
-                                @if(auth()->user()?->isAdmin() && ! $section->is_visible)
-                                    <span class="shrink-0 rounded-full bg-white px-[7px] py-[4px] text-[10px] text-black/45">Скрыт</span>
-                                @endif
-                            </div>
-                            <p class="mt-[10px] whitespace-pre-line text-[14px] leading-[1.5] text-black/70">{{ $section->content }}</p>
-                        </div>
-                    </div>
-
-                    @if($section->attachments->isNotEmpty())
-                        <div class="mt-[14px] space-y-[7px] border-t border-black/5 pt-[12px]">
-                          @foreach($section->attachments as $attachment)
-    @php
-        $attachmentUrl = route('page-apartments.attachment', [$apartment, $attachment]);
-        $isImage = str_starts_with((string) $attachment->mime_type, 'image/');
-        $isPdf = $attachment->mime_type === 'application/pdf';
-        $label = $attachment->caption ?: $attachment->original_name;
-    @endphp
-
-    @if($isImage)
-        <figure id="attachment-{{ $attachment->id }}" class="overflow-hidden rounded-[20px] bg-white">
-         
-                <img
-                    src="{{ $attachmentUrl }}"
-                    alt="{{ $label }}"
-                    loading="lazy"
-                    class="max-h-[440px] w-full object-cover"
-                >
-          
-
-            @if(filled($attachment->caption))
-                <figcaption class="px-[13px] py-[10px] text-[13px] leading-[1.35] text-black/55">
-                    {{ $attachment->caption }}
-                </figcaption>
-            @endif
-        </figure>
-    @else
-        <a id="attachment-{{ $attachment->id }}" href="{{ $attachmentUrl }}" target="_blank" rel="noopener" class="flex items-center gap-[9px] rounded-[16px] bg-white px-[11px] py-[10px] text-[13px] text-[#213259]">
-            @if($isPdf)
-                <x-heroicon-o-document-text class="h-[21px] w-[21px] shrink-0" />
-            @else
-                <x-heroicon-o-paper-clip class="h-[19px] w-[19px] shrink-0" />
-            @endif
-
-            <div class="min-w-0 flex-1">
-                <p class="truncate text-[13px] font-medium">{{ $label }}</p>
-
-                <p class="mt-[2px] text-[11px] text-black/40">
-                    {{ $isPdf ? 'PDF-документ' : 'Файл' }}
-                </p>
-            </div>
-
-            <x-heroicon-o-arrow-top-right-on-square class="h-[16px] w-[16px] shrink-0 text-black/35" />
-        </a>
-    @endif
-@endforeach
-                        </div>
+        @if($sections->isNotEmpty() || $files->isNotEmpty())
+            <x-mobile.bottom-sheet title="Содержание" ref="apartmentContents" :compact-typography="true" data-apartment-contents data-sheet-native-scroll>
+                <div class="divide-y divide-[#EEEEEE]">
+                    @foreach($sections as $section)
+                        <button type="button" @click="jump('section-{{ $section->id }}')" class="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[15px]">
+                            <span class="w-6 shrink-0 tabular-nums text-[12px] text-[#858585]">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                            <span class="min-w-0 flex-1">{{ $section->title }}</span>
+                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#858585]" />
+                        </button>
+                    @endforeach
+                    @if($files->isNotEmpty())
+                        <button type="button" @click="jump('apartment-files')" class="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[15px]"><x-heroicon-o-paper-clip class="size-5 shrink-0" /><span class="flex-1">Файлы</span><x-heroicon-o-chevron-right class="size-4 text-[#858585]" /></button>
                     @endif
-                </section>
-            @empty
-                <div class="rounded-[28px] bg-[#F6F6F6] px-[18px] py-[23px] text-center">
-                    <x-heroicon-o-information-circle class="mx-auto h-[29px] w-[29px] text-black/30" />
-                    <p class="mt-[10px] text-[17px] font-semibold">Информация пока не заполнена</p>
-                    <p class="mt-[6px] text-[13px] leading-[1.35] text-black/45">Если вы отвечаете за объект, добавьте инструкции через админ-панель.</p>
                 </div>
-            @endforelse
-
-            @if($this->unassignedAttachments->isNotEmpty())
-                <section class="rounded-[28px] bg-[#F6F6F6] p-[17px]">
-                    <h2 class="text-[18px] font-semibold">Файлы</h2>
-                    <div class="mt-[11px] space-y-[7px]">
-                        @foreach($this->unassignedAttachments as $attachment)
-                            <a id="attachment-{{ $attachment->id }}" href="{{ route('page-apartments.attachment', [$apartment, $attachment]) }}" target="_blank" rel="noopener" class="flex items-center gap-[9px] rounded-[16px] bg-white px-[11px] py-[10px] text-[13px] text-[#213259]">
-                                <x-heroicon-o-paper-clip class="h-[17px] w-[17px] shrink-0" />
-                                <span class="min-w-0 flex-1 truncate">{{ $attachment->caption ?: $attachment->original_name }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-        </div>
+            </x-mobile.bottom-sheet>
+        @endif
     </div>
-</div>
+</x-ui.protected-content>
