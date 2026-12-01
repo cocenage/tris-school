@@ -135,9 +135,15 @@ use Illuminate\Support\Str;
             ]);
 
             $applied = $day->copy()->subDays(21);
-            AntigocciaApplication::firstOrCreate(['apartment_id' => $apartment->id, 'applied_on' => $applied->toDateString()], [
-                'created_by' => $admin->id, 'notes' => 'DEMO: обработка поверхностей',
-            ]);
+            // SQLite may store Eloquent date casts as YYYY-MM-DD 00:00:00.
+            // Compare calendar dates rather than raw strings to avoid duplicate inserts.
+            if (! AntigocciaApplication::query()->where('apartment_id', $apartment->id)
+                ->whereDate('applied_on', $applied->toDateString())->exists()) {
+                AntigocciaApplication::create([
+                    'apartment_id' => $apartment->id, 'applied_on' => $applied,
+                    'created_by' => $admin->id, 'notes' => 'DEMO: обработка поверхностей',
+                ]);
+            }
             foreach ([['anna', 14, 7], ['maria', 2, 19]] as $i => [$who, $ago, $days]) {
                 $answers = array_fill_keys(array_keys(AntigocciaAssessment::SURFACES), ['dirt' => 1, 'removal' => 'easy', 'remaining' => 'no']);
                 AntigocciaReport::updateOrCreate(['submission_uuid' => sprintf('e7a0d024-0000-4000-8000-%012d', $i+1)], [
