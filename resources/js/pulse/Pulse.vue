@@ -39,7 +39,8 @@ const showPeople = ref(false);
 const showRegular = ref(false);
 const filter = ref('all');
 const expandedWeeks = ref({});
-const monthPicker = ref(false);
+const swipeOffset=ref(0);
+const monthMotion=ref('forward');
 const filterLabels = {all:'Все',workflow:'Рабочие',tasks:'Задачи',holiday:'Праздники',day_off:'Выходные',vacation:'Отпуска',peak:'Нагрузка',strike:'Забастовки',finance:'Финансы'};
 const eventTone = event => event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
 const visibleFilters = computed(()=>['all',...Object.keys(filterLabels).filter(key=>key!=='all'&&(calendarProjection.value?.event_types??[]).includes(key))]);
@@ -68,10 +69,9 @@ function openCalendar(value='mine',id=null){
     expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
 }
 function monthTap(){
-    if(performance.now()<monthSuppress)return;
-    if(!snapshot?.value?.focus?.calendar&&!canViewTeam.value)return;
-    if(!monthOpen.value)openCalendar(snapshot.value?.focus?.calendar?'mine':'team');
-    monthPicker.value=!monthPicker.value;
+    if(monthOpen.value)return;
+    if(snapshot.value?.focus?.calendar)openCalendar('mine');
+    else if(canViewTeam.value)openCalendar('team');
 }
 function changeMonth(direction){
     const value=parseDay(selected.value);
@@ -81,20 +81,34 @@ function changeMonth(direction){
     value.setUTCDate(Math.min(d,max));
     const key=dateKey(value);
     if(key<'2000-01-01'||key>'2100-12-31')return;
-    const keepPicker=monthPicker.value;
-    selectDate(key);monthPicker.value=keepPicker;expandedWeeks.value={};
+    monthMotion.value=direction>0?'forward':'backward';
+    selectDate(key);expandedWeeks.value={};
 }
 let monthGesture=null, monthSuppress=0;
-function monthDown(e){if(!e.isPrimary||e.button!==0)return;monthGesture={id:e.pointerId,x:e.clientX,y:e.clientY};}
-function cancelMonthGesture(){monthGesture=null;}
+function monthDown(e){
+    if(!e.isPrimary||e.button!==0)return;
+    monthGesture={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null};
+}
+function monthMove(e){
+    if(!monthGesture||e.pointerId!==monthGesture.id)return;
+    const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y;
+    if(!monthGesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>10){
+        monthGesture.axis=Math.abs(dx)>Math.abs(dy)*1.25?'x':'y';
+        if(monthGesture.axis==='x')e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if(monthGesture.axis==='x')swipeOffset.value=Math.max(-90,Math.min(90,dx*.32));
+}
+function cancelMonthGesture(){monthGesture=null;swipeOffset.value=0;}
 function monthUp(e){
     if(!monthGesture||e.pointerId!==monthGesture.id)return;
-    const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y;monthGesture=null;
-    if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
-    if(!snapshot.value?.focus?.calendar&&!canViewTeam.value)return;
-    if(!monthOpen.value)openCalendar(snapshot.value?.focus?.calendar?'mine':'team');
-    changeMonth((Math.abs(dx)>Math.abs(dy)?dx:dy)<0?1:-1);monthSuppress=performance.now()+400;
+    const dx=e.clientX-monthGesture.x,dy=e.clientY-monthGesture.y,axis=monthGesture.axis;
+    cancelMonthGesture();
+    if(axis==='x'){
+        monthSuppress=performance.now()+400;
+        if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.25)changeMonth(dx<0?1:-1);
+    }
 }
+function suppressMonthClick(e){if(performance.now()<monthSuppress){e.preventDefault();e.stopPropagation();}}
 function selectEvent(event,week){selectDate(event.start<week.days[0].date?week.days[0].date:event.start);}
 function dateRange(event){
     const start=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(parseDay(event.start));
@@ -147,7 +161,7 @@ const dateCells = computed(() => {
         return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
     });
 });
-function selectDate(value) {selectedDate.value=value;showPeople.value=false;showRegular.value=false;monthPicker.value=false;}
+function selectDate(value) {selectedDate.value=value;showPeople.value=false;showRegular.value=false;}
 function stepDate(direction) {
     if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
     const day=parseDay(selected.value);
@@ -176,7 +190,7 @@ function closePlanner() {
     expanded.value=false;
     monthOpen.value=false;
     selectedDate.value='';
-    setScope('mine');monthPicker.value=false;resetCalendarView();
+    setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
@@ -188,7 +202,7 @@ const calendarCells = computed(() => {
 });
 const eventLabels = {workflow:'Рабочий процесс',tasks:'Задача',finance:'Финансы',holiday:'Праздник',peak:'Повышенная нагрузка',strike:'Забастовка',day_off:'Выходной',vacation:'Отпуск'};
 const shiftLabels={good:'Нормальный состав',warning:'Неполный состав',critical:'Критическая нехватка',unknown:'График не подтверждён'};
-function eventIcon(event){return event.type==='day_off'?'day_off':event.type==='vacation'?'vacation':event.type==='tasks'?'task':event.type==='workflow'?'request':'calendar';}
+function eventIcon(event){return event.subtype==='birthday'?'birthday':event.subtype==='work_anniversary'?'anniversary':({day_off:'day_off',vacation:'vacation',tasks:'task',workflow:'request',finance:'finance',holiday:'holiday',peak:'peak',strike:'strike'})[event.type]||'calendar';}
 const stateLabels = {
     planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
@@ -232,7 +246,7 @@ function openPlanner(showMonth=false) {
     expanded.value=true;
     monthOpen.value=showMonth===true;
     if (!monthOpen.value) {
-        setScope('mine');monthPicker.value=false;resetCalendarView();
+        setScope('mine');resetCalendarView();
     } else if (canViewTeam.value && !snapshot.value?.focus?.calendar) {
         setScope('team');
     }
@@ -413,14 +427,10 @@ const icons = {
         <Journal v-if="journalEndpoint" v-show="!expanded" :endpoint="journalEndpoint" :icon-templates="iconTemplates" />
         </div>
         <div class="tris-focus-month-meta">
-            <div class="tris-focus-month-choice">
-                <button v-if="monthPicker" type="button" aria-label="Предыдущий месяц" @click="changeMonth(-1)">‹</button>
-                <button type="button" class="tris-focus-month-name" :aria-expanded="monthPicker" aria-label="Выбрать месяц" @pointerdown="monthDown" @pointerup="monthUp" @pointercancel="cancelMonthGesture" @wheel.prevent="monthOpen && changeMonth($event.deltaY>0?1:-1)" @click="monthTap">
-                    <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
-                </button>
-                <button v-if="monthPicker" type="button" aria-label="Следующий месяц" @click="changeMonth(1)">›</button>
-            </div>
-            <span>{{ monthPicker ? headerDate.getUTCFullYear() : headerWeekday }}</span>
+            <button type="button" class="tris-focus-month-name" aria-label="Открыть календарь" @click="monthTap">
+                <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
+            </button>
+            <span>{{ headerWeekday }}</span>
         </div>
     </header>
     <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop===null" aria-label="Пульс">
@@ -472,6 +482,8 @@ const icons = {
             <div v-if="scope==='team'" class="tris-focus-filters" aria-label="Фильтр событий">
                 <button v-for="type in visibleFilters" :key="type" type="button" :aria-pressed="filter===type" @click="filter=type;expandedWeeks={}">{{ filterLabels[type] }}</button>
             </div>
+            <div class="tris-focus-month-swipe" :class="monthMotion" @pointerdown="monthDown" @pointermove="monthMove" @pointerup="monthUp" @pointercancel="cancelMonthGesture" @lostpointercapture="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
+            <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
             <div class="tris-focus-date-grid tris-focus-weekdays">
                 <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
             </div>
@@ -481,10 +493,12 @@ const icons = {
                 </div>
                 <template v-if="scope==='team'">
                     <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
-                        <button v-for="event in lane" :key="event.id" type="button" :class="['tris-focus-bar','tone-'+eventTone(event)]" :style="{gridColumn:event.col+' / span '+event.span}" :title="event.title" @click="selectEvent(event,week)">{{ event.title }}</button>
+                        <button v-for="event in lane" :key="event.id" type="button" :class="['tris-focus-bar','tone-'+eventTone(event)]" :style="{gridColumn:event.col+' / span '+event.span}" :title="event.title" @click="selectEvent(event,week)"><span v-if="iconTemplates[eventIcon(event)]" class="tris-focus-bar-icon" v-html="iconTemplates[eventIcon(event)]" aria-hidden="true"></span><span class="tris-focus-bar-title">{{ event.title }}</span></button>
                     </div>
                     <button v-if="week.lanes.length>3" type="button" class="tris-focus-more-events" @click="expandedWeeks={...expandedWeeks,[week.key]:!expandedWeeks[week.key]}">{{ expandedWeeks[week.key]?'Свернуть':'Ещё '+week.lanes.slice(3).reduce((n,l)=>n+l.length,0) }}</button>
                 </template>
+            </div>
+            </div>
             </div>
         </div>
         <div class="tris-focus-panel-content">
@@ -730,4 +744,16 @@ const icons = {
 .tris-focus-regular small{margin-left:auto;color:#888}
 .tris-focus-regular-list{padding:10px 0 10px 35px;font-size:13px;color:#555;display:grid;gap:8px}
 .tris-focus-employee-back{font-size:14px;font-weight:500;color:#444;padding:6px 0 12px;background:none;border:0}
+
+.tris-focus-frame{isolation:isolate}
+.tris-focus-month-name{touch-action:manipulation;cursor:pointer}
+.tris-focus-month-swipe{touch-action:pan-y;overflow:hidden;outline:none}
+.tris-focus-month-grid{transition:transform 180ms ease-out}
+.tris-focus-month-grid.is-swiping{transition:none}
+.tris-focus-bar{display:flex;align-items:center;gap:3px}
+.tris-focus-bar-icon{width:13px;height:13px;flex:none;display:grid;place-items:center}
+.tris-focus-bar-icon :deep(svg){display:block;width:100%;height:100%}
+.tris-focus-bar-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tris-focus-detail-icon{color:#222}
+.tris-focus-regular .tris-focus-shared-icon{color:#222}
 </style>
