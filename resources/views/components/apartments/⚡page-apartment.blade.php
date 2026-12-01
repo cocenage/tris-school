@@ -103,12 +103,11 @@ new class extends Component {
     $staffUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'staff']);
     $filesUrl = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'files']);
     $sectionUrl = fn ($section) => route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]);
-    $groups = [
-        'general' => 'Об объекте', 'access' => 'Доступ', 'keys' => 'Доступ', 'warnings' => 'Важно',
-        'cleaning' => 'Уборка и оснащение', 'laundry' => 'Уборка и оснащение', 'supplies' => 'Уборка и оснащение',
-        'appliances' => 'Оборудование и связь', 'wifi' => 'Оборудование и связь', 'contacts' => 'Контакты', 'custom' => 'Другие материалы',
-    ];
-    $grouped = $sections->groupBy(fn ($section) => $groups[$section->type] ?? 'Другие материалы');
+    $important = $sections->where('type', 'warnings');
+    $quick = $sections->filter(fn ($section) => in_array($section->type, ['access','keys','waste'], true));
+    $rooms = $sections->where('type', 'room');
+    $materials = $sections->reject(fn ($section) => in_array($section->type, ['warnings','access','keys','waste','room'], true));
+    $quickLabels = ['access' => 'Как попасть', 'keys' => 'Ключи', 'waste' => 'Мусор'];
 @endphp
 
 <x-ui.protected-content>
@@ -186,36 +185,58 @@ new class extends Component {
                             </a>
                         </div>
                     @endif
-                    @foreach(['Важно','Об объекте','Доступ','Уборка и оснащение','Оборудование и связь','Контакты','Другие материалы'] as $group)
-                        @if($grouped->has($group))
-                            <section class="mt-6">
-                                <h2 class="mb-2 text-[20px] font-semibold tracking-[-0.02em]">{{ $group }}</h2>
-                                <div class="divide-y divide-[#E8E8E8]">
-                                    @foreach($grouped[$group] as $section)
-                                        @php
-                                            $thumbnail = $section->attachments->first(fn ($a) => in_array($a->mime_type, ['image/jpeg','image/png','image/webp'], true));
-                                        @endphp
-                                        <a href="{{ $sectionUrl($section) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3" wire:key="passport-section-{{ $section->id }}">
-                                            @if($thumbnail)
-                                                <img src="{{ route('page-apartments.attachment', [$apartment, $thumbnail]) }}" alt="" loading="lazy" class="size-[52px] shrink-0 rounded-[12px] bg-[#F5F5F5] object-cover">
-                                            @else
-                                                <span class="shrink-0"><x-mobile.dock-icon name="{{ $section->type === 'warnings' ? 'approved' : 'book-3' }}" /></span>
-                                            @endif
-                                            <span class="min-w-0 flex-1">
-                                                <span class="block break-words text-[15px] font-medium leading-5">{{ $section->title }}</span>
-                                                @if(!$section->is_visible)
-                                                    <span class="block text-[12px] text-[#777777]">Скрытый раздел</span>
-                                                @elseif($section->attachments->isNotEmpty())
-                                                    <span class="block text-[12px] text-[#777777]">Вложения: {{ $section->attachments->count() }}</span>
-                                                @endif
-                                            </span>
-                                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
-                                        </a>
-                                    @endforeach
-                                </div>
-                            </section>
-                        @endif
-                    @endforeach
+                    @if($quick->isNotEmpty())
+                        <div class="mt-6 grid grid-cols-3 gap-2">
+                            @foreach($quick as $section)
+                                <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="quick-{{ $section->id }}" class="tris-mobile-press flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-[20px] bg-[#F5F5F5] p-3 text-center">
+                                    <x-apartments.section-icon :type="$section->type" class="size-8" />
+                                    <span class="break-words text-[13px] font-medium leading-[18px]">{{ $quick->where('type', $section->type)->count() === 1 ? $quickLabels[$section->type] : $section->title }}</span>
+                                    @if(!$section->is_visible)<span class="text-[11px] text-[#777777]">Скрыт</span>@endif
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if($important->isNotEmpty())
+                        <section class="mt-7">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Обратите внимание</h2>
+                            <div class="space-y-2">
+                                @foreach($important as $section)
+                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="important-{{ $section->id }}" class="tris-mobile-press flex items-start gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
+                                        <x-apartments.section-icon type="warnings" class="mt-0.5 size-6 shrink-0" />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block break-words text-[15px] font-semibold">{{ $section->title }}</span>
+                                            @if(filled($section->content))<span class="mt-1 block whitespace-pre-line break-words text-[14px] leading-[21px]">{{ \Illuminate\Support\Str::limit($section->content, 220) }}</span>@endif
+                                            @if(!$section->is_visible)<span class="mt-1 block text-[12px] text-[#777777]">Скрытый раздел</span>@endif
+                                        </span>
+                                        <x-heroicon-o-chevron-right class="mt-1 size-4 shrink-0 text-[#777777]" />
+                                    </a>
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+
+                    @if($rooms->isNotEmpty())
+                        <section class="mt-7">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Помещения</h2>
+                            <div class="grid grid-cols-2 gap-3">
+                                @foreach($rooms as $section)
+                                    <x-apartments.section-card :apartment="$apartment" :section="$section" :href="$sectionUrl($section)" wire:key="room-{{ $section->id }}" />
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
+
+                    @if($materials->isNotEmpty())
+                        <section class="mt-7">
+                            <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Особенности квартиры</h2>
+                            <div class="grid grid-cols-2 gap-3">
+                                @foreach($materials as $section)
+                                    <x-apartments.section-card :apartment="$apartment" :section="$section" :href="$sectionUrl($section)" wire:key="material-{{ $section->id }}" />
+                                @endforeach
+                            </div>
+                        </section>
+                    @endif
                     @if($files->isNotEmpty())
                         <a href="{{ $filesUrl }}" wire:navigate class="mt-5 flex min-h-14 items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
                             <x-mobile.dock-icon name="book-3" />
