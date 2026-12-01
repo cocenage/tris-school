@@ -21,7 +21,7 @@ final class PulseController extends Controller
         $snapshot = $pulse->snapshot($request->user(), $now);
         if ($request->boolean('focus') && app()->environment('mobiledev')) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
-            $snapshot['focus']['can_view_team'] = \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
+            $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
             if ($request->filled('planner_date')) {
