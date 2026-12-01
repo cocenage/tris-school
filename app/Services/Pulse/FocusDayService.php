@@ -102,9 +102,10 @@ final class FocusDayService
         if ($scope === 'mine') {
             $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
             $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
-            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection, false);
+            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
         }
 
+        abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
         Gate::forUser($viewer)->authorize('view-employee-calendars');
         $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
             ->orderBy('name')->orderBy('id')->get();
@@ -118,7 +119,7 @@ final class FocusDayService
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
                 ])->all(), 'tasks' => [],
                 'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)]
-                + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection, false);
+                + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection);
         }
 
         $projection = $this->calendar->forEmployees($employees, $start, $end);
@@ -142,10 +143,10 @@ final class FocusDayService
         })->reject(fn ($person) => $person['state'] === 'not_employed')->values()->all();
 
         return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'employees' => $people, 'tasks' => []]
-            + $this->calendarEvents($viewer, $selected, $employees, $projection, true);
+            + $this->calendarEvents($viewer, $selected, $employees, $projection);
     }
 
-    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $team): array
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection): array
     {
         $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
         $start = $selected->startOfMonth()->startOfWeek(1);
@@ -160,7 +161,7 @@ final class FocusDayService
             ->filter(fn (array $event) => in_array($event['type'], $allowed, true)
                 && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
         if (in_array('tasks', $allowed, true)) {
-            $events = $events->merge(app(\\App\\Services\\Calendar\\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
+            $events = $events->merge(app(\App\Services\Calendar\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
         }
         foreach ($events as $event) {
             $row = ['id' => (string) $event['id'], 'title' => $event['title'], 'type' => $event['type'],
