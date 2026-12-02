@@ -25,7 +25,7 @@ it('renders direct monthly history destinations without trusting a cleaner suppl
     ];
     $html = html_entity_decode(Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="10" />', compact('summary')));
     foreach (['control', 'coaching', 'anti'] as $type) {
-        expect($html)->toContain(route('page-checks', ['type' => $type, 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02']));
+        expect($html)->toContain(route('page-checks', ['type' => $type, 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fromProfile' => '10']));
     }
     expect($html)->not->toContain('employeeId=', 'fillerId=', 'wire:navigate');
 
@@ -34,8 +34,8 @@ it('renders direct monthly history destinations without trusting a cleaner suppl
     $this->actingAs($manager);
     $html = html_entity_decode(Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="10" />', compact('summary')));
     expect($html)->toContain(
-        route('page-checks', ['type' => 'control', 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'employeeId' => '10']),
+        route('page-checks', ['type' => 'control', 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'employeeId' => '10', 'fromProfile' => '10']),
         route('page-checks', ['type' => 'coaching', 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'employeeId' => '10']),
-        route('page-checks', ['type' => 'anti', 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fillerId' => '10'])
+        route('page-checks', ['type' => 'anti', 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fillerId' => '10', 'fromProfile' => '10'])
     );
 });
