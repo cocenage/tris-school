@@ -110,12 +110,12 @@ new class extends Component
 <x-slot:header>
     <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
         <a href="{{ $this->sourceControl ? route('page-profile.checks.result', $this->sourceControl) : route('page-checks') }}" aria-label="Назад" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a>
-        <span role="heading" aria-level="1" class="text-[18px] leading-none">Новый коучинг</span>
     </div>
 </x-slot:header>
 
 <div class="h-full overflow-y-auto bg-white px-5 pb-10 pt-5">
     <form wire:submit="save" class="mx-auto max-w-xl space-y-6">
+        <x-mobile.page-header title="Новый коучинг" />
         <p class="text-sm leading-relaxed text-black/55">Запишите коучинг, который вы уже провели с сотрудником.</p>
         @if($source = $this->sourceControl)
             <section class="space-y-2 border-b border-black/10 pb-4">

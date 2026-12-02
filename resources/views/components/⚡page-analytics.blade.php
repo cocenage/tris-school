@@ -108,9 +108,7 @@ new class extends Component
 <x-slot:title>Аналитика · TRIS</x-slot:title>
 
 <x-slot:header>
-    <div class="flex h-[70px] items-center px-5 text-[#213259]">
-        <h1 class="text-xl font-semibold">Аналитика</h1>
-    </div>
+    <span class="hidden" aria-hidden="true"></span>
 </x-slot:header>
 
 <div class="min-h-full bg-[#F3F6F9] px-4 pb-10 pt-6 text-[#192C42] sm:px-6">
@@ -125,6 +123,7 @@ new class extends Component
         ];
     @endphp
     <div class="mx-auto max-w-2xl space-y-4">
+        <x-mobile.page-header title="Аналитика" />
         <nav aria-label="Разделы аналитики" class="flex flex-wrap gap-1 rounded-3xl bg-white p-1.5">
             @foreach($this->tabs() as $section)
                 <a href="{{ route('page-analytics', ['tab' => $section, 'period' => $period]) }}"

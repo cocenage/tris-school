@@ -83,10 +83,11 @@ new class extends Component
 ?>
 
 <x-slot:header>
-    <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]"><a href="{{ route('page-profile') }}" aria-label="Назад" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a><span role="heading" aria-level="1" class="text-[18px] leading-none">История сотрудников</span></div>
+    <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]"><a href="{{ route('page-profile') }}" aria-label="Назад" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a></div>
 </x-slot:header>
 <div class="h-full overflow-y-auto bg-white px-5 pb-10 pt-5">
     <div class="mx-auto max-w-2xl space-y-5">
+        <x-mobile.page-header title="История сотрудников" />
         <input type="search" wire:model.live.debounce.300ms="search" placeholder="Поиск сотрудника или квартиры" aria-label="Поиск сотрудника или квартиры" class="min-h-12 w-full rounded-full border-0 bg-[#E2E2E2] px-5">
         <div class="grid grid-cols-3 gap-2">
             <select wire:model.live="activityPeriod" aria-label="Период активности" class="min-w-0 rounded-full border-0 bg-[#E2E2E2] p-3 text-sm"><option value="all">Всё время</option><option value="30">30 дней</option><option value="7">7 дней</option></select>
