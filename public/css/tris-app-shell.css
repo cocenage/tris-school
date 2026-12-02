@@ -201,7 +201,7 @@
 .tris-app-shell [data-tris-global-search] {
     height: 100%;
     min-height: 0;
-    padding-top: 42px;
+    padding-top: 66px;
     padding-bottom: 12px;
 }
 .tris-app-shell [data-tris-global-search] > div { min-height: 0; }
@@ -274,5 +274,7 @@
 .tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-content {margin-inline:calc(var(--tris-nav-cell,65px) + var(--tris-nav-gap,4px));min-width:0;justify-content:center}
 
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-global-search-scroll{transition:none}}
-.tris-app-shell:has([data-tris-dossier-active]) { --tris-fade-color:#fff; }
-.tris-app-shell:has([data-tris-dossier-active]) > main { background:#fff; }
+
+
+/* Keep the search scroller full bleed, with the original content gutters. */
+.tris-app-shell .tris-global-search-scroll { margin-inline:-20px; padding-inline:20px; }
