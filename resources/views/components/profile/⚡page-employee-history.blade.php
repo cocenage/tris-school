@@ -41,10 +41,11 @@ new class extends Component
 ?>
 
 <x-slot:header>
-    <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]"><a href="{{ route('page-profile.staff-history') }}" aria-label="Назад" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a><span role="heading" aria-level="1" class="text-[18px] leading-none">История сотрудника</span></div>
+    <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]"><a href="{{ route('page-profile.staff-history') }}" aria-label="Назад" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a></div>
 </x-slot:header>
 <div class="h-full overflow-y-auto bg-white px-5 pb-10 pt-5">
     <div class="mx-auto max-w-2xl space-y-5">
+        <x-mobile.page-header title="История сотрудника" />
         <h2 class="text-xl font-semibold">{{ $employee->name }}</h2>
         <div class="flex flex-wrap gap-2">@foreach(['all' => 'Всё', 'control' => 'Контроли', 'coaching' => 'Коучинги'] as $value => $label)<button type="button" wire:click="$set('activityType', '{{ $value }}')" aria-pressed="{{ $activityType === $value ? 'true' : 'false' }}" class="rounded-full px-4 py-2 text-sm {{ $activityType === $value ? 'bg-[#213259] text-white' : 'bg-[#F4F7FB] text-[#213259]' }}">{{ $label }}</button>@endforeach</div>
         <div class="grid grid-cols-2 gap-3"><label class="min-w-0 text-sm">С даты<input type="date" wire:model.live="dateFrom" class="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-black/15 px-2"></label><label class="min-w-0 text-sm">По дату<input type="date" wire:model.live="dateTo" class="mt-1 min-h-11 w-full min-w-0 rounded-xl border border-black/15 px-2"></label></div>
