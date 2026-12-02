@@ -256,28 +256,13 @@ public function resetForm(): void
         };
     @endphp
     <form id="tris-salary-form" wire:submit="submit" class="mx-auto max-w-[640px]">
-        <div class="mb-[26px] flex items-start justify-between gap-2">
-            <x-mobile.page-header title="Вопрос по зарплате" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
-        </div>
-        <div class="space-y-5">
+        <x-mobile.request-form-header type="salary" title="Вопрос по зарплате" description="Выберите тему и расчётный период, затем опишите ситуацию." />
+        <div class="space-y-6">
+            <x-mobile.request-topic :options="['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое']" :selected="$type" />
             <section>
-                <label for="salary-topic" class="mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]">Тема</label>
-                <div class="relative flex min-h-12 items-center rounded-full bg-white">
-                    <select id="salary-topic" wire:model.live="type" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
-                        <option value="" disabled>Выберите тему</option>
-                        @foreach(['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое'] as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
-                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-4 size-[18px] text-[#777777]"/>
-                </div>
-                @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            </section>
-            <section>
-                <label for="salary-period" class="mb-2.5 block text-[13px] font-medium leading-5 text-[#777777]">Расчётный период</label>
-                <div class="relative flex min-h-12 items-center rounded-full bg-white">
-                    <select id="salary-period" wire:model.live="period" class="min-h-12 w-full appearance-none rounded-full border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
+                <label for="salary-period" class="mb-3 block text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A]">Расчётный период</label>
+                <div class="relative flex min-h-14 items-center rounded-[20px] bg-white">
+                    <select id="salary-period" wire:model.live="period" class="min-h-14 w-full appearance-none rounded-[20px] border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
                         <option value="">Выберите период</option>
                         @foreach($this->periodOptions as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
@@ -303,41 +288,7 @@ public function resetForm(): void
     </form>
 
 
-    <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
-        <x-ui.bottom-sheet x-model="sheetOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/success.webp') }}"
-                    alt="success"
-                >
-
-                <h2 class="mt-[28px] text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Ваш вопрос успешно отправлен
-                </h2>
-
-                <p class="pt-[18px] text-[15px] leading-[1.5] text-black/55">
-                    {{ $successMessage }}
-                </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-                        variant="secondary"
-                        href="{{ route('page-profile.applications') }}"
-                    >
-                        К заявкам
-                    </x-ui.button>
-
-                    <x-ui.button
-                        variant="primary"
-                        @click="sheetOpen = false"
-                    >
-                        Понятно
-                    </x-ui.button>
-                </div>
-            </div>
-        </x-ui.bottom-sheet>
-    </div>
+    <x-mobile.request-success :message="$successMessage" />
 
     <x-ui.guide
         guide-key="salary-question-guide-v1"
