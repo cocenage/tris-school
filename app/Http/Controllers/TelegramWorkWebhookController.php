@@ -393,12 +393,12 @@ class TelegramWorkWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
-        $record = $service->decide($actor, (int) $matches[2], $matches[1]);
+        $record = $service->decide($actor, (int) $matches[2], $matches[1], syncTelegram: false);
         $label = $record->status === 'approved' ? 'Доступ одобрен' : 'Отказано';
         $this->answerCallback($callbackQuery, $label);
         try {
             app(TelegramBotService::class)->editMessage($chat, (string) data_get($callbackQuery, 'message.message_id'), [],
-                '<b>Запрос доступа к квартире</b>'."\n".e($record->apartment_name)."\n".e($label),
+                '<b>Запрос доступа к квартире #'.$record->id.'</b>'."\n".e($record->user?->name ?? '—')."\n".e($record->apartment_name)."\n".e($record->comment)."\n".e($label.($record->status === 'approved' ? ($record->expires_at ? ' до '.$record->expires_at->copy()->timezone('Europe/Rome')->format('d.m.Y H:i') : ' бессрочно') : '')),
                 replyMarkup: ['inline_keyboard' => []], forceLegacy: true);
         } catch (\Throwable $exception) {
             report($exception);
