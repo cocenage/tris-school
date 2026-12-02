@@ -27,8 +27,8 @@ new class extends Component {
     #[Url(except: [])]
     public array $categories = [];
 
-    #[Url(except: false)]
-    public bool $onlyAccessible = false;
+    #[Url(except: true)]
+    public bool $onlyAccessible = true;
 
     #[Locked]
     public ?int $requestApartmentId = null;
@@ -59,6 +59,15 @@ new class extends Component {
         app(ApartmentAccessRequests::class)->submit(auth()->user(), $this->requestApartmentId, $reason);
         $this->reset('requestApartmentId', 'reasonType', 'reason');
         $this->dispatch('apartment-request-close');
+        $this->dispatch('toast', type: 'success', title: 'Запрос отправлен', message: 'Решение появится в заявках.', duration: 3500);
+    }
+
+    public function toggleAccessCatalog(): void
+    {
+        abort_unless($this->canRequestAccess(), 403);
+        $this->onlyAccessible = ! $this->onlyAccessible;
+        $this->reset('categories');
+        $this->resetPage();
     }
 
     public function updatedOnlyAccessible(): void
@@ -126,13 +135,13 @@ new class extends Component {
 
     public function resetSheetFilters(): void
     {
-        $this->reset('categories', 'publication', 'onlyAccessible');
+        $this->reset('categories', 'publication');
         $this->resetPage();
     }
 
     public function resetListFilters(): void
     {
-        $this->reset('search', 'tab', 'categories', 'publication', 'onlyAccessible');
+        $this->reset('search', 'tab', 'categories', 'publication');
         $this->resetPage();
     }
 
@@ -166,8 +175,12 @@ new class extends Component {
     public function apartments()
     {
         $query = $this->visibleQuery();
-        if ($this->onlyAccessible || $this->selectedCategories()) {
-            $query->whereIn('apartments.id', $this->accessibleIds());
+        if ($this->canRequestAccess()) {
+            if ($this->onlyAccessible) {
+                $query->whereIn('apartments.id', $this->accessibleIds());
+            } else {
+                $query->whereNotIn('apartments.id', $this->accessibleIds());
+            }
         }
         $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'all';
         if ($tab !== 'all') {
@@ -177,7 +190,7 @@ new class extends Component {
             $query->where('information_status', $this->publication);
         }
 
-        $selected = $this->selectedCategories();
+        $selected = $this->canRequestAccess() && ! $this->onlyAccessible ? [] : $this->selectedCategories();
         $visibleSections = function (Builder $sections): void {
             if (! auth()->user()?->isAdmin()) {
                 $sections->where('is_visible', true);
@@ -221,14 +234,14 @@ new class extends Component {
     $accessible = $this->accessibleIds()->whereIn('apartments.id', $apartments->getCollection()->modelKeys())->pluck('apartments.id')->all();
     $pending = $canRequest ? ApartmentAccessRequest::query()->where('user_id', auth()->id())->where('status', 'pending')->whereIn('apartment_id', $apartments->getCollection()->modelKeys())->pluck('apartment_id')->all() : [];
     $requestApartment = $canRequest && $requestApartmentId ? app(ApartmentAccessRequests::class)->catalog(auth()->user())->find($requestApartmentId) : null;
-    $total = $this->total;
+    $total = $apartments->total();
     $selected = $this->selectedCategories();
     $tabs = $this->tabs();
     $applied = [];
     if (auth()->user()?->isAdmin() && $publication !== 'all' && array_key_exists($publication, $this->publicationOptions())) {
         $applied['publication'] = ['label' => $this->publicationOptions()[$publication], 'action' => "\$set('publication','all')"];
     }
-    if ($onlyAccessible) $applied['access'] = ['label' => 'Только доступные', 'action' => "\$set('onlyAccessible',false)"];
+
     $totalLabel = $total.' '.match(true) {
         $total % 10 === 1 && $total % 100 !== 11 => 'квартира',
         in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'квартиры',
@@ -237,15 +250,13 @@ new class extends Component {
 @endphp
 
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
-    <x-mobile.page-header title="Квартиры" :subtitle="$totalLabel" class="mb-5" />
-    @if(ApartmentAccessRequests::available() && app(ApartmentAccessRequests::class)->canReview(auth()->user()))
-        <a href="{{ route('apartment-access.review') }}" wire:navigate class="mb-4 flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-semibold">
-            Запросы доступа <x-heroicon-o-chevron-right class="size-4 text-[#999999]" />
-        </a>
+    <x-mobile.page-header :title="$canRequest && !$onlyAccessible ? 'Запрос доступа' : 'Квартиры'" :subtitle="$totalLabel" class="mb-5" />
+    @if($canRequest && !$onlyAccessible)
+        <p class="mb-4 text-[14px] leading-5 text-[#777777]">Найдите квартиру и укажите причину. Информация об объекте откроется после одобрения.</p>
     @endif
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск квартир" />
-        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected) + (auth()->user()?->isAdmin() && $publication !== 'all' ? 1 : 0) + ($onlyAccessible ? 1 : 0)" label="Фильтры квартир" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected) + (auth()->user()?->isAdmin() && $publication !== 'all' ? 1 : 0)" label="Фильтры квартир" />
     </div>
 
     @if(count($tabs) > 1)
@@ -294,32 +305,37 @@ new class extends Component {
                 @if($allowed)</a>@else</button>@endif
             </div>
         @empty
-            <x-mobile.empty-state :title="$total === 0 ? 'Пока нет доступных квартир' : 'Ничего не найдено'" :description="$total === 0 ? 'Обратитесь к руководителю, если вам нужен доступ к квартире.' : 'Попробуйте другой запрос или измените фильтры.'">
-                @if($total > 0)
+            <x-mobile.empty-state title="Ничего не найдено" :description="$canRequest && $onlyAccessible ? 'Если вам нужна другая квартира, нажмите «Запросить доступ».' : 'Попробуйте другой запрос или измените фильтры.'">
+                @if($search !== '' || $tab !== 'all' || $selected || $publication !== 'all')
                     <button type="button" wire:click="resetListFilters" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
                 @endif
             </x-mobile.empty-state>
         @endforelse
     </div>
 
+    @if($canRequest)
+        <x-mobile.page-action-bar class="tris-request-actions">
+            <button type="button" wire:click="toggleAccessCatalog" class="tris-action-primary">{{ $onlyAccessible ? 'Запросить доступ' : 'Мои квартиры' }}</button>
+        </x-mobile.page-action-bar>
+    @endif
+
     @if($apartments->hasPages())
         <div class="mt-5"><x-mobile.pagination :paginator="$apartments" /></div>
     @endif
 
     <x-mobile.bottom-sheet title="Фильтры" ref="apartmentFilters" wire:ignore.self>
-        @if($canRequest)
-            <label class="mb-4 flex items-center gap-3 text-[14px] font-medium">
-                <input type="checkbox" wire:model.live="onlyAccessible" class="rounded border-[#CCCCCC]"> Только доступные
-            </label>
-        @endif
         @if(auth()->user()?->isAdmin())
             <div class="mb-4">
                 <p class="mb-2 text-[13px] font-medium text-[#777777]">Статус публикации</p>
                 <x-mobile.segmented-tabs :options="$this->publicationOptions()" :selected="$publication" model="publication" label="Статус публикации" />
             </div>
         @endif
-        <p class="mb-2 text-[13px] font-medium text-[#777777]">Инструкции</p>
-        <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$selected" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+        @if(!$canRequest || $onlyAccessible)
+            <p class="mb-2 text-[13px] font-medium text-[#777777]">Инструкции</p>
+            <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$selected" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+        @else
+            <p class="text-[14px] text-[#777777]">Выберите район в списке квартир.</p>
+        @endif
     </x-mobile.bottom-sheet>
     @if($canRequest)
         <x-mobile.bottom-sheet title="Запросить доступ" ref="apartmentAccess" wire:ignore.self
