@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name=".FocusReceiver" android:exported="false" android:label="@string/tris_widget_focus">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_widget_focus" />
+        </receiver>
+        <receiver android:name=".PlannerReceiver" android:exported="false" android:label="@string/tris_widget_planner">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_widget_planner" />
+        </receiver>
+        <receiver android:name=".CombinedReceiver" android:exported="false" android:label="@string/tris_widget_combined">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_widget_combined" />
+        </receiver>
+    </application>
+</manifest>
