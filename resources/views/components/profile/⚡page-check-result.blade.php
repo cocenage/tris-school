@@ -153,12 +153,6 @@ new class extends Component {
         'red' => 'text-[#C53B32]',
         default => 'text-[#777777]',
     };
-    $dotColor = match ($tone) {
-        'green' => 'bg-[#1F7A45]',
-        'yellow' => 'bg-[#D8A038]',
-        'red' => 'bg-[#C53B32]',
-        default => 'bg-[#999999]',
-    };
 
     $apartmentName = $record->apartment?->name ?? 'Квартира не указана';
     $resume = trim((string) ($record->comment ?? ''));
@@ -174,33 +168,10 @@ new class extends Component {
 
 <div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#171717]', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-white' => $resultBackground === 'neutral'])>
     <div class="mx-auto max-w-2xl space-y-6">
-        <x-mobile.page-header title="Контроль" :subtitle="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')" />
-
-        <section class="space-y-3">
-            <div class="flex items-start gap-3">
-                <x-controls.history-icon type="control" class="mt-0.5 size-7" />
-                <div class="min-w-0">
-                    <h2 class="break-words text-[22px] font-semibold leading-7 tracking-[-0.025em] text-[#2A1F1A]">{{ $manager ? ($record->cleaner?->name ?? 'Сотрудник не указан') : $apartmentName }}</h2>
-                    @if($manager)<p class="mt-1 break-words text-[14px] leading-5 text-[#777777]">{{ $apartmentName }}</p>@endif
-                </div>
-            </div>
-            <div class="flex items-baseline justify-between gap-3 border-b border-dashed border-[#DADADA] pb-3">
-                <p class="min-w-0 break-words text-[14px] leading-5 text-[#777777]">{{ $record->supervisor?->name ?? 'Супервайзер не указан' }}</p>
-                <span class="inline-flex shrink-0 items-center gap-1.5 text-[14px] font-medium {{ $resultColor }}">
-                    <span class="size-2 rounded-full {{ $dotColor }}" aria-hidden="true"></span>{{ $resultText }}
-                </span>
-            </div>
-        </section>
-
-        @foreach(['Досье сотрудника' => $record->cleaner, 'Досье супервайзера' => $record->supervisor] as $label => $person)
-            @if(\App\Services\EmployeeDossier::canView(auth()->user(), $person))
-                <a href="{{ route('page-users.show', ['employee' => $person->id, 'tab' => 'dossier']) }}" wire:navigate class="flex min-h-11 items-center gap-3 border-b border-[#DADADA] pb-2 text-[14px] font-medium">
-                    <x-heroicon-o-identification class="size-6 shrink-0"/>
-                    <span class="min-w-0 flex-1">{{ $label }}<span class="block break-words text-[12px] font-normal text-[#777777]">{{ $person->name }}</span></span>
-                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]"/>
-                </a>
-            @endif
-        @endforeach
+        <x-controls.detail-header type="control" title="Контроль"
+            :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
+            :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor"
+            :result="$resultText" :result-color="$resultColor" />
 
         <x-controls.detail-section title="Резюме">
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
@@ -210,7 +181,7 @@ new class extends Component {
             <x-controls.detail-section title="Ошибки">
                 <div class="space-y-5">
                     @foreach($errorsByRoom as $roomErrors)
-                        <section class="space-y-3 border-b border-dashed border-[#DADADA] pb-5 last:border-0 last:pb-0">
+                        <section class="space-y-3 border-b border-black/10 pb-5 last:border-0 last:pb-0">
                             <h3 class="text-[14px] font-medium text-[#777777]">{{ $roomErrors->first()['room_title'] ?? 'Комната' }}</h3>
                             @foreach($roomErrors as $error)
                                 @php
@@ -218,11 +189,11 @@ new class extends Component {
                                     $item = $mediaByQuestion->get($key);
                                     $corrective = is_array($error['corrective'] ?? null) ? $error['corrective'] : [];
                                 @endphp
-                                <div class="space-y-2.5 {{ $loop->first ? '' : 'border-t border-[#E5E5E5] pt-4' }}">
+                                <div class="space-y-2.5 {{ $loop->first ? '' : 'pt-3' }}">
                                     <div>
                                         <p class="break-words text-[15px] font-semibold leading-5">{{ $error['question'] ?? 'Вопрос' }}</p>
                                         @if(filled($error['selected_label'] ?? null) && $error['selected_label'] !== '—')
-                                            <p class="mt-1 break-words text-[14px] leading-5 text-[#555555]">{{ $error['selected_label'] }}</p>
+                                            <p class="mt-1 break-words text-[14px] leading-5 {{ $resultColor }}">{{ $error['selected_label'] }}</p>
                                         @endif
                                         @if(!empty($error['is_critical']))
                                             <p class="mt-1 text-[12px] font-medium {{ $manager ? 'text-[#C53B32]' : 'text-[#9C5B12]' }}">Критическая ошибка</p>
@@ -260,9 +231,8 @@ new class extends Component {
             </a>
         @endif
 
-        <details class="group border-t border-[#DDDDDD]">
-            <summary class="tris-mobile-press flex min-h-14 cursor-pointer list-none items-center gap-3 py-3 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-                <x-controls.history-icon type="control" />
+        <details class="group border-t border-black/10">
+            <summary class="tris-mobile-press flex min-h-14 cursor-pointer list-none items-center gap-3 py-3 text-[20px] font-semibold leading-6 tracking-[-0.025em] text-[#2A1F1A] [&::-webkit-details-marker]:hidden">
                 <span class="flex-1">Все ответы</span>
                 <x-heroicon-o-chevron-down class="size-4 shrink-0 text-[#777777] transition-transform group-open:rotate-180" />
             </summary>
@@ -275,8 +245,8 @@ new class extends Component {
             @endif
             @forelse($schema as $roomIndex => $room)
                 @continue(!is_array($room))
-                <section class="space-y-3 border-t border-dashed border-[#DADADA] py-4">
-                    <h3 class="text-[16px] font-semibold">{{ $room['title'] ?? 'Комната' }}</h3>
+                <section class="space-y-4 border-t border-black/10 py-4">
+                    <h3 class="text-[14px] font-medium text-[#777777]">{{ $room['title'] ?? 'Комната' }}</h3>
                     @foreach((array) ($room['items'] ?? []) as $questionIndex => $question)
                         @continue(!is_array($question))
                         @php
@@ -290,10 +260,10 @@ new class extends Component {
                         @endphp
                         <div class="space-y-1.5">
                             <div class="flex items-start gap-2">
-                                <p class="min-w-0 flex-1 break-words text-[14px] leading-5">{{ $question['question'] ?? 'Вопрос' }}</p>
+                                <p class="min-w-0 flex-1 break-words text-[15px] font-semibold leading-5">{{ $question['question'] ?? 'Вопрос' }}</p>
                                 @if($finding)<x-heroicon-o-exclamation-circle class="size-4 shrink-0 text-[#B76A16]" />@endif
                             </div>
-                            <p class="break-words text-[13px] leading-5 text-[#777777]">{{ $answerLabel }}</p>
+                            <p class="break-words text-[14px] leading-5 {{ $finding ? $resultColor : 'text-[#777777]' }}">{{ $answerLabel }}</p>
                             @if($manager && $finding)<p class="text-xs text-[#777777]">Штраф: {{ (int) ($finding['penalty_points'] ?? 0) }}</p>@endif
                             @if(filled($corrective['action'] ?? null))<p class="whitespace-pre-wrap break-words text-[13px] text-[#555555]">{{ $corrective['action'] }}</p>@endif
                             @if(($corrective['repeats'] ?? null) !== null)<p class="text-xs text-[#777777]">Ошибка повторяется: {{ $corrective['repeats'] ? 'да' : 'нет' }}</p>@endif

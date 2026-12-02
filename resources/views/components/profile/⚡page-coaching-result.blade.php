@@ -44,27 +44,22 @@ new class extends Component
     @endif
 </x-slot:header>
 
-<div class="min-h-full bg-[#F5F5F5] px-5 pb-28 pt-[42px] text-[#171717]">
+<div data-result-background="neutral" class="tris-check-result min-h-full bg-white px-5 pb-8 pt-[42px] text-[#171717]">
     <div class="mx-auto max-w-2xl space-y-6">
-        <x-mobile.page-header title="Коучинг" />
-        <x-controls.detail-summary type="coaching" :employee="$coaching->cleaner?->name" :apartment="$coaching->apartment?->name"
-            :author="$coaching->supervisor?->name" :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
-            :fields="$coaching->control ? ['Связанный контроль' => ($coaching->control->name ?: 'Контроль #'.$coaching->control->id)] : []" />
-        @foreach(['Досье сотрудника' => $coaching->cleaner, 'Досье супервайзера' => $coaching->supervisor] as $label => $person)
-            @if(\App\Services\EmployeeDossier::canView(auth()->user(), $person))
-                <a href="{{ route('page-users.show', ['employee' => $person->id, 'tab' => 'dossier']) }}" wire:navigate class="flex min-h-11 items-center gap-3 border-b border-[#DADADA] pb-2 text-[14px] font-medium">
-                    <x-heroicon-o-identification class="size-6 shrink-0"/>
-                    <span class="min-w-0 flex-1">{{ $label }}<span class="block break-words text-[12px] font-normal text-[#777777]">{{ $person->name }}</span></span>
-                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]"/>
-                </a>
-            @endif
-        @endforeach
+        <x-controls.detail-header type="coaching" title="Коучинг"
+            :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
+            :employee="$coaching->cleaner" :apartment="$coaching->apartment?->name" :author="$coaching->supervisor" />
 
         <x-controls.detail-section title="Что разобрали">
-            <p class="rounded-[24px] bg-white p-4 whitespace-pre-wrap break-words text-[14px] leading-6">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
+            <p class="whitespace-pre-wrap break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
+        @if($coaching->control)
+            <x-controls.detail-section title="Связанный контроль">
+                <p class="break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->control->name ?: 'Контроль #'.$coaching->control->id }}</p>
+            </x-controls.detail-section>
+        @endif
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-card-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-press flex items-center justify-between border-t border-black/10 py-3 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
     @if(app()->environment('mobiledev'))
