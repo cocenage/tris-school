@@ -44,6 +44,7 @@ class UserForm
                                 'admin' => 'Администратор',
                             ])
                             ->required()
+                            ->live()
                             ->native(false),
 
                         Toggle::make('is_active')
@@ -143,6 +144,21 @@ CheckboxList::make('weekend_days')
     ->helperText('Меняйте график на вкладке «История графика» — изменения сохраняются с датой вступления в силу.'),
 
         ])
+                    ->columns(2),
+
+                Section::make('Отдел качества')
+                    ->description('Рабочий профиль, который видят клинеры. Контакты заполняются отдельно от личной анкеты.')
+                    ->visible(fn (Get $get): bool => $get('role') === 'supervisor' && \Illuminate\Support\Facades\Schema::hasColumn('users', 'quality_visible'))
+                    ->schema([
+                        Toggle::make('quality_visible')->label('Показывать в отделе качества')->default(true),
+                        TextInput::make('quality_sort')->label('Порядок отображения')->integer()->minValue(0)->maxValue(100000)->default(0)->required(),
+                        TextInput::make('quality_name')->label('Отображаемое имя')->maxLength(100)->helperText('Если пусто, используется имя профиля.'),
+                        TextInput::make('quality_specialization')->label('Специализация')->maxLength(160),
+                        Textarea::make('quality_duties')->label('Направления работы')->rows(4)->maxLength(1600)->helperText('Каждое направление с новой строки. До 12 пунктов.')->columnSpanFull(),
+                        Textarea::make('quality_bio')->label('Описание сотрудника')->rows(4)->maxLength(1600)->columnSpanFull(),
+                        TextInput::make('quality_phone')->label('Рабочий телефон')->tel()->maxLength(40)->regex('/^\+?[0-9\s().-]{6,40}$/D'),
+                        TextInput::make('quality_telegram')->label('Рабочий Telegram')->maxLength(64)->regex('/^@?[a-zA-Z][a-zA-Z0-9_]{4,31}$/D'),
+                    ])
                     ->columns(2),
 
                 Section::make('Telegram')
