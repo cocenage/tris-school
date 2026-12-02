@@ -235,7 +235,7 @@ new class extends Component {
     $pending = $canRequest ? ApartmentAccessRequest::query()->where('user_id', auth()->id())->where('status', 'pending')->whereIn('apartment_id', $apartments->getCollection()->modelKeys())->pluck('apartment_id')->all() : [];
     $requestApartment = $canRequest && $requestApartmentId ? app(ApartmentAccessRequests::class)->catalog(auth()->user())->find($requestApartmentId) : null;
     $total = $apartments->total();
-    $selected = $this->selectedCategories();
+    $selected = $canRequest && !$onlyAccessible ? [] : $this->selectedCategories();
     $tabs = $this->tabs();
     $applied = [];
     if (auth()->user()?->isAdmin() && $publication !== 'all' && array_key_exists($publication, $this->publicationOptions())) {
@@ -267,8 +267,10 @@ new class extends Component {
 
     <div wire:key="apartments-tab-{{ $tab }}" @class(['tris-mobile-tab-panel space-y-[12px]', 'mt-[26px]' => count($tabs) === 1]) aria-live="polite">
         @forelse($apartments as $apartment)
-            @php($allowed = in_array($apartment->id, $accessible))
-            @php($waiting = in_array($apartment->id, $pending))
+            @php
+                $allowed = in_array($apartment->id, $accessible);
+                $waiting = in_array($apartment->id, $pending);
+            @endphp
             <div wire:key="apartment-{{ $apartment->id }}">
                 @if($allowed)
                     <a href="{{ route('page-apartments.show', $apartment) }}" wire:navigate class="tris-mobile-card-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
