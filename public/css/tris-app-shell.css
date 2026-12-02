@@ -298,7 +298,7 @@
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-content>.tris-action-back {width:var(--tris-nav-cell);min-width:var(--tris-nav-cell)}
 @media(max-width:360px){.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary {font-size:13px;padding-inline:10px}}
 
-/* Feedback composer: the standard blue action belongs at the right edge. */
-.tris-app-shell .tris-feedback-actions .tris-page-actions-content {flex:1;justify-content:flex-end;margin-left:auto}
-.tris-app-shell .tris-feedback-actions .tris-action-primary {background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;min-width:112px;padding-inline:20px}
-.tris-app-shell .tris-feedback-actions .tris-action-primary:disabled {background:#E4E4E4;color:#777}
+/* Request composers: the standard blue action belongs at the right edge. */
+.tris-app-shell .tris-composer-actions .tris-page-actions-content {flex:1;justify-content:flex-end;margin-left:auto}
+.tris-app-shell .tris-composer-actions .tris-action-primary {background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;min-width:112px;padding-inline:20px}
+.tris-app-shell .tris-composer-actions .tris-action-primary:disabled {background:#E4E4E4;color:#777}
