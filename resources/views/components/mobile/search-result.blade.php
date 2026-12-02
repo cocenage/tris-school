@@ -20,7 +20,7 @@
         <div class="h-[66px] w-[50px] shrink-0 overflow-hidden rounded-[8px] border border-[#EEEEEE]">
             <x-knowledge.document-preview :instruction="$item['instruction']" :compact="true"/>
         </div>
-    @elseif($group === 'users')
+    @elseif(in_array($group, ['users', 'quality'], true))
         <span class="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E4E4E4] text-[14px] font-semibold text-[#777777]">
             <span aria-hidden="true">{{ $initials ?: '—' }}</span>
             @if(filled($item['image'] ?? null))
