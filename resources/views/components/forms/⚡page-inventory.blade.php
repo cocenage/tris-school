@@ -498,27 +498,21 @@ new class extends Component
     <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
         @php
             $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
-            $total = $catalogPage->total();
-            $countLabel = $total.' '.match(true) {
-                $total % 10 === 1 && $total % 100 !== 11 => 'товар',
-                in_array($total % 10,[2,3,4]) && !in_array($total % 100,[12,13,14]) => 'товара',
-                default => 'товаров',
-            };
         @endphp
-        <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-2" />
-        <p class="mb-5 text-[14px] leading-[21px] text-[#777777]">Выберите нужные товары и добавьте их в корзину.</p>
-        <div class="flex items-center gap-2.5" data-guide-target="inventory-search">
+        <x-mobile.page-header title="Инвентарь" class="mb-5" />
+        <div data-guide-target="inventory-search">
             <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
-            <x-mobile.filter-button data-sheet-open="tris-sheet-inventoryFilters"
-                aria-expanded="false" aria-controls="tris-sheet-inventoryFilters" aria-haspopup="dialog"
-                :count="$sort === 'default' ? 0 : 1" label="Сортировка" />
         </div>
-        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" :scrollable="true" class="mt-[15px] mb-[26px]" />
-        @php
-            $sortLabels = ['name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А'];
-            $appliedSort = isset($sortLabels[$sort]) ? ['sort' => ['label' => $sortLabels[$sort], 'action' => "\$set('sort','default')"]] : [];
-        @endphp
-        <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
+        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" :scrollable="true" class="mt-[15px]" />
+        <div class="mt-4 mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <span class="text-[13px] text-[#777777]">Сортировка</span>
+            <div role="group" aria-label="Сортировка" class="flex items-center gap-1">
+                @foreach(['default' => 'Обычная', 'name' => 'А–Я', 'name_desc' => 'Я–А'] as $value => $label)
+                    <button type="button" wire:click="$set('sort', @js($value))" aria-pressed="{{ $sort === $value ? 'true' : 'false' }}"
+                        @class(['tris-mobile-press min-h-9 rounded-full px-3 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $sort === $value, 'bg-white text-[#777777]' => $sort !== $value])>{{ $label }}</button>
+                @endforeach
+            </div>
+        </div>
 
         <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
             @forelse($catalogPage as $product)
@@ -609,13 +603,13 @@ new class extends Component
                 <p class="rounded-[24px] bg-white p-6 text-center text-sm text-[#777777]">Корзина пока пуста</p>
             @endforelse
         </div>
-        <button type="button" @click="move('catalog')" class="tris-mobile-press mt-4 flex items-center gap-2 text-[15px] font-medium"><x-heroicon-o-plus class="size-4"/> Добавить ещё</button>
+
         @error('form')<p role="alert" class="mt-4 text-sm text-[#C53B32]">{{ $message }}</p>@enderror
     </section>
 
     <x-mobile.page-action-bar class="tris-inventory-actions">
-        <button type="button" @click="back()" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
-        <button x-show="screen === 'catalog'" type="button" @click="move('cart')" class="tris-action-primary" data-guide-target="inventory-submit">
+        <button type="button" @click="back()" class="tris-action-back tris-inventory-back" :disabled="busy" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
+        <button x-show="screen === 'catalog'" type="button" @click="move('cart')" :disabled="busy" class="tris-action-primary" data-guide-target="inventory-submit">
             <x-heroicon-o-shopping-bag class="size-5"/> Корзина · {{ $this->totalSelectedLines }}
         </button>
         <button x-cloak x-show="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
@@ -627,14 +621,7 @@ new class extends Component
         </button>
     </x-mobile.page-action-bar>
 
-    <x-mobile.bottom-sheet title="Фильтры" ref="inventoryFilters" compact-typography wire:ignore.self>
-        <div class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Сортировка</div>
-        <x-mobile.segmented-tabs :options="['default' => 'По умолчанию', 'name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А']"
-            :selected="$sort" model="sort" label="Порядок товаров" />
-        <x-slot:footer>
-            <button type="button" data-sheet-close class="tris-mobile-press h-11 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
-        </x-slot:footer>
-    </x-mobile.bottom-sheet>
+
 
 
     <x-mobile.request-success :message="$successMessage" />
