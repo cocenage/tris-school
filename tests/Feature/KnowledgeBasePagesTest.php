@@ -16,6 +16,8 @@ beforeEach(function (): void {
     foreach ([
         '2026_04_27_033156_create_instruction_categories_table.php',
         '2026_04_27_033240_create_instructions_table.php',
+        '2026_04_27_095010_create_tags_table.php',
+        '2026_04_27_095014_create_taggables_table.php',
         '2026_05_21_104841_add_telegram_keywords_to_instructions_table.php',
         '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
         '2026_12_02_120000_extend_instruction_knowledge_foundation.php',
@@ -125,4 +127,47 @@ it('discovers one existing article in multiple categories without changing its i
     $this->get(route('page-home.instructions.category', 'textile'))->assertOk()
         ->assertDontSee('Очистка духовки');
     $this->get(route('page-home.instructions.single', 'oven'))->assertNotFound();
+});
+
+
+it('links published articles across categories by shared tags without exposing hidden records', function (): void {
+    $tag = \App\Models\Tag::create(['name' => 'инвентарь', 'slug' => 'inventory']);
+    $other = InstructionCategory::create(['title' => 'Другой раздел', 'slug' => 'other']);
+    $related = Instruction::create([
+        'title' => 'Связанная инструкция',
+        'slug' => 'related',
+        'status' => 'published',
+        'is_public' => true,
+        'instruction_category_id' => $other->id,
+    ]);
+    $hidden = Instruction::where('slug', 'hidden-draft')->firstOrFail();
+    $unrelated = Instruction::create([
+        'title' => 'Несвязанная инструкция',
+        'slug' => 'unrelated',
+        'status' => 'published',
+        'is_public' => true,
+    ]);
+    foreach ([$this->article, $related, $hidden] as $article) {
+        $article->tags()->attach($tag->id);
+    }
+
+    $this->get(route('page-home.instructions.single', 'oven'))->assertOk()
+        ->assertSee('#инвентарь')
+        ->assertSee('Связанные материалы')
+        ->assertSee('Связанная инструкция')
+        ->assertDontSee('Скрытый черновик')
+        ->assertDontSee('Несвязанная инструкция');
+    $this->get(route('page-home.instructions', ['tag' => 'inventory']))->assertOk()
+        ->assertSee('Очистка духовки')
+        ->assertSee('Связанная инструкция')
+        ->assertDontSee('Скрытый черновик')
+        ->assertDontSee('Несвязанная инструкция');
+    $this->get(route('page-home.instructions', ['q' => 'инвентарь']))->assertOk()
+        ->assertSee('Очистка духовки');
+
+    $other->update(['is_active' => false]);
+    $this->get(route('page-home.instructions.single', 'oven'))->assertOk()
+        ->assertDontSee('Связанная инструкция');
+    $this->get(route('page-home.instructions', ['tag' => 'inventory']))->assertOk()
+        ->assertDontSee('Связанная инструкция');
 });

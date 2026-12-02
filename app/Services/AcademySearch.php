@@ -124,6 +124,9 @@ final class AcademySearch
                     $score += $weight;
                 }
             }
+            if ($article->relationLoaded('tags') && $article->tags->contains(fn ($tag) => $matches($needle, $tag->name))) {
+                $score += 5;
+            }
             foreach ($article->blocks ?? [] as $block) {
                 $texts = collect($block['data'] ?? [])->flatten()->filter(fn ($value) => is_string($value));
                 if ($texts->contains(fn ($value) => $matches($needle, $value))) {

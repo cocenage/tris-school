@@ -1,4 +1,4 @@
-@props(['instruction'])
+@props(['instruction', 'tags' => [], 'relatedInstructions' => []])
 @php
     $resolveImageUrl = function ($image) {
         if (is_array($image)) {
@@ -142,6 +142,13 @@
                 <p class="article-lead">
                     {{ $instruction->short_description }}
                 </p>
+            @endif
+            @if (count($tags))
+                <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1" aria-label="Теги записи">
+                    @foreach ($tags as $tag)
+                        <a wire:navigate href="{{ route('page-home.instructions', ['tag' => $tag->slug]) }}" class="text-[14px] font-medium leading-6 text-[#777777] hover:text-[#2A1F1A]">#{{ $tag->name }}</a>
+                    @endforeach
+                </div>
             @endif
             @if ($instruction->updated_at)
                 <div class="article-date">Обновлено {{ $instruction->updated_at->locale('ru')->translatedFormat('j F Y') }}</div>
@@ -356,6 +363,24 @@
                 <p>Контент появится после заполнения в админке.</p>
             @endforelse
         </div>
+        @if (count($relatedInstructions))
+            <section class="mt-10 border-t border-[#EAEAEA] pt-5 pb-3" aria-label="Связанные материалы">
+                <h2 class="mb-2 text-[20px] font-semibold">Связанные материалы</h2>
+                <div class="divide-y divide-[#EAEAEA]">
+                    @foreach ($relatedInstructions as $related)
+                        <a wire:navigate href="{{ route('page-home.instructions.single', $related->slug) }}" class="tris-mobile-press flex items-center gap-3 py-3.5 text-[#2A1F1A]">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[15px] font-medium leading-6">{{ $related->title }}</p>
+                                @if ($related->category)
+                                    <p class="text-[13px] text-[#777777]">{{ $related->category->title }}</p>
+                                @endif
+                            </div>
+                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
         <x-mobile.media-viewer label="Фотографии инструкции" :download="false" />
     </article>
     <x-mobile.bottom-sheet title="Содержание" ref="articleContents" :compact-typography="true" x-ref="contentsSheet" data-article-sheet data-sheet-native-scroll data-article-toc x-bind:data-heading-count="toc.length">

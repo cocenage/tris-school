@@ -22,6 +22,9 @@ beforeEach(function (): void {
         $table->timestamps();
     });
 
+    (require database_path('migrations/2026_04_27_095010_create_tags_table.php'))->up();
+    (require database_path('migrations/2026_04_27_095014_create_taggables_table.php'))->up();
+
     $this->actingAs(new User(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]));
     $this->withoutVite();
 });

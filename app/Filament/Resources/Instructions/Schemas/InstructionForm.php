@@ -59,6 +59,33 @@ class InstructionForm
                                         ->helperText('Дополнительные поисковые слова для базы знаний и Telegram. Нажмите Enter, чтобы добавить.')
                                         ->columnSpanFull(),
 
+                                    Select::make('tags')
+                                        ->label('Теги знаний')
+                                        ->multiple()
+                                        ->relationship('tags', 'name')
+                                        ->searchable()
+                                        ->preload()
+                                        ->createOptionForm([
+                                            TextInput::make('name')
+                                                ->label('Название тега (без #)')
+                                                ->required()
+                                                ->maxLength(80)
+                                                ->unique(table: \App\Models\Tag::class, column: 'name'),
+                                        ])
+                                        ->createOptionUsing(function (array $data): int {
+                                            $name = Str::lower(trim(ltrim(trim($data['name']), '#')));
+                                            $slug = Str::slug($name);
+                                            if ($slug === '') {
+                                                throw \Illuminate\Validation\ValidationException::withMessages([
+                                                    'name' => 'Укажите название буквами или цифрами.',
+                                                ]);
+                                            }
+
+                                            return \App\Models\Tag::firstOrCreate(['slug' => $slug], ['name' => $name])->getKey();
+                                        })
+                                        ->helperText('Используйте существующие теги. Они связывают материалы независимо от категории.')
+                                        ->columnSpanFull(),
+
                                     Textarea::make('short_description')
                                         ->label('Краткое описание')
                                         ->rows(3)
