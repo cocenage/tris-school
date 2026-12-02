@@ -2,10 +2,10 @@
     $data = $this->dossier;
 @endphp
 
-<div class="space-y-7 bg-white text-[#171717]">
+<div class="space-y-3 text-[#171717]">
     @if($dossierKind !== '')
-        <form wire:submit="saveDossierEntry" class="space-y-3 border-b border-[#EEEEEE] pb-5">
-            <h2 class="text-[20px] font-semibold leading-7 tracking-[-0.035em] text-[#2A1F1A]">{{ match($dossierKind) { 'portrait' => 'Профессиональный портрет', 'attention' => 'Новая точка внимания', default => 'Новая запись' } }}</h2>
+        <form wire:submit="saveDossierEntry" class="space-y-3 rounded-[24px] bg-white p-4">
+            <h2 class="text-[16px] font-semibold leading-[22px] tracking-[-0.02em] text-[#2A1F1A]">{{ match($dossierKind) { 'portrait' => 'Профессиональный портрет', 'attention' => 'Новая точка внимания', default => 'Новая запись' } }}</h2>
             @if($dossierKind === 'note')
                 <label class="block text-[13px] text-[#777777]">Тип записи
                     <select wire:model="dossierNoteType" class="mt-1 min-h-11 w-full rounded-[20px] border-0 bg-[#F5F5F5] px-3 text-[#171717]">
@@ -37,7 +37,7 @@
         </form>
     @endif
 
-    <section class="space-y-2 border-b border-[#EEEEEE] pb-5">
+    <section class="space-y-3 rounded-[24px] bg-white p-4">
         <div class="flex items-center justify-between gap-2">
             <h2 class="text-[20px] font-semibold leading-7 tracking-[-0.035em] text-[#2A1F1A]">Профессиональный портрет</h2>
             <button type="button" wire:click="startDossierEntry('portrait')" class="grid size-11 shrink-0 place-items-center text-[#777777]" aria-label="Редактировать портрет">
@@ -52,7 +52,7 @@
         @endif
     </section>
 
-    <section class="space-y-2 border-b border-[#EEEEEE] pb-5">
+    <section class="space-y-3 rounded-[24px] bg-white p-4">
         <div class="flex items-center gap-2">
             <h2 class="flex-1 text-[20px] font-semibold leading-7 tracking-[-0.035em] text-[#2A1F1A]">Точки внимания</h2>
             <span class="text-[13px] text-[#777777]">{{ $data['attention']->count() }} активных</span>
@@ -74,7 +74,7 @@
         @endforelse
     </section>
 
-    <section class="space-y-4">
+    <section class="space-y-4 rounded-[24px] bg-white p-4">
         <div class="flex items-center justify-between gap-3">
             <h2 class="text-[20px] font-semibold leading-7 tracking-[-0.035em] text-[#2A1F1A]">История работы</h2>
             <button type="button" wire:click="startDossierEntry('note')" aria-label="Добавить запись" class="flex min-h-11 items-center gap-1 text-[14px] font-medium">
