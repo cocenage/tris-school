@@ -5,9 +5,13 @@ use App\Services\StaffDirectory;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component
 {
+    use WithPagination;
+
     #[Url(except: '')]
     public string $search = '';
 
@@ -19,6 +23,13 @@ new class extends Component
 
     #[Url(except: 'all')]
     public string $workToday = 'all';
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'tab', 'categories', 'workToday'], true)) {
+            $this->resetPage();
+        }
+    }
 
     public function boot(): void
     {
@@ -45,11 +56,13 @@ new class extends Component
     public function resetWorkToday(): void
     {
         $this->reset('workToday');
+        $this->resetPage();
     }
 
     public function resetDirectoryFilters(): void
     {
         $this->reset('categories', 'workToday');
+        $this->resetPage();
     }
 
     public function categoryLabels(): array
@@ -72,16 +85,19 @@ new class extends Component
         if (count($this->categories) === count($options)) {
             $this->categories = [];
         }
+        $this->resetPage();
     }
 
     public function resetCategories(): void
     {
         $this->reset('categories');
+        $this->resetPage();
     }
 
     public function resetListFilters(): void
     {
         $this->reset('search', 'tab', 'categories', 'workToday');
+        $this->resetPage();
     }
 
     public function tabs(): array
@@ -133,6 +149,7 @@ new class extends Component
 @php
     $employees = $this->employees;
     $visible = $this->visible;
+    $employeePage = CollectionPagination::make($visible, $this->getPage(), 20);
     $cities = $this->categoryLabels();
     $selectedCities = array_values(array_intersect(array_keys($cities), $categories));
     $statuses = $this->todayStatuses;
@@ -159,7 +176,7 @@ new class extends Component
     <x-mobile.applied-filters :items="$workFilter" :options="$cities" :selected="$selectedCities" reset-action="resetDirectoryFilters" class="-mt-3 mb-4" />
 
     <div wire:key="users-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
-        @forelse($visible as $employee)
+        @forelse($employeePage as $employee)
             @php
                 $city = StaffDirectory::city($employee);
                 $status = $statuses->get($employee->id, 'unknown');
@@ -182,6 +199,8 @@ new class extends Component
             </x-mobile.empty-state>
         @endforelse
     </div>
+
+    <x-mobile.pagination :paginator="$employeePage" class="mt-5" />
 
     <x-mobile.bottom-sheet title="Фильтры" ref="userFilters" compact-typography wire:ignore.self>
         <x-slot:actions>

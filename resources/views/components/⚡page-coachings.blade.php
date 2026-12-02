@@ -86,6 +86,6 @@ new class extends Component
         @empty
             <p class="py-10 text-center text-black/50">Пока нет коучингов</p>
         @endforelse
-        {{ $records->links() }}
+        <x-mobile.pagination :paginator="$records" />
     </div>
 </div>

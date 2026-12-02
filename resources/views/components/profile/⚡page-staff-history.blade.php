@@ -8,9 +8,13 @@ use App\Services\ProfileActivityTimeline;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component
 {
+    use WithPagination;
+
     public string $search = '';
 
     public string $activityPeriod = 'all';
@@ -18,6 +22,13 @@ new class extends Component
     public string $activityFilter = 'all';
 
     public string $workPeriod = 'all';
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'activityPeriod', 'activityFilter', 'workPeriod'], true)) {
+            $this->resetPage();
+        }
+    }
 
     public function mount(): void
     {
@@ -82,8 +93,11 @@ new class extends Component
             <select wire:model.live="activityFilter" aria-label="Наличие записей" class="min-w-0 rounded-full border-0 bg-[#E2E2E2] p-3 text-sm"><option value="all">Все</option><option value="has_items">С записями</option><option value="no_items">Без записей</option></select>
             <select wire:model.live="workPeriod" aria-label="Стаж" class="min-w-0 rounded-full border-0 bg-[#E2E2E2] p-3 text-sm"><option value="all">Стаж</option><option value="1">До 1 мес.</option><option value="2">1–2 мес.</option><option value="3">2–3 мес.</option><option value="3_plus">3+ мес.</option></select>
         </div>
-        @php($data = $this->data)
-        @forelse($data['cleaners'] as $cleaner)
+        @php
+            $data = $this->data;
+            $staffPage = CollectionPagination::make($data['cleaners'], $this->getPage(), 20);
+        @endphp
+        @forelse($staffPage as $cleaner)
             @php($stat = $data['stats']->get($cleaner->id))
             <a wire:key="employee-{{ $cleaner->id }}" href="{{ route('page-profile.employee-history', $cleaner) }}" class="block rounded-[30px] border border-[#EAEAEA] p-4">
                 <div class="font-semibold">{{ $cleaner->name }}</div>
@@ -94,5 +108,6 @@ new class extends Component
         @empty
             <p class="py-8 text-center text-black/50">Ничего не найдено</p>
         @endforelse
+        <x-mobile.pagination :paginator="$staffPage" class="mt-5" />
     </div>
 </div>

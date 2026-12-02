@@ -53,5 +53,5 @@ new class extends Component {
             <x-mobile.empty-state title="Нет новых запросов" description="Все запросы доступа рассмотрены." />
         @endforelse
     </div>
-    <div class="mt-4">{{ $requests->links() }}</div>
+    <div class="mt-4"><x-mobile.pagination :paginator="$requests" /></div>
 </div>

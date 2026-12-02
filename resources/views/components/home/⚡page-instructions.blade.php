@@ -8,8 +8,12 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component {
+    use WithPagination;
+
     #[Locked]
     public ?string $categorySlug = null;
 
@@ -39,6 +43,14 @@ new class extends Component {
             'supervisor' => $this->canOpenSupervisorTab ? 'supervisor' : 'all',
             default => 'all',
         };
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'tab', 'sort', 'audience'], true)) {
+            $this->resetPage();
+            $this->resetPage('uncategorizedPage');
+        }
     }
 
     public function mount(?string $categorySlug = null): void
@@ -162,13 +174,18 @@ new class extends Component {
         @endphp
         <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
 
+        @php
+            $isArticleList = $this->category || trim($search) !== '';
+            $knowledgeItems = $isArticleList ? $this->results : $this->collections;
+            $knowledgePage = CollectionPagination::make($knowledgeItems, $this->getPage(), $isArticleList ? 12 : 8);
+        @endphp
         <div class="space-y-[12px]">
         @if (!$this->category && $this->selectedAudience === 'supervisor')
             <x-mobile.empty-state title="Пока нет материалов" description="Отдельные инструкции для супервайзеров ещё не выделены." />
         @elseif (trim($search) !== '')
             <p class="text-[13px] text-[#858585]">Найдено: {{ $this->results->count() }}</p>
             <div class="space-y-3">
-                @forelse ($this->results as $instruction)
+                @forelse ($knowledgePage as $instruction)
                     <a wire:key="search-{{ $instruction->id }}" wire:navigate href="{{ route('page-home.instructions.single', $instruction->slug) }}" class="flex items-center gap-3 rounded-[22px] bg-white p-3 transition-transform active:scale-[.985]">
                         <div class="h-[76px] w-[58px] shrink-0 rounded-[10px] bg-[#F2F2F2] p-1"><x-knowledge.document-preview :instruction="$instruction" :compact="true" /></div>
                         <div class="min-w-0 flex-1">
@@ -184,29 +201,38 @@ new class extends Component {
             </div>
         @elseif ($this->category)
             <div class="grid grid-cols-2 gap-3">
-                @forelse ($this->results as $instruction)
+                @forelse ($knowledgePage as $instruction)
                         <x-knowledge.article-card :instruction="$instruction" :category="$this->category" wire:key="record-{{ $instruction->id }}" />
                 @empty
                     <p class="col-span-2 py-8 text-center text-[14px] text-[#858585]">В этой категории пока нет записей.</p>
                 @endforelse
             </div>
         @else
-            @foreach ($this->collections as $group)
+            @foreach ($knowledgePage as $group)
                 <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
             @endforeach
-            @if ($this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty())->isNotEmpty())
-                <h2 class="text-[20px] font-semibold">Без категории</h2>
+            <x-mobile.pagination :paginator="$knowledgePage" class="mt-5" />
+            @php
+                $uncategorized = $this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty());
+                $uncategorizedPage = CollectionPagination::make($uncategorized, $this->getPage('uncategorizedPage'), 12, 'uncategorizedPage');
+            @endphp
+            @if ($uncategorized->isNotEmpty())
+                <h2 id="tris-uncategorized" class="text-[20px] font-semibold">Без категории</h2>
                 <div class="grid grid-cols-2 gap-3">
-                    @foreach ($this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty()) as $instruction)
+                    @foreach ($uncategorizedPage as $instruction)
                         <x-knowledge.article-card :instruction="$instruction" wire:key="uncategorized-{{ $instruction->id }}" />
                     @endforeach
                 </div>
+                <x-mobile.pagination :paginator="$uncategorizedPage" scroll-target="tris-uncategorized" class="mt-5" />
             @endif
             @if ($this->articles->isEmpty())
                 <x-mobile.empty-state title="Пока нет материалов" description="Здесь появятся опубликованные инструкции." />
             @endif
         @endif
         </div>
+        @if($isArticleList && ($this->category || $this->selectedAudience !== 'supervisor'))
+            <x-mobile.pagination :paginator="$knowledgePage" class="mt-5" />
+        @endif
     </div>
 
     <x-mobile.bottom-sheet title="Сортировка" ref="knowledgeFilters" wire:ignore.self>

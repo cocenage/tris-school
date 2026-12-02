@@ -3,8 +3,11 @@
 use App\Models\TaskRoom;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 new class extends Component {
+    use WithPagination;
+
     public bool $createRoomOpen = false;
 
     public ?string $title = '';
@@ -35,7 +38,8 @@ new class extends Component {
             ])
             ->orderByRaw("status = 'archived'")
             ->orderBy('title')
-            ->get();
+            ->orderBy('id')
+            ->paginate(12);
     }
 
     public function openCreateRoom(): void
@@ -189,7 +193,8 @@ public function getCanCreateRoomsProperty(): bool
         </div>
 
         <div class="space-y-[9px]">
-            @forelse ($this->rooms as $room)
+            @php($roomsPage = $this->rooms)
+            @forelse ($roomsPage as $room)
                 <a
                     href="{{ route('page-tasks.room', $room) }}"
                     class="block rounded-[30px] bg-[#F6F6F6] p-[15px] active:scale-[0.99] transition"
@@ -272,6 +277,7 @@ public function getCanCreateRoomsProperty(): bool
                 </div>
             @endforelse
         </div>
+        <x-mobile.pagination :paginator="$roomsPage" class="mt-5" />
     </div>
 
     <x-ui.bottom-sheet model="createRoomOpen">

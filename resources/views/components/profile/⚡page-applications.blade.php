@@ -12,16 +12,27 @@ use App\Services\Forms\RequestLifecycle;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 use Livewire\Attributes\Locked;
 
 new class extends Component
 {
+    use WithPagination;
+
     public string $search = '';
     public string $tab = 'all';
     public array $categories = [];
 
     #[Locked]
     public ?string $openRequest = null;
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'tab', 'categories'], true)) {
+            $this->resetPage();
+        }
+    }
 
     public function mount(): void
     {
@@ -33,6 +44,10 @@ new class extends Component
         if ($matches[1] === 'apartment_access' && ! ApartmentAccessRequests::available()) return;
         if ($model::query()->where('user_id', auth()->id())->whereKey($matches[2])->exists()) {
             $this->openRequest = $target;
+            $index = $this->requests->search(fn ($record) => $record->request_type.':'.$record->id === $target);
+            if ($index !== false) {
+                $this->setPage(intdiv($index, 20) + 1);
+            }
         }
     }
 
@@ -371,16 +386,19 @@ new class extends Component
         if (count($this->categories) === count($this->categoryLabels())) {
             $this->categories = [];
         }
+        $this->resetPage();
     }
 
     public function resetCategories(): void
     {
         $this->reset('categories');
+        $this->resetPage();
     }
 
     public function resetListFilters(): void
     {
         $this->reset('search', 'categories');
+        $this->resetPage();
     }
 
     public function searchText(object $request): string
@@ -431,6 +449,7 @@ new class extends Component
 @php
     $requests = $this->requests;
     $visible = $this->filteredRequests($requests);
+    $requestPage = CollectionPagination::make($visible, $this->getPage(), 20);
     $today = Carbon::now('Europe/Rome')->startOfDay();
     $previousRequestDay = null;
     $filterCount = count($categories);
@@ -456,7 +475,7 @@ new class extends Component
     <x-mobile.applied-filters :options="$this->categoryLabels()" :selected="$categories" reset-action="resetCategories" class="-mt-3 mb-4" />
 
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
-        @forelse($visible as $request)
+        @forelse($requestPage as $request)
             @php
                 $submitted = $request->request_lifecycle['submitted_at']?->copy()->timezone('Europe/Rome');
                 $requestDay = $submitted?->toDateString() ?? 'unknown';
@@ -541,6 +560,8 @@ new class extends Component
             </x-mobile.empty-state>
         @endforelse
     </div>
+
+    <x-mobile.pagination :paginator="$requestPage" class="mt-5" />
 
     @if(app()->environment('mobiledev'))
         <x-mobile.page-action-bar class="tris-request-actions">

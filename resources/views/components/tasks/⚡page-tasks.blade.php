@@ -8,9 +8,17 @@ use App\Services\Tasks\DefaultTaskBoardService;
 use App\Services\Tasks\TaskTelegramNotificationService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 new class extends Component {
+    use WithPagination;
+
     public ?int $boardFilterId = null;
+
+    public function updatedBoardFilterId(): void
+    {
+        $this->resetPage();
+    }
 
     public bool $createTaskOpen = false;
 
@@ -172,8 +180,8 @@ public function taskBadge(Task $task): string
             ])
             ->orderBy('deadline_at')
             ->orderByDesc('created_at')
-            ->limit(30)
-            ->get();
+            ->orderByDesc('id')
+            ->paginate(12);
     }
 
     public function getCreateBoardsProperty()
@@ -581,8 +589,9 @@ public function getMembersProperty()
             </div>
         @endif
 
+        @php($tasksPage = $this->tasks)
         <div class="mt-[18px] grid grid-cols-2 gap-[10px]">
-            @forelse ($this->tasks as $task)
+            @forelse ($tasksPage as $task)
              <a
     href="{{ route('page-tasks.show', $task) }}"
     class="relative flex aspect-square flex-col justify-between overflow-hidden rounded-[30px] p-[14px] transition active:scale-[0.99]"
@@ -662,6 +671,7 @@ public function getMembersProperty()
                 </div>
             @endforelse
         </div>
+        <x-mobile.pagination :paginator="$tasksPage" class="mt-5" />
     </div>
 
     <div class="border-t border-[#E3EAF0] bg-white/95 px-5 pb-5 pt-4 backdrop-blur supports-[backdrop-filter]:bg-white/80">

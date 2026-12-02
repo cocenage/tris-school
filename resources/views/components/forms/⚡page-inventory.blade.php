@@ -7,10 +7,14 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 use App\Services\Forms\InventoryRequestTelegramService;
 
 new class extends Component
 {
+    use WithPagination;
+
     #[\Livewire\Attributes\Locked]
     public array $catalog = [];
     public array $selected = [];
@@ -30,6 +34,10 @@ new class extends Component
             // Show the requested item without modifying the existing cart.
             $this->search = '';
             $this->tab = 'all';
+            $index = collect($this->filteredCatalog)->search(fn ($item) => (string) $item['id'] === $target);
+            if ($index !== false) {
+                $this->setPage(intdiv($index, 12) + 1);
+            }
         }
     }
 
@@ -80,7 +88,15 @@ new class extends Component
 
     public function updatedSearch(): void
     {
+        $this->resetPage();
         $this->persistDraft();
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['tab', 'sort'], true)) {
+            $this->resetPage();
+        }
     }
 
 
@@ -347,6 +363,7 @@ new class extends Component
         $this->search = '';
         $this->tab = 'all';
         $this->sort = 'default';
+        $this->resetPage();
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -480,7 +497,8 @@ new class extends Component
     x-data="trisInventory">
     <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
         @php
-            $total = count($this->filteredCatalog);
+            $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
+            $total = $catalogPage->total();
             $countLabel = $total.' '.match(true) {
                 $total % 10 === 1 && $total % 100 !== 11 => 'товар',
                 in_array($total % 10,[2,3,4]) && !in_array($total % 100,[12,13,14]) => 'товара',
@@ -502,7 +520,7 @@ new class extends Component
         <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
 
         <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
-            @forelse($this->filteredCatalog as $product)
+            @forelse($catalogPage as $product)
                 <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"
                     data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
                     <div class="tris-inventory-card-photo" data-inventory-photo>
@@ -520,6 +538,7 @@ new class extends Component
                 </div>
             @endforelse
         </div>
+        <x-mobile.pagination :paginator="$catalogPage" class="mt-5" />
     </section>
 
     <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">

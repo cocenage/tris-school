@@ -6,13 +6,22 @@ use App\Models\TaskBoardColumn;
 use App\Services\Tasks\TaskTelegramNotificationService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component {
+    use WithPagination;
+
     public TaskBoard $taskBoard;
 
     public bool $createTaskOpen = false;
 
     public ?int $activeColumnId = null;
+
+    public function updatedActiveColumnId(): void
+    {
+        $this->resetPage();
+    }
 
     public array $assigneeIds = [];
 
@@ -71,6 +80,9 @@ public ?string $description = '';
 
     public function openCreateTask(?int $columnId = null): void
     {
+        if ($columnId && $columnId !== $this->activeColumnId) {
+            $this->resetPage();
+        }
         $this->activeColumnId = $columnId ?: $this->activeColumnId;
         $this->createTaskOpen = true;
     }
@@ -319,7 +331,8 @@ public ?string $description = '';
                 </div>
 
                 <div class="space-y-[8px]">
-                    @forelse ($this->activeColumn->tasks as $task)
+                    @php($columnPage = CollectionPagination::make($this->activeColumn->tasks, $this->getPage(), 20))
+                    @forelse ($columnPage as $task)
                         <div
                             class="rounded-[28px] border border-black/[0.04] p-[14px] shadow-[0_8px_22px_rgba(0,0,0,0.04)]"
                             style="background: {{ $this->taskBackground($task) }};"
@@ -396,6 +409,7 @@ public ?string $description = '';
                         </div>
                     @endforelse
                 </div>
+                <x-mobile.pagination :paginator="$columnPage" class="mt-5" />
             </section>
         @endif
     </div>

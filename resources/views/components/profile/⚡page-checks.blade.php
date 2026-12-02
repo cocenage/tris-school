@@ -89,6 +89,6 @@ new class extends Component
                 <p class="rounded-[26px] bg-white px-4 py-8 text-center text-sm text-[#475467]">Записи не найдены</p>
             @endforelse
         </div>
-        {{ $items->links() }}
+        <x-mobile.pagination :paginator="$items" />
     </div>
 </div>

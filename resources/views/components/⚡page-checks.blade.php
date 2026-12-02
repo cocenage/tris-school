@@ -194,7 +194,7 @@ new class extends Component
         @endforelse
     </div>
     @if($items->hasPages())
-        <div class="mt-5">{{ $items->links() }}</div>
+        <div class="mt-5"><x-mobile.pagination :paginator="$items" /></div>
     @endif
 
     <x-mobile.page-action-bar :back="$apartmentBack" class="tris-request-actions">

@@ -63,7 +63,7 @@ new class extends Component
                 <p class="rounded-[26px] bg-white px-4 py-8 text-center text-sm text-[#475467]">Контроли не найдены</p>
             @endforelse
         </div>
-        {{ $items->links() }}
+        <x-mobile.pagination :paginator="$items" />
         <a href="{{ route('page-profile.staff-history') }}" class="inline-flex min-h-11 items-center text-sm font-semibold text-[#285B86]">История сотрудников <span class="ml-2" aria-hidden="true">→</span></a>
     </div>
 </div>

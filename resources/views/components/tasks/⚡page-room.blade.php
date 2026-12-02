@@ -6,8 +6,12 @@ use App\Models\User;
 use App\Services\Tasks\TaskTelegramNotificationService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component {
+    use WithPagination;
+
     public TaskRoom $taskRoom;
 
     public bool $createBoardOpen = false;
@@ -278,7 +282,8 @@ new class extends Component {
             </div>
 
             <div class="space-y-[8px]">
-                @forelse ($this->boards as $board)
+                @php($boardsPage = CollectionPagination::make($this->boards, $this->getPage(), 20))
+                @forelse ($boardsPage as $board)
                     <a
                         href="{{ route('page-tasks.board', $board) }}"
                         class="block rounded-[28px] bg-[#F6F6F6] p-[14px]"
@@ -328,6 +333,7 @@ new class extends Component {
                     </div>
                 @endforelse
             </div>
+            <x-mobile.pagination :paginator="$boardsPage" class="mt-5" />
         </section>
     </div>
 

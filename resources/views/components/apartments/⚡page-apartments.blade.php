@@ -303,7 +303,7 @@ new class extends Component {
     </div>
 
     @if($apartments->hasPages())
-        <div class="mt-5">{{ $apartments->links() }}</div>
+        <div class="mt-5"><x-mobile.pagination :paginator="$apartments" /></div>
     @endif
 
     <x-mobile.bottom-sheet title="Фильтры" ref="apartmentFilters" wire:ignore.self>

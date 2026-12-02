@@ -7,12 +7,23 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
+use Livewire\WithPagination;
+use App\Support\CollectionPagination;
 
 new class extends Component
 {
+    use WithPagination;
+
     public string $search = '';
 
     public string $workFilter = 'all';
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'workFilter'], true)) {
+            $this->resetPage();
+        }
+    }
 
     /** @return Collection<int, User> */
     #[Computed]
@@ -79,8 +90,9 @@ new class extends Component
         </label>
     </div>
 
+    @php($calendarPage = CollectionPagination::make($this->employees, $this->getPage(), 20))
     <ul class="divide-y divide-black/5 overflow-hidden rounded-[28px] bg-[#F8F7F5]">
-        @forelse ($this->employees as $employee)
+        @forelse ($calendarPage as $employee)
             <li wire:key="employee-calendar-{{ $employee->id }}">
                 <a href="{{ route('employees.calendar', $employee) }}" class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-black/5 focus-visible:outline focus-visible:-outline-offset-2">
                     <span class="min-w-0 break-words">
@@ -99,4 +111,5 @@ new class extends Component
             <li class="px-5 py-4 text-black/60">{{ trim($search) !== '' || $workFilter !== 'all' ? 'Сотрудники по заданным условиям не найдены' : 'Активных сотрудников пока нет' }}</li>
         @endforelse
     </ul>
+    <x-mobile.pagination :paginator="$calendarPage" class="mt-5" />
 </div>
