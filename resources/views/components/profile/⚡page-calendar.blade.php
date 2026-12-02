@@ -196,17 +196,17 @@ new class extends Component
         <a href="{{ route($employeeId === null ? 'page-profile' : 'page-profile.employee-calendars') }}" aria-label="Назад" class="p-2">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
-        <span class="min-w-0 truncate text-[18px] leading-none">{{ $employeeId === null ? 'Мой календарь' : $this->employee->name }}</span>
     </div>
 </x-slot:header>
 
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
+    <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
     <section aria-label="Календарь сотрудника" class="rounded-[28px] bg-[#F8F7F5] p-3 sm:p-4">
         <div class="mb-4 flex items-center justify-between gap-3">
             <button type="button" wire:click="previousMonth" aria-label="Предыдущий месяц" class="flex size-10 items-center justify-center rounded-full bg-white text-[#213259]">
                 <x-heroicon-o-chevron-left class="size-5" />
             </button>
-            <h1 class="text-center text-[18px] font-semibold capitalize text-[#111]">{{ $this->calendar['label'] }}</h1>
+            <h2 class="text-center text-[18px] font-semibold capitalize text-[#111]">{{ $this->calendar['label'] }}</h2>
             <button type="button" wire:click="nextMonth" aria-label="Следующий месяц" class="flex size-10 items-center justify-center rounded-full bg-white text-[#213259]">
                 <x-heroicon-o-chevron-right class="size-5" />
             </button>
