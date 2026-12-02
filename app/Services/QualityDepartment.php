@@ -54,7 +54,14 @@ final class QualityDepartment
         $duties = collect(preg_split('/\R/u', (string) $user->quality_duties) ?: [])
             ->map(fn (string $line) => trim($line))->filter()->unique()->take(12)->values()->all();
 
+        $today = \Carbon\CarbonImmutable::now('Europe/Rome')->startOfDay();
+        $started = $user->work_started_at;
+        $tenure = $started && $started->toDateString() <= $today->toDateString()
+            ? $started->toImmutable()->locale('ru')->diffForHumans($today, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 1, 'short' => true])
+            : null;
+
         return [
+            'tenure' => $tenure,
             'id' => (int) $user->id,
             'name' => trim((string) $user->quality_name) ?: ($user->name ?: 'Супервайзер'),
             'avatar' => $user->avatar_url,
