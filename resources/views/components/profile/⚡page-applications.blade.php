@@ -542,7 +542,7 @@ new class extends Component
         @endforelse
     </div>
 
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\AcademyUi::enabled(request()))
         <x-mobile.page-action-bar class="tris-request-actions">
             <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-requestCreate"
                 aria-controls="tris-sheet-requestCreate" aria-expanded="false" aria-haspopup="dialog">

@@ -33,7 +33,7 @@ new class extends Component
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\AcademyUi::enabled(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -64,10 +64,10 @@ new class extends Component
             <p class="rounded-[24px] bg-white p-4 whitespace-pre-wrap break-words text-[14px] leading-6">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-card-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(\App\Services\AcademyUi::enabled(request())) wire:navigate @endif class="tris-mobile-card-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\AcademyUi::enabled(request()))
         <x-mobile.page-action-bar :back="$backUrl" />
     @endif
 </div>

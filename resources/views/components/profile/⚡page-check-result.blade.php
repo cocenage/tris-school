@@ -107,7 +107,7 @@ new class extends Component {
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\AcademyUi::enabled(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -318,7 +318,7 @@ new class extends Component {
             <x-mobile.media-viewer label="Фото и видео контроля" />
         @endif
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\AcademyUi::enabled(request()))
         <x-mobile.page-action-bar :back="$backUrl" />
     @endif
 </div>

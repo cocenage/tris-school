@@ -19,7 +19,7 @@
     $title = $manager ? ($employee ?: 'Сотрудник не указан') : $apartment;
     $subtitle = $manager ? $apartment : ($isAnti ? 'Антикапля' : ($author ?: 'Супервайзер не указан'));
 @endphp
-<a href="{{ $href }}" @if(app()->environment('mobiledev')) wire:navigate @endif
+<a href="{{ $href }}" @if(\App\Services\AcademyUi::enabled(request())) wire:navigate @endif
     {{ $attributes->class(['tris-mobile-card-press block rounded-[24px] px-4 pt-4 pb-[14px] text-[#171717]', $background]) }}>
     <div class="flex w-full items-start gap-4">
         <span class="shrink-0"><x-controls.history-icon :type="$kind" /></span>

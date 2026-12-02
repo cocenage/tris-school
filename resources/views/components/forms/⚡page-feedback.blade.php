@@ -261,7 +261,7 @@ activity()
                 <p class="mt-2 text-[14px] leading-5 text-[#777777]">Ответ появится в разделе «Заявки».</p>
                 <div class="mt-6 flex items-center gap-2">
                     <button type="button" @click="sheetOpen = false" class="tris-mobile-press min-h-11 flex-1 rounded-full bg-[#EAEAEA] px-4 text-[14px] font-medium text-[#2A1F1A]">Закрыть</button>
-                    <a href="{{ route('page-applications') }}" @if(app()->environment('mobiledev')) wire:navigate @endif @click="sheetOpen = false" class="tris-mobile-press flex min-h-11 flex-1 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">К заявкам</a>
+                    <a href="{{ route('page-applications') }}" @if(\App\Services\AcademyUi::enabled(request())) wire:navigate @endif @click="sheetOpen = false" class="tris-mobile-press flex min-h-11 flex-1 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">К заявкам</a>
                 </div>
             </div>
         </x-ui.bottom-sheet>

@@ -383,7 +383,7 @@
             </template>
         </div>
     </x-mobile.bottom-sheet>
-    @unless(app()->environment('mobiledev'))
+    @unless(\App\Services\AcademyUi::enabled(request()))
         <div class="mt-4 flex flex-wrap gap-3 text-sm text-[#777777]">
             <button type="button" x-show="toc.length" data-sheet-open="tris-sheet-articleContents" aria-controls="tris-sheet-articleContents" aria-expanded="false">Содержание</button>
             <button type="button" data-sheet-open="tris-sheet-articleSearch" aria-controls="tris-sheet-articleSearch" aria-expanded="false">Поиск по статье</button>
