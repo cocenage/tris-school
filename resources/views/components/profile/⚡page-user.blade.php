@@ -126,6 +126,13 @@ new class extends Component
 <div x-data="{ profileTab: {{ $canViewDossier && request()->query('tab') === 'dossier' ? 3 : 0 }} }" class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
     <x-mobile.page-header title="Профиль" class="mb-5" />
     <x-mobile.profile-identity :employee="$employee" :status="$summary['status']" :dossier="$canViewDossier" />
+    @if($employee->role === 'supervisor' && ($employee->quality_visible ?? true))
+        <a href="{{ route('page-quality-department', ['member' => $employee->id]) }}" wire:navigate class="tris-mobile-press mt-3 flex items-center gap-3 rounded-[24px] bg-white px-4 py-4">
+            <x-heroicon-o-user-circle class="size-6 shrink-0 text-[#777777]" />
+            <span class="min-w-0 flex-1 text-[14px] font-medium">Профиль для клинеров</span>
+            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
+        </a>
+    @endif
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
         <x-mobile.profile-quality :summary="$summary" :employee-id="$employee->id" :staff="$staff" />
     </div>
