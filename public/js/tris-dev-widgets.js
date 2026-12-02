@@ -35,7 +35,7 @@
         return enqueue('clear', {}, token);
     }
     const pick = (item, done = false) => ({
-        title: item.title, time: item.time ?? null, url: item.url ?? null, label: item.label ?? null,
+        title: item.title, time: item.time ?? null, url: item.url ?? null, label: item.label ?? null, type: item.type ?? null,
         ...(done ? {done: item.done, kind:item.kind, type_label:item.type_label, overdue:item.overdue} : {})
     });
     async function refresh() {
@@ -54,8 +54,8 @@
             const data = await response.json();
             if (token !== generation || !allowed()) return;
             const projection = {schema_version:data.schema_version,date:data.date,
-                segments:data.segments.map(({id,text})=>({id,text})),
-                focus:{tasks:data.focus.tasks.map(item=>pick(item,true))},
+                segments:data.segments.map(({id,text,accent})=>({id,text,accent})),
+                focus:{birthday_key:data.focus.birthday_key ?? null,tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};
             await enqueue('publish', {snapshot:JSON.stringify(projection)}, token);
         } catch {

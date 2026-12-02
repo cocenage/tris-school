@@ -33,6 +33,7 @@ $originalApp = [IO.File]::ReadAllBytes($appGradle)
 try {
     if ($exists) { Remove-Item $module -Recurse -Force }
     Copy-Item (Join-Path $PSScriptRoot 'android') -Destination $module -Recurse
+    & (Join-Path $PSScriptRoot 'Prepare-SiteDesign.ps1') -Module $module
     if (!$exists) {
     [IO.File]::WriteAllText($settings, $settingsText + "`r`ninclude ':tris-widgets'`r`n", $utf8)
     $rx = New-Object System.Text.RegularExpressions.Regex('\bdependencies\s*\{')

@@ -5,6 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.layout.ContentScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -47,9 +52,12 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
         provideContent {
             val snapshot = WidgetRuntime.snapshot.collectAsState().value
             GlanceTheme {
-                val layout = layoutFor(kind, LocalSize.current.height.value)
+                val size = LocalSize.current
+                val width = (size.width.value.toInt() - 28).coerceIn(120,600)
+                val layout = layoutFor(kind, size.height.value, width)
+                val design = remember(context, context.resources.configuration.uiMode) { SiteDesign(context) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
-                Column(modifier = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.surface).padding(14.dp)) {
+                Column(modifier = GlanceModifier.fillMaxSize().background(Color(design.background)).padding(14.dp)) {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
                             Label(when (kind) {
@@ -60,15 +68,17 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                             Text("Откройте Academy для обновления", style = muted(14), maxLines = 2)
                         }
                     } else {
-                        DateHeader(context, snapshot.date, destination)
-                        if (layout.focus) {
-                            Column(modifier = GlanceModifier.fillMaxWidth().open(context, WidgetDestination.HOME)) {
-                                if (snapshot.greeting.isNotBlank()) Text(snapshot.greeting, style = ink(18, true), maxLines = 1)
-                                if (snapshot.pulse.isNotBlank()) Text(snapshot.pulse, style = muted(16), maxLines = layout.pulseLines.coerceAtLeast(1))
-                            }
+                        Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)), snapshot.date,
+                            modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
+                            contentScale = ContentScale.Fit)
+                        if (layout.focus && layout.pulseHeight > 0) {
+                            Image(ImageProvider(design.pulse(snapshot.segments,width,layout.pulseHeight)),
+                                snapshot.segments.joinToString("") { it.text },
+                                modifier = GlanceModifier.fillMaxWidth().height(layout.pulseHeight.dp).open(context,WidgetDestination.HOME),
+                                contentScale = ContentScale.Fit)
                         }
                         if (layout.focus && layout.planner) Spacer(GlanceModifier.height(6.dp))
-                        if (layout.planner) Planner(context, snapshot, layout.plannerRows)
+                        if (layout.planner) Planner(context, snapshot, layout.plannerRows, width, design)
                     }
                 }
             }
@@ -94,24 +104,9 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     Text(text, style = ink(15, true), maxLines = 1)
 }
 
-@Composable private fun DateHeader(context: Context, date: String, destination: String) {
-    val locale = java.util.Locale("ru")
-    val parsed = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(date) }.getOrNull()
-    val month = parsed?.let { java.text.SimpleDateFormat("LLLL", locale).format(it) } ?: ""
-    val weekday = parsed?.let { java.text.SimpleDateFormat("EEEE", locale).format(it) } ?: ""
-    Row(modifier = GlanceModifier.fillMaxWidth().open(context, destination), verticalAlignment = Alignment.CenterVertically) {
-        Text(date.takeLast(2), style = ink(46, true), maxLines = 1)
-        Spacer(GlanceModifier.width(10.dp))
-        Column {
-            Text(month, style = ink(17, true), maxLines = 1)
-            Text(weekday, style = muted(13), maxLines = 1)
-        }
-    }
-}
-
-@Composable private fun Planner(context: Context, snapshot: WidgetSnapshot, capacity: Int) {
+@Composable private fun Planner(context: Context, snapshot: WidgetSnapshot, capacity: Int, width: Int, design: SiteDesign) {
     val items = snapshot.tasks + snapshot.events
-    Row(modifier = GlanceModifier.fillMaxWidth().open(context, WidgetDestination.PLANNER),
+    Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp).open(context, WidgetDestination.PLANNER),
         verticalAlignment = Alignment.CenterVertically) {
         Text("Планер", modifier = GlanceModifier.defaultWeight(), style = ink(15, true), maxLines = 1)
         Text("›", style = muted(20), maxLines = 1)
@@ -121,16 +116,9 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
         return
     }
     for (item in items.take(capacity)) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).open(context, item.url ?: WidgetDestination.PLANNER),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(if (item.done == true) "✓" else if (item.overdue) "!" else "○",
-                style = if (item.done == true) muted(17) else ink(17), maxLines = 1)
-            Spacer(GlanceModifier.width(8.dp))
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(item.typeLabel ?: item.title, style = if (item.done == true) muted(13) else ink(13, true), maxLines = 1)
-                if (item.typeLabel != null) Text(item.title, style = muted(12), maxLines = 1)
-            }
-            if (item.time != null) Text(item.time, style = muted(12), maxLines = 1)
-        }
+        Image(ImageProvider(design.row(item,width,50)),
+            listOfNotNull(item.typeLabel,item.title,item.time,if(item.done==true) "Выполнено" else null).joinToString(", "),
+            modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, item.url ?: WidgetDestination.PLANNER),
+            contentScale = ContentScale.Fit)
     }
 }
