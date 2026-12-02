@@ -693,7 +693,7 @@ const icons = {
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
-                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="{'--task-swipe-width':taskSwipeWidth+'px'}">
                         <component :is="task.url ? 'a' : 'div'" class="tris-focus-swipe-row" :class="{'is-swiping':taskSwipe.id===task.id && taskSwipe.dragging}" :href="task.action_url || task.url || undefined" :style="{transform:'translateX('+taskOffset(task)+'px)'}"
                             @pointerdown="startTaskSwipe($event,task)" @pointermove="moveTaskSwipe($event,task)" @pointerup="finishTaskSwipe($event,task)" @pointercancel="finishTaskSwipe($event,task,true)" @lostpointercapture="finishTaskSwipe($event,task,true)"
                             @dragstart.prevent @click="openTaskRow($event,task)" @keydown.left.prevent="revealTaskAction(task,-1)" @keydown.right.prevent="revealTaskAction(task,1)" @keydown.esc.prevent="closeTaskSwipe">
@@ -704,16 +704,16 @@ const icons = {
                             </span>
                             <time v-if="task.time">{{ task.time }}</time>
                         </component>
-                        <a v-if="task.kind!=='shift_plan' && task.url" v-show="taskOffset(task)>0" class="tris-focus-swipe-action tris-focus-swipe-details" :href="task.url" :tabindex="taskOffset(task)===taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==taskSwipeWidth" @click="go($event,task.url)" @keydown.esc.prevent="closeTaskSwipe">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 6h10M7 12h10M7 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                            Подробнее
+                        <a v-if="task.kind!=='shift_plan' && task.url" class="tris-focus-swipe-action tris-focus-swipe-details" :class="{'is-revealed':taskOffset(task)===taskSwipeWidth && !taskSwipe.dragging}" :href="task.url" :tabindex="taskOffset(task)===taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==taskSwipeWidth" @click="go($event,task.url)" @keydown.esc.prevent="closeTaskSwipe">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor" opacity=".17"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                            <span>Подробнее</span>
                         </a>
-                        <button v-if="task.kind!=='shift_plan' && task.editable" v-show="taskOffset(task)<0" type="button" class="tris-focus-swipe-action tris-focus-swipe-complete" :class="{'is-undo':task.done}" :disabled="pendingTask!==null || phase!=='ready'" :tabindex="taskOffset(task)===-taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==-taskSwipeWidth" @click="markFromSwipe(task)" @keydown.esc.prevent="closeTaskSwipe">
+                        <button v-if="task.kind!=='shift_plan' && task.editable" type="button" class="tris-focus-swipe-action tris-focus-swipe-complete" :class="{'is-undo':task.done,'is-revealed':taskOffset(task)===-taskSwipeWidth && !taskSwipe.dragging}" :disabled="pendingTask!==null || phase!=='ready'" :tabindex="taskOffset(task)===-taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==-taskSwipeWidth" @click="markFromSwipe(task)" @keydown.esc.prevent="closeTaskSwipe">
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="task.done?'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10':'m5 12 4 4L19 6'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            {{ task.done?'Отменить':'Выполнить' }}
+                            <span>{{ task.done?'Отменить':'Выполнить' }}</span>
                         </button>
                     </div>
-                    <p v-if="expanded && visibleTasks.some(task=>task.kind!=='shift_plan' && task.editable)" class="tris-focus-swipe-hint">Свайп влево — выполнить, вправо — подробнее</p>
+                    <p v-if="expanded && visibleTasks.some(task=>task.kind!=='shift_plan' && task.editable)" class="tris-focus-swipe-hint"><span aria-hidden="true">↔</span> Смахните задачу для действий</p>
             </template>
         </div>
         </div>
@@ -1018,20 +1018,28 @@ const icons = {
 .tris-focus-all-calendars{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 0;color:#222;text-decoration:none;font-size:14px;font-weight:500;border-bottom:1px dashed #D9D9D9}
 .tris-focus-all-calendars>span:nth-child(2){flex:1}
 .tris-focus-all-calendars>svg{width:16px;height:16px;color:#999;flex:none}
-.tris-focus-task{position:relative;display:block;overflow:hidden}
-.tris-focus-swipe-row{position:relative;z-index:1;display:flex;align-items:center;gap:10px;min-height:60px;width:100%;background:white;color:inherit;text-decoration:none;touch-action:pan-y;user-select:none;transition:transform 180ms cubic-bezier(.22,.61,.36,1)}
+.tris-focus-task{position:relative;display:block;overflow:hidden;isolation:isolate}
+.tris-focus-swipe-row{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:64px;width:100%;background:white;color:inherit;text-decoration:none;touch-action:pan-y;user-select:none;transition:transform 260ms cubic-bezier(.22,.75,.22,1)}
 .tris-focus-swipe-row.is-swiping{transition:none}
-.tris-focus-swipe-row .tris-focus-type-icon{width:24px;height:24px;flex:none}
+.tris-focus-swipe-row .tris-focus-type-icon{width:25px;height:25px;flex:none;color:#2A1F1A}
+.tris-focus-swipe-row .tris-focus-task-copy{gap:3px;padding:12px 0;min-height:64px}
+.tris-focus-swipe-row .tris-focus-task-title{font-size:clamp(14px,3.8vw,17px);font-weight:600;letter-spacing:-.02em}
+.tris-focus-swipe-row .tris-focus-task-subtitle{font-size:clamp(12px,3.3vw,14px);color:#858585}
+.tris-focus-swipe-row time{font-size:13px;letter-spacing:-.015em}
 .tris-focus-task.done .tris-focus-type-icon{color:#A5A5A5;opacity:.65}
+.tris-focus-task.done .tris-focus-task-subtitle{color:#A5A5A5}
 .tris-focus-task.overdue:not(.done) .tris-focus-type-icon{color:#B8862F}
 .tris-focus-swipe-row:focus-visible{outline:2px solid #317ab4;outline-offset:-2px}
-.tris-focus-swipe-action{position:absolute;inset-block:4px;width:108px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:14px;font-size:12px;font-weight:600;text-decoration:none;touch-action:manipulation;cursor:pointer}
-.tris-focus-swipe-action svg{width:22px;height:22px}
-.tris-focus-swipe-details{left:0;background:#EAEAEA;color:#444}
-.tris-focus-swipe-complete{right:0;background:#E4F2E5;color:#376F45}
-.tris-focus-swipe-complete.is-undo{background:#EAEAEA;color:#444}
+.tris-focus-swipe-action{position:absolute;inset-block:5px;width:calc(var(--task-swipe-width,108px) - 6px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:20px;font:inherit;font-size:11px;font-weight:600;letter-spacing:-.015em;text-decoration:none;touch-action:manipulation;pointer-events:none;cursor:default}
+.tris-focus-swipe-action.is-revealed{pointer-events:auto;cursor:pointer}
+.tris-focus-swipe-action svg{width:24px;height:24px}
+.tris-focus-swipe-details{left:0;background:#F0F0F0;color:#555}
+.tris-focus-swipe-complete{right:0;background:#E8F3E9;color:#396749}
+.tris-focus-swipe-complete.is-undo{background:#F0F0F0;color:#555}
+.tris-focus-swipe-action.is-revealed:active:not(:disabled){filter:brightness(.96)}
 .tris-focus-swipe-action:disabled{opacity:.55;cursor:default}
 .tris-focus-swipe-action:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
-.tris-focus-swipe-hint{padding:10px 0;font-size:11px;line-height:1.4;color:#858585;text-align:center}
+.tris-focus-swipe-hint{display:flex;justify-content:center;align-items:center;gap:5px;padding:12px 0;font-size:11px;line-height:1.4;color:#999;text-align:center}
+.tris-focus-swipe-hint span{font-size:16px;line-height:1;color:#858585}
 @media(prefers-reduced-motion:reduce){.tris-focus-swipe-row{transition:none}}
 </style>
