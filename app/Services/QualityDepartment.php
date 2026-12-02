@@ -59,7 +59,7 @@ final class QualityDepartment
             'name' => trim((string) $user->quality_name) ?: ($user->name ?: 'Супервайзер'),
             'avatar' => $user->avatar_url,
             'specialization' => trim((string) $user->quality_specialization),
-            'since' => $user->work_started_at?->locale('ru')->translatedFormat('F Y'),
+            'since' => $user->work_started_at ? preg_replace('/^\d+\s+/u', '', $user->work_started_at->locale('ru')->isoFormat('D MMMM YYYY')).' года' : null,
             'duties' => $duties,
             'bio' => trim((string) $user->quality_bio),
             'phone' => $phone,
