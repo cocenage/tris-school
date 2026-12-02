@@ -8,45 +8,81 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.glance.appwidget.GlanceAppWidgetManager
 
-/** DEV-only, in-memory projection. Never stores cookies, tokens or personal data on disk. */
+/** DEV-only, in-memory projection. No credentials or snapshots persisted by widgets. */
 object WidgetRuntime {
     internal val snapshot = MutableStateFlow<WidgetSnapshot?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val renderLock = Mutex()
     private var expiry: Job? = null
     private var deadline = 0L
+    private val gate = WidgetSessionGate()
 
     @JvmStatic @Synchronized
     fun publish(context: Context, source: String): Boolean {
         if (context.packageName != "eu.trisservice.academy.dev") return false
-        val next = runCatching {
-            require(source.length <= 128_000)
-            val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("Europe/Rome")
-            }.format(java.util.Date())
-            decodeSnapshot(source, date)
-        }.getOrNull()
+        val next = decode(source)
         if (next == null) {
             clear(context)
             return false
         }
-        expiry?.cancel()
-        deadline = SystemClock.elapsedRealtime() + 120_000
-        snapshot.value = next
-        refresh(context)
-        expiry = scope.launch {
-            delay(120_000)
-            expire(context.applicationContext)
-        }
+        gate.authorize()
+        show(context, next)
+        WidgetSyncWorker.schedule(context)
         return true
     }
 
+    @Synchronized internal fun backgroundTicket(): Long? = gate.ticket()
+
+    @Synchronized internal fun clearIfUnauthorized(context: Context) {
+        if (gate.ticket() == null) clear(context)
+    }
+
+    @Synchronized internal fun acceptBackground(context: Context, ticket: Long, source: String): Boolean {
+        if (!gate.accepts(ticket)) return false
+        val next = decode(source)
+        if (next == null) {
+            clear(context)
+            return false
+        }
+        show(context, next)
+        return true
+    }
+
+    @Synchronized internal fun rejectBackground(context: Context, ticket: Long, unauthorized: Boolean) {
+        if (!gate.accepts(ticket)) return
+        if (unauthorized) clear(context) else hide(context)
+    }
+
+    private fun decode(source: String): WidgetSnapshot? = runCatching {
+        require(source.length <= 1_000_000)
+        decodeSnapshot(source, romeDate())
+    }.getOrNull()
+
+    private fun show(context: Context, next: WidgetSnapshot) {
+        expiry?.cancel()
+        // This is a maximum age, not a guarantee of OS background execution.
+        val ttl = 20 * 60 * 1000L
+        deadline = SystemClock.elapsedRealtime() + ttl
+        snapshot.value = next
+        refresh(context)
+        expiry = scope.launch {
+            delay(ttl)
+            expire(context.applicationContext)
+        }
+    }
+
     @Synchronized private fun expire(context: Context) {
-        if (SystemClock.elapsedRealtime() >= deadline) clear(context)
+        if (SystemClock.elapsedRealtime() >= deadline) hide(context)
     }
 
     @JvmStatic @Synchronized
     fun clear(context: Context) {
+        gate.revoke()
+        hide(context)
+        WidgetSyncWorker.cancel(context)
+    }
+
+    private fun hide(context: Context) {
         expiry?.cancel()
         expiry = null
         deadline = 0

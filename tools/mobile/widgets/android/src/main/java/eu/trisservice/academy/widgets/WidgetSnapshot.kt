@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Read-only adapter for existing GET /focus/pulse?focus=1&planner_date=YYYY-MM-DD&scope=mine.
- * No networking, credentials, persistent storage or rendering of this projection in W.1.
+ * This adapter only projects fields; authentication remains on the existing server endpoint.
  */
 internal data class WidgetSnapshot(val date: String, val pulse: String, val tasks: List<WidgetItem>, val events: List<WidgetItem>)
 internal data class WidgetItem(val title: String, val time: String?, val done: Boolean?)
