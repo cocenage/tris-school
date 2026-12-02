@@ -3,11 +3,11 @@
 <article {{ $attributes->class(['flex flex-col gap-6']) }}>
     <x-mobile.profile-identity :public-member="$member" />
 
-    @if($member['specialization'] !== '' || $member['since'] || $member['bio'] !== '')
+    @if($member['since'] || $member['bio'] !== '')
         <section class="flex flex-col gap-2.5">
             <h3 class="px-1 text-[13px] font-medium text-[#777777]">О сотруднике</h3>
             <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
-                @foreach(['Специализация' => $member['specialization'], 'В компании с' => $member['since']] as $label => $value)
+                @foreach(['В компании с' => $member['since']] as $label => $value)
                     @if(filled($value))
                         <div class="py-3">
                             <div class="text-[12px] text-[#777777]">{{ $label }}</div>
