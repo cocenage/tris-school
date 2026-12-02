@@ -232,23 +232,15 @@ activity()
     }" x-on:feedback-suggestion-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <header class="mb-6">
-            <p class="mb-1.5 text-[13px] font-medium text-[#777777]">Новая заявка</p>
             <x-mobile.page-header title="Обратная связь" />
         </header>
         <div class="rounded-[24px] bg-white px-4 pb-4">
-            <div class="relative flex min-h-[60px] items-center gap-3 border-b border-[#EEEEEE]">
-                <label for="feedback-topic" class="shrink-0 text-[14px] text-[#777777]">Тема</label>
-                <div class="relative min-w-0 flex-1">
-                    <select id="feedback-topic" wire:model.live="type" required
-                        @class(['min-h-[56px] w-full appearance-none border-0 bg-transparent bg-none py-3 pl-2 pr-7 text-right text-[15px] font-medium focus:ring-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#D0CBC8]', 'text-[#858585]' => $type === '', 'text-[#2A1F1A]' => $type !== ''])>
-                        <option value="" disabled>Выберите тему</option>
-                        @foreach(['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое'] as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
-                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-0 top-1/2 size-4 -translate-y-1/2 text-[#777777]" />
-                </div>
-            </div>
+            <button type="button" data-sheet-open="tris-sheet-feedbackTopic" aria-controls="tris-sheet-feedbackTopic" aria-expanded="false" aria-haspopup="dialog"
+                class="tris-mobile-press flex min-h-[60px] w-full items-center gap-3 border-b border-[#EEEEEE] text-left">
+                <span class="shrink-0 text-[14px] text-[#777777]">Тема</span>
+                <span @class(['min-w-0 flex-1 text-right text-[15px] font-medium', 'text-[#858585]' => $type === '', 'text-[#2A1F1A]' => $type !== ''])>{{ $type ?: 'Выберите тему' }}</span>
+                <x-heroicon-o-chevron-down class="size-4 shrink-0 text-[#777777]" />
+            </button>
             @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             <div class="pt-4">
                 <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" placeholder="Расскажите подробнее…" :rows="7" :debounce="250" embedded />
@@ -266,6 +258,18 @@ activity()
 
     </form>
 
+
+    <x-mobile.bottom-sheet title="Тема" ref="feedbackTopic" compact-typography wire:ignore.self>
+        <div class="divide-y divide-[#EEEEEE]">
+            @foreach(['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое'] as $option)
+                <button type="button" wire:key="feedback-topic-{{ sha1($option) }}" x-on:click="$wire.$set('type', @js($option)); $el.closest('dialog').close()"
+                    aria-pressed="{{ $type === $option ? 'true' : 'false' }}" class="tris-mobile-press flex min-h-14 w-full items-center justify-between gap-3 text-left text-[15px] font-medium">
+                    <span>{{ $option }}</span>
+                    @if($type === $option)<x-heroicon-o-check class="size-5 shrink-0" />@endif
+                </button>
+            @endforeach
+        </div>
+    </x-mobile.bottom-sheet>
 
     <x-mobile.request-success :message="$successMessage" />
 
