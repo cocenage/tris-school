@@ -264,6 +264,10 @@ class TelegramWorkWebhookController extends Controller
         ]);
 
         try {
+            if (str_starts_with($data, 'aptaccess:')) {
+                return $this->handleApartmentAccessCallback($callbackQuery);
+            }
+
             if (str_starts_with($data, 'access:')) {
                 return $this->handleAccessCallback($callbackQuery);
             }
@@ -377,6 +381,34 @@ class TelegramWorkWebhookController extends Controller
     private function syncWorkControlMessage(TelegramScheduledMessageDelivery $delivery): bool
     {
         return app(TelegramWorkControlMessageSync::class)->sync($delivery);
+    }
+
+    private function handleApartmentAccessCallback(array $callbackQuery)
+    {
+        $data = (string) ($callbackQuery['data'] ?? '');
+        $chat = (string) data_get($callbackQuery, 'message.chat.id');
+        $expected = (string) config('services.telegram.admin_chat_id');
+        $thread = (string) config('services.telegram.admin_thread_id');
+        $actorId = data_get($callbackQuery, 'from.id');
+        $actor = $actorId ? User::query()->where('telegram_id', (string) $actorId)->first() : null;
+        $service = app(\App\Services\Apartments\ApartmentAccessRequests::class);
+        if ($expected === '' || $chat !== $expected || ($thread !== '' && (string) data_get($callbackQuery, 'message.message_thread_id') !== $thread)
+            || ! $service->canReview($actor) || ! preg_match('/^aptaccess:(today|week|forever|reject):([1-9][0-9]{0,17})$/D', $data, $matches)) {
+            $this->answerCallback($callbackQuery, 'Недостаточно прав или кнопка недействительна.');
+            return response()->json(['ok' => true]);
+        }
+
+        $record = $service->decide($actor, (int) $matches[2], $matches[1]);
+        $label = $record->status === 'approved' ? 'Доступ одобрен' : 'Отказано';
+        $this->answerCallback($callbackQuery, $label);
+        try {
+            app(TelegramBotService::class)->editMessage($chat, (string) data_get($callbackQuery, 'message.message_id'), [],
+                '<b>Запрос доступа к квартире</b>'."\n".e($record->apartment_name)."\n".e($label),
+                replyMarkup: ['inline_keyboard' => []], forceLegacy: true);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+        return response()->json(['ok' => true]);
     }
 
     private function handleAccessCallback(array $callbackQuery)

@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Analytics\AcademyAnalytics;
+use App\Services\Forms\RequestLifecycle;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -42,9 +43,15 @@ new class extends Component
             return ['overview', 'staff', 'quality'];
         }
 
-        return Gate::allows('view-employee-calendars')
+        $tabs = Gate::allows('view-employee-calendars')
             ? ['overview', 'staff', 'districts', 'quality']
             : ['overview', 'quality'];
+
+        if (auth()->user()?->isAdmin()) {
+            $tabs[] = 'requests';
+        }
+
+        return $tabs;
     }
 
     protected function report(): array
@@ -91,6 +98,8 @@ new class extends Component
             'controls' => ($day === null ? $controls : $controlsByDay->get($day, collect()))->reverse()->values(),
             'schedule' => $schedule,
             'districts' => $districts,
+            'requests' => $this->tab === 'requests' && $viewer->isAdmin()
+                ? app(RequestLifecycle::class)->report($from, $through) : null,
         ];
     }
 };
@@ -107,7 +116,7 @@ new class extends Component
 <div class="min-h-full bg-[#F3F6F9] px-4 pb-10 pt-6 text-[#192C42] sm:px-6">
     @php
         $report = $this->report();
-        $tabLabels = ['overview' => 'Обзор', 'staff' => 'Сотрудники', 'districts' => 'Районы', 'quality' => 'Качество'];
+        $tabLabels = ['overview' => 'Обзор', 'staff' => 'Сотрудники', 'districts' => 'Районы', 'quality' => 'Качество', 'requests' => 'Заявки'];
         $zoneLabels = [
             'green' => ['Зелёная', 'bg-[#187758]'],
             'yellow' => ['Жёлтая', 'bg-[#94610C]'],
@@ -149,6 +158,10 @@ new class extends Component
                 </select>
                 <button type="submit" class="min-h-11 rounded-xl bg-[#DFECF8] px-3 text-sm font-semibold text-[#214E76]">Показать</button>
             </form>
+        @endif
+
+        @if($report['requests'] !== null)
+            @include('components.analytics.requests', ['requests' => $report['requests']])
         @endif
 
         @if($quality = $report['quality'])

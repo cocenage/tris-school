@@ -5,6 +5,7 @@ namespace App\Services\Forms;
 use App\Models\StructuredRequestDecision;
 use App\Models\TelegramOutboundOperation;
 use App\Models\User;
+use App\Services\MobilePush\RequestNotification;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOutboundMonitor;
 use App\Services\Telegram\TelegramRequestNotSent;
@@ -126,6 +127,7 @@ class TelegramStructuredRequestService
         $bot = trim((string) config('services.telegram.bot_username'), ' @');
         if ($pending && preg_match('/^[a-z][a-z0-9_]{4,31}$/iD', $bot)) {
             $buttons[] = [['text' => 'Рассмотреть заявку', 'url' => 'https://t.me/'.$bot.'?startapp=review_'.$kind.'_'.$id.'&mode=compact']];
+            return ['inline_keyboard' => $buttons];
         }
         $buttons[] = [['text' => 'Открыть заявку', 'url' => $this->review->resourceUrl($kind, $id)]];
         return ['inline_keyboard' => $buttons];
@@ -203,8 +205,15 @@ class TelegramStructuredRequestService
         }
         $model = StructuredRequestReview::model($decision->kind);
         $record = $model::query()->find($decision->request_id);
-        if (! $record || (int) $record->telegram_review_version !== $decision->version
-            || ! $decision->recipient_chat_id || ! filled(config('services.telegram.bot_token'))) {
+        if (! $record || (int) $record->telegram_review_version !== $decision->version) {
+            $decision->update(['delivery_status' => 'failed']);
+            return;
+        }
+        if (app(RequestNotification::class)->deliver((int) $record->user_id, $decision->kind, (int) $record->id, $decision->status, $key)) {
+            $decision->update(['delivery_status' => 'push_accepted']);
+            return;
+        }
+        if (! $decision->recipient_chat_id || ! filled(config('services.telegram.bot_token'))) {
             $decision->update(['delivery_status' => 'failed']);
             return;
         }
@@ -221,7 +230,7 @@ class TelegramStructuredRequestService
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
                 $decision->recipient_chat_id, $decision->result_html,
-                replyMarkup: ['inline_keyboard' => [[['text' => 'Мои заявки', 'url' => route('page-profile.applications')]]]],
+                replyMarkup: ['inline_keyboard' => [[['text' => 'Открыть заявку', 'url' => route('page-applications', ['request' => $decision->kind.':'.$decision->request_id])]]]],
             ));
             if ($id) {
                 $this->markDelivered($decision, $id);
@@ -265,7 +274,8 @@ class TelegramStructuredRequestService
             'chat_id' => $chat, 'message_thread_id' => $thread !== '' ? $thread : null,
         ];
         $delivery = match ($decision->delivery_status) {
-            'sent' => '✓ Ответ отправлен сотруднику',
+            'sent' => '✓ Ответ отправлен в Telegram',
+            'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
             'failed' => '⚠️ Ответ сохранён, но не доставлен',
             'uncertain' => '⚠️ Результат доставки не подтверждён',
             default => '⏳ Ответ ожидает отправки',

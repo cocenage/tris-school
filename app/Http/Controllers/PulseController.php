@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Pulse\PulseService;
+use App\Services\Pulse\FocusDayService;
+use App\Services\Pulse\FocusBirthday;
+use Carbon\CarbonImmutable;
+use App\Services\RolePreviewContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+final class PulseController extends Controller
+{
+    public function __invoke(Request $request, PulseService $pulse, RolePreviewContext $preview, FocusDayService $day): JsonResponse
+    {
+        abort_unless($request->user()?->isApproved(), 403);
+        abort_if($preview->isActive(), 403);
+        abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
+
+        $now = CarbonImmutable::now('Europe/Rome');
+        $snapshot = $pulse->snapshot($request->user(), $now);
+        if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
+            $snapshot['focus'] = $day->snapshot($request->user(), $now);
+            $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
+            $snapshot['focus']['avatar'] = $request->user()->avatar_url;
+            $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
+            $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
+            if ($request->filled('planner_date')) {
+                $data = $request->validate([
+                    'planner_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
+                    'scope' => ['nullable', 'in:mine,team,employee'],
+                    'employee' => ['nullable', 'integer', 'min:1'],
+                ]);
+                $selected = CarbonImmutable::parse($data['planner_date'], 'Europe/Rome');
+                $snapshot['planner'] = $day->planner($request->user(), $now, $selected, $data['scope'] ?? 'mine', isset($data['employee']) ? (int) $data['employee'] : null);
+            }
+        }
+
+        return response()->json($snapshot)
+            ->header('Cache-Control', 'private, no-store');
+    }
+    public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
+    {
+        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        $preview->assertWritable();
+        abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
+        $data = $request->validate(['done' => ['required', 'boolean']]);
+        $day->setCompletion($request->user(), $task, (bool) $data['done'], CarbonImmutable::now('Europe/Rome'));
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    }
+}

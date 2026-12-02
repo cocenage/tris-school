@@ -1,45 +1,209 @@
 <?php
 
+use App\Models\Apartment;
 use App\Services\Apartments\ApartmentAccessService;
+use App\Services\Apartments\ApartmentAccessRequests;
+use App\Models\ApartmentAccessRequest;
+use Livewire\Attributes\Locked;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 new class extends Component {
     use WithPagination;
 
+    #[Url(except: '')]
     public string $search = '';
+
+    #[Url(except: 'all')]
+    public string $tab = 'all';
+
+    #[Url(except: 'all')]
+    public string $publication = 'all';
+
+    #[Url(except: [])]
+    public array $categories = [];
+
+    #[Url(except: false)]
+    public bool $onlyAccessible = false;
+
+    #[Locked]
+    public ?int $requestApartmentId = null;
+    public string $reasonType = 'cleaning';
+    public string $reason = '';
+
+    public function prepareRequest(int $id): void
+    {
+        $service = app(ApartmentAccessRequests::class);
+        abort_unless($service->canRequest(auth()->user()), 403);
+        $apartment = $service->catalog(auth()->user())->findOrFail($id);
+        abort_if(app(ApartmentAccessService::class)->canView(auth()->user(), $apartment), 409);
+        $this->requestApartmentId = $id;
+        $this->reset('reasonType', 'reason');
+        $this->resetValidation();
+        $this->dispatch('apartment-request-open');
+    }
+
+    public function submitAccessRequest(): void
+    {
+        $this->validate(['reasonType' => 'required|in:cleaning,replacement,other', 'reason' => 'required_if:reasonType,other|nullable|string|max:600']);
+        abort_unless($this->requestApartmentId !== null, 422);
+        $reason = match ($this->reasonType) {
+            'cleaning' => 'Назначена уборка',
+            'replacement' => 'Подменяю сотрудника',
+            default => $this->reason,
+        };
+        app(ApartmentAccessRequests::class)->submit(auth()->user(), $this->requestApartmentId, $reason);
+        $this->reset('requestApartmentId', 'reasonType', 'reason');
+        $this->dispatch('apartment-request-close');
+    }
+
+    public function updatedOnlyAccessible(): void
+    {
+        $this->resetPage();
+    }
+
+    public function accessibleIds()
+    {
+        return app(ApartmentAccessService::class)->visibleQuery(auth()->user())->select('apartments.id');
+    }
+
+    public function canRequestAccess(): bool
+    {
+        return ApartmentAccessRequests::available() && app(ApartmentAccessRequests::class)->canRequest(auth()->user());
+    }
+
+    protected function visibleQuery(): Builder
+    {
+        $user = auth()->user();
+
+        return app(ApartmentAccessRequests::class)->catalog($user);
+    }
+
+    public function tabs(): array
+    {
+        return ['all' => 'Все'] + Apartment::districtOptions();
+    }
+
+    public function publicationOptions(): array
+    {
+        return ['all' => 'Все', 'published' => 'Опубликованные', 'draft' => 'Черновики', 'archived' => 'Архив'];
+    }
+
+    public function categoryLabels(): array
+    {
+        return ['with_sections' => 'С инструкциями', 'without_sections' => 'Без инструкций'];
+    }
+
+    public function selectedCategories(): array
+    {
+        return array_values(array_unique(array_intersect(array_keys($this->categoryLabels()), $this->categories)));
+    }
+
+    public function toggleCategory(string $category): void
+    {
+        if (! array_key_exists($category, $this->categoryLabels())) {
+            return;
+        }
+        $selected = $this->selectedCategories();
+        $this->categories = in_array($category, $selected, true)
+            ? array_values(array_diff($selected, [$category]))
+            : [...$selected, $category];
+        if (count($this->categories) === count($this->categoryLabels())) {
+            $this->categories = [];
+        }
+        $this->resetPage();
+    }
+
+    public function resetCategories(): void
+    {
+        $this->reset('categories');
+        $this->resetPage();
+    }
+
+    public function resetSheetFilters(): void
+    {
+        $this->reset('categories', 'publication', 'onlyAccessible');
+        $this->resetPage();
+    }
+
+    public function resetListFilters(): void
+    {
+        $this->reset('search', 'tab', 'categories', 'publication', 'onlyAccessible');
+        $this->resetPage();
+    }
 
     public function updatedSearch(): void
     {
         $this->resetPage();
     }
 
-    public function getApartmentsProperty()
+    public function updatedTab(): void
     {
-        $query = app(ApartmentAccessService::class)
-            ->visibleQuery(auth()->user())
-            ->withCount(['informationSections as visible_sections_count' => function ($sections): void {
-                if (! auth()->user()?->isAdmin()) {
-                    $sections->where('is_visible', true);
-                }
-            }])
-            ->when(trim($this->search) !== '', function ($query): void {
-                $search = '%' . addcslashes(mb_strtolower(trim($this->search)), '%_') . '%';
+        $this->resetPage();
+    }
 
-                $query->where(function ($nested) use ($search): void {
-                    $nested->whereRaw('LOWER(name) LIKE ? ESCAPE \'\\\'', [$search])
-                        ->orWhereRaw('LOWER(COALESCE(address, \'\')) LIKE ? ESCAPE \'\\\'', [$search]);
-                });
-            });
+    public function updatedPublication(): void
+    {
+        $this->resetPage();
+    }
 
-        if (! auth()->user()?->isAdmin()) {
-            $query->where('information_status', 'published');
+    public function updatedCategories(): void
+    {
+        $this->resetPage();
+    }
+
+    #[Computed]
+    public function total(): int
+    {
+        return $this->visibleQuery()->count();
+    }
+
+    #[Computed]
+    public function apartments()
+    {
+        $query = $this->visibleQuery();
+        if ($this->onlyAccessible || $this->selectedCategories()) {
+            $query->whereIn('apartments.id', $this->accessibleIds());
+        }
+        $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'all';
+        if ($tab !== 'all') {
+            $query->where('district', $tab);
+        }
+        if (auth()->user()?->isAdmin() && $this->publication !== 'all' && array_key_exists($this->publication, $this->publicationOptions())) {
+            $query->where('information_status', $this->publication);
         }
 
-        return $query
-            ->orderBy('name')
-            ->paginate(12);
+        $selected = $this->selectedCategories();
+        $visibleSections = function (Builder $sections): void {
+            if (! auth()->user()?->isAdmin()) {
+                $sections->where('is_visible', true);
+            }
+        };
+
+        if ($selected === ['with_sections']) {
+            $query->whereHas('informationSections', $visibleSections);
+        } elseif ($selected === ['without_sections']) {
+            $query->whereDoesntHave('informationSections', $visibleSections);
+        }
+
+        $words = preg_split('/\s+/u', mb_strtolower(trim(mb_substr($this->search, 0, 200))), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($words as $word) {
+            // Use an explicit portable escape character for literal % and _.
+            $pattern = '%'.strtr($word, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function (Builder $nested) use ($pattern): void {
+                $nested->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(district, '')) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhere(fn (Builder $allowed) => $allowed->whereIn('apartments.id', $this->accessibleIds())
+                        ->where(fn (Builder $fields) => $fields->whereRaw("LOWER(COALESCE(address, '')) LIKE ? ESCAPE '!'", [$pattern])
+                            ->orWhereRaw("LOWER(COALESCE(code, '')) LIKE ? ESCAPE '!'", [$pattern])));
+            });
+        }
+
+        return $query->orderBy('name')->orderBy('id')->paginate(12);
     }
 
     public function imageUrl(?string $path): ?string
@@ -49,85 +213,134 @@ new class extends Component {
 };
 ?>
 
-<x-slot:header>
-    <div class="flex h-[70px] w-full items-center justify-between px-[15px]">
-        <button type="button" onclick="history.back()" class="flex h-[40px] w-[40px] items-center justify-center rounded-full bg-[#E9E9E9]">
-            <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4]" />
-        </button>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-        <span class="text-[18px] leading-none">Квартиры</span>
-        <div class="h-[40px] w-[40px]"></div>
+@php
+    $apartments = $this->apartments;
+    $canRequest = $this->canRequestAccess();
+    $accessible = $this->accessibleIds()->whereIn('apartments.id', $apartments->getCollection()->modelKeys())->pluck('apartments.id')->all();
+    $pending = $canRequest ? ApartmentAccessRequest::query()->where('user_id', auth()->id())->where('status', 'pending')->whereIn('apartment_id', $apartments->getCollection()->modelKeys())->pluck('apartment_id')->all() : [];
+    $requestApartment = $canRequest && $requestApartmentId ? app(ApartmentAccessRequests::class)->catalog(auth()->user())->find($requestApartmentId) : null;
+    $total = $this->total;
+    $selected = $this->selectedCategories();
+    $tabs = $this->tabs();
+    $applied = [];
+    if (auth()->user()?->isAdmin() && $publication !== 'all' && array_key_exists($publication, $this->publicationOptions())) {
+        $applied['publication'] = ['label' => $this->publicationOptions()[$publication], 'action' => "\$set('publication','all')"];
+    }
+    if ($onlyAccessible) $applied['access'] = ['label' => 'Только доступные', 'action' => "\$set('onlyAccessible',false)"];
+    $totalLabel = $total.' '.match(true) {
+        $total % 10 === 1 && $total % 100 !== 11 => 'квартира',
+        in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'квартиры',
+        default => 'квартир',
+    };
+@endphp
+
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    <x-mobile.page-header title="Квартиры" :subtitle="$totalLabel" class="mb-5" />
+    @if(ApartmentAccessRequests::available() && app(ApartmentAccessRequests::class)->canReview(auth()->user()))
+        <a href="{{ route('apartment-access.review') }}" wire:navigate class="mb-4 flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-semibold">
+            Запросы доступа <x-heroicon-o-chevron-right class="size-4 text-[#999999]" />
+        </a>
+    @endif
+    <div class="flex items-center gap-2.5">
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск квартир" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-apartmentFilters" onclick="document.getElementById('tris-sheet-apartmentFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-apartmentFilters" aria-haspopup="dialog" :count="count($selected) + (auth()->user()?->isAdmin() && $publication !== 'all' ? 1 : 0) + ($onlyAccessible ? 1 : 0)" label="Фильтры квартир" />
     </div>
-</x-slot:header>
 
-<div class="flex h-full min-h-0 flex-col bg-[#F4F7FB]">
-    <div class="min-h-full flex-1 overflow-y-auto rounded-t-[38px] bg-white px-[15px] pb-[110px] pt-[20px]">
-        <div class="mb-[18px]">
-            <h1 class="text-[30px] font-semibold leading-none">Квартиры</h1>
-            <p class="mt-[8px] text-[14px] leading-[1.35] text-black/45">
-                Доступные рабочие объекты и актуальные инструкции по ним.
-            </p>
-        </div>
+    @if(count($tabs) > 1)
+        <x-mobile.segmented-tabs :options="$tabs" :selected="array_key_exists($tab, $tabs) ? $tab : 'all'" model="tab" label="Район квартиры" :scrollable="true" class="mt-[15px] mb-[26px]" />
+    @endif
 
-        <div class="mb-[16px]">
-            <label for="apartment-search" class="sr-only">Поиск квартир</label>
-            <div class="relative">
-                <x-heroicon-o-magnifying-glass class="pointer-events-none absolute left-[15px] top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-black/35" />
-                <input
-                    id="apartment-search"
-                    type="search"
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Название или адрес"
-                    class="h-[52px] w-full rounded-[22px] bg-[#F6F6F6] pl-[44px] pr-[15px] text-[16px] outline-none focus:ring-2 focus:ring-[#213259]/15"
-                >
-            </div>
-        </div>
+    <x-mobile.applied-filters :items="$applied" :options="$this->categoryLabels()" :selected="$selected" reset-action="resetSheetFilters" :class="count($tabs) > 1 ? '-mt-3 mb-4' : 'mt-4'" />
 
-        <div class="space-y-[10px]">
-            @forelse($this->apartments as $apartment)
-                <a href="{{ route('page-apartments.show', $apartment) }}" class="block rounded-[28px] bg-[#F6F6F6] p-[14px] transition active:scale-[0.99]">
-                    <div class="flex items-center gap-[13px]">
-                        @if($this->imageUrl($apartment->image))
-                            <img src="{{ $this->imageUrl($apartment->image) }}" alt="" class="h-[66px] w-[66px] shrink-0 rounded-[20px] object-cover">
-                        @else
-                            <div class="flex h-[66px] w-[66px] shrink-0 items-center justify-center rounded-[20px] bg-white text-black/35">
-                                <x-heroicon-o-home-modern class="h-[27px] w-[27px]" />
-                            </div>
+    <div wire:key="apartments-tab-{{ $tab }}" @class(['tris-mobile-tab-panel space-y-[12px]', 'mt-[26px]' => count($tabs) === 1]) aria-live="polite">
+        @forelse($apartments as $apartment)
+            @php($allowed = in_array($apartment->id, $accessible))
+            @php($waiting = in_array($apartment->id, $pending))
+            <div wire:key="apartment-{{ $apartment->id }}">
+                @if($allowed)
+                    <a href="{{ route('page-apartments.show', $apartment) }}" wire:navigate class="tris-mobile-card-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
+                @else
+                    <button type="button" @disabled($waiting) wire:click="prepareRequest({{ $apartment->id }})" class="tris-mobile-card-press flex w-full min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
+                @endif
+                    <span class="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-[14px] bg-[#E4E4E4] text-[#858585]">
+                        <x-heroicon-o-home-modern class="size-6" aria-hidden="true" />
+                        @if($allowed && $this->imageUrl($apartment->image))
+                            <img src="{{ $this->imageUrl($apartment->image) }}" alt="" loading="lazy" decoding="async" class="absolute inset-0 size-full object-cover" onerror="this.hidden=true">
                         @endif
-
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-start justify-between gap-[8px]">
-                                <h2 class="truncate text-[18px] font-semibold">{{ $apartment->name }}</h2>
-                                @if(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
-                                    <span class="shrink-0 rounded-full bg-white px-[8px] py-[4px] text-[11px] text-black/50">
-                                        {{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}
-                                    </span>
-                                @endif
-                            </div>
-
-                            <p class="mt-[5px] line-clamp-2 text-[13px] leading-[1.25] text-black/45">
-                                {{ $apartment->address ?: 'Адрес пока не указан' }}
-                            </p>
-
-                            <p class="mt-[8px] text-[12px] text-black/35">
-                                {{ $apartment->visible_sections_count }} {{ trans_choice('раздел|раздела|разделов', $apartment->visible_sections_count) }}
-                            </p>
-                        </div>
-
-                        <x-heroicon-o-chevron-right class="h-[19px] w-[19px] shrink-0 text-black/30" />
-                    </div>
-                </a>
-            @empty
-                <div class="rounded-[28px] bg-[#F6F6F6] px-[18px] py-[24px] text-center">
-                    <x-heroicon-o-home-modern class="mx-auto h-[29px] w-[29px] text-black/30" />
-                    <p class="mt-[10px] text-[17px] font-semibold">Квартиры не найдены</p>
-                    <p class="mt-[6px] text-[13px] leading-[1.35] text-black/45">Проверьте запрос или обратитесь к руководителю.</p>
-                </div>
-            @endforelse
-        </div>
-
-        @if($this->apartments->hasPages())
-            <div class="mt-[18px]">{{ $this->apartments->links() }}</div>
-        @endif
+                    </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $apartment->name }}</span>
+                        @if($allowed)
+                            <span class="mt-1 block break-words text-[14px] leading-5 text-[#777777]">{{ $apartment->address ?: 'Адрес пока не указан' }}</span>
+                        @endif
+                        <span class="mt-1 block text-[12px] font-medium text-[#777777]">{{ $apartment->district_label ?? 'Район не указан' }}</span>
+                        @if($waiting && !$allowed)
+                            <span class="mt-1 block text-[12px] font-medium text-[#926B20]">На рассмотрении</span>
+                        @elseif(!$allowed)
+                            <span class="mt-1 block text-[12px] text-[#777777]">Запросить доступ</span>
+                        @elseif(auth()->user()?->isAdmin() && $apartment->information_status !== 'published')
+                            <span class="mt-1 block text-[12px] text-[#777777]">{{ $apartment->information_status === 'archived' ? 'Архив' : 'Черновик' }}</span>
+                        @endif
+                    </span>
+                    @if($allowed)
+                        <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />
+                    @elseif($waiting)
+                        <x-heroicon-o-clock class="size-5 shrink-0 text-[#926B20]" />
+                    @else
+                        <x-heroicon-o-lock-closed class="size-5 shrink-0 text-[#999999]" />
+                    @endif
+                @if($allowed)</a>@else</button>@endif
+            </div>
+        @empty
+            <x-mobile.empty-state :title="$total === 0 ? 'Пока нет доступных квартир' : 'Ничего не найдено'" :description="$total === 0 ? 'Обратитесь к руководителю, если вам нужен доступ к квартире.' : 'Попробуйте другой запрос или измените фильтры.'">
+                @if($total > 0)
+                    <button type="button" wire:click="resetListFilters" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
+                @endif
+            </x-mobile.empty-state>
+        @endforelse
     </div>
+
+    @if($apartments->hasPages())
+        <div class="mt-5">{{ $apartments->links() }}</div>
+    @endif
+
+    <x-mobile.bottom-sheet title="Фильтры" ref="apartmentFilters" wire:ignore.self>
+        @if($canRequest)
+            <label class="mb-4 flex items-center gap-3 text-[14px] font-medium">
+                <input type="checkbox" wire:model.live="onlyAccessible" class="rounded border-[#CCCCCC]"> Только доступные
+            </label>
+        @endif
+        @if(auth()->user()?->isAdmin())
+            <div class="mb-4">
+                <p class="mb-2 text-[13px] font-medium text-[#777777]">Статус публикации</p>
+                <x-mobile.segmented-tabs :options="$this->publicationOptions()" :selected="$publication" model="publication" label="Статус публикации" />
+            </div>
+        @endif
+        <p class="mb-2 text-[13px] font-medium text-[#777777]">Инструкции</p>
+        <x-mobile.category-filter :options="$this->categoryLabels()" :selected="$selected" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+    </x-mobile.bottom-sheet>
+    @if($canRequest)
+        <x-mobile.bottom-sheet title="Запросить доступ" ref="apartmentAccess" wire:ignore.self
+            x-data x-on:apartment-request-open.window="$nextTick(() => { if (!$el.open) $el.showModal() })"
+            x-on:apartment-request-close.window="if ($el.open) $el.close()">
+            @if($requestApartment)
+                <form wire:submit="submitAccessRequest" class="space-y-4">
+                    <div class="font-semibold">{{ $requestApartment->name }}</div>
+                    <p class="text-sm text-[#777777]">После одобрения будут доступны инструкции по квартире.</p>
+                    @foreach(['cleaning' => 'Назначена уборка', 'replacement' => 'Подменяю сотрудника', 'other' => 'Другая причина'] as $value => $label)
+                        <label class="flex items-center gap-3 text-sm">
+                            <input type="radio" wire:model.live="reasonType" value="{{ $value }}"> {{ $label }}
+                        </label>
+                    @endforeach
+                    @if($reasonType === 'other')
+                        <textarea wire:model="reason" maxlength="600" rows="3" class="w-full rounded-2xl border-0 bg-[#F2F2F2] p-3 text-sm" placeholder="Причина запроса"></textarea>
+                    @endif
+                    @error('reason')<p class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    <button type="submit" wire:loading.attr="disabled" class="w-full rounded-full bg-[#2A1F1A] py-3 text-sm font-semibold text-white">Запросить доступ</button>
+                </form>
+            @endif
+        </x-mobile.bottom-sheet>
+    @endif
 </div>

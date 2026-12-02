@@ -11,10 +11,10 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
+use App\Filament\Support\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
+use App\Filament\Support\SharedPanelStyle;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -26,20 +26,33 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        return SharedPanelStyle::configure($panel)
             ->default()
             ->id('admin')
             ->path('admin')
             ->login()
-            ->viteTheme('resources/css/filament/admin/theme.css')
-            ->brandName('Админ-панель')
-            ->colors([
-                'primary' => Color::Sky,
-                'gray' => Color::Slate,
-                'success' => Color::Emerald,
-                'warning' => Color::Amber,
-                'danger' => Color::Rose,
+
+            ->brandName('TRIS · Администрация')
+            ->navigationGroups([
+                'Команда',
+                'Операционная работа',
+                'Заявки',
+                'Контроль качества',
+                'Объекты и ресурсы',
+                'База знаний',
+                'Аналитика',
+                'Коммуникации',
+                'Система',
             ])
+            ->navigationItems([
+                \Filament\Navigation\NavigationItem::make('Устройства и уведомления')
+                    ->group('Система')
+                    ->icon('heroicon-o-device-phone-mobile')
+                    ->url(fn () => route('mobile.push.admin'))
+                    ->visible(fn () => \App\Services\MobilePush\PushService::enabled() && auth()->user()?->isApproved() && auth()->user()?->role === 'admin')
+                    ->sort(110),
+            ])
+
             ->sidebarCollapsibleOnDesktop()
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->maxContentWidth('full')
@@ -50,6 +63,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
+                \App\Filament\Widgets\WorkspaceOverview::class,
                 ActivityOverview::class,
                 AdminRequestsOverview::class,
                 LatestActivity::class,

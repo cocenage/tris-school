@@ -26,7 +26,12 @@ class UserApplicationBadgeService
             return 0;
         }
 
-        return collect(self::APPLICATIONS)->sum(fn (string $model) => $model::query()
+        $models = self::APPLICATIONS;
+        if (\App\Services\Apartments\ApartmentAccessRequests::available()) {
+            $models[] = \App\Models\ApartmentAccessRequest::class;
+        }
+
+        return collect($models)->sum(fn (string $model) => $model::query()
             ->where('user_id', $userId)
             ->whereNull('answer_seen_at')
             ->where(function ($query) {
@@ -34,6 +39,7 @@ class UserApplicationBadgeService
                     ->whereNotNull('answered_at')
                     ->orWhereNotNull('admin_comment')
                     ->orWhereIn('status', [
+                        'in_progress',
                         'approved',
                         'rejected',
                         'partially_approved',

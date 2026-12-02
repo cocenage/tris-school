@@ -242,3 +242,51 @@ it('renders the compact Antigoccia admin overview with empty and populated obser
         ->call('selectApartment', $id)->assertOk()->assertSee('История проверок')
         ->assertSee('Fixture');
 });
+
+
+it('exposes request analytics only to administrators', function () {
+    $this->actingAs($this->admin)->get('/analytics?tab=requests')
+        ->assertOk()->assertSee('Обработка заявок')->assertSee('До первого ответа')->assertSee('По категориям');
+
+    $this->actingAs($this->supervisor)->get('/analytics?tab=requests')
+        ->assertOk()->assertDontSee('Обработка заявок');
+
+    $this->actingAs($this->cleaner)->get('/analytics?tab=requests')
+        ->assertForbidden();
+});
+
+
+it('reports management coverage using sent controls and the current active roster', function () {
+    $other = User::query()->create(['name' => 'Unchecked', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true, 'work_started_at' => '2020-01-01']);
+    addAnalyticsControl($this->cleaner, $this->supervisor, '2026-11-15', 70);
+    addAnalyticsControl($this->cleaner, $this->supervisor, '2026-11-15', 80);
+    addAnalyticsControl($other, $this->supervisor, '2026-11-15', 100, 'draft');
+    addAnalyticsControl($this->cleaner, $this->supervisor, '2026-11-07', 100);
+    $service = app(\App\Services\Analytics\CompanyQualityStatistics::class);
+    $report = $service->report($this->admin, CarbonImmutable::parse('2026-11-10', 'Europe/Rome'), CarbonImmutable::parse('2026-11-16', 'Europe/Rome'));
+
+    expect($report['summary']['count'])->toBe(2)
+        ->and($report['summary']['average'])->toBe(75.0)
+        ->and($report['summary']['difference'])->toBe(-25.0)
+        ->and($report['summary']['checked'])->toBe(1)
+        ->and($report['summary']['eligible'])->toBe(2)
+        ->and($report['summary']['coverage'])->toBe(50.0)
+        ->and($report['unchecked']->pluck('id')->all())->toBe([$other->id])
+        ->and($report['authors']->first()['checked'])->toBe(1)
+        ->and($report['errors']['analyzed'])->toBe(0);
+});
+
+it('keeps missing scores distinct from zero and does not infer errors without snapshots', function () {
+    $service = app(\App\Services\Analytics\CompanyQualityStatistics::class);
+    $empty = $service->summarize(collect());
+    expect($empty['average'])->toBeNull()->and($empty['count'])->toBe(0);
+    $record = new \App\Models\ControlResponse(['max_points' => 1, 'total_points' => 0, 'score_percent' => 0, 'errors_count' => 1, 'result_zone' => 'red']);
+    expect($service->summarize(collect([$record]))['average'])->toBe(0.0)
+        ->and($service->errorBreakdown(collect([$record]))['analyzed'])->toBe(0);
+});
+
+it('rejects company-wide quality analytics for a supervisor', function () {
+    app(\App\Services\Analytics\CompanyQualityStatistics::class)->report(
+        $this->supervisor, CarbonImmutable::parse('2026-11-10'), CarbonImmutable::parse('2026-11-16')
+    );
+})->throws(\Symfony\Component\HttpKernel\Exception\HttpException::class);

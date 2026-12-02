@@ -19,6 +19,11 @@ class ApartmentAttachmentController
     ): StreamedResponse {
         abort_unless($attachment->apartment_id === $apartment->id, 404);
         abort_unless($access->canView($request->user(), $apartment), 403);
+        if ($attachment->information_section_id !== null) {
+            $section = $attachment->section;
+            abort_unless($section && (int) $section->apartment_id === (int) $apartment->id, 404);
+            abort_unless($section->is_visible || $request->user()?->isAdmin(), 403);
+        }
 
         $disk = Storage::disk($attachment->disk ?: 'local');
         abort_unless($disk->exists($attachment->path), 404);

@@ -1,0 +1,22 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('apartment_information_sections', function (Blueprint $table): void {
+            $table->json('blocks')->nullable();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('apartment_information_sections', function (Blueprint $table): void {
+            $table->dropColumn('blocks');
+        });
+    }
+};

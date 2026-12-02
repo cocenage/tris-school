@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Services\Telegram\TelegramOutboundMonitor;
+use App\Services\MobilePush\RequestNotification;
+use App\Services\Forms\RequestLifecycle;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Model;
@@ -92,7 +94,32 @@ class SendRequestResultNotificationJob implements ShouldQueue, ShouldBeUnique
             return; // The structured decision outbox owns this notification.
         }
 
-        if ($this->deliveryContext) {
+        // In the isolated DEV environment there is no Telegram destination.
+        // Reuse the final-result job for older structured request paths as well.
+        $pushAccepted = false;
+        if (! $this->deliveryContext && RequestNotification::enabled()) {
+            $kind = match (class_basename($record)) {
+                'DayOffRequest' => 'day_off', 'VacationRequest' => 'vacation',
+                'InventoryRequest' => 'inventory', default => null,
+            };
+            if ($kind !== null && app(RequestLifecycle::class)->describe($record, $kind)['completed']) {
+                $rows = $kind === 'inventory' ? $record->lines : $record->days;
+                $revision = hash('sha256', json_encode([
+                    $record->status, $record->admin_comment,
+                    $rows->sortBy('id')->map(fn ($row) => [
+                        $row->id, $row->status, $row->admin_comment,
+                        $row->reviewed_at, $row->processed_at, $row->issued_qty, $row->approved_qty,
+                    ])->values()->all(),
+                ], JSON_THROW_ON_ERROR));
+                $pushAccepted = app(RequestNotification::class)->deliver(
+                    (int) $record->user_id, $kind, (int) $record->id, $record->status,
+                    'legacy:'.$kind.':'.$record->id.':'.$revision,
+                );
+            }
+        }
+        if ($pushAccepted) {
+            // FCM accepted; do not send the same result to the fallback channel.
+        } elseif ($this->deliveryContext) {
             app(TelegramOutboundMonitor::class)->withContext(
                 $this->deliveryContext,
                 fn () => app($this->serviceClass)->sendResult($record),

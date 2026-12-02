@@ -13,7 +13,7 @@ class ApartmentInformationSection extends Model
 
     public const TYPES = [
         'general', 'access', 'keys', 'cleaning', 'laundry', 'supplies',
-        'appliances', 'wifi', 'warnings', 'contacts', 'custom',
+        'appliances', 'wifi', 'warnings', 'contacts', 'custom', 'room', 'waste',
     ];
 
     protected $fillable = [
@@ -21,15 +21,19 @@ class ApartmentInformationSection extends Model
         'type',
         'title',
         'content',
+        'blocks',
         'sort_order',
         'is_visible',
+        'is_pinned',
         'created_by',
         'updated_by',
     ];
 
     protected $casts = [
+        'blocks' => 'array',
         'sort_order' => 'integer',
         'is_visible' => 'boolean',
+        'is_pinned' => 'boolean',
     ];
 
     protected static function booted(): void

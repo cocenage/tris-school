@@ -14,6 +14,15 @@ class ApartmentInfolist
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
+                Section::make('Связанные разделы')
+                    ->schema([
+                        TextEntry::make('tris_related')->hiddenLabel()->state(fn ($record) => \App\Filament\Support\RecordConnections::render($record))->html(),
+                    ])->columnSpanFull(),
+                Section::make('История изменений')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true && \Filament\Facades\Filament::getCurrentPanel()?->getId() === 'admin')
+                    ->schema([
+                        TextEntry::make('tris_history')->hiddenLabel()->state(fn ($record) => \App\Filament\Support\RecordConnections::history($record))->html(),
+                    ])->collapsed()->columnSpanFull(),
             Grid::make(['default' => 1, 'lg' => 3])->schema([
                 Section::make('Основная информация')
                     ->columnSpan(['default' => 1, 'lg' => 2])
@@ -21,6 +30,7 @@ class ApartmentInfolist
                         TextEntry::make('name')->label('Название'),
                         TextEntry::make('code')->label('Код объекта')->placeholder('—'),
                         TextEntry::make('address')->label('Адрес')->placeholder('—'),
+                        TextEntry::make('district_label')->label('Район')->placeholder('—'),
                         ImageEntry::make('image')->label('Фото')->height(220)->columnSpanFull(),
                         TextEntry::make('notes')
                             ->label('Служебная заметка')

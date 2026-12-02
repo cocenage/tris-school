@@ -51,7 +51,8 @@ abstract class StaffTextQuestion extends Model
 
     public function usesDecisionWorkflow(): bool
     {
-        return filled($this->telegram_source_message_id) || (int) $this->decision_version > 0;
+        return filled($this->telegram_source_message_id) || (int) $this->decision_version > 0
+            || (\App\Services\MobilePush\RequestNotification::enabled() && in_array($this->status, ['pending', 'in_progress'], true));
     }
 
     public function decisions(): HasMany

@@ -17,6 +17,9 @@ class RolePreviewController extends Controller
             'role' => ['required', Rule::in(['admin', 'supervisor', 'cleaner'])],
         ]);
 
+        if ($validated['role'] !== 'admin' && \App\Services\MobileRolePreview::available()) {
+            app(\App\Services\MobileRolePreview::class)->account($validated['role']);
+        }
         $context->start($validated['role']);
 
         return redirect()->route('page-profile');

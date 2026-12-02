@@ -29,18 +29,17 @@ class TelegramAuthService
 
         if ($isNew) {
             $user->role = 'cleaner';
-            $user->status = 'pending';
+            $user->status = 'new';
             $user->is_active = true;
             $user->password = Str::password(32);
         }
 
         $user->save();
 
-        if ($user->status === 'pending') {
+        if ($user->is_active && $user->status === 'pending') {
             $notifications = app(TelegramUserNotificationService::class);
 
             $notifications->accessRequested($user);
-            $notifications->accessPending($user);
         }
 
         Auth::login($user, true);
@@ -59,11 +58,6 @@ class TelegramAuthService
 
     public function redirectRouteFor(User $user): string
     {
-        return match ($user->status) {
-            'approved' => route('page-home'),
-            'pending' => route('access.pending'),
-            'rejected' => route('access.rejected'),
-            default => route('landing.page'),
-        };
+        return route($user->accessRouteName());
     }
 }

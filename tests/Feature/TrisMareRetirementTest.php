@@ -18,6 +18,7 @@ beforeEach(function () {
     DB::purge('sqlite');
 
     Schema::connection('sqlite')->create('users', function (Blueprint $table): void {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id();
         $table->string('name');
         $table->string('email')->nullable();
@@ -98,7 +99,11 @@ afterEach(function () {
 it('does not render the retired TRIS Mare panel on the client profile', function () {
     Livewire::actingAs($this->user)
         ->test('page-profile')
-        ->assertSee('Рабочие инструменты')
+        ->assertDontSee('Рабочие инструменты')
+        ->assertSee('Качество')
+        ->assertSee('Развитие')
+        ->assertSee('Данные')
+        ->assertDontSee('Назад')
         ->assertDontSee('TRIS Mare 2026')
         ->assertDontSee('История начислений');
 });

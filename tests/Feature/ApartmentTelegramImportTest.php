@@ -22,6 +22,7 @@ beforeEach(function (): void {
     DB::purge('sqlite');
     $schema = Schema::connection('sqlite');
     $schema->create('users', function (Blueprint $table): void {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id(); $table->string('name')->nullable(); $table->string('email')->nullable();
         $table->string('role')->default('admin'); $table->string('status')->default('approved');
         $table->boolean('is_active')->default(true); $table->timestamps();

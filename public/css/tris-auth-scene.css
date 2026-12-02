@@ -1,0 +1,76 @@
+/* Shared DEV-only authorization scene. Original approved soft-gradient motion. */
+.tris-auth-body{margin:0;background:#0754a0;color:white;font-family:Manrope,Akt,system-ui,sans-serif}
+.tris-auth-scene{position:relative;isolation:isolate;max-width:768px;margin:auto;width:100%;min-height:100dvh;overflow:hidden;display:flex;flex-direction:column;background:#0754a0;color:white;box-sizing:border-box}
+.tris-auth-sea{position:absolute;inset:0;background:linear-gradient(155deg,#e6eded,#91cce6 23%,#168aca 46%,#064c99 75%,#072b68);overflow:hidden;z-index:-1;transition:filter 1s}
+.tris-auth-swell{position:absolute;inset:0;transition:transform 1.45s cubic-bezier(.3,.15,.2,1)}
+.tris-auth-wave-one{position:absolute;width:160%;height:70%;left:-65%;top:-5%;border-radius:45%;background:radial-gradient(ellipse at 56% 52%,#e7f1f3 0%,#b8e7f1 11%,#63b6e0 29%,#047ac8 49%,#0858a3 61%,transparent 73%);filter:blur(22px);animation:tris-auth-flow 9s ease-in-out infinite alternate}
+.tris-auth-wave-two{position:absolute;top:20%;left:25%;width:100%;height:50%;background:radial-gradient(ellipse,#f1f6e8 0%,#c7e2ec 15%,#72badd 38%,transparent 70%);filter:blur(24px);animation:tris-auth-foam 7s ease-in-out infinite alternate}
+.tris-auth-sea:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 18%,#063f7820 45%,#052b6760)}
+@keyframes tris-auth-flow{from{transform:translateX(-6%) rotate(-33deg)}to{transform:translateX(31%) rotate(-19deg) scale(1.12)}}
+@keyframes tris-auth-foam{from{transform:translate(-15%,0) rotate(-30deg)}to{transform:translate(16%,-12%) rotate(-12deg)}}
+.tris-auth-content{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;min-height:100dvh;width:100%;max-width:440px;margin:auto;padding:max(28px,env(safe-area-inset-top)) clamp(25px,8.75vw,40px) max(46px,calc(env(safe-area-inset-bottom) + 24px));transition:opacity .28s,transform .28s}
+.tris-auth-content.is-changing{opacity:0;transform:translateX(9px)}
+.tris-auth-middle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 0 35px}
+.tris-auth-brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:750;letter-spacing:-1px;margin-bottom:16px}
+.tris-auth-brand svg{width:34px;height:34px}
+.tris-auth-content h1{font-size:clamp(24px,6.7vw,29px);line-height:1.23;letter-spacing:-.035em;margin:4px 0;font-weight:700;color:inherit}
+.tris-auth-content p{font-size:14px;line-height:1.5;margin:9px 0;opacity:.9}
+.tris-auth-actions{display:flex;flex-direction:column;gap:8px}
+.tris-auth-button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;box-sizing:border-box;padding:11px 14px;border-radius:999px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;border:0;text-decoration:none;line-height:1.3;-webkit-tap-highlight-color:transparent}
+.tris-auth-primary{background:#fff;color:#14191d}
+.tris-auth-primary svg{width:18px;height:18px;flex:none}
+.tris-auth-secondary{background:transparent;color:white;border:1px solid #ffffff88}
+.tris-auth-button:active:not(:disabled){transform:scale(.98)}
+.tris-auth-button:disabled{opacity:.94;cursor:default}
+.tris-auth-button:focus-visible{outline:3px solid #c3edff;outline-offset:3px}
+.tris-auth-content [hidden],.tris-auth-notice[hidden]{display:none!important}
+.tris-auth-status{text-align:center;font-size:12px!important;overflow-wrap:anywhere}
+.tris-auth-status:empty{display:none}
+.tris-auth-form{display:flex;flex-direction:column;gap:15px;flex:1}
+.tris-auth-fields{flex:1;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.tris-auth-fields label{font-size:13px;font-weight:600}
+.tris-auth-content input,.tris-auth-content select{display:block;box-sizing:border-box;width:100%;min-height:44px;background:#ffffffed;border:1px solid transparent;border-radius:15px;padding:10px 13px;color:#183750;font:500 16px Manrope,Akt,system-ui,sans-serif;margin-top:4px}
+.tris-auth-actions input{margin-bottom:9px;text-align:center}
+.tris-auth-code{font-size:32px;letter-spacing:.15em;margin:10px 0}
+.tris-auth-errors{background:#fff;color:#9b1c1c;border-radius:14px;padding:12px;font-size:13px}
+.tris-auth-spinner{width:15px;height:15px;border:2px solid #21325933;border-top-color:#213259;border-radius:50%;animation:tris-auth-spin .8s linear infinite;flex:none}
+@keyframes tris-auth-spin{to{transform:rotate(360deg)}}
+.tris-auth-splash{position:absolute;inset:-30%;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 45% 50%,#fff 0%,#d0edff 25%,#80c5eb 44%,#439bd670 56%,transparent 70%);transform:translateX(-90%) scale(1.1);z-index:9;filter:blur(12px)}
+.tris-auth-scene.gather .tris-auth-swell{transform:translateX(-12%) scale(1.35)}
+.tris-auth-scene.gather .tris-auth-splash{animation:tris-auth-gather 1.3s ease-in both}
+@keyframes tris-auth-gather{0%{opacity:0;transform:translateX(-85%) scale(.7)}60%{opacity:.4}100%{opacity:.9;transform:translateX(-30%) scale(1.3)}}
+.tris-auth-scene.break .tris-auth-splash{animation:tris-auth-break 1s cubic-bezier(.25,.08,.2,1) both}
+@keyframes tris-auth-break{0%{opacity:.9;transform:translateX(-30%) scale(1.3)}42%{opacity:1;transform:translateX(0) scale(2.4)}100%{opacity:1;transform:translateX(0) scale(4)}}
+.tris-auth-scene.rejected .tris-auth-sea{filter:saturate(.35) brightness(.8)}
+.tris-auth-notice{position:relative;margin:0 auto 12px;width:85%;font-size:13px;text-align:center}
+.tris-auth-browser{text-align:center}
+@media(prefers-reduced-motion:reduce){.tris-auth-wave-one,.tris-auth-wave-two,.tris-auth-spinner{animation:none}.tris-auth-content,.tris-auth-swell{transition:none}.tris-auth-scene.gather .tris-auth-splash,.tris-auth-scene.break .tris-auth-splash{animation:none}}
+
+/* v7: one directional swell, shared typography and quiet white actions. */
+.tris-auth-sea{background:linear-gradient(145deg,#e6e5e0 8%,#e0e3e2 18%,#2996ce 42%,#0877b9 65%,#063575 100%)}
+.tris-auth-swell{inset:-10%;transform:translateX(-17%);will-change:transform;transition:transform 14s cubic-bezier(.2,.6,.25,1)}
+.tris-auth-scene.is-advancing .tris-auth-swell{transform:translateX(-2%) scale(1.08)}
+.tris-auth-wave-one{left:-40%;top:20%;width:175%;height:85%;border-radius:44%;background:linear-gradient(146deg,#c1dbe500 12%,#46a5d7 24%,#1389c7 39%,#0672b9 59%,#084789 77%);filter:blur(24px);transform:rotate(-20deg);animation:none}
+.tris-auth-wave-two{left:46%;top:24%;width:100%;height:59%;background:radial-gradient(ellipse at center,#f0efdf 2%,#d9e4e3 21%,#a3d1e7 37%,#63b4de 49%,transparent 71%);filter:blur(26px);transform:rotate(-23deg);animation:none}
+.tris-auth-sea:after{background:linear-gradient(180deg,transparent 20%,#0636750a 45%,#06337535 72%,#052e6f80 100%)}
+.tris-auth-content{padding:max(28px,env(safe-area-inset-top)) 20px max(27px,calc(env(safe-area-inset-bottom) + 12px))}
+.tris-auth-content h1{font-size:32px;font-weight:600;line-height:1.2;letter-spacing:-.045em;margin:0 0 9px}
+.tris-auth-content p{font-size:14px;font-weight:500;line-height:1.45;margin:0}
+.tris-auth-button{min-height:45px;font-size:15px;font-weight:500;padding:10px 20px;transition:transform .25s}
+.tris-auth-primary{color:#213259}
+.tris-auth-registration{gap:0}
+.tris-auth-registration-header{color:#2a1f1a;padding:4px 0 24px}
+.tris-auth-registration-header p{color:#4b5563;max-width:290px;opacity:1}
+.tris-auth-registration-fields{border-radius:22px;background:#fff;color:#2a1f1a;padding:3px 16px}
+.tris-auth-registration-fields label{min-height:58px;display:flex;flex-direction:column;justify-content:center;gap:3px;border-bottom:1px solid #eee;color:#757575;font-size:12px;font-weight:500}
+.tris-auth-registration-fields label:last-child{border:0}
+.tris-auth-registration-fields input{background:transparent;border:0;border-radius:0;min-height:0;padding:2px 0;margin:0;color:#2a1f1a;font:500 15px Manrope,Akt,system-ui,sans-serif}
+.tris-auth-registration-fields input:focus-visible{outline:2px solid #85b9db;outline-offset:2px;border-radius:3px}
+.tris-auth-registration-actions{margin-top:auto;padding-top:16px}
+.tris-auth-registration-exit{text-align:center}
+.tris-auth-registration-exit button{font:500 13px Manrope,Akt,system-ui,sans-serif;color:white;background:transparent;border:0;min-height:32px}
+.tris-auth-scene.finish .tris-auth-swell{transform:translateX(38%) scale(1.4);transition-duration:1.6s}
+.tris-auth-scene.finish .tris-auth-splash{animation:tris-auth-complete 2.3s cubic-bezier(.22,.6,.24,1) both}
+.tris-auth-scene.finish .tris-auth-content{pointer-events:none}
+@keyframes tris-auth-complete{0%{opacity:0;transform:translateX(-70%) scale(.9)}40%{opacity:1;transform:translateX(-12%) scale(2.6)}54%{opacity:1;transform:translateX(10%) scale(3.2)}100%{opacity:1;transform:translateX(0) scale(6)}}
+@media(prefers-reduced-motion:reduce){.tris-auth-scene.is-advancing .tris-auth-swell,.tris-auth-scene.finish .tris-auth-swell{transition:none}.tris-auth-scene.finish .tris-auth-splash{animation:none}}

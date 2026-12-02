@@ -294,6 +294,7 @@ it('shows a linked question as an unclear response without turning it into a dis
 });
 
 it('routes a Work bot district callback through polling and updates its original message', function () {
+    config(['services.telegram.work_fast_callbacks_enabled' => false]);
     config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.work_backlog_callback_guard_enabled' => false]);
     $delivery = controlDeliveryFixture(['control_type' => 'couriers_completed', 'bot_type' => 'work']);
     Http::swap(new HttpFactory);
@@ -344,6 +345,7 @@ it('keeps a Work bot reply-to question as a comment in the exact control occurre
 });
 
 it('retries source message synchronization without reapplying a Work control answer', function () {
+    config(['services.telegram.work_fast_callbacks_enabled' => false]);
     config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.work_backlog_callback_guard_enabled' => false]);
     $delivery = controlDeliveryFixture(['control_type' => 'couriers_completed', 'bot_type' => 'work']);
     $edits = 0;
@@ -368,6 +370,7 @@ it('retries source message synchronization without reapplying a Work control ans
 });
 
 it('treats an unchanged Telegram edit on a duplicate click as already synchronized', function () {
+    config(['services.telegram.work_fast_callbacks_enabled' => false]);
     config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.work_backlog_callback_guard_enabled' => false]);
     $delivery = controlDeliveryFixture(['control_type' => 'couriers_completed', 'bot_type' => 'work']);
     $edits = 0;

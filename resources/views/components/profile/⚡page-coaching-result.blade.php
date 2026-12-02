@@ -22,8 +22,10 @@ new class extends Component
 @php
     $isOwnCoaching = (int) $coaching->user_id === (int) auth()->id();
     $fromOwnStatistics = $isOwnCoaching && request()->query('stats_view') === 'quality';
-    $backUrl = $fromOwnStatistics ? route('page-profile.checks') : route('page-coachings.history');
+    $fromChecks = request()->query('from') === 'checks';
+    $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment']), 'is_string')) : ($fromOwnStatistics ? route('page-profile.checks') : route('page-coachings.history'));
     $historyUrl = match (true) {
+        $fromChecks => $backUrl,
         ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-profile.employee-history', $coaching->user_id),
         $isOwnCoaching => route('page-profile.checks'),
         default => $backUrl,
@@ -31,23 +33,41 @@ new class extends Component
 @endphp
 
 <x-slot:header>
-    <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
-        <a href="{{ $backUrl }}" aria-label="{{ $fromOwnStatistics ? 'Мои контроли' : 'Назад к коучингам' }}" class="p-2"><x-heroicon-o-arrow-left class="size-5" /></a>
-        <span role="heading" aria-level="1" class="text-[18px] leading-none">Коучинг</span>
-    </div>
+    @if(app()->environment('mobiledev'))
+        <div class="hidden"></div>
+    @else
+        <div class="flex h-[70px] items-center justify-between px-5">
+            <a href="{{ $backUrl }}" aria-label="Назад" class="grid size-11 place-items-center rounded-full bg-[#E9E9E9] text-[#171717]"><x-heroicon-o-arrow-left class="size-5" /></a>
+            <span class="text-[18px] font-medium">Коучинг</span>
+            <span class="size-11" aria-hidden="true"></span>
+        </div>
+    @endif
 </x-slot:header>
 
-<article class="h-full overflow-y-auto bg-white px-5 pb-10 pt-5">
-    <div class="mx-auto max-w-2xl">
-        <h2 class="text-xl font-semibold">{{ $coaching->cleaner?->name ?? 'Сотрудник недоступен' }}</h2>
-        <dl class="mt-5 space-y-3 text-sm">
-            <div><dt class="text-black/50">Дата коучинга</dt><dd class="mt-1">{{ ($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y') ?? 'Не указана' }}</dd></div>
-            <div><dt class="text-black/50">Автор</dt><dd class="mt-1">{{ $coaching->supervisor?->name ?? 'Не указан' }}</dd></div>
-            @if($coaching->apartment)<div><dt class="text-black/50">Квартира</dt><dd class="mt-1">{{ $coaching->apartment->name }}</dd></div>@endif
-            @if($coaching->control)<div><dt class="text-black/50">Связанный контроль</dt><dd class="mt-1">{{ $coaching->control->name ?: 'Контроль #'.$coaching->control->id }}</dd></div>@endif
-        </dl>
-        <h3 class="mb-3 mt-8 font-semibold">Что разобрали</h3>
-        <p class="whitespace-pre-wrap break-words leading-relaxed">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
-        <a href="{{ $historyUrl }}" class="mt-8 inline-block text-sm text-[#213259] underline">Вернуться к истории</a>
+<div class="min-h-full bg-[#F5F5F5] px-5 pb-28 pt-[42px] text-[#171717]">
+    <div class="mx-auto max-w-2xl space-y-6">
+        <x-mobile.page-header title="Коучинг" />
+        <x-controls.detail-summary type="coaching" :employee="$coaching->cleaner?->name" :apartment="$coaching->apartment?->name"
+            :author="$coaching->supervisor?->name" :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
+            :fields="$coaching->control ? ['Связанный контроль' => ($coaching->control->name ?: 'Контроль #'.$coaching->control->id)] : []" />
+        @foreach(['Досье сотрудника' => $coaching->cleaner, 'Досье супервайзера' => $coaching->supervisor] as $label => $person)
+            @if(\App\Services\EmployeeDossier::canView(auth()->user(), $person))
+                <a href="{{ route('page-users.show', ['employee' => $person->id, 'tab' => 'dossier']) }}" wire:navigate class="flex min-h-11 items-center gap-3 border-b border-[#DADADA] pb-2 text-[14px] font-medium">
+                    <x-heroicon-o-identification class="size-6 shrink-0"/>
+                    <span class="min-w-0 flex-1">{{ $label }}<span class="block break-words text-[12px] font-normal text-[#777777]">{{ $person->name }}</span></span>
+                    <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]"/>
+                </a>
+            @endif
+        @endforeach
+
+        <x-controls.detail-section title="Что разобрали">
+            <p class="rounded-[24px] bg-white p-4 whitespace-pre-wrap break-words text-[14px] leading-6">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
+        </x-controls.detail-section>
+        @unless($historyUrl === $backUrl)
+            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-card-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[14px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+        @endunless
     </div>
-</article>
+    @if(app()->environment('mobiledev'))
+        <x-mobile.page-action-bar :back="$backUrl" />
+    @endif
+</div>

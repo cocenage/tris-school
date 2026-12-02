@@ -27,12 +27,6 @@ beforeEach(function () {
         'services.telegram.analytics_bot_token' => 'test-analytics-token',
     ]);
 
-    Schema::create('users', function (Blueprint $table): void {
-        $table->id();
-        $table->string('name');
-        $table->string('telegram_id')->nullable();
-        $table->timestamps();
-    });
     Schema::create('apartments', function (Blueprint $table): void {
         $table->id();
         $table->string('name');
@@ -59,7 +53,7 @@ it('groups two active attention items into one apartment handoff using editorial
         ->and($preview['handoffs'][0]['destination_thread_id'])->toBe('11')
         ->and($preview['handoffs'][0]['message'])
         ->toContain('У вытяжки не работает свет.')
-        ->toContain('Проблема с доступом: дверь была закрыта, никто не открыл.')
+        ->toContain('Проблема с доступом: Не открывается входная дверь.')
         ->toContain('→ Проверить свет у вытяжки.')
         ->toContain('→ Проверить доступ в квартиру.');
 });
@@ -69,7 +63,7 @@ it('returns no handoff and sends nothing when there are no active attention item
         ->shouldNotReceive('sendMessage'));
 
     expect(app(TelegramApartmentShiftHandoffBuilder::class)->build('2026-06-17')['handoffs'])->toBe([])
-        ->and(Artisan::call('telegram:apartment-handoff-send', ['--date' => '2026-06-17', '--dry-run' => true]))
+        ->and(Artisan::call('telegram:apartment-handoff-send', ['--date' => '2026-06-17', '--dry-run' => true, '--json' => true]))
         ->toBe(0)
         ->and(json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['telegram_actions'])->toBe(0);
 });
@@ -138,7 +132,12 @@ it('renders author and quote from the selected supporting evidence and omits the
 
 it('omits the author when no linked or existing Telegram ID account match is available', function () {
     $apartment = TelegramApartmentHandoffFixtures::apartment('Via A');
-    TelegramApartmentHandoffFixtures::observe('У вытяжки не работает свет.', $apartment);
+    [$source] = TelegramApartmentHandoffFixtures::observe('У вытяжки не работает свет.', $apartment);
+
+    $withName = app(TelegramApartmentShiftHandoffBuilder::class)->build('2026-06-17')['handoffs'][0]['message'];
+    expect($withName)->toContain('👤 Worker 101');
+
+    $source->telegramUser->update(['full_name' => null]);
 
     $message = app(TelegramApartmentShiftHandoffBuilder::class)->build('2026-06-17')['handoffs'][0]['message'];
 
@@ -234,7 +233,7 @@ it('previews without Telegram actions or ledger mutations and leaves the central
         ->toContain('Telegram actions = 0')
         ->and(TelegramOperationalEvent::query()->count())->toBe($eventsBefore)
         ->and(TelegramOperationalEventEvidence::query()->count())->toBe($evidenceBefore)
-        ->and($central)->toContain('🔄 Требует внимания:', 'Осталось сделать:')
+        ->and($central)->toContain('За сегодня:', 'У вытяжки не работает свет.')
         ->not->toContain('🔄 На следующую смену');
 });
 

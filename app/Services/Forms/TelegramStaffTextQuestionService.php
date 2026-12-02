@@ -6,6 +6,7 @@ use App\Models\StaffTextQuestion;
 use App\Models\StaffTextQuestionDecision;
 use App\Models\TelegramOutboundOperation;
 use App\Models\User;
+use App\Services\MobilePush\RequestNotification;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOutboundMonitor;
 use App\Services\Telegram\TelegramRequestNotSent;
@@ -49,15 +50,9 @@ abstract class TelegramStaffTextQuestionService
         if ($this->decisions->enabled() && preg_match('/^[a-z][a-z0-9_]{4,31}$/iD', $bot)
             && in_array($question->status, ['pending', 'in_progress'], true)) {
             $link = fn (string $action): string => 'https://t.me/'.$bot.'?startapp='.static::KIND.'_'.$question->id.'_'.$action.'&mode=compact';
-            if (static::KIND === 'feedback') {
-                $rows[] = [['text' => '✍️ Ответить', 'url' => $link('reply')]];
-            } else {
-            $rows[] = [
-                ['text' => '✅ Одобрить', 'url' => $link('approve')],
-                ['text' => '❌ Отказать', 'url' => $link('reject')],
-            ];
-            $rows[] = [['text' => '🔵 В работу', 'url' => $link('work')]];
-            }
+            $rows[] = [['text' => static::KIND === 'feedback' ? '✍️ Ответить' : ($question->status === 'in_progress' ? 'Продолжить рассмотрение' : 'Рассмотреть заявку'),
+                'url' => $link(static::KIND === 'feedback' ? 'reply' : 'review')]];
+            return ['inline_keyboard' => $rows];
         }
         $rows[] = [['text' => 'Открыть заявку', 'url' => url('/admin/'.static::RESOURCE.'/'.$question->id.'/edit')]];
 
@@ -97,7 +92,8 @@ abstract class TelegramStaffTextQuestionService
                 .$this->short($this->employeeName($question->reviewer), 120);
             $lines[] = $decision->created_at->timezone('Europe/Rome')->format('d.m.Y · H:i');
             $lines[] = match ($decision->delivery_status) {
-                'sent' => '✓ Ответ отправлен сотруднику',
+                'sent' => '✓ Ответ отправлен в Telegram',
+                'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
                 'failed' => '⚠️ Ответ сохранён, но не доставлен',
                 'uncertain' => '⚠️ Результат доставки не подтверждён',
                 default => '⏳ Ответ ожидает отправки',
@@ -180,6 +176,10 @@ abstract class TelegramStaffTextQuestionService
         if ($decision->delivery_status !== 'pending') {
             return;
         }
+        if (app(RequestNotification::class)->deliver((int) $question->user_id, static::KIND, (int) $question->id, $decision->status, $key)) {
+            $decision->update(['delivery_status' => 'push_accepted']);
+            return;
+        }
         $chat = (string) $question->user?->telegram_id;
         if ($chat === '' || ! filled(config('services.telegram.bot_token'))) {
             $decision->update(['delivery_status' => 'failed']);
@@ -205,7 +205,7 @@ abstract class TelegramStaffTextQuestionService
 
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
-                $chat, $text, replyMarkup: ['inline_keyboard' => [[['text' => 'Мои заявки', 'url' => route('page-profile.applications')]]]],
+                $chat, $text, replyMarkup: ['inline_keyboard' => [[['text' => 'Открыть заявку', 'url' => route('page-applications', ['request' => static::KIND.':'.$question->id])]]]],
             ));
             if ($id) {
                 $decision->update(['delivery_status' => 'sent', 'telegram_message_id' => $id]);
@@ -228,7 +228,11 @@ abstract class TelegramStaffTextQuestionService
     {
         $question->refresh();
         $decision = $question->decisions()->where('version', $question->decision_version)->first();
-        if (! $decision || ! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
+        if (! $decision) {
+            return false;
+        }
+        if (! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
+            $decision->update(['card_sync_status' => 'superseded']);
             return false;
         }
         // Never edit a different chat/topic after a configuration change.

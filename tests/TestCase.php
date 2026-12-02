@@ -9,6 +9,7 @@ abstract class TestCase extends BaseTestCase
 {
     protected function setUp(): void
     {
+        $_ENV['APP_BASE_PATH'] = $_SERVER['APP_BASE_PATH'] = dirname(__DIR__);
         parent::setUp();
 
         TestDatabaseSafety::assertIsolated(

@@ -11,9 +11,12 @@ use App\Services\Forms\InventoryRequestTelegramService;
 
 new class extends Component
 {
+    #[\Livewire\Attributes\Locked]
     public array $catalog = [];
     public array $selected = [];
     public string $search = '';
+    public string $tab = 'all';
+    public string $sort = 'default';
 
     public bool $successSheetOpen = false;
     public ?string $successMessage = null;
@@ -22,6 +25,12 @@ new class extends Component
     {
         $this->catalog = $this->buildCatalog();
         $this->restoreDraft();
+        $target = request()->query('product');
+        if (is_string($target) && ctype_digit($target) && collect($this->catalog)->contains(fn ($item) => (string) $item['id'] === $target)) {
+            // Show the requested item without modifying the existing cart.
+            $this->search = '';
+            $this->tab = 'all';
+        }
     }
 
     protected function toast(
@@ -132,7 +141,19 @@ new class extends Component
                             ? trim((string) $variant['size'])
                             : (filled($variant['size_name'] ?? null) ? trim((string) $variant['size_name']) : null);
 
-                        $parts = array_values(array_filter([$type, $size], fn ($value) => filled($value)));
+                        $attributes = array_filter([
+                            'Тип' => $type,
+                            'Материал' => trim((string) ($variant['material'] ?? '')),
+                            'Размер' => $size,
+                        ], fn ($value) => filled($value));
+
+                        foreach ((array) ($variant['attributes'] ?? []) as $name => $value) {
+                            if (is_string($name) && is_scalar($value) && filled(trim($name)) && filled(trim((string) $value))) {
+                                $attributes[trim($name)] = trim((string) $value);
+                            }
+                        }
+
+                        $parts = array_values($attributes);
 
                         return [
                             'key' => $item->id . '_' . $index,
@@ -140,6 +161,7 @@ new class extends Component
                             'item_name' => $productName,
                             'type_name' => $type,
                             'size_name' => $size,
+                            'attributes' => $attributes,
                             'variant_label' => ! empty($parts) ? implode(' • ', $parts) : 'Стандартный вариант',
                         ];
                     })
@@ -153,6 +175,7 @@ new class extends Component
                         'item_name' => $productName,
                         'type_name' => null,
                         'size_name' => null,
+                        'attributes' => [],
                         'variant_label' => 'Стандартный вариант',
                     ];
                 }
@@ -160,11 +183,26 @@ new class extends Component
                 return [
                     'id' => $item->id,
                     'name' => $productName,
+                    'category' => trim((string) ($main['category'] ?? '')),
+                    'photo' => filled($main['photo'] ?? null) ? \Illuminate\Support\Facades\Storage::disk('public')->url($main['photo']) : null,
+                    'description' => (string) ($main['description'] ?? ''),
+                    'unit' => (string) ($main['unit'] ?? 'шт.'),
                     'variants' => $variants,
                 ];
             })
             ->values()
             ->all();
+    }
+
+    public function addToCart(string $key, int $quantity): void
+    {
+        $valid = collect($this->catalog)->pluck('variants')->flatten(1)->contains('key', $key);
+        if (! $valid || $quantity < 1 || $quantity > 999) {
+            return;
+        }
+
+        $this->selected[$key]['requested_qty'] = min(999, (int) ($this->selected[$key]['requested_qty'] ?? 0) + $quantity);
+        $this->persistDraft();
     }
 
     public function selectOne(string $key): void
@@ -176,7 +214,7 @@ new class extends Component
     public function increment(string $key): void
     {
         $current = (int) ($this->selected[$key]['requested_qty'] ?? 0);
-        $this->selected[$key]['requested_qty'] = $current + 1;
+        $this->selected[$key]['requested_qty'] = min(999, $current + 1);
         $this->persistDraft();
     }
 
@@ -213,7 +251,7 @@ new class extends Component
             return;
         }
 
-        $qty = max(0, (int) $value);
+        $qty = min(999, max(0, (int) $value));
 
         if ($qty <= 0) {
             unset($this->selected[$key]);
@@ -252,41 +290,40 @@ new class extends Component
         return $lines;
     }
 
+    public function getCategoryTabsProperty(): array
+    {
+        $options = ['all' => 'Все'];
+        $categories = collect($this->catalog)->pluck('category')->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE);
+        foreach ($categories as $category) {
+            $options['category_'.sha1($category)] = $category;
+        }
+
+        return $options;
+    }
+
     public function getFilteredCatalogProperty(): array
     {
         $search = mb_strtolower(trim($this->search));
+        $products = collect($this->catalog)->filter(function (array $product) use ($search): bool {
+            if (str_starts_with($this->tab, 'category_') && 'category_'.sha1($product['category']) !== $this->tab) {
+                return false;
+            }
 
-        if ($search === '') {
-            return $this->catalog;
-        }
+            if ($search === '') {
+                return true;
+            }
 
-        return collect($this->catalog)
-            ->map(function (array $product) use ($search) {
-                $productName = mb_strtolower($product['name'] ?? '');
+            return str_contains(mb_strtolower($product['name'].' '.$product['category']), $search)
+                || collect($product['variants'])->contains(fn ($variant) => str_contains(mb_strtolower($variant['variant_label']), $search));
+        });
 
-                $variants = collect($product['variants'] ?? [])
-                    ->filter(function (array $variant) use ($search, $productName) {
-                        $variantText = mb_strtolower(trim((string) ($variant['variant_label'] ?? '')));
+        $products = match ($this->sort) {
+            'name' => $products->sortBy(fn ($product) => mb_strtolower($product['name']), SORT_NATURAL),
+            'name_desc' => $products->sortByDesc(fn ($product) => mb_strtolower($product['name']), SORT_NATURAL),
+            default => $products,
+        };
 
-                        return str_contains($productName, $search)
-                            || str_contains($variantText, $search);
-                    })
-                    ->values()
-                    ->all();
-
-                if (empty($variants) && ! str_contains($productName, $search)) {
-                    return null;
-                }
-
-                return [
-                    'id' => $product['id'],
-                    'name' => $product['name'],
-                    'variants' => ! empty($variants) ? $variants : ($product['variants'] ?? []),
-                ];
-            })
-            ->filter()
-            ->values()
-            ->all();
+        return $products->values()->all();
     }
 
     public function getSelectedSummaryProperty(): array
@@ -308,6 +345,8 @@ new class extends Component
     {
         $this->selected = [];
         $this->search = '';
+        $this->tab = 'all';
+        $this->sort = 'default';
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -324,6 +363,14 @@ new class extends Component
    public function submit(): void
 {
     $lines = $this->selectedLines();
+    $this->catalog = $this->buildCatalog();
+    $freshLines = $this->selectedLines();
+    if ($freshLines !== $lines) {
+        $this->catalog = $this->buildCatalog();
+        $this->resetForm();
+        $this->toast('warning', 'Каталог обновился', 'Пожалуйста, выберите позиции заново.');
+        return;
+    }
 
     if (empty($lines)) {
         $this->toast(
@@ -390,6 +437,8 @@ new class extends Component
 
         $this->selected = [];
         $this->search = '';
+        $this->tab = 'all';
+        $this->sort = 'default';
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -424,234 +473,149 @@ new class extends Component
 <meta name="keywords" content="">
 @endpush
 
-<x-slot:header>
-    <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
-        <button
-            type="button"
-            onclick="history.back()"
-            class="flex h-[40px] min-w-[40px] items-center justify-center rounded-full group cursor-pointer bg-[#E1E1E1] backdrop-blur-md text-white transition-all duration-300 hover:bg-[#7D7D7D]"
-        >
-            <x-heroicon-o-arrow-left class="h-[20px] w-[20px] stroke-[2.4] group-active:scale-[0.95]" />
-        </button>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-        <span class="flex items-center justify-center text-[18px] leading-none">
-            Заявка на инвентарь
-        </span>
-
-        <x-ui.guide-trigger label="Как заполнить?" />
-    </div>
-</x-slot:header>
-
-<div
-    x-data="{
-        lastScrollTop: 0,
-        buttonsHidden: false,
-        nearBottom: false,
-
-        init() {
-            const el = this.$refs.scrollArea;
-            if (!el) return;
-
-            const onScroll = () => {
-                const current = el.scrollTop;
-                const maxScroll = el.scrollHeight - el.clientHeight;
-
-                this.nearBottom = current >= (maxScroll - 140);
-
-                if (this.nearBottom || current <= 8) {
-                    this.buttonsHidden = false;
-                    this.lastScrollTop = current;
-                    return;
-                }
-
-                if (current > this.lastScrollTop + 8) {
-                    this.buttonsHidden = true;
-                } else if (current < this.lastScrollTop - 8) {
-                    this.buttonsHidden = false;
-                }
-
-                this.lastScrollTop = current;
+<div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
+    data-back-url="{{ route('page-applications') }}"
+    x-data="trisInventory">
+    <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
+        @php
+            $total = count($this->filteredCatalog);
+            $countLabel = $total.' '.match(true) {
+                $total % 10 === 1 && $total % 100 !== 11 => 'товар',
+                in_array($total % 10,[2,3,4]) && !in_array($total % 100,[12,13,14]) => 'товара',
+                default => 'товаров',
             };
+        @endphp
+        <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-5" />
+        <div class="flex items-center gap-2.5" data-guide-target="inventory-search">
+            <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
+            <x-mobile.filter-button data-sheet-open="tris-sheet-inventoryFilters"
+                aria-expanded="false" aria-controls="tris-sheet-inventoryFilters" aria-haspopup="dialog"
+                :count="$sort === 'default' ? 0 : 1" label="Сортировка" />
+        </div>
+        <x-mobile.segmented-tabs :options="$this->categoryTabs" :selected="$tab" model="tab" label="Категории инвентаря" :scrollable="true" class="mt-[15px] mb-[26px]" />
+        @php
+            $sortLabels = ['name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А'];
+            $appliedSort = isset($sortLabels[$sort]) ? ['sort' => ['label' => $sortLabels[$sort], 'action' => "\$set('sort','default')"]] : [];
+        @endphp
+        <x-mobile.applied-filters :items="$appliedSort" class="-mt-3 mb-4" />
 
-            onScroll();
-            el.addEventListener('scroll', onScroll, { passive: true });
-        }
-    }"
-    class="flex h-full min-h-0 flex-col bg-[#F4F7FB]"
->
-    <div class="flex h-full min-h-0 flex-col">
-        <div
-            x-ref="scrollArea"
-            class="flex-1 min-h-0 overflow-y-auto"
-        >
-            <div class="min-h-full rounded-t-[38px] bg-white">
-                <div class="p-[20px] pb-[110px]">
-                    <div class="mb-[20px]" data-guide-target="inventory-search">
-                        <h2 class="mb-[14px] text-[16px] font-medium text-[#213259]">
-                            Что необходимо получить?
-                        </h2>
-
-                        <label class="block">
-                            <span class="relative block">
-                                <span class="pointer-events-none absolute left-[18px] top-1/2 -translate-y-1/2 text-black/35">
-                                    <x-heroicon-o-magnifying-glass class="h-[18px] w-[18px]" />
-                                </span>
-
-                                <input
-                                    type="text"
-                                    wire:model.live.debounce.250ms="search"
-                                    placeholder="Поиск по названию или варианту"
-                                    class="h-[50px] w-full rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] pl-[46px] pr-[16px] text-[15px] text-[#213259] outline-none transition focus:border-[#D6D6D6] focus:bg-white focus:ring-0"
-                                >
-                            </span>
-                        </label>
+        <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
+            @forelse($this->filteredCatalog as $product)
+                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"
+                    data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
+                    <div class="tris-inventory-card-photo" data-inventory-photo>
+                        @if($product['photo'])
+                            <img src="{{ $product['photo'] }}" alt="" class="h-full w-full object-contain" loading="lazy">
+                        @else
+                            <x-heroicon-o-archive-box class="size-12 text-[#B7B7B7]" />
+                        @endif
                     </div>
+                    <div class="tris-inventory-card-title">{{ $product['name'] }}</div>
+                </button>
+            @empty
+                <div class="col-span-2">
+                    <x-mobile.empty-state title="Ничего не найдено" description="Попробуйте изменить запрос или выбрать другую категорию." />
+                </div>
+            @endforelse
+        </div>
+    </section>
 
-                    <div class="space-y-[14px]" data-guide-target="inventory-catalog">
-                        @forelse ($this->filteredCatalog as $product)
-                            <section class="rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] p-[14px]">
-                                <div class="mb-[12px] flex items-center justify-between gap-[12px]">
-                                    <h2 class="min-w-0 truncate text-[16px] font-medium text-[#213259]">
-                                        {{ $product['name'] }}
-                                    </h2>
-
-                                    @php
-                                        $productQty = collect($product['variants'] ?? [])
-                                            ->sum(fn ($variant) => (int) ($selected[$variant['key']]['requested_qty'] ?? 0));
-                                    @endphp
-
-                                    @if ($productQty > 0)
-                                        <span class="shrink-0 rounded-full bg-white px-[10px] py-[4px] text-[12px] font-medium text-[#213259]">
-                                            {{ $productQty }} шт.
-                                        </span>
-                                    @endif
-                                </div>
-
-                                <div class="space-y-[8px]">
-                                    @foreach (($product['variants'] ?? []) as $variant)
-                                        @php
-                                            $key = $variant['key'];
-                                            $requestedQty = (int) ($selected[$key]['requested_qty'] ?? 0);
-                                            $isSelected = $requestedQty > 0;
-                                        @endphp
-
-                                        <div class="rounded-[18px] bg-white px-[12px] py-[12px]">
-                                            <div class="flex items-center justify-between gap-[10px]">
-                                                <div class="min-w-0 flex-1">
-                                                    <div class="truncate text-[14px] font-medium text-[#213259]">
-                                                        {{ $variant['variant_label'] }}
-                                                    </div>
-                                                </div>
-
-                                                @if (! $isSelected)
-                                                    <button
-                                                        type="button"
-                                                        wire:click="selectOne('{{ $key }}')"
-                                                        class="flex h-[34px] shrink-0 items-center justify-center rounded-full bg-[#F4F7FB] px-[14px] text-[13px] font-medium text-[#213259] transition duration-200 hover:bg-[#EEF4F8] active:scale-[0.97]"
-                                                    >
-                                                        Добавить
-                                                    </button>
-                                                @else
-                                                    <div class="flex shrink-0 items-center gap-[6px]">
-                                                        <button
-                                                            type="button"
-                                                            wire:click="decrement('{{ $key }}')"
-                                                            class="flex h-[32px] w-[32px] items-center justify-center rounded-full bg-[#F4F7FB] text-[18px] text-[#213259] transition active:scale-[0.96]"
-                                                        >
-                                                            −
-                                                        </button>
-
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            wire:model.live="selected.{{ $key }}.requested_qty"
-                                                            class="h-[32px] w-[46px] rounded-full border-0 bg-[#F4F7FB] px-1 text-center text-[14px] font-medium text-[#213259] outline-none focus:ring-0"
-                                                        >
-
-                                                        <button
-                                                            type="button"
-                                                            wire:click="increment('{{ $key }}')"
-                                                            class="flex h-[32px] w-[32px] items-center justify-center rounded-full bg-[#F4F7FB] text-[18px] text-[#213259] transition active:scale-[0.96]"
-                                                        >
-                                                            +
-                                                        </button>
-                                                    </div>
-                                                @endif
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </section>
-                        @empty
-                            <div class="rounded-[23px] border border-[#E7E7E7] bg-[#F8F8F8] px-[18px] py-[18px] text-center text-[15px] text-black/45">
-                                Ничего не найдено
+    <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">
+        <template x-if="product">
+            <div>
+                <div :data-inventory-card="product.id" class="tris-inventory-hero">
+                    <div class="tris-inventory-card-photo tris-inventory-hero-photo" data-inventory-photo>
+                        <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
+                        <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
+                    </div>
+                </div>
+                <div data-inventory-details>
+                <h1 class="tris-inventory-hero-title" x-text="product.name"></h1>
+                <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
+                <div class="mt-5 space-y-4 rounded-[24px] bg-white p-4" x-show="groups.length > 0">
+                    <template x-for="group in groups" :key="group.key">
+                        <div>
+                            <div class="mb-2 text-[13px] font-medium leading-5 text-[#777777]" x-text="group.key"></div>
+                            <div class="flex flex-wrap gap-[5px]">
+                                <template x-for="value in group.values" :key="value">
+                                    <button type="button" @click="changeOption(group.key,value)"
+                                        :aria-pressed="(currentVariant?.attributes?.[group.key] === value).toString()"
+                                        :class="currentVariant?.attributes?.[group.key] === value ? 'bg-[#2A1F1A] text-white' : 'bg-[#EAEAEA] text-[#666666]'"
+                                        class="tris-mobile-press inline-flex h-9 items-center rounded-full px-[14px] text-[14px] font-medium leading-none" x-text="value"></button>
+                                </template>
                             </div>
-                        @endforelse
-                    </div>
-
-                    @error('form')
-                        <div class="mt-[14px] rounded-[23px] bg-[#FDF2F2] px-[16px] py-[14px] text-[15px] text-[#9B1C1C]">
-                            ⚠️ {{ $message }}
                         </div>
-                    @enderror
+                    </template>
+                </div>
+                <div class="mt-3 flex items-center justify-between rounded-[24px] bg-white p-4">
+                    <div><div class="text-[15px] font-semibold">Количество</div><div class="text-[13px] text-[#777777]" x-text="product.unit"></div></div>
+                    <div class="flex items-center gap-2 rounded-full bg-[#EAEAEA] p-1">
+                        <button type="button" aria-label="Уменьшить" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-white" @click="quantity=Math.max(1,quantity-1)">−</button>
+                        <span class="min-w-8 text-center text-[15px] tabular-nums" x-text="quantity"></span>
+                        <button type="button" aria-label="Увеличить" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-white" @click="quantity=Math.min(999,quantity+1)">+</button>
+                    </div>
+                </div>
                 </div>
             </div>
+        </template>
+    </section>
+
+    <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]">
+        <x-mobile.page-header title="Корзина" :subtitle="$this->totalSelectedLines.' поз.'" class="mb-5"/>
+        <div class="space-y-3">
+            @forelse($this->selectedSummary as $line)
+                @php($item = collect($catalog)->firstWhere('id', $line['inventory_item_id']))
+                <article wire:key="inventory-cart-{{ $line['key'] }}" class="flex gap-3 rounded-[24px] bg-white p-4">
+                    <div class="grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-[18px] bg-[#F5F5F5]">
+                        @if($item['photo'] ?? null)<img src="{{ $item['photo'] }}" alt="" class="size-full object-contain">@else<x-heroicon-o-archive-box class="size-8 text-[#B7B7B7]"/>@endif
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="text-[15px] font-semibold">{{ $line['item_name'] }}</div>
+                            <button type="button" aria-label="Удалить" wire:click="removeSelected('{{ $line['key'] }}')" class="tris-mobile-press text-[#777777]"><x-heroicon-o-x-mark class="size-5"/></button>
+                        </div>
+                        @if($line['variant_label'] !== 'Стандартный вариант')<p class="mt-1 text-[13px] text-[#777777]">{{ $line['variant_label'] }}</p>@endif
+                        <div class="mt-3 flex items-center gap-1">
+                            <button type="button" aria-label="Уменьшить" wire:click="decrement('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">−</button>
+                            <input type="number" min="1" max="999" aria-label="Количество" wire:model.change="selected.{{ $line['key'] }}.requested_qty" class="w-12 rounded-full border-0 bg-[#F5F5F5] p-2 text-center text-sm tabular-nums">
+                            <button type="button" aria-label="Увеличить" wire:click="increment('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">+</button>
+                            <span class="ml-1 text-xs text-[#777777]">{{ $item['unit'] ?? 'шт.' }}</span>
+                        </div>
+                    </div>
+                </article>
+            @empty
+                <p class="rounded-[24px] bg-white p-6 text-center text-sm text-[#777777]">Корзина пока пуста</p>
+            @endforelse
         </div>
+        <button type="button" @click="move('catalog')" class="tris-mobile-press mt-4 flex items-center gap-2 text-[15px] font-medium"><x-heroicon-o-plus class="size-4"/> Добавить ещё</button>
+        @error('form')<p role="alert" class="mt-4 text-sm text-[#C53B32]">{{ $message }}</p>@enderror
+    </section>
 
-      <div
-    x-ref="footerBar"
-    class="shrink-0 overflow-hidden bg-transparent"
-    :class="buttonsHidden ? 'max-h-0' : 'max-h-[82px]'"
-    style="transition: max-height 300ms ease;"
->
-    <div class="border-t border-[#E3EAF0] bg-white/95 px-5 pb-5 pt-4 backdrop-blur transition-all duration-300 supports-[backdrop-filter]:bg-white/80">
-        <div class="grid grid-cols-3 gap-[10px]">
-            <div class="col-span-1">
-                <x-ui.button
-                    type="button"
-                    variant="secondary"
-                    wire:click="resetForm"
-                    :disabled="empty($this->selectedSummary) && blank($search)"
-                >
-                    Сбросить
-                </x-ui.button>
-            </div>
+    <x-mobile.page-action-bar class="tris-inventory-actions">
+        <button type="button" @click="back()" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
+        <button x-show="screen === 'catalog'" type="button" @click="move('cart')" class="tris-action-primary" data-guide-target="inventory-submit">
+            <x-heroicon-o-shopping-bag class="size-5"/> Корзина · {{ $this->totalSelectedLines }}
+        </button>
+        <button x-cloak x-show="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
+            В корзину <span x-text="'· ' + quantity"></span>
+        </button>
+        <button x-cloak x-show="screen === 'cart'" type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
+            @disabled(empty($this->selectedSummary)) class="tris-action-primary">
+            <span wire:loading.remove wire:target="submit">Отправить заявку</span><span wire:loading wire:target="submit">Отправляем…</span>
+        </button>
+    </x-mobile.page-action-bar>
 
-            <div class="col-span-2" data-guide-target="inventory-submit">
-                <x-ui.button
-                    type="button"
-                    variant="primary"
-                    :progress="empty($this->selectedSummary) ? 0 : 100"
-                    wire:click="submit"
-                    wire:loading.attr="disabled"
-                    wire:target="submit"
-                    :disabled="empty($this->selectedSummary)"
-                >
-                    <span wire:loading.remove wire:target="submit">
-                        {{ empty($this->selectedSummary)
-                            ? 'Выберите'
-                            : 'Отправить • ' . $this->totalSelectedQty . ' шт.' }}
-                    </span>
+    <x-mobile.bottom-sheet title="Фильтры" ref="inventoryFilters" compact-typography wire:ignore.self>
+        <div class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Сортировка</div>
+        <x-mobile.segmented-tabs :options="['default' => 'По умолчанию', 'name' => 'По названию А–Я', 'name_desc' => 'По названию Я–А']"
+            :selected="$sort" model="sort" label="Порядок товаров" />
+        <x-slot:footer>
+            <button type="button" data-sheet-close class="tris-mobile-press h-11 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
+        </x-slot:footer>
+    </x-mobile.bottom-sheet>
 
-                    <span
-                        wire:loading
-                        wire:target="submit"
-                        class="inline-flex items-center gap-[2px]"
-                    >
-                        <span>Сохраняем</span>
-
-                        <span class="inline-flex items-end leading-none">
-                            <span class="animate-[dotFade_1.4s_infinite]">.</span>
-                            <span class="animate-[dotFade_1.4s_infinite_0.2s]">.</span>
-                            <span class="animate-[dotFade_1.4s_infinite_0.4s]">.</span>
-                        </span>
-                    </span>
-                </x-ui.button>
-            </div>
-        </div>
-    </div>
-</div>
-    </div>
 
     <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
         <x-ui.bottom-sheet x-model="sheetOpen">
@@ -693,9 +657,9 @@ new class extends Component
         guide-key="inventory-request-guide-v2"
         mode="spotlight"
         :steps="[
-            ['target' => 'inventory-search', 'title' => 'Найдите позицию', 'text' => 'Введите название или вариант товара в поиске. Если поиск не нужен, пролистайте каталог ниже.'],
-            ['target' => 'inventory-catalog', 'title' => 'Выберите товар и количество', 'text' => 'Нажмите «Добавить» у нужного варианта. Затем измените количество кнопками −/+ или в поле; повторите для остальных позиций.'],
-            ['target' => 'inventory-submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранные позиции и количество, затем нажмите кнопку отправки заявки.'],
+
+            ['target' => 'inventory-catalog', 'title' => 'Выберите товар и количество', 'text' => 'Откройте карточку, выберите характеристики и количество, затем добавьте товар в корзину.'],
+            ['target' => 'inventory-submit', 'title' => 'Отправка', 'text' => 'Откройте корзину, проверьте позиции и отправьте заявку.'],
         ]"
     />
 </div>

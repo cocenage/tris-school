@@ -31,6 +31,7 @@ beforeEach(function (): void {
     DB::purge('sqlite');
     foreach ([
         '0001_01_01_000000_create_users_table.php',
+        '2026_11_27_235900_add_tris_id_to_users_table.php',
         '2026_04_17_183858_create_salary_questions_table.php',
         '2026_04_27_055911_create_user_panel_accesses_table.php',
         '2026_10_21_000000_create_telegram_outbound_operations_table.php',
@@ -82,7 +83,7 @@ function salaryMiniAppInitData(User $actor, string $start): string
     return http_build_query($data);
 }
 
-it('creates one salary card with compact decision buttons and a non-empty employee name', function (): void {
+it('creates one salary card with one compact review button and a non-empty employee name', function (): void {
     app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
     app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
     expect((int) $this->question->fresh()->telegram_source_message_id)->toBe(700)
@@ -92,10 +93,10 @@ it('creates one salary card with compact decision buttons and a non-empty employ
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/sendMessage')
         && str_contains($r['text'], 'Анна Иванова')
         && ! str_contains($r['text'], 'Категория:')
-        && str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=salary_'.$this->question->id.'_approve&mode=compact')
+        && str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=salary_'.$this->question->id.'_review&mode=compact')
         && $r['message_thread_id'] === 25
-        && $r['reply_markup']['inline_keyboard'][0][1]['text'] === '❌ Отказать'
-        && $r['reply_markup']['inline_keyboard'][1][0]['text'] === '🔵 В работу');
+        && $r['reply_markup']['inline_keyboard'][0][0]['text'] === 'Рассмотреть заявку'
+        && count($r['reply_markup']['inline_keyboard']) === 1);
 });
 
 it('requires a comment, assigns a reviewer and rejects stale or unauthorized decisions', function (): void {
@@ -186,4 +187,62 @@ it('keeps legacy statuses and legacy sending unchanged when the pilot is disable
         ->and($this->question->fresh()->decision_version)->toBe(0)
         ->and(SalaryQuestionDecision::query()->count())->toBe(0);
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/sendMessage') && str_contains($r['text'], 'Новый вопрос по зарплате'));
+});
+
+
+it('opens a single review entry and still validates role and decision version', function (): void {
+    $this->telegram->sendCreated($this->question);
+    $start = 'salary_'.$this->question->id.'_review';
+    $this->postJson(route('telegram.auth'), ['init_data' => salaryMiniAppInitData($this->employee, $start)])->assertForbidden();
+    $this->postJson(route('telegram.auth'), ['init_data' => salaryMiniAppInitData($this->manager, $start)])
+        ->assertOk()->assertJsonPath('redirect', route('salary.decision.show', [$this->question, 'review']));
+    $this->get(route('salary.decision.show', [$this->question, 'review']))
+        ->assertOk()->assertSee('Решить вопрос')->assertSee('Взять в работу')->assertSee('Отказать');
+    $this->get(route('salary.decision.show', [$this->question, 'work']))->assertOk();
+    $this->post(route('salary.decision.store', [$this->question, 'work']), ['version' => 0, 'comment' => 'Проверяем начисления.'])->assertOk();
+    $this->get(route('salary.decision.show', [$this->question, 'review']))->assertStatus(409);
+});
+
+it('prefers accepted FCM to the Telegram DM while updating the forum card', function (): void {
+    config(['mobile_push.enabled' => true, 'mobile_push.request_notifications' => true]);
+    (require database_path('migrations/2026_11_28_000200_create_mobile_push_tables.php'))->up();
+    DB::table('mobile_push_devices')->insert([
+        'user_id' => $this->employee->id, 'token_hash' => hash('sha256', 'employee-token'),
+        'token' => \Illuminate\Support\Facades\Crypt::encryptString('employee-token'),
+        'session_hash' => str_repeat('a', 64), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $this->mock(\App\Services\MobilePush\FcmTransport::class, function ($mock) {
+        $mock->shouldReceive('sendNotification')->once()->andReturn(['status' => 'accepted', 'error' => null]);
+    });
+    $this->telegram->sendCreated($this->question);
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Конфиденциальный ответ.', 0, 'telegram');
+    $job = new DeliverSalaryQuestionDecision($decision->id);
+    $job->handle($this->telegram);
+    $job->handle($this->telegram);
+    expect($decision->fresh()->delivery_status)->toBe('push_accepted')
+        ->and($decision->fresh()->card_sync_status)->toBe('synced')
+        ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
+        ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(0);
+});
+
+
+it('falls back to one Telegram DM if FCM explicitly rejects the request notification', function (): void {
+    config(['mobile_push.enabled' => true, 'mobile_push.request_notifications' => true]);
+    (require database_path('migrations/2026_11_28_000200_create_mobile_push_tables.php'))->up();
+    DB::table('mobile_push_devices')->insert([
+        'user_id' => $this->employee->id, 'token_hash' => hash('sha256', 'employee-token'),
+        'token' => \Illuminate\Support\Facades\Crypt::encryptString('employee-token'),
+        'session_hash' => str_repeat('b', 64), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $this->mock(\App\Services\MobilePush\FcmTransport::class, function ($mock) {
+        $mock->shouldReceive('sendNotification')->once()->andReturn(['status' => 'failed', 'error' => 'UNREGISTERED']);
+    });
+    $this->telegram->sendCreated($this->question);
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Начисления проверены.', 0, 'telegram');
+    $job = new DeliverSalaryQuestionDecision($decision->id);
+    $job->handle($this->telegram);
+    $job->handle($this->telegram);
+    expect($decision->fresh()->delivery_status)->toBe('sent')
+        ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
+        ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
 });

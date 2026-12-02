@@ -29,6 +29,9 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/.well-known/assetlinks.json', \App\Http\Controllers\AndroidAssetLinksController::class)
+    ->name('android.asset-links');
+
 Route::get('/', function () {
     $previewParameters = request()->query('loader_preview') === '1'
         ? ['loader_preview' => '1']
@@ -39,15 +42,45 @@ Route::get('/', function () {
         return redirect()->route('landing.page', $previewParameters);
     }
 
-    return redirect()->route(match (auth()->user()->status) {
-        'approved' => 'page-home',
-        'pending' => 'access.pending',
-        'rejected' => 'access.rejected',
-        default => 'landing.page',
-    }, $previewParameters);
+    return redirect()->route(auth()->user()->accessRouteName(), $previewParameters);
 })->name('landing');
 
-Route::livewire('/login', 'landing')->name('landing.page');
+if (app()->environment('mobiledev')) {
+    Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
+} else {
+    Route::livewire('/login', 'landing')->name('landing.page');
+}
+
+Route::controller(\App\Http\Controllers\DeviceLinkController::class)->group(function () {
+    Route::get('/access/connect', 'show')->name('access.connect');
+    Route::post('/access/connect', 'start')->middleware('throttle:5,1')->name('access.connect.start');
+    Route::post('/access/connect/claim', 'claim')->middleware('throttle:30,1')->name('access.connect.claim');
+    Route::middleware(['auth', 'approved', SafeguardRolePreviewData::class])->group(function () {
+        Route::get('/profile/devices', 'requests')->name('profile.devices');
+        Route::post('/profile/devices/{link}/decision', 'decide')->middleware('throttle:15,1')->name('profile.devices.decision');
+    });
+});
+
+Route::middleware(['auth'])->controller(\App\Http\Controllers\MobilePushController::class)->group(function () {
+    Route::get('/profile/push', 'index')->name('mobile.push');
+    Route::post('/profile/push/register', 'register')->middleware('throttle:30,1')->name('mobile.push.register');
+    Route::post('/profile/push/revoke', 'revoke')->middleware('throttle:15,1')->name('mobile.push.revoke');
+    Route::post('/profile/push/event', 'event')->middleware('throttle:60,1')->name('mobile.push.event');
+    Route::get('/admin/mobile-push', 'admin')->name('mobile.push.admin');
+    Route::post('/admin/mobile-push', 'send')->middleware('throttle:5,1')->name('mobile.push.send');
+});
+
+Route::controller(\App\Http\Controllers\NativeTelegramLoginController::class)->group(function () {
+    Route::post('/telegram/native/start', 'start')->middleware('throttle:5,1')->name('telegram.native.start');
+    Route::post('/telegram/native/complete', 'complete')->middleware('throttle:5,1')->name('telegram.native.complete');
+});
+
+Route::get('/mobile-preview/login', \App\Http\Controllers\MobilePreviewLoginController::class)->name('mobile-preview.login');
+
+Route::controller(\App\Http\Controllers\PreviewTelegramLoginController::class)->group(function () {
+    Route::post('/telegram/preview/start', 'start')->middleware('throttle:5,1')->name('telegram.preview.start');
+    Route::post('/telegram/preview/complete', 'complete')->middleware('throttle:5,1')->name('telegram.preview.complete');
+});
 
 Route::post('/telegram/auth', TelegramAuthController::class)
     ->name('telegram.auth');
@@ -63,13 +96,22 @@ Route::post('/logout', LogoutController::class)
     ->middleware('auth')
     ->name('logout');
 
-Route::livewire('/access/pending', 'access.pending')
-    ->middleware('auth')
-    ->name('access.pending');
+Route::middleware(['auth'])->group(function () {
+    Route::get('/access/registration', [\App\Http\Controllers\AccessRegistrationController::class, 'show'])
+        ->name('access.registration');
+    Route::post('/access/registration', [\App\Http\Controllers\AccessRegistrationController::class, 'store'])
+        ->middleware('throttle:5,1')->name('access.registration.store');
+});
 
-Route::livewire('/access/rejected', 'access.rejected')
-    ->middleware('auth')
-    ->name('access.rejected');
+if (app()->environment('mobiledev')) {
+    Route::get('/access/pending', [\App\Http\Controllers\MobileAuthSceneController::class, 'pending'])
+        ->middleware('auth')->name('access.pending');
+    Route::get('/access/rejected', [\App\Http\Controllers\MobileAuthSceneController::class, 'rejected'])
+        ->middleware('auth')->name('access.rejected');
+} else {
+    Route::livewire('/access/pending', 'access.pending')->middleware('auth')->name('access.pending');
+    Route::livewire('/access/rejected', 'access.rejected')->middleware('auth')->name('access.rejected');
+}
 
 Route::get('/instruction/obiazatelnye-foto', function () {
     $instruction = Instruction::query()
@@ -98,13 +140,25 @@ Route::match(['GET', 'HEAD'], '/admin/education/{path?}', function (?string $pat
     return redirect()->to($target.($query ? '?'.$query : ''));
 })->where('path', '.*')->name('education.legacy-redirect');
 
+Route::get('/focus/journal', [\App\Http\Controllers\JournalController::class, 'index'])
+    ->middleware(['auth', 'throttle:60,1'])->name('focus.journal');
+Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalController::class, 'read'])
+    ->whereNumber('event')->middleware(['auth', 'throttle:60,1'])->name('focus.journal.read');
+Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::class, 'publish'])
+    ->middleware(['auth', 'throttle:10,1'])->name('focus.journal.publish');
+
+Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
+    ->middleware(['auth', 'throttle:60,1'])->name('focus.pulse');
+Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
+    ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
+
 Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'show'])
-        ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work')->name('salary.decision.show');
+        ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work|review')->name('salary.decision.show');
     Route::post('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'store'])
         ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work')->middleware('throttle:20,1')->name('salary.decision.store');
     Route::get('/requests/text/{kind}/{questionId}/{action}', [\App\Http\Controllers\TelegramStaffTextDecisionController::class, 'show'])
-        ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply')->name('staff-text.decision.show');
+        ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply|review')->name('staff-text.decision.show');
     Route::post('/requests/text/{kind}/{questionId}/{action}', [\App\Http\Controllers\TelegramStaffTextDecisionController::class, 'store'])
         ->whereIn('kind', ['schedule', 'feedback'])->whereNumber('questionId')->where('action', 'approve|reject|work|reply')->middleware('throttle:20,1')->name('staff-text.decision.store');
     Route::get('/requests/structured/{kind}/{requestId}', [\App\Http\Controllers\TelegramStructuredDecisionController::class, 'show'])
@@ -130,6 +184,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/knowledge/entities/{entity}', [KnowledgeController::class, 'show'])->name('knowledge.show');
 
     Route::livewire('/home', 'page-home')->name('page-home');
+    Route::livewire('/menu', 'page-menu')->name('page-menu');
 
     Route::livewire('/analytics', 'page-analytics')
         ->can('view-academy-analytics')
@@ -138,10 +193,16 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home/instructions', 'home.page-instructions')
         ->name('page-home.instructions');
 
+    Route::get('/home/instructions/collections/favorites', fn () => redirect()->route('page-home.instructions'))
+        ->name('page-home.instructions.favorites');
+
+    Route::livewire('/home/instructions/category/{categorySlug}', 'home.page-instructions')
+        ->name('page-home.instructions.category');
+
     Route::livewire('/home/instructions/{instruction:slug}', 'home.page-instructions-single')
         ->name('page-home.instructions.single');
 
-    Route::livewire('/checks', 'page-checks')->name('page-checks');
+    Route::livewire('/checks', 'page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-checks');
     Route::get('/coachings', function () {
         return redirect()->route(in_array(Auth::user()?->role, ['admin', 'supervisor'], true)
             ? 'page-coachings.create'
@@ -223,7 +284,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->name('page-checks.control.focus-v2.media.remove-attached');
     });
 
-    Route::livewire('/applications', 'page-applications')->name('page-applications');
+    Route::livewire('/applications', 'profile.page-applications')->middleware(SafeguardRolePreviewData::class)->name('page-applications');
     Route::livewire('/applications/weekend', 'forms.page-weekend')->name('page-applications.weekend');
     Route::livewire('/applications/vacation', 'forms.page-vacation')->name('page-applications.vacation');
     Route::livewire('/applications/inventory', 'forms.page-inventory')->name('page-applications.inventory');
@@ -238,12 +299,21 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/profile/checks', 'profile.page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
     Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
+    Route::livewire('/users', 'profile.page-users')->middleware(SafeguardRolePreviewData::class)->name('page-users');
+    Route::livewire('/users/{employee}', 'profile.page-user')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-users.show');
+    Route::get('/users/{employee}/dossier/photos/{photo}', \App\Http\Controllers\EmployeeDossierPhotoController::class)
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['employee', 'photo'])->name('page-users.dossier.photo');
     Route::livewire('/profile/employees/history', 'profile.page-staff-history')->middleware(SafeguardRolePreviewData::class)->name('page-profile.staff-history');
     Route::livewire('/profile/employees/{employee}/history', 'profile.page-employee-history')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
-    Route::livewire('/profile/applications', 'profile.page-applications')->middleware(SafeguardRolePreviewData::class)->name('page-profile.applications');
+    Route::get('/profile/applications', fn () => redirect()->route('page-applications'))->middleware(SafeguardRolePreviewData::class)->name('page-profile.applications');
+    Route::get('/profile/applications/{kind}/{requestId}/attachments/{index}', \App\Http\Controllers\StaffRequestAttachmentController::class)
+        ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber(['requestId', 'index'])
+        ->name('staff-request.attachment');
 
-    Route::livewire('/apartments', 'apartments.page-apartments')->name('page-apartments');
+    Route::livewire('/apartments', 'apartments.page-apartments')->middleware(SafeguardRolePreviewData::class)->name('page-apartments');
+    Route::livewire('/apartments/access-requests', 'apartments.page-access-review')->middleware(SafeguardRolePreviewData::class)->name('apartment-access.review');
     Route::livewire('/antigoccia', 'antigoccia.page-antigoccia')->middleware(SafeguardRolePreviewData::class)->name('antigoccia.index');
+    Route::livewire('/antigoccia/result/{report}', 'antigoccia.page-antigoccia-result')->middleware(SafeguardRolePreviewData::class)->whereNumber('report')->name('antigoccia.show');
     Route::get('/antigoccia/photo/{report}/{surface}', AntigocciaPhotoController::class)->middleware(SafeguardRolePreviewData::class)->name('antigoccia.photo');
     Route::livewire('/apartments/{apartment}', 'apartments.page-apartment')->name('page-apartments.show');
     Route::get('/apartments/{apartment}/attachments/{attachment}', ApartmentAttachmentController::class)
@@ -297,11 +367,6 @@ Route::fallback(function () {
         return redirect()->route('landing.page');
     }
 
-    return redirect()->route(match (Auth::user()->status) {
-        'approved' => 'page-home',
-        'pending' => 'access.pending',
-        'rejected' => 'access.rejected',
-        default => 'landing.page',
-    });
+    return redirect()->route(Auth::user()->accessRouteName());
 
 });

@@ -18,10 +18,10 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationItem;
-use Filament\Pages\Dashboard;
+use App\Filament\Support\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
+use App\Filament\Support\SharedPanelStyle;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -33,19 +33,12 @@ class EducationPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        return SharedPanelStyle::configure($panel)
             ->id('education')
             ->path('admin/supervisor')
             ->login()
-            ->brandName('Панель супервайзера')
-            ->colors([
-                'primary' => Color::Amber,
-                'gray' => Color::Zinc,
-                'success' => Color::Emerald,
-                'warning' => Color::Orange,
-                'danger' => Color::Rose,
-                'info' => Color::Sky,
-            ])
+            ->brandName('TRIS · Супервайзер')
+
             ->sidebarCollapsibleOnDesktop()
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->maxContentWidth('full')
@@ -54,21 +47,30 @@ class EducationPanelProvider extends PanelProvider
                 Dashboard::class,
                 EmployeeWorkCalendarReport::class,
             ])
+            ->widgets([\App\Filament\Widgets\WorkspaceOverview::class])
             ->navigationGroups([
-                'Сотрудники и графики',
+                'Команда',
+                'Операционная работа',
                 'Заявки',
                 'Контроль качества',
-                'Рабочие инструменты',
+                'Объекты и ресурсы',
+                'База знаний',
             ])
             ->navigationItems([
+                NavigationItem::make('← Вернуться в Академию')
+                    ->icon('heroicon-o-arrow-left')
+                    ->group('Операционная работа')
+                    ->url(fn (): string => route('page-home'))
+                    ->sort(-100)
+                    ->visible(fn (): bool => app(SupervisorPanelAccess::class)->canUseSupervisorPanel(auth()->user())),
                 NavigationItem::make('Задачи')
                     ->icon('heroicon-o-clipboard-document-list')
-                    ->group('Рабочие инструменты')
+                    ->group('Операционная работа')
                     ->url(fn (): string => route('page-tasks'))
                     ->visible(fn (): bool => app(SupervisorPanelAccess::class)->canUseSupervisorPanel(auth()->user())),
                 NavigationItem::make('Инструкции')
                     ->icon('heroicon-o-book-open')
-                    ->group('Рабочие инструменты')
+                    ->group('База знаний')
                     ->url(fn (): string => route('page-home.instructions'))
                     ->visible(fn (): bool => app(SupervisorPanelAccess::class)->canUseSupervisorPanel(auth()->user())),
             ])

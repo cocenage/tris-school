@@ -1,49 +1,64 @@
 <?php
 
 use App\Models\DayOffRequest;
+use App\Models\ApartmentAccessRequest;
+use App\Services\Apartments\ApartmentAccessRequests;
 use App\Models\FeedbackSuggestion;
 use App\Models\InventoryRequest;
 use App\Models\SalaryQuestion;
 use App\Models\ScheduleQuestion;
 use App\Models\VacationRequest;
+use App\Services\Forms\RequestLifecycle;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Component;
+use Livewire\Attributes\Locked;
 
 new class extends Component
 {
+    public string $search = '';
+    public string $tab = 'all';
+    public array $categories = [];
+
+    #[Locked]
+    public ?string $openRequest = null;
+
     public function mount(): void
     {
-        foreach ([
-            DayOffRequest::class,
-            VacationRequest::class,
-            InventoryRequest::class,
-            SalaryQuestion::class,
-            ScheduleQuestion::class,
-            FeedbackSuggestion::class,
-        ] as $model) {
-            $model::query()
-                ->where('user_id', auth()->id())
-                ->whereNull('answer_seen_at')
-                ->where(function ($query) {
-                    $query
-                        ->whereNotNull('answered_at')
-                        ->orWhereNotNull('admin_comment')
-                        ->orWhereIn('status', [
-                            'approved',
-                            'rejected',
-                            'partially_approved',
-                            'issued',
-                            'partially_issued',
-                            'cancelled',
-                            'reviewed',
-                            'closed',
-                        ]);
-                })
-                ->update([
-                    'answer_seen_at' => now(),
-                ]);
+        $target = request()->query('request');
+        if (! is_string($target) || ! preg_match('/^(inventory|salary|day_off|vacation|schedule|feedback|apartment_access):([1-9][0-9]{0,17})$/D', $target, $matches)) {
+            return;
         }
+        $model = $matches[1] === 'apartment_access' ? ApartmentAccessRequest::class : RequestLifecycle::TYPES[$matches[1]][0];
+        if ($matches[1] === 'apartment_access' && ! ApartmentAccessRequests::available()) return;
+        if ($model::query()->where('user_id', auth()->id())->whereKey($matches[2])->exists()) {
+            $this->openRequest = $target;
+        }
+    }
+
+    public function markRequestSeen(string $kind, int $id): void
+    {
+        app(\App\Services\RolePreviewContext::class)->assertWritable();
+        if ($kind === 'apartment_access' && ApartmentAccessRequests::available()) {
+            $model = ApartmentAccessRequest::class;
+        } elseif (isset(RequestLifecycle::TYPES[$kind])) {
+            $model = RequestLifecycle::TYPES[$kind][0];
+        } else {
+            return;
+        }
+        $model::query()->whereKey($id)->where('user_id', auth()->id())->whereNull('answer_seen_at')
+            ->where(function ($query) {
+                $query->whereNotNull('answered_at')->orWhereNotNull('admin_comment')
+                    ->orWhereIn('status', ['in_progress', 'approved', 'rejected', 'partially_approved', 'issued', 'partially_issued', 'cancelled', 'reviewed', 'closed']);
+            })->toBase()->update(['answer_seen_at' => now()]);
+    }
+
+    public function hasUnreadAnswer(object $request): bool
+    {
+        return $request->answer_seen_at === null && (
+            filled($request->answered_at) || filled($request->admin_comment)
+            || in_array($request->status, ['in_progress', 'approved', 'rejected', 'partially_approved', 'issued', 'partially_issued', 'cancelled', 'reviewed', 'closed'], true)
+        );
     }
 
     public function getRequestsProperty(): Collection
@@ -82,6 +97,7 @@ new class extends Component
             });
 
         $salaryQuestions = SalaryQuestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -92,6 +108,7 @@ new class extends Component
             });
 
         $scheduleQuestions = ScheduleQuestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -102,6 +119,7 @@ new class extends Component
             });
 
         $feedbackSuggestions = FeedbackSuggestion::query()
+            ->with('decisions')
             ->where('user_id', auth()->id())
             ->latest()
             ->get()
@@ -111,13 +129,20 @@ new class extends Component
                 return $request;
             });
 
+        $accessRequests = ApartmentAccessRequests::available() ? ApartmentAccessRequest::query()->where('user_id', auth()->id())->get()->each(function ($record) {
+            $record->request_type = 'apartment_access';
+            $record->request_type_label = 'Доступ к квартире';
+        }) : collect();
+
         return $dayOffs
+            ->concat($accessRequests)
             ->concat($vacations)
             ->concat($inventories)
             ->concat($salaryQuestions)
             ->concat($scheduleQuestions)
             ->concat($feedbackSuggestions)
-            ->sortByDesc(fn ($request) => $request->created_at)
+            ->each(fn ($request) => $request->request_lifecycle = app(RequestLifecycle::class)->describe($request, $request->request_type))
+            ->sortByDesc(fn ($request) => $request->request_lifecycle['submitted_at'])
             ->values();
     }
 
@@ -145,17 +170,6 @@ new class extends Component
             'partially_approved', 'partially_issued' => 'bg-[#FFF4E5] text-[#B76A16]',
             default => 'bg-[#EEF4FF] text-[#2457A5]',
         };
-    }
-
-    public function decisionAt(object $request): ?Carbon
-    {
-        foreach (['reviewed_at', 'processed_at', 'answered_at'] as $field) {
-            if (! empty($request->{$field})) {
-                return Carbon::parse($request->{$field});
-            }
-        }
-
-        return null;
     }
 
     public function dayStatusLabel(?string $status): string
@@ -276,297 +290,290 @@ new class extends Component
 
         return $first->translatedFormat('d F') . ' – ' . $last->translatedFormat('d F');
     }
+    public function categoryLabels(): array
+    {
+        return [
+            'inventory' => 'Инвентарь',
+            'salary' => 'Зарплата',
+            'day_off' => 'Выходной',
+            'vacation' => 'Отпуск',
+            'schedule' => 'График',
+            'feedback' => 'Обратная связь',
+            'apartment_access' => 'Доступ к квартире',
+        ];
+    }
+
+    public function titleFor(string $type): string
+    {
+        return match ($type) {
+            'inventory' => 'Запрос инвентаря',
+            'salary' => 'Вопрос по зарплате',
+            'day_off' => 'Запрос выходного',
+            'vacation' => 'Заявка на отпуск',
+            'schedule' => 'Вопрос по графику работы',
+            'feedback' => 'Обратная связь',
+            'apartment_access' => 'Запрос доступа к квартире',
+            default => 'Заявка',
+        };
+    }
+
+    public function subtitleFor(object $request): string
+    {
+        return match ($request->request_type) {
+            'inventory' => $request->lines->count().' '.$this->positionsWord($request->lines->count()),
+            'day_off', 'vacation' => $this->requestRange($request).' · '.$request->days->count().' '.$this->daysWord($request->days->count()),
+            'apartment_access' => $request->apartment_name,
+            default => $request->type ?: 'Без категории',
+        };
+    }
+
+    public function statusGroup(?string $status): string
+    {
+        return match ($status) {
+            'partially_approved', 'partially_issued' => 'partial',
+            'approved', 'issued', 'reviewed', 'rejected', 'cancelled', 'closed', 'in_progress' => $status,
+            default => 'pending',
+        };
+    }
+
+    public function tone(?string $status): string
+    {
+        return match ($this->statusGroup($status)) {
+            'approved', 'issued', 'reviewed' => 'green',
+            'rejected' => 'red',
+            'partial' => 'orange',
+            'cancelled', 'closed' => 'neutral',
+            default => 'blue',
+        };
+    }
+
+    public function label(string $value): string
+    {
+        return mb_strtoupper(mb_substr($value, 0, 1)).mb_substr($value, 1);
+    }
+
+    public function isActive(object $request): bool
+    {
+        return ! $request->request_lifecycle['completed'];
+    }
+
+    public function toggleCategory(string $category): void
+    {
+        if (! array_key_exists($category, $this->categoryLabels())) {
+            return;
+        }
+
+        $selected = array_values(array_intersect(array_keys($this->categoryLabels()), $this->categories));
+        $this->categories = in_array($category, $selected, true)
+            ? array_values(array_diff($selected, [$category]))
+            : [...$selected, $category];
+
+        if (count($this->categories) === count($this->categoryLabels())) {
+            $this->categories = [];
+        }
+    }
+
+    public function resetCategories(): void
+    {
+        $this->reset('categories');
+    }
+
+    public function resetListFilters(): void
+    {
+        $this->reset('search', 'categories');
+    }
+
+    public function searchText(object $request): string
+    {
+        $parts = [
+            $this->titleFor($request->request_type), $this->subtitleFor($request),
+            $this->statusLabel($request->status, $request->request_type), $request->request_lifecycle['label'],
+            $request->comment, $request->reason, $request->admin_comment,
+            $request->created_at?->translatedFormat('d F Y H:i'),
+            $request->created_at?->format('d.m.Y'),
+        ];
+
+        if ($request->request_type === 'inventory') {
+            foreach ($request->lines as $line) {
+                array_push($parts, $line->item_name, $line->variant_label, $line->admin_comment, $this->itemStatusLabel($line->status));
+            }
+        } elseif (in_array($request->request_type, ['day_off', 'vacation'], true)) {
+            foreach ($request->days as $day) {
+                array_push($parts, Carbon::parse($day->date)->translatedFormat('d F Y'), Carbon::parse($day->date)->format('d.m.Y'), $day->admin_comment, $this->dayStatusLabel($day->status));
+            }
+        }
+
+        return mb_strtolower(implode(' ', array_filter($parts, fn ($part) => is_scalar($part))));
+    }
+
+    public function filteredRequests(Collection $requests): Collection
+    {
+        $words = preg_split('/\s+/u', mb_strtolower(trim($this->search)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $items = $requests->filter(function ($request) use ($words) {
+            if ($this->tab === 'active' && ! $this->isActive($request)) return false;
+            if ($this->tab === 'completed' && $this->isActive($request)) return false;
+            if ($this->categories && ! in_array($request->request_type, $this->categories, true)) return false;
+            if (! $words) return true;
+            $haystack = $this->searchText($request);
+            foreach ($words as $word) {
+                if (! str_contains($haystack, $word)) return false;
+            }
+            return true;
+        });
+
+        return $items->values();
+    }
 };
 ?>
 
-<x-slot:header>
-    <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
-     <button
-            type="button"
-            onclick="history.back()"
-            class="flex h-[40px] min-w-[40px] items-center justify-center rounded-full group cursor-pointer
-                   bg-[#E1E1E1] backdrop-blur-md
-                   text-white
-                   transition-all duration-300
-                   hover:bg-[#7D7D7D]"
-        >
-            <x-heroicon-o-arrow-left
-                class="h-[20px] w-[20px] stroke-[2.4] group-active:scale-[0.95]"
-            />
-        </button>
-        <span class="flex items-center justify-center text-[18px] leading-none">
-            Мои заявки
-        </span>
+<x-slot:header><div class="hidden"></div></x-slot:header>
 
-     <button
-            type="button"
-     
-            class="flex h-[40px] min-w-[40px] items-center justify-center rounded-full group cursor-pointer
-                   bg-[#E1E1E1] backdrop-blur-md
-                   text-white
-                   transition-all duration-300
-                   hover:bg-[#7D7D7D]"
-        >
-            <x-heroicon-o-magnifying-glass
-                class="h-[20px] w-[20px] stroke-[2.4] group-active:scale-[0.95]"
-            />
-        </button>
+@php
+    $requests = $this->requests;
+    $visible = $this->filteredRequests($requests);
+    $today = Carbon::now('Europe/Rome')->startOfDay();
+    $previousRequestDay = null;
+    $filterCount = count($categories);
+@endphp
+
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    @php
+        $total = $visible->count();
+        $totalLabel = $total.' '.match(true) {
+            $total % 10 === 1 && $total % 100 !== 11 => 'запись',
+            in_array($total % 10, [2,3,4]) && !in_array($total % 100, [12,13,14]) => 'записи',
+            default => 'записей',
+        };
+    @endphp
+    <x-mobile.page-header title="Заявки" :subtitle="$totalLabel" class="mb-5" />
+    <div class="flex items-center gap-2.5">
+        <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск заявок" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-requestFilters" onclick="document.getElementById('tris-sheet-requestFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-requestFilters" aria-haspopup="dialog" :count="$filterCount" label="Категории заявок" />
     </div>
-</x-slot:header>
+    <x-mobile.segmented-tabs :options="['all' => 'Все', 'active' => 'Активные', 'completed' => 'Завершённые']"
+        :selected="$tab" model="tab" label="Раздел заявок" class="mt-[15px] mb-[26px]" />
 
-<div
-    x-data="{
-        tab: 'all',
-        matches(type) {
-            return this.tab === 'all' || this.tab === type
-        }
-    }"
-    class="flex h-full flex-col overflow-hidden"
->
-    <div class="shrink-0 px-[15px] pt-[20px] pb-[10px]">
-    
+    <x-mobile.applied-filters :options="$this->categoryLabels()" :selected="$categories" reset-action="resetCategories" class="-mt-3 mb-4" />
 
-        <div class="mt-[18px] flex gap-[8px] overflow-x-auto no-scrollbar">
-            @foreach ([
-                'all' => 'Все',
-                'day_off' => 'Выходные',
-                'vacation' => 'Отпуск',
-                'inventory' => 'Инвентарь',
-                'salary' => 'Зарплата',
-                'schedule' => 'График',
-                'feedback' => 'Отзывы',
-            ] as $value => $label)
-                <button
-                    type="button"
-                    @click="tab = '{{ $value }}'"
-                    :class="tab === '{{ $value }}'
-                        ? 'bg-[#111111] text-white'
-                        : 'bg-white text-[#777770]'"
-                    class="h-[36px] shrink-0 rounded-full px-[14px] text-[13px] font-medium shadow-[0_1px_0_rgba(0,0,0,0.04)] transition active:scale-[0.98]"
-                >
-                    {{ $label }}
-                </button>
+    <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
+        @forelse($visible as $request)
+            @php
+                $submitted = $request->request_lifecycle['submitted_at']?->copy()->timezone('Europe/Rome');
+                $requestDay = $submitted?->toDateString() ?? 'unknown';
+                $showDayHeading = $requestDay !== $previousRequestDay;
+                $previousRequestDay = $requestDay;
+                $dayHeading = match (true) {
+                    $submitted === null => 'Дата не указана',
+                    $submitted->isSameDay($today) => 'Сегодня',
+                    $submitted->isSameDay($today->copy()->subDay()) => 'Вчера',
+                    default => $submitted->translatedFormat($submitted->year === $today->year ? 'j F' : 'j F Y'),
+                };
+            @endphp
+            @if($showDayHeading)
+                <h2 wire:key="request-day-{{ $requestDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">{{ $dayHeading }}</h2>
+            @endif
+            <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
+                :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$this->hasUnreadAnswer($request)"
+                x-on:tris-card-opened="$wire.markRequestSeen('{{ $request->request_type }}', {{ $request->id }})"
+                :title="$this->titleFor($request->request_type)" :subtitle="$this->subtitleFor($request)"
+                :status="$request->request_lifecycle['label']"
+                :tone="$request->request_lifecycle['tone']" :date="$submitted?->format('H:i')">
+                <x-slot:icon><x-mobile.request-icon :type="$request->request_type" /></x-slot:icon>
+                @if($request->request_type === 'apartment_access')
+                    <p class="text-sm break-words">{{ $request->comment }}</p>
+                    @if($request->status === 'approved')
+                        <p class="text-sm text-[#777777]">{{ $request->expires_at ? 'Доступ до '.$request->expires_at->timezone('Europe/Rome')->format('d.m.Y H:i') : 'Бессрочный доступ' }}</p>
+                        @if(AppModelsApartment::find($request->apartment_id) && app(AppServicesApartmentsApartmentAccessService::class)->visibleQuery(auth()->user())->whereKey($request->apartment_id)->exists())
+                            <a href="{{ route('page-apartments.show', $request->apartment_id) }}" wire:navigate class="block text-sm font-semibold">Открыть квартиру →</a>
+                        @endif
+                    @endif
+                @elseif($request->request_type === 'inventory')
+                    @if(filled($request->comment))
+                        <div class="text-sm"><div class="mb-1 text-xs text-[#737373]">Комментарий</div><div class="whitespace-pre-wrap break-words">{{ $request->comment }}</div></div>
+                    @endif
+                    <div class="divide-y divide-[#EAEAEA]">
+                        @foreach($request->lines as $item)
+                            <x-mobile.decision-row
+                                :title="$item->item_name.($item->variant_label ? ' · '.$item->variant_label : '')"
+                                :status="$this->label($this->itemStatusLabel($item->status))"
+                                :tone="$item->status === 'cancelled' ? 'red' : $this->tone($item->status)"
+                                :description="'Запрошено: '.$item->requested_qty.' · '.($request->telegram_review_version !== null ? 'Согласовано: '.($item->approved_qty ?? '—') : 'Выдано: '.$item->issued_qty)"
+                                :comment="$item->admin_comment" />
+                        @endforeach
+                    </div>
+                @elseif(in_array($request->request_type, ['day_off','vacation'], true))
+                    @if(filled($request->reason))
+                        <div class="text-sm"><div class="mb-1 text-xs text-[#737373]">Причина</div><div class="whitespace-pre-wrap break-words">{{ $request->reason }}</div></div>
+                    @endif
+                    <div class="divide-y divide-[#EAEAEA]">
+                        @foreach($request->days->sortBy('date') as $day)
+                            <x-mobile.decision-row
+                                :title="Carbon::parse($day->date)->translatedFormat('j F Y')"
+                                :status="$this->label($this->dayStatusLabel($day->status))"
+                                :tone="$this->tone($day->status)" :comment="$day->admin_comment" />
+                        @endforeach
+                    </div>
+                @else
+                    @if(filled($request->comment))
+                        <div class="text-sm"><div class="mb-1 text-xs text-[#737373]">Обращение</div><div class="whitespace-pre-wrap break-words leading-relaxed">{{ $request->comment }}</div></div>
+                    @endif
+                    @if(!empty($request->attachments))
+                        <x-mobile.request-attachments :kind="$request->request_type" :request-id="$request->id" :attachments="$request->attachments" />
+                    @endif
+                @endif
+                <x-mobile.request-result :lifecycle="$request->request_lifecycle" :comment="$request->admin_comment" />
+            </x-mobile.expandable-card>
+        @empty
+            @php
+                $hasFilters = filled(trim($search)) || $filterCount > 0;
+                [$emptyTitle, $emptyDescription] = match (true) {
+                    $requests->isEmpty() => ['Пока нет заявок', 'Здесь появится история ваших обращений.'],
+                    $hasFilters => ['Ничего не найдено', 'Попробуйте другой запрос или измените фильтры.'],
+                    $tab === 'active' => ['Всё рассмотрено', 'Новых заявок в работе пока нет.'],
+                    $tab === 'completed' => ['Пока без решений', 'Рассмотренные заявки появятся здесь.'],
+                    default => ['Ничего не найдено', 'Попробуйте изменить условия поиска.'],
+                };
+            @endphp
+            <x-mobile.empty-state :title="$emptyTitle" :description="$emptyDescription">
+                @if($requests->isNotEmpty() && $hasFilters)
+                    <button type="button" wire:click="resetListFilters" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
+                @endif
+            </x-mobile.empty-state>
+        @endforelse
+    </div>
+
+    @if(app()->environment('mobiledev'))
+        <x-mobile.page-action-bar class="tris-request-actions">
+            <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-requestCreate"
+                aria-controls="tris-sheet-requestCreate" aria-expanded="false" aria-haspopup="dialog">
+                Новая заявка
+            </button>
+        </x-mobile.page-action-bar>
+    @endif
+
+    <x-mobile.bottom-sheet title="Новая заявка" ref="requestCreate" wire:ignore.self>
+        <div class="divide-y divide-[#EAEAEA]">
+            @foreach([
+                ['inventory', 'page-applications.inventory', 'Запрос инвентаря'],
+                ['salary', 'page-applications.salary', 'Вопрос по зарплате'],
+                ['day_off', 'page-applications.weekend', 'Запрос выходного'],
+                ['vacation', 'page-applications.vacation', 'Заявка на отпуск'],
+                ['schedule', 'page-applications.schedule', 'Вопрос по графику работы'],
+                ['feedback', 'page-applications.feedback', 'Обратная связь'],
+            ] as [$type, $route, $label])
+                <a href="{{ route($route) }}" class="tris-mobile-press flex min-h-16 items-center gap-3 py-3 text-[#2A1F1A]">
+                    <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#F5F5F5]">
+                        <x-mobile.request-icon :type="$type" />
+                    </span>
+                    <span class="flex-1 text-[15px] font-medium">{{ $label }}</span>
+                    <x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
+                </a>
             @endforeach
         </div>
-    </div>
+    </x-mobile.bottom-sheet>
 
-    <div class="flex-1 overflow-y-auto px-[18px] pb-[28px]">
-        @php
-            $requests = $this->requests;
-
-            $hasRequests = $requests->isNotEmpty();
-
-            $counts = [
-                'day_off' => $requests->where('request_type', 'day_off')->count(),
-                'vacation' => $requests->where('request_type', 'vacation')->count(),
-                'inventory' => $requests->where('request_type', 'inventory')->count(),
-                'salary' => $requests->where('request_type', 'salary')->count(),
-                'schedule' => $requests->where('request_type', 'schedule')->count(),
-                'feedback' => $requests->where('request_type', 'feedback')->count(),
-            ];
-        @endphp
-
-        @if ($hasRequests)
-            <div class="space-y-[10px]">
-                @foreach ($requests as $request)
-                    <article
-                        x-show="matches('{{ $request->request_type }}')"
-                        x-transition.opacity.duration.150ms
-                        class="rounded-[26px] bg-zinc-50 p-[16px] shadow-[0_1px_0_rgba(0,0,0,0.04)]"
-                    >
-                        <div class="flex items-start justify-between gap-[14px]">
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-[8px]">
-                                    <div class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[#F4F4F1] text-[15px]">
-                                        {{ $this->typeIcon($request->request_type) }}
-                                    </div>
-
-                                    <div class="truncate text-[13px] font-medium text-[#8A8A84]">
-                                        {{ $this->typeLabel($request->request_type) }}
-                                    </div>
-                                </div>
-
-                                <div class="mt-[12px] text-[19px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#111111]">
-                                    @if ($request->request_type === 'inventory')
-                                        Запрос инвентаря
-                                    @elseif (in_array($request->request_type, ['salary', 'schedule', 'feedback'], true))
-                                        {{ $request->request_type_label }}
-                                    @else
-                                        {{ $this->requestRange($request) }}
-                                    @endif
-                                </div>
-
-                                <div class="mt-[6px] text-[13px] leading-[1.4] text-[#8A8A84]">
-                                    @if ($request->request_type === 'inventory')
-                                        {{ $request->lines->count() }} {{ $this->positionsWord($request->lines->count()) }}
-                                    @elseif (in_array($request->request_type, ['salary', 'schedule', 'feedback'], true))
-                                        {{ $request->type ?: 'Без категории' }}
-                                    @else
-                                        {{ $request->days->count() }} {{ $this->daysWord($request->days->count()) }}
-                                    @endif
-
-                                    <span class="text-[#C2C2BC]">·</span>
-
-                                    {{ $request->created_at->translatedFormat('d F, H:i') }}
-                                </div>
-
-                                @if ($this->decisionAt($request))
-                                    <div class="mt-[4px] text-[12px] leading-[1.4] text-[#8A8A84]">
-                                        Решение: {{ $this->decisionAt($request)->translatedFormat('d F Y, H:i') }}
-                                    </div>
-                                @endif
-                            </div>
-
-                            <span class="inline-flex shrink-0 rounded-full px-[10px] py-[5px] text-[12px] font-medium {{ $this->statusBadgeClasses($request->status) }}">
-                                {{ $this->statusLabel($request->status, $request->request_type) }}
-                            </span>
-                        </div>
-
-                        @if ($request->request_type === 'inventory')
-                            @if ($request->lines->isNotEmpty())
-                                <div class="mt-[14px] space-y-[6px]">
-                                    @foreach ($request->lines as $item)
-                                        <div class="rounded-[18px] bg-[#F7F7F5] px-[13px] py-[11px]">
-                                            <div class="flex items-start justify-between gap-[12px]">
-                                                <div class="min-w-0">
-                                                    <div class="text-[14px] font-medium leading-[1.35] text-[#1A1A1A]">
-                                                        {{ $item->item_name }}
-
-                                                        @if ($item->variant_label)
-                                                            <span class="font-normal text-[#8A8A84]">
-                                                                · {{ $item->variant_label }}
-                                                            </span>
-                                                        @endif
-                                                    </div>
-
-                                                    <div class="mt-[4px] text-[12px] text-[#8A8A84]">
-                                                        Запрошено: {{ $item->requested_qty }}
-                                                        <span class="text-[#C2C2BC]">·</span>
-                                                        @if ($request->telegram_review_version !== null)
-                                                            Согласовано: {{ $item->approved_qty ?? '—' }}
-                                                        @else
-                                                            Выдано: {{ $item->issued_qty }}
-                                                        @endif
-                                                    </div>
-                                                </div>
-
-                                                <div class="shrink-0 text-[12px] font-medium {{ $this->itemStatusClasses($item->status) }}">
-                                                    {{ $this->itemStatusLabel($item->status) }}
-                                                </div>
-                                            </div>
-
-                                            @if ($item->admin_comment)
-                                                <div class="mt-[7px] text-[13px] leading-[1.45] text-[#6F6F69]">
-                                                    {{ $item->admin_comment }}
-                                                </div>
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                        @elseif (in_array($request->request_type, ['salary', 'schedule', 'feedback'], true))
-                            @if ($request->comment)
-                                <div class="mt-[14px] rounded-[18px] bg-[#F7F7F5] px-[13px] py-[11px] text-[14px] leading-[1.55] text-[#4F4F49]">
-                                    {{ $request->comment }}
-                                </div>
-                            @endif
-
-                            @if (! empty($request->attachments))
-                                <div class="mt-[10px] text-[13px] text-[#8A8A84]">
-                                    {{ count($request->attachments) }} {{ $this->filesWord(count($request->attachments)) }}
-                                </div>
-                            @endif
-                        @else
-                            @if ($request->reason)
-                                <div class="mt-[14px] rounded-[18px] bg-[#F7F7F5] px-[13px] py-[11px] text-[14px] leading-[1.55] text-[#4F4F49]">
-                                    <span class="text-[#8A8A84]">Причина:</span>
-                                    {{ $request->reason }}
-                                </div>
-                            @endif
-
-                            @if ($request->days->isNotEmpty())
-                                <div class="mt-[12px] divide-y divide-[#EFEFEB] overflow-hidden rounded-[18px] bg-[#F7F7F5]">
-                                    @foreach ($request->days->sortBy('date') as $day)
-                                        <div class="px-[13px] py-[10px]">
-                                            <div class="flex items-center justify-between gap-[12px]">
-                                                <div class="min-w-0 text-[14px] text-[#1A1A1A]">
-                                                    {{ Carbon::parse($day->date)->translatedFormat('d F Y') }}
-                                                </div>
-
-                                                <div class="shrink-0 text-[12px] font-medium {{ $this->dayStatusClasses($day->status) }}">
-                                                    {{ $this->dayStatusLabel($day->status) }}
-                                                </div>
-                                            </div>
-
-                                            @if ($day->admin_comment)
-                                                <div class="mt-[5px] text-[13px] leading-[1.45] text-[#6F6F69]">
-                                                    {{ $day->admin_comment }}
-                                                </div>
-                                            @endif
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                        @endif
-
-                        @if ($request->admin_comment)
-                            <div class="mt-[12px] rounded-[18px] bg-[#F1F1EE] px-[13px] py-[11px] text-[13px] leading-[1.5] text-[#5F5F59]">
-                                <div class="mb-[3px] text-[12px] font-medium text-[#8A8A84]">
-                                    Ответ администратора
-                                </div>
-
-                                {{ $request->admin_comment }}
-                            </div>
-                        @endif
-                    </article>
-                @endforeach
-            </div>
-
-            <div
-                x-show="
-                    (tab === 'day_off' && !{{ $counts['day_off'] }}) ||
-                    (tab === 'vacation' && !{{ $counts['vacation'] }}) ||
-                    (tab === 'inventory' && !{{ $counts['inventory'] }}) ||
-                    (tab === 'salary' && !{{ $counts['salary'] }}) ||
-                    (tab === 'schedule' && !{{ $counts['schedule'] }}) ||
-                    (tab === 'feedback' && !{{ $counts['feedback'] }})
-                "
-                x-transition.opacity.duration.150ms
-                class="flex min-h-[360px] flex-col items-center justify-center px-[20px] text-center"
-            >
-                <div class="mb-[14px] flex h-[64px] w-[64px] items-center justify-center rounded-full bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
-                    <x-heroicon-o-inbox class="h-[30px] w-[30px] text-[#A5A5A0]" />
-                </div>
-
-                <h2 class="text-[19px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Здесь пусто
-                </h2>
-
-                <p class="mt-[7px] max-w-[260px] text-[14px] leading-[1.5] text-[#8A8A84]">
-                    В этом разделе пока нет заявок.
-                </p>
-            </div>
-        @else
-            <div class="flex min-h-[520px] flex-col items-center justify-center px-[20px] text-center">
-                <div class="mb-[14px] flex h-[68px] w-[68px] items-center justify-center rounded-full bg-white shadow-[0_1px_0_rgba(0,0,0,0.04)]">
-                    <x-heroicon-o-inbox class="h-[32px] w-[32px] text-[#A5A5A0]" />
-                </div>
-
-                <h2 class="text-[20px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Пока нет заявок
-                </h2>
-
-                <p class="mt-[8px] max-w-[280px] text-[14px] leading-[1.5] text-[#8A8A84]">
-                    Когда вы отправите первую заявку, она появится здесь.
-                </p>
-
-                <a
-                    href="{{ $this->plusUrl() }}"
-                    class="mt-[18px] inline-flex h-[44px] items-center justify-center rounded-full bg-[#111111] px-[18px] text-[14px] font-semibold text-white transition active:scale-[0.97]"
-                >
-                    Создать заявку
-                </a>
-            </div>
-        @endif
-    </div>
+    <x-mobile.bottom-sheet title="Фильтры" ref="requestFilters" compact-typography wire:ignore.self>
+        <div class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Категории</div>
+        <x-mobile.category-filter compact :options="$this->categoryLabels()" :selected="$categories" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
+    </x-mobile.bottom-sheet>
 </div>

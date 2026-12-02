@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Apartments\RelationManagers;
 
 use App\Services\Apartments\ApartmentAccessService;
+use App\Filament\Resources\Apartments\Schemas\ApartmentContentBuilder;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -31,6 +32,8 @@ class InformationSectionsRelationManager extends RelationManager
                     'general' => 'Общее',
                     'access' => 'Доступ',
                     'keys' => 'Ключи',
+                    'room' => 'Помещение',
+                    'waste' => 'Мусор и вынос отходов',
                     'cleaning' => 'Уборка',
                     'laundry' => 'Бельё',
                     'supplies' => 'Расходники',
@@ -49,17 +52,25 @@ class InformationSectionsRelationManager extends RelationManager
                 ->maxLength(255),
 
             Textarea::make('content')
-                ->label('Содержание')
-                ->required()
+                ->label('Основной текст (необязательно)')
+                ->default('')
+                ->dehydrateStateUsing(fn ($state): string => (string) ($state ?? ''))
                 ->maxLength(20000)
                 ->rows(8)
                 ->columnSpanFull(),
+
+            ApartmentContentBuilder::make(),
 
             TextInput::make('sort_order')
                 ->label('Порядок')
                 ->numeric()
                 ->minValue(0)
                 ->default(0),
+
+            Toggle::make('is_pinned')
+                ->label('Закрепить на странице квартиры')
+                ->helperText('Перемещает раздел в быстрый доступ. Порядок задаётся полем «Порядок». Скрытые разделы остаются скрытыми.')
+                ->default(false),
 
             Toggle::make('is_visible')
                 ->label('Показывать сотрудникам')
@@ -81,6 +92,11 @@ class InformationSectionsRelationManager extends RelationManager
                 TextColumn::make('type')
                     ->label('Тип')
                     ->formatStateUsing(fn (?string $state): string => self::typeLabel($state)),
+
+                IconColumn::make('is_pinned')
+                    ->label('Закреплён')
+                    ->boolean()
+                    ->sortable(),
 
                 IconColumn::make('is_visible')
                     ->label('Виден')
@@ -121,6 +137,8 @@ class InformationSectionsRelationManager extends RelationManager
             'general' => 'Общее',
             'access' => 'Доступ',
             'keys' => 'Ключи',
+            'room' => 'Помещение',
+            'waste' => 'Мусор и вынос отходов',
             'cleaning' => 'Уборка',
             'laundry' => 'Бельё',
             'supplies' => 'Расходники',

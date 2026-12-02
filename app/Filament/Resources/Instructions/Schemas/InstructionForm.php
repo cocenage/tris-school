@@ -10,6 +10,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -38,17 +39,24 @@ class InstructionForm
                                             ->label('Заголовок')
                                             ->required()
                                             ->live(onBlur: true)
-                                            ->afterStateUpdated(fn ($state, callable $set) => $set('slug', Str::slug($state))),
+                                            ->afterStateUpdated(function ($state, callable $set, string $operation): void {
+                                                if ($operation === 'create') {
+                                                    $set('slug', Str::slug((string) $state));
+                                                }
+                                            }),
 
                                         TextInput::make('slug')
                                             ->label('Slug')
                                             ->required()
-                                            ->unique(ignoreRecord: true),
+                                            ->unique(ignoreRecord: true)
+                                            ->disabledOn('edit'),
                                     ]),
 
-                                    Textarea::make('telegram_keywords')
-                                        ->label('Ключевые слова')
-                                        ->rows(3)
+                                    TagsInput::make('telegram_keywords')
+                                        ->label('Поисковые слова')
+                                        ->separator(',')
+                                        ->placeholder('Введите слово или фразу')
+                                        ->helperText('Дополнительные поисковые слова для базы знаний и Telegram. Нажмите Enter, чтобы добавить.')
                                         ->columnSpanFull(),
 
                                     Textarea::make('short_description')
@@ -58,7 +66,8 @@ class InstructionForm
 
                                     Grid::make(2)->schema([
                                         Select::make('instruction_category_id')
-                                            ->label('Категория')
+                                            ->label('Основная категория')
+                                            ->helperText('Определяет основное расположение и действующие ограничения видимости.')
                                             ->relationship('category', 'title')
                                             ->searchable()
                                             ->preload(),
@@ -73,6 +82,22 @@ class InstructionForm
                                             ->default('draft')
                                             ->required(),
                                     ]),
+
+                                    Select::make('additionalCategories')
+                                        ->label('Дополнительные категории')
+                                        ->multiple()
+                                        ->relationship('additionalCategories', 'title')
+                                        ->searchable()
+                                        ->preload()
+                                        ->helperText('Одна запись может находиться в нескольких разделах без копирования. Основную категорию повторять не нужно. Доступ не расширяется.')
+                                        ->columnSpanFull(),
+
+                                    Select::make('importance')
+                                        ->label('Важность')
+                                        ->options(\App\Models\Instruction::IMPORTANCE_OPTIONS)
+                                        ->default('normal')
+                                        ->required()
+                                        ->helperText('Пока только классификация; подтверждение ознакомления не требуется.'),
 
                                     FileUpload::make('cover_image')
                                         ->label('Обложка')

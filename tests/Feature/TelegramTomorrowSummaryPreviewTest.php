@@ -22,6 +22,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
     (require database_path('migrations/2026_11_01_000000_create_telegram_outbound_operation_events_table.php'))->up();
     Schema::create('users', function (Blueprint $table) {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id();
         $table->string('name');
         $table->string('role');

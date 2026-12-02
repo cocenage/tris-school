@@ -1,0 +1,298 @@
+<?php
+
+namespace App\Services\Pulse;
+
+use App\Models\Task;
+use App\Models\User;
+use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Calendar\CalendarEventsService;
+use App\Services\Authorization\SupervisorPanelAccess;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+final class FocusDayService
+{
+    public function __construct(private EmployeeWorkCalendarService $calendar) {}
+
+    public static function assigned(User $user): Builder
+    {
+        return Task::query()->where(function (Builder $query) use ($user): void {
+            $query->where('assigned_to', $user->id)
+                ->orWhereHas('assignees', fn (Builder $q) => $q->where('users.id', $user->id));
+        });
+    }
+
+    public static function outstanding(User $user): Builder
+    {
+        return self::assigned($user)->notClosed()->whereNotExists(function ($query) use ($user): void {
+            $query->selectRaw('1')->from('focus_task_completions')
+                ->whereColumn('focus_task_completions.task_id', 'tasks.id')
+                ->where('focus_task_completions.user_id', $user->id);
+        });
+    }
+
+    private function today(User $user, CarbonImmutable $now, bool $carry = true): Builder
+    {
+        $start = $now->startOfDay();
+        $end = $start->addDay();
+
+        return self::assigned($user)->where('status', '!=', 'cancelled')
+            ->where(function (Builder $q) use ($start, $end, $user, $carry): void {
+                $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
+                    ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end))
+                    ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
+                        ->whereNotExists(function ($mark) use ($user): void {
+                            $mark->selectRaw('1')->from('focus_task_completions')
+                                ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
+                        })))
+                    ->orWhere(fn (Builder $q) => $q->where('status', 'done')->where('completed_at', '>=', $start)->where('completed_at', '<', $end))
+                    ->orWhereExists(function ($q) use ($user, $start, $end): void {
+                        $q->selectRaw('1')->from('focus_task_completions')
+                            ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id)
+                            ->where('completed_at', '>=', $start)->where('completed_at', '<', $end);
+                    });
+            });
+    }
+
+    public function snapshot(User $user, CarbonImmutable $now, ?CarbonImmutable $selected = null): array
+    {
+        $selected ??= $now;
+        $isToday = $selected->toDateString() === $now->toDateString();
+        $tasks = $this->today($user, $selected, $isToday)->get();
+        $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
+            ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
+        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday): array {
+            $marked = $marks->get($task->id);
+            $time = $task->starts_at ?? $task->deadline_at;
+            $done = $marked !== null || $task->isDone();
+            return [
+                'id' => $task->id,
+                'title' => $task->title,
+                'time' => $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                'sort_at' => $time?->timestamp,
+                'done' => $done,
+                'editable' => $isToday && ! $task->isDone(),
+                'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
+                'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
+                'url' => route('page-tasks.show', ['task' => $task->id], false),
+                'completion_url' => route('focus.task.completion', ['task' => $task->id], false),
+            ];
+        })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
+
+        $days = null;
+        if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
+            $start = $selected->startOfMonth()->startOfWeek(1);
+            $end = $selected->endOfMonth()->endOfWeek(0);
+            $days = $this->calendar->forEmployee($user, $start, $end)->values()
+                ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending']])->all();
+        }
+
+        return ['tasks' => $items, 'calendar' => $days,
+            'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
+    }
+
+    public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
+    {
+        $start = $selected->startOfMonth()->startOfWeek(1);
+        $end = $selected->endOfMonth()->endOfWeek(0);
+        $date = $selected->toDateString();
+        if ($scope === 'mine') {
+            $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
+            $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
+            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
+        }
+
+        abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
+        Gate::forUser($viewer)->authorize('view-employee-calendars');
+        $employees = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
+            ->orderBy('name')->orderBy('id')->get();
+        if ($scope === 'employee') {
+            $employee = $employees->firstWhere('id', $employeeId);
+            abort_unless($employee, 404);
+            $projection = $this->calendar->forEmployees([$employee], $start, $end);
+            return ['scope' => 'employee', 'date' => $date,
+                'employee' => ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url],
+                'calendar' => $projection->get($employee->id)->values()->map(fn (array $day) => [
+                    'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
+                ])->all(), 'tasks' => [],
+                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)]
+                + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection);
+        }
+
+        $projection = $this->calendar->forEmployees($employees, $start, $end);
+        $days = [];
+        for ($cursor = $start; $cursor->lte($end); $cursor = $cursor->addDay()) {
+            $key = $cursor->toDateString();
+            $states = $employees->where('role', 'cleaner')->map(fn ($person) =>
+                $projection->get($person->id)?->get($key)['state'] ?? 'unknown_schedule')
+                ->reject(fn ($state) => $state === 'not_employed');
+            $total = $states->count();
+            $working = $states->filter(fn ($state) => $state === 'planned_work')->count();
+            $unknown = $states->filter(fn ($state) => $state === 'unknown_schedule')->count();
+            // Confirmed availability is a conservative lower bound; unknown staff are not counted as working.
+            $percent = $total > 0 && $unknown < $total ? (int) round(100 * $working / $total) : null;
+            $days[] = ['date' => $key, 'working' => $working, 'total' => $total, 'unknown' => $unknown,
+                'level' => $percent === null ? 'unknown' : ($percent < 60 ? 'critical' : ($percent < 80 ? 'warning' : 'good')),
+                'partial' => $unknown > 0, 'working_percent' => $percent];
+        }
+        $people = $employees->map(function (User $employee) use ($projection, $date): array {
+            $day = $projection->get($employee->id)?->get($date);
+            $state = $day['state'] ?? 'unknown_schedule';
+            $label = match ($state) {
+                'planned_work' => 'Работает',
+                'regular_day_off' => 'Регулярный выходной',
+                'no_work' => 'Работа не назначена',
+                'approved_absence' => 'Согласованное отсутствие',
+                default => 'График не подтверждён',
+            };
+            if ($state === 'approved_absence') {
+                $sources = collect($day['sources'] ?? [])->reject(fn ($source) => ($source['superseded'] ?? false) || ($source['is_reversal'] ?? false));
+                $manual = $sources->last(fn ($source) => $source['type'] === 'manual_adjustment'
+                    && in_array($source['category'] ?? null, ['vacation', 'day_off', 'unpaid_leave'], true));
+                $kind = $manual['category'] ?? ($sources->contains(fn ($source) => $source['type'] === 'vacation' && ($source['status'] ?? null) === 'approved') ? 'vacation'
+                    : ($sources->contains(fn ($source) => $source['type'] === 'day_off' && ($source['status'] ?? null) === 'approved') ? 'day_off' : null));
+                $label = match ($kind) {
+                    'vacation' => 'Отпуск', 'day_off' => 'Выходной', 'unpaid_leave' => 'Неоплачиваемый отпуск',
+                    default => $label,
+                };
+            }
+            return ['id' => $employee->id, 'name' => $employee->name,
+                'role' => $employee->role, 'state' => $state, 'label' => $label, 'pending' => (bool) ($day['pending'] ?? false)];
+        })->reject(fn ($person) => $person['state'] === 'not_employed')->values()->all();
+
+        $byRole = [];
+        foreach (['cleaner', 'supervisor'] as $role) {
+            $group = collect($people)->where('role', $role)->values();
+            $working = $group->where('state', 'planned_work')->values();
+            $unknown = $group->where('state', 'unknown_schedule')->values();
+            $absent = $group->whereNotIn('state', ['planned_work', 'unknown_schedule'])->values();
+            $byRole[$role] = [
+                'total' => $group->count(), 'working' => $working->count(), 'unknown' => $unknown->count(),
+                'absent' => $absent->count(), 'absent_people' => $absent->all(),
+                'people' => $role === 'supervisor' ? $group->all() : [],
+            ];
+        }
+        return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'staff_summary' => $byRole, 'tasks' => []]
+            + $this->calendarEvents($viewer, $selected, $employees, $projection);
+    }
+
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection): array
+    {
+        $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
+        $start = $selected->startOfMonth()->startOfWeek(1);
+        $end = $selected->endOfMonth()->endOfWeek(0);
+        $date = $selected->toDateString();
+        $from = Carbon::parse($start->toDateString(), 'Europe/Rome')->startOfDay();
+        $through = Carbon::parse($end->toDateString(), 'Europe/Rome')->endOfDay();
+        $items = [];
+        $month = [];
+        $regular = [];
+        $events = app(CalendarEventsService::class)->getExpandedEvents($from, $through)
+            ->filter(fn (array $event) => in_array($event['type'], $allowed, true)
+                && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
+        if (in_array('tasks', $allowed, true)) {
+            $events = $events->merge(app(\App\Services\Calendar\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
+        }
+        foreach ($events as $event) {
+            $row = ['id' => (string) $event['id'], 'title' => $event['title'], 'type' => $event['type'],
+                'subtype' => $event['subtype'] ?? null, 'start' => $event['start']->toDateString(),
+                'end' => $event['end']->toDateString(), 'priority' => (int) ($event['priority'] ?? 0)];
+            $month[] = $row;
+            if ($date >= $row['start'] && $date <= $row['end']) {
+                $items[] = $row + ['description' => $event['description'] ?? null,
+                    'time' => $event['meta']['deadline_time'] ?? null,
+                    'url' => isset($event['source_id']) && ($event['source'] ?? null) === 'task'
+                        ? route('page-tasks.show', ['task' => $event['source_id']], false) : null];
+            }
+        }
+
+        // Build absence tracks from effective request-day projections, not a min/max
+        // range across rejected or superseded days. Reasons are sent only for the selected day.
+        foreach ($employees as $employee) {
+            $own = (int) $employee->id === (int) $viewer->id;
+            $canSeeAbsence = $own || in_array('vacation', $allowed, true);
+            if (! $canSeeAbsence) {
+                continue;
+            }
+            $ranges = [];
+            foreach ($projection->get($employee->id, collect()) as $key => $day) {
+                if ($day['state'] === 'not_employed') {
+                    continue;
+                }
+                if ($key === $date && $day['state'] === 'regular_day_off') {
+                    $regular[] = ['id' => $employee->id, 'name' => $employee->name];
+                }
+                foreach ($day['sources'] ?? [] as $source) {
+                    if (! in_array($source['type'], ['vacation', 'day_off'], true) || $source['superseded']
+                        || ! in_array($source['status'], ['approved', 'pending'], true)) {
+                        continue;
+                    }
+                    $type = $source['type'];
+                    $label = $type === 'vacation' ? 'Отпуск' : 'Выходной';
+                    $group = $type.':'.$employee->id.':'.$source['request_id'];
+                    if ($key === $date) {
+                        $items[] = ['id' => $group.':'.$source['request_day_id'], 'title' => $employee->name,
+                            'type' => $type, 'label' => $label, 'start' => $key, 'end' => $key,
+                            'status' => $source['status'], 'description' => $source['reason'], 'priority' => 80,
+                            'employee_id' => $employee->id];
+                    }
+                    if ($source['status'] !== 'approved' || $day['state'] !== 'approved_absence') {
+                        continue;
+                    }
+                    $last = array_key_last($ranges[$group] ?? []);
+                    if ($last !== null && CarbonImmutable::parse($ranges[$group][$last]['end'])->addDay()->toDateString() === $key) {
+                        $ranges[$group][$last]['end'] = $key;
+                    } else {
+                        $ranges[$group][] = ['id' => $group.':'.$key, 'title' => $employee->name.' · '.$label,
+                            'type' => $type, 'start' => $key, 'end' => $key, 'priority' => 80,
+                            'employee_id' => $employee->id];
+                    }
+                }
+            }
+            foreach ($ranges as $segments) {
+                foreach ($segments as $segment) {
+                    $month[] = $segment;
+                }
+            }
+        }
+        foreach ($items as &$item) {
+            if (isset($item['employee_id']) && $item['status'] === 'approved') {
+                foreach ($month as $segment) {
+                    if (isset($segment['employee_id']) && $segment['employee_id'] === $item['employee_id']
+                        && $segment['type'] === $item['type'] && str_starts_with($item['id'], substr($segment['id'], 0, strrpos($segment['id'], ':')).':')
+                        && $date >= $segment['start'] && $date <= $segment['end']) {
+                        $item['start'] = $segment['start'];
+                        $item['end'] = $segment['end'];
+                        break;
+                    }
+                }
+            }
+        }
+        unset($item);
+        $filters = array_values(array_intersect($allowed, ['workflow', 'tasks', 'holiday', 'peak', 'strike', 'finance']));
+        if (in_array('vacation', $allowed, true)) {
+            $filters[] = 'day_off';
+            $filters[] = 'vacation';
+        }
+        return ['events' => collect($items)->sortByDesc('priority')->values()->all(),
+            'month_events' => collect($month)->sortByDesc('priority')->values()->all(),
+            'regular_days_off' => $regular, 'event_types' => $filters];
+    }
+
+    public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
+    {
+        DB::transaction(function () use ($user, $taskId, $done, $now): void {
+            $task = self::assigned($user)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
+            abort_unless($task && $this->today($user, $now)->whereKey($taskId)->exists(), 404);
+            $key = ['task_id' => $task->id, 'user_id' => $user->id];
+            if ($done) {
+                DB::table('focus_task_completions')->insertOrIgnore($key + ['completed_at' => $now]);
+            } else {
+                DB::table('focus_task_completions')->where($key)->delete();
+            }
+        });
+    }
+}

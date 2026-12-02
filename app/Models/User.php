@@ -15,6 +15,19 @@ class User extends Authenticatable implements FilamentUser
 {
     use HasFactory, Notifiable;
 
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            $user->tris_id = \App\Services\TrisIdGenerator::generate();
+        });
+
+        static::updating(function (User $user): void {
+            if ($user->isDirty('tris_id') && $user->getRawOriginal('tris_id') !== null) {
+                throw new \LogicException('TRIS ID cannot be changed.');
+            }
+        });
+    }
+
     protected $fillable = [
         'telegram_id',
         'telegram_username',
@@ -60,6 +73,8 @@ class User extends Authenticatable implements FilamentUser
             'telegram_write_access_granted_at' => 'datetime',
             'telegram_last_auth_at' => 'datetime',
             'telegram_access_approved_notified_at' => 'datetime',
+            'registration_data' => 'array',
+            'registration_submitted_at' => 'datetime',
             'birthday' => 'date',
             'work_started_at' => 'date',
             'dip' => 'boolean',
@@ -94,7 +109,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        if ($this->status !== 'approved') {
+        if (! $this->isApproved()) {
             return false;
         }
 
@@ -185,7 +200,22 @@ class User extends Authenticatable implements FilamentUser
 
     public function isApproved(): bool
     {
-        return $this->status === 'approved';
+        return $this->status === 'approved' && $this->is_active === true;
+    }
+
+    public function accessRouteName(): string
+    {
+        if (! $this->is_active) {
+            return 'access.rejected';
+        }
+
+        return match ($this->status) {
+            'new' => 'access.registration',
+            'approved' => 'page-home',
+            'pending' => 'access.pending',
+            'rejected' => 'access.rejected',
+            default => 'landing.page',
+        };
     }
 
     public function hasTelegramWriteAccess(): bool
@@ -195,6 +225,10 @@ class User extends Authenticatable implements FilamentUser
 
     public function getAvatarUrlAttribute(): ?string
     {
+        if ($this->profile_avatar_path) {
+            return Storage::disk('public')->url($this->profile_avatar_path);
+        }
+
         if ($this->telegram_avatar_path) {
             return Storage::disk('public')->url($this->telegram_avatar_path);
         }

@@ -31,6 +31,12 @@ class ApartmentForm
                                 ->maxLength(100),
                         ]),
 
+                        Select::make('district')
+                            ->label('Район')
+                            ->options(\App\Models\Apartment::districtOptions())
+                            ->in(array_keys(\App\Models\Apartment::districtOptions()))
+                            ->placeholder('Не указан'),
+
                         Textarea::make('address')
                             ->label('Адрес')
                             ->rows(3)

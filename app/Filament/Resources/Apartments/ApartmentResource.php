@@ -24,6 +24,12 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ApartmentResource extends Resource
 {
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'code', 'address'];
+    }
+
     protected static ?string $model = Apartment::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHomeModern;
@@ -38,9 +44,7 @@ class ApartmentResource extends Resource
 
     public static function getNavigationGroup(): ?string
     {
-        return Filament::getCurrentPanel()?->getId() === 'education'
-            ? 'Рабочие инструменты'
-            : 'Формы контроля и коучинга';
+        return 'Объекты и ресурсы';
     }
 
     public static function form(Schema $schema): Schema

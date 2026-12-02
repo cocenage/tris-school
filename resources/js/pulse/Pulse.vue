@@ -1,0 +1,878 @@
+<script setup>
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import BirthdayConfetti from './BirthdayConfetti.vue';
+import { claimBirthday } from './birthday.js';
+
+const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
+const snapshot = ref(null);
+const phase = ref('loading');
+const changed = ref(new Set());
+const clock = ref(new Date());
+let timer, controller, birthdayTimer, birthdayClock;
+let disposed = false;
+let refreshPending = false;
+const panel = ref(null);
+const frame = ref(null);
+const pulseSection = ref(null);
+const pulseContent = ref(null);
+const plannerScroll = ref(null);
+const restingTop = ref(null);
+let focusResizeObserver;
+function measureFocus() {
+    if (!props.focusMode || !frame.value || !pulseSection.value || !pulseContent.value) return;
+    const height=frame.value.clientHeight;
+    if (!height) return;
+    const styles=getComputedStyle(pulseSection.value);
+    const needed=parseFloat(styles.paddingTop)+pulseContent.value.getBoundingClientRect().height+parseFloat(styles.paddingBottom)+10;
+    // Keep the reference's resting proportions, but give longer real summaries room.
+    const maxTop=Math.max(height*.48,height-225);
+    restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.48,needed)));
+}
+const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.48);
+const expanded = ref(false);
+const dragTop = ref(null);
+const scope = ref('mine');
+const employee = ref(null);
+const selectedDate = ref('');
+const monthOpen = ref(false);
+const peopleSearch = ref('');
+const showPeople = ref(false);
+const showRegular = ref(false);
+const expandedWeeks = ref({});
+const swipeOffset=ref(0);
+const monthMotion=ref('forward');
+const eventTone = event => event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
+const weeks = computed(()=>{
+    const cells=dateCells.value, events=(calendarProjection.value?.month_events??[]);
+    const result=[];
+    for(let i=0;i<cells.length;i+=7){
+        const days=cells.slice(i,i+7), first=days[0].date,last=days[6].date, lanes=[];
+        const matching=events.filter(e=>e.start<=last&&e.end>=first).sort((a,b)=>(b.priority??0)-(a.priority??0)||a.start.localeCompare(b.start)||a.id.localeCompare(b.id));
+        for(const e of matching){
+            const start=Math.max(0,days.findIndex(d=>d.date>=e.start)), end=e.end>=last?7:days.findIndex(d=>d.date>e.end);
+            const item={...e,col:start+1,span:Math.max(1,end-start)};
+            let lane=lanes.find(l=>l.every(x=>x.col+x.span<=item.col||item.col+item.span<=x.col));
+            if(!lane){lane=[];lanes.push(lane);}
+            lane.push(item);
+        }
+        result.push({key:first,days,lanes});
+    }
+    return result;
+});
+function resetCalendarView(){expandedWeeks.value={};showPeople.value=false;showRegular.value=false;peopleSearch.value='';}
+function openCalendar(value='mine',id=null){
+    if(performance.now()<skipClickUntil)return;
+    if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
+    if(value!=='mine'&&!canViewTeam.value)return;
+    expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
+}
+function monthTap(){
+    if(monthOpen.value)return;
+    if(snapshot.value?.focus?.calendar)openCalendar('mine');
+    else if(canViewTeam.value)openCalendar('team');
+}
+function changeMonth(direction){
+    const value=parseDay(selected.value);
+    const d=value.getUTCDate();
+    value.setUTCMonth(value.getUTCMonth()+direction,1);
+    const max=new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+1,0)).getUTCDate();
+    value.setUTCDate(Math.min(d,max));
+    const key=dateKey(value);
+    if(key<'2000-01-01'||key>'2100-12-31')return;
+    monthMotion.value=direction>0?'forward':'backward';
+    selectDate(key);expandedWeeks.value={};
+}
+let monthGesture=null, monthSuppress=0;
+function monthDown(e){
+    if(e.touches.length!==1){monthGesture=null;return;}
+    const t=e.touches[0];
+    monthGesture={id:t.identifier,x:t.clientX,y:t.clientY,axis:null};
+}
+function monthMove(e){
+    if(!monthGesture)return;
+    const t=Array.from(e.touches).find(t=>t.identifier===monthGesture.id);
+    if(!t)return;
+    const dx=t.clientX-monthGesture.x,dy=t.clientY-monthGesture.y;
+    if(!monthGesture.axis && Math.max(Math.abs(dx),Math.abs(dy))>8){
+        monthGesture.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y';
+    }
+    if(monthGesture.axis==='x'){
+        if(e.cancelable)e.preventDefault();
+        swipeOffset.value=Math.max(-110,Math.min(110,dx*.4));
+    }
+}
+function cancelMonthGesture(){monthGesture=null;swipeOffset.value=0;}
+function monthUp(e){
+    if(!monthGesture)return;
+    const t=Array.from(e.changedTouches).find(t=>t.identifier===monthGesture.id);
+    if(!t)return;
+    const dx=t.clientX-monthGesture.x,dy=t.clientY-monthGesture.y,axis=monthGesture.axis;
+    cancelMonthGesture();
+    if(axis==='x'||(!axis&&Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2)){
+        monthSuppress=performance.now()+350;
+        if(e.cancelable)e.preventDefault();
+        if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.2)changeMonth(dx<0?1:-1);
+    }
+}
+function suppressMonthClick(e){if(performance.now()<monthSuppress){e.preventDefault();e.stopPropagation();}}
+function selectEvent(event,week){selectDate(event.start<week.days[0].date?week.days[0].date:event.start);}
+function dateRange(event){
+    const start=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(parseDay(event.start));
+    const end=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'}).format(parseDay(event.end));
+    return event.start===event.end?'Весь день':start+' – '+end;
+}
+const todayKey = computed(() => snapshot.value?.date || new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(clock.value));
+const selected = computed(() => selectedDate.value || todayKey.value);
+const parseDay = value => new Date(value+'T12:00:00Z');
+const dateKey = value => value.toISOString().slice(0,10);
+function shiftDay(value, count) {
+    const day=parseDay(value);
+    day.setUTCDate(day.getUTCDate()+count);
+    return dateKey(day);
+}
+const currentPlanner = computed(() => {
+    const plan=snapshot.value?.planner;
+    if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
+    if (!monthOpen.value && scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
+    return null;
+});
+const birthdayKey = computed(() => {
+    const romeDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(clock.value);
+    return props.focusMode && snapshot.value?.date === romeDate
+        ? snapshot.value?.focus?.birthday_key || null : null;
+});
+const displaySegments = computed(() => (snapshot.value?.segments ?? []).map(segment =>
+    birthdayKey.value && segment.id === 'greeting'
+        ? { ...segment, text: snapshot.value.segments.some(s => s.id === 'name') ? 'С днём рождения, ' : 'С днём рождения!' }
+        : segment));
+const confettiVisible = ref(false);
+watch([birthdayKey, expanded], ([key, isExpanded]) => {
+    if (!key) {
+        clearTimeout(birthdayTimer);
+        confettiVisible.value = false;
+        return;
+    }
+    if (isExpanded || document.hidden) return;
+    let storage;
+    try { storage = window.localStorage; } catch {}
+    if (!claimBirthday(key, storage) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    confettiVisible.value = true;
+    clearTimeout(birthdayTimer);
+    birthdayTimer = setTimeout(() => { confettiVisible.value = false; }, 4200);
+}, { flush: 'post' });
+const currentAvatar = computed(() => snapshot.value?.focus?.avatar || props.avatar || '');
+const avatarInitial = computed(() => snapshot.value?.focus?.initials || snapshot.value?.segments.find(s=>s.id==='name')?.text.trim().slice(0,1).toUpperCase() || '•');
+watch(currentAvatar,()=>avatarFailed.value=false);
+const canViewTeam = computed(() => !!snapshot.value?.focus?.can_view_team);
+const selectedWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(selected.value)));
+const selectedLabel = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(parseDay(selected.value)));
+const selectedMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(parseDay(selected.value)));
+const calendarProjection = computed(()=>{
+    const plan=snapshot.value?.planner;
+    const matches=plan?.scope===scope.value && plan?.date?.slice(0,7)===selected.value.slice(0,7)
+        && (scope.value!=='employee'||plan.employee?.id===employee.value);
+    if(matches) return plan;
+    if(scope.value==='mine' && todayKey.value.slice(0,7)===selected.value.slice(0,7)) return snapshot.value?.focus;
+    return null;
+});
+const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
+const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
+const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
+const filteredPeople = computed(() => (currentPlanner.value?.employees??[]).filter(p=>p.name.toLowerCase().includes(peopleSearch.value.trim().toLowerCase())));
+const dateCells = computed(() => {
+    const value=parseDay(selected.value);
+    if(monthOpen.value) value.setUTCDate(1);
+    value.setUTCDate(value.getUTCDate()-(value.getUTCDay()+6)%7);
+    const last=parseDay(selected.value);
+    last.setUTCMonth(last.getUTCMonth()+1,0);
+    const count=monthOpen.value?Math.ceil(((last-value)/86400000+1)/7)*7:7;
+    return Array.from({length:count},(_,i)=>{
+        const key=shiftDay(dateKey(value),i);
+        return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
+    });
+});
+function selectDate(value) {selectedDate.value=value;showPeople.value=false;showRegular.value=false;}
+function stepDate(direction) {
+    if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
+    const day=parseDay(selected.value);
+    day.setUTCMonth(day.getUTCMonth()+direction,1);
+    selectedDate.value=dateKey(day);
+}
+function setScope(value,id=null) {
+    scope.value=value;employee.value=id;peopleSearch.value='';
+}
+watch([expanded,selectedDate,scope,employee,monthOpen],()=>{
+    if (!props.focusMode || disposed) return;
+    if (controller) {refreshPending=true;controller.abort();} else refresh();
+},{flush:'post'});
+const pendingTask = ref(null);
+const taskError = ref('');
+const avatarFailed = ref(false);
+let gesture = null, skipClickUntil = 0;
+const expandedTop = '0px';
+const motionProgress = computed(() => dragTop.value !== null && frame.value?.clientHeight
+    ? Math.max(0, Math.min(1,1-dragTop.value/Math.max(1,restingPosition.value)))
+    : expanded.value ? 1 : 0);
+const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'48%':restingTop.value+'px');
+watch([expanded,monthOpen,scope],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
+function topLimit() { return 0; }
+function closePlanner() {
+    expanded.value=false;
+    monthOpen.value=false;
+    selectedDate.value='';
+    dragTop.value=null;gesture=null;skipClickUntil=0;
+    setScope('mine');resetCalendarView();
+}
+const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
+const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
+const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
+const calendarCells = computed(() => {
+    if (!calendar.value?.length) return [];
+    const first = new Date(calendar.value[0].date + 'T12:00:00Z');
+    return Array((first.getUTCDay()+6)%7).fill(null).concat(calendar.value);
+});
+const eventLabels = {workflow:'Рабочий процесс',tasks:'Задача',finance:'Финансы',holiday:'Праздник',peak:'Повышенная нагрузка',strike:'Забастовка',day_off:'Выходной',vacation:'Отпуск'};
+const shiftLabels={good:'Нормальный состав',warning:'Неполный состав',critical:'Критическая нехватка',unknown:'График не подтверждён'};
+function eventIcon(event){return event.subtype==='birthday'?'birthday':event.subtype==='work_anniversary'?'anniversary':({day_off:'day_off',vacation:'vacation',tasks:'task',workflow:'request',finance:'finance',holiday:'holiday',peak:'peak',strike:'strike'})[event.type]||'calendar';}
+const stateLabels = {
+    planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
+    no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
+};
+function go(event, url) {
+    if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.Livewire?.navigate) return;
+    event.preventDefault();
+    window.Livewire.navigate(url);
+}
+function beginDrag(event) {
+    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value || event.target.closest("button,a,input")) return;
+    skipClickUntil = 0;
+    gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
+}
+function moveDrag(event) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const dy = event.clientY-gesture.y;
+    if (!gesture.moved && (Math.abs(dy)<8 || Math.abs(dy)<Math.abs(event.clientX-gesture.x))) return;
+    if (!gesture.moved) {
+        gesture.moved=true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    dragTop.value = Math.max(topLimit(), Math.min(restingPosition.value,gesture.top+dy));
+}
+function finishDrag(event, cancelled=false) {
+    if (!gesture || gesture.id !== event.pointerId) return;
+    if (gesture.moved) {
+        skipClickUntil = performance.now()+350;
+        if (!cancelled) {
+            const dy = event.clientY-gesture.y;
+            const shouldExpand = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+restingPosition.value)/2;
+            if (shouldExpand) expanded.value=true;
+            else closePlanner();
+        }
+    }
+    dragTop.value=null;
+    gesture=null;
+}
+function openPlanner(showMonth=false) {
+    if(performance.now()<skipClickUntil) return;
+    expanded.value=true;
+    monthOpen.value=showMonth===true;
+    if (!monthOpen.value) {
+        setScope('mine');resetCalendarView();
+    } else if (canViewTeam.value && !snapshot.value?.focus?.calendar) {
+        setScope('team');
+    }
+}
+function togglePanel() {
+    if (expanded.value) closePlanner();
+    else openPlanner();
+}
+async function mark(task) {
+    if (pendingTask.value!==null || phase.value!=='ready' || !task.editable) return;
+    pendingTask.value=task.id;
+    taskError.value='';
+    try {
+        const url = destination({action:{type:'navigate',url:task.completion_url}});
+        if (!url) throw new Error('Invalid task URL');
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        if (!token) throw new Error('Missing CSRF token');
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done:!task.done})});
+        if (!response.ok) throw new Error('Not saved');
+        if (disposed) return;
+        // Update only from an authoritative fresh snapshot.
+        if (controller) {
+            refreshPending=true;
+            // Keep the current request from overwriting the saved mark with
+            // an older snapshot; the finally handler starts a fresh GET.
+            controller.abort();
+        } else await refresh();
+    } catch {
+        if (!disposed) taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.';
+    } finally {
+        pendingTask.value=null;
+    }
+}
+
+const timezone = 'Europe/Rome';
+const date = computed(() => {
+    const value = snapshot.value?.date;
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return new Date(value + 'T12:00:00Z');
+    }
+    return clock.value;
+});
+const day = computed(() => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', timeZone: timezone }).format(date.value));
+const weekday = computed(() => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: timezone }).format(date.value));
+const month = computed(() => new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: timezone }).format(date.value));
+const headerDate = computed(() => expanded.value ? parseDay(selected.value) : date.value);
+const headerDigits = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'2-digit',timeZone:timezone}).format(headerDate.value).padStart(2,'0').split(''));
+const headerWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'long',timeZone:timezone}).format(headerDate.value));
+const headerMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:timezone}).format(headerDate.value));
+const headerMotion = ref('forward');
+watch(headerDate,(next,previous)=>{headerMotion.value=next<previous?'backward':'forward';},{flush:'sync'});
+
+function destination(segment) {
+    const url = segment.action?.url;
+    if (segment.action?.type !== 'navigate' || typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//') || url.includes('\\')) return undefined;
+    try {
+        const target = new URL(url, location.origin);
+        return target.origin === location.origin ? target.pathname + target.search + target.hash : undefined;
+    } catch { return undefined; }
+}
+
+function schedule(delay = 30000) {
+    clearTimeout(timer);
+    if (!disposed && !document.hidden) timer = setTimeout(refresh, delay);
+}
+
+async function refresh() {
+    if (disposed || controller || document.hidden) return;
+    clock.value = new Date();
+    if (!navigator.onLine) {
+        phase.value = 'offline';
+        return;
+    }
+    const request = new AbortController();
+    controller = request;
+    const timeout = setTimeout(() => request.abort(), 10000);
+    try {
+        const endpoint = new URL(props.endpoint, location.origin);
+        if (props.focusMode && expanded.value) {
+            endpoint.searchParams.set('planner_date',selected.value);
+            endpoint.searchParams.set('scope',scope.value);
+            if(scope.value==='employee' && employee.value!==null) endpoint.searchParams.set('employee',String(employee.value));
+        }
+        const response = await fetch(endpoint, {
+            headers: { Accept: 'application/json' }, credentials: 'same-origin',
+            cache: 'no-store', signal: request.signal, redirect: 'error',
+        });
+        if (disposed) return;
+        if (response.status === 401 || response.status === 403) {
+            snapshot.value = null;
+            changed.value = new Set();
+            phase.value = 'unavailable';
+            return;
+        }
+        if (!response.ok) throw new Error('Pulse unavailable');
+        const next = await response.json();
+        if (disposed) return;
+        if (next.schema_version !== 1 || !Array.isArray(next.segments) ||
+            !next.segments.every(s => typeof s.id === 'string' && typeof s.text === 'string')) {
+            throw new Error('Invalid Pulse snapshot');
+        }
+        const previous = snapshot.value;
+        if (!previous || previous.version !== next.version) {
+            const old = new Map(previous?.segments.map(s => [s.id, JSON.stringify(s)]) ?? []);
+            changed.value = new Set(previous ? next.segments.filter(s => old.get(s.id) !== JSON.stringify(s)).map(s => s.id) : []);
+        }
+        snapshot.value = next;
+        if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
+        phase.value = 'ready';
+        const remaining = Date.parse(next.valid_until) - Date.now();
+        schedule(Number.isFinite(remaining) ? Math.max(1000, Math.min(30000, remaining)) : 30000);
+    } catch {
+        if (disposed || (request.signal.aborted && refreshPending)) return;
+        phase.value = navigator.onLine ? 'error' : 'offline';
+        schedule(30000);
+    } finally {
+        clearTimeout(timeout);
+        if (controller === request) controller = undefined;
+        if (refreshPending && !disposed) { refreshPending=false; refresh(); }
+    }
+}
+
+function onVisibility() {
+    if (document.hidden) {
+        clearTimeout(timer);
+        return;
+    }
+    refresh();
+}
+function onOffline() {
+    clearTimeout(timer);
+    phase.value = 'offline';
+}
+onMounted(() => {
+    if (props.focusMode && typeof ResizeObserver !== 'undefined') {
+        focusResizeObserver=new ResizeObserver(measureFocus);
+        if(frame.value) focusResizeObserver.observe(frame.value);
+        if(pulseContent.value) focusResizeObserver.observe(pulseContent.value);
+    }
+    measureFocus();
+    if (props.focusMode) birthdayClock = setInterval(() => { clock.value = new Date(); }, 30000);
+    document.fonts?.ready?.then(()=>{if(!disposed)measureFocus();});
+    refresh();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('pageshow', refresh);
+});
+onBeforeUnmount(() => {
+    disposed = true;
+    focusResizeObserver?.disconnect();
+    clearTimeout(birthdayTimer);
+    clearInterval(birthdayClock);
+    clearTimeout(timer);
+    controller?.abort();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', refresh);
+    window.removeEventListener('offline', onOffline);
+    window.removeEventListener('pageshow', refresh);
+});
+
+const icons = {
+    task: 'M9 12.75 11.25 15 15 9.75M9 3.75h6A2.25 2.25 0 0 1 17.25 6v.75H19.5v14.5h-15V6.75h2.25V6A2.25 2.25 0 0 1 9 3.75Z',
+    calendar: 'M6 3v4m12-4v4M3.75 9h16.5M5.25 5.25h13.5A1.5 1.5 0 0 1 20.25 6.75v12A1.5 1.5 0 0 1 18.75 20.25H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z',
+    request: 'M8 3.75h6.75l5 5V20.25H4.25V3.75H8m6.75 0v5h5M8 12h8m-8 4h6',
+    control: 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+};
+</script>
+
+<template>
+    <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
+    <BirthdayConfetti v-if="confettiVisible" />
+    <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
+        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
+            <span class="tris-focus-digits" aria-hidden="true">
+                <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
+                    <Transition name="focus-digit"><span :key="digit">{{ digit }}</span></Transition>
+                </span>
+            </span>
+            </button>
+        </div>
+        <div class="tris-focus-month-meta">
+            <button type="button" class="tris-focus-month-name" aria-label="Открыть календарь" @click="monthTap">
+                <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
+            </button>
+            <span>{{ headerWeekday }}</span>
+        </div>
+    </header>
+    <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop===null" aria-label="Пульс">
+        <div v-if="!focusMode" class="tris-pulse-date">
+            <div class="tris-pulse-day">
+                <span>{{ day.padStart(2,'0') }}</span>
+                <span class="tris-pulse-mascot-slot" aria-hidden="true"></span>
+            </div>
+            <div class="tris-pulse-date-meta">
+                <span>{{ weekday }}</span>
+                <span>{{ month }}</span>
+            </div>
+        </div>
+        <div ref="pulseContent" class="tris-pulse-content">
+        <div v-if="snapshot" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
+            <component
+                v-for="segment in displaySegments"
+                :key="segment.id + ':' + JSON.stringify(segment)"
+                :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
+                :href="phase === 'ready' ? destination(segment) : undefined"
+                @click="phase === 'ready' && go($event, destination(segment))"
+                :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id), 'tris-pulse-name': focusMode && segment.id==='name' }"
+            ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar" :class="{ 'is-birthday': birthdayKey }"><span class="tris-pulse-avatar-photo"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><svg v-if="birthdayKey" class="tris-pulse-party-hat" viewBox="0 0 52 54" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="tris-birthday-cone" x1="0" y1=".1" x2="1" y2=".6"><stop stop-color="#b9e8ff"/><stop offset=".35" stop-color="#60b6f5"/><stop offset=".75" stop-color="#347de0"/><stop offset="1" stop-color="#2356b6"/></linearGradient>
+                        <radialGradient id="tris-birthday-pom" cx=".35" cy=".25"><stop stop-color="#fff5a8"/><stop offset=".65" stop-color="#ffce49"/><stop offset="1" stop-color="#e79a21"/></radialGradient>
+                        <clipPath id="tris-birthday-clip"><path d="M25 7 6 42Q25 51 46 42Z"/></clipPath>
+                    </defs>
+                    <path d="M25 7 6 42Q25 51 46 42Z" fill="url(#tris-birthday-cone)"/>
+                    <g clip-path="url(#tris-birthday-clip)" fill="#fff1a1"><path d="m8 17 42 17-3 7L5 24z"/><path d="m0 34 44 18-3 7L0 41z"/></g>
+                    <path d="M25 10 12 40" stroke="#fff" opacity=".33" stroke-width="2.4" stroke-linecap="round"/>
+                    <ellipse cx="26" cy="43" rx="20" ry="3" fill="#2356b6" opacity=".28"/>
+                    <circle cx="25" cy="7" r="6" fill="url(#tris-birthday-pom)"/><circle cx="23" cy="5" r="1.7" fill="#fff7c0"/>
+                </svg></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
+        </div>
+        <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
+            <span></span><span></span><span></span>
+        </div>
+        <div v-else class="tris-pulse-copy" role="status">
+            {{ phase === 'offline' ? 'Нет подключения к интернету.' : 'Пульс пока недоступен.' }}
+        </div>
+        <div v-if="phase === 'error' || phase === 'offline'" class="tris-pulse-status">
+            <span v-if="snapshot">{{ phase === 'offline' ? 'Нет сети · последние данные' : 'Не удалось обновить · последние данные' }}</span>
+            <button v-if="phase === 'error'" type="button" @click="refresh">Повторить</button>
+        </div>
+        </div>
+    </section>
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
+        <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+            <div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+                <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
+                <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Мой график</button>
+                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Общий календарь</button>
+            </div>
+            <button type="button" class="tris-focus-return" :aria-label="expanded?'Вернуться к Пульсу':'Раскрыть задачи'" :aria-expanded="expanded" @click.stop="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="expanded?'m6 9 6 6 6-6':'m6 15 6-6 6 6'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <div ref="plannerScroll" class="tris-focus-scroll">
+        <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
+            <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
+            <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
+            <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
+            <div :key="selected.slice(0,7)" class="tris-focus-month-content" :class="'month-'+monthMotion">
+            <div class="tris-focus-date-grid tris-focus-weekdays">
+                <span v-for="label in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']" :key="label" class="tris-focus-weekday">{{ label }}</span>
+            </div>
+            <div v-for="week in weeks" :key="week.key" class="tris-focus-week">
+                <div class="tris-focus-date-grid is-month">
+                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??shiftLabels[cell.level]??'')+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
+                </div>
+                <template v-if="scope==='team'">
+                    <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
+                        <button v-for="event in lane" :key="event.id" type="button" :class="['tris-focus-bar','tone-'+eventTone(event)]" :style="{gridColumn:event.col+' / span '+event.span}" :title="event.title" @click="selectEvent(event,week)"><span v-if="iconTemplates[eventIcon(event)]" class="tris-focus-bar-icon" v-html="iconTemplates[eventIcon(event)]" aria-hidden="true"></span><span class="tris-focus-bar-title">{{ event.title }}</span></button>
+                    </div>
+                    <button v-if="week.lanes.length>3" type="button" class="tris-focus-more-events" @click="expandedWeeks={...expandedWeeks,[week.key]:!expandedWeeks[week.key]}">{{ expandedWeeks[week.key]?'Свернуть':'Ещё '+week.lanes.slice(3).reduce((n,l)=>n+l.length,0) }}</button>
+                </template>
+            </div>
+            </div>
+            </div>
+            </div>
+        </div>
+        <div class="tris-focus-panel-content">
+            <template v-if="expanded && monthOpen">
+                <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
+                <template v-else>
+                    <div v-if="scope==='team' && currentPlanner.staff_summary" class="tris-focus-staff-summary">
+                        <button type="button" class="tris-focus-shift-toggle" :aria-expanded="showPeople" aria-controls="tris-focus-staff-details" @click="showPeople=!showPeople">
+                            <span class="tris-focus-shift-count" :class="'shift-text-'+(selectedDay?.level||'unknown')">{{ currentPlanner.staff_summary.cleaner.working }}<small>/{{ currentPlanner.staff_summary.cleaner.total }}</small></span>
+                            <span class="tris-focus-shift-copy"><span>Состав смены</span><small v-if="selectedDay?.unknown">График подтверждён не полностью</small><small v-else-if="selectedDay">{{ shiftLabels[selectedDay.level] }}</small><small>Супервайзеры · {{ currentPlanner.staff_summary.supervisor.working }}/{{ currentPlanner.staff_summary.supervisor.total }}</small></span>
+                            <svg class="tris-focus-shift-arrow" :class="{opened:showPeople}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <div id="tris-focus-staff-details" class="tris-focus-staff-collapse" :class="{opened:showPeople}" :inert="!showPeople" :aria-hidden="!showPeople">
+                        <div class="tris-focus-staff-inner">
+                        <section v-for="group in [{key:'cleaner',title:'Клинеры'},{key:'supervisor',title:'Супервайзеры'}]" :key="group.key" class="tris-focus-role-summary">
+                            <div class="tris-focus-role-heading">
+                                <span>{{ group.title }}</span>
+                                <strong>{{ currentPlanner.staff_summary[group.key].working }} <small>из {{ currentPlanner.staff_summary[group.key].total }}</small></strong>
+                            </div>
+                            <p v-if="currentPlanner.staff_summary[group.key].unknown" class="tris-focus-summary-note">График не подтверждён: {{ currentPlanner.staff_summary[group.key].unknown }}</p>
+                            <template v-if="group.key==='cleaner'">
+                                <p v-if="currentPlanner.staff_summary.cleaner.absent" class="tris-focus-absent-label">Не работают: {{ currentPlanner.staff_summary.cleaner.absent }}</p>
+                                <button v-for="person in currentPlanner.staff_summary.cleaner.absent_people" :key="person.id" type="button" class="tris-focus-summary-person" @click="openCalendar('employee',person.id)">
+                                    <span>{{ person.name }}</span><small>{{ person.label }}</small>
+                                </button>
+                                <p v-if="!currentPlanner.staff_summary.cleaner.absent" class="tris-focus-summary-note">Нет подтверждённых отсутствий</p>
+                            </template>
+                            <template v-else>
+                                <button v-for="person in currentPlanner.staff_summary.supervisor.people" :key="person.id" type="button" class="tris-focus-summary-person" @click="openCalendar('employee',person.id)">
+                                    <span>{{ person.name }}</span><small :class="person.state==='planned_work'?'shift-text-good':person.state==='unknown_schedule'?'shift-text-unknown':'shift-text-personal'">{{ person.label }}</small>
+                                </button>
+                            </template>
+                        </section>
+                        </div>
+                        </div>
+                    </div>
+                    <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
+                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(scope==='team'?0:(currentPlanner.regular_days_off?.length??0)) }}</small></div>
+                    <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
+                        <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
+                        <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
+                        <time v-if="event.time">{{ event.time }}</time>
+                    </component>
+                    <template v-if="scope!=='team' && currentPlanner.regular_days_off?.length">
+                        <button type="button" class="tris-focus-regular" :aria-expanded="showRegular" @click="showRegular=!showRegular"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Выходные по графику</span><small>{{ currentPlanner.regular_days_off.length }} {{ showRegular?'⌃':'⌄' }}</small></button>
+                        <div v-if="showRegular" class="tris-focus-regular-list"><div v-for="person in currentPlanner.regular_days_off" :key="person.id">{{ person.name }}</div></div>
+                    </template>
+                    <p v-if="!currentPlanner.events?.length && (scope==='team' || !currentPlanner.regular_days_off?.length)" class="tris-focus-empty">Нет событий на этот день.</p>
+                </template>
+            </template>
+            <template v-else>
+                <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
+                    <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
+                    <p v-else-if="!(expanded?plannerTasks:tasks).length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':'На сегодня нет задач.' }}</p>
+                    <div v-for="task in (expanded?plannerTasks:tasks)" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                        <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
+                        </button>
+                        <a class="tris-focus-task-title" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
+                        <time v-if="task.time">{{ task.time }}</time>
+                    </div>
+            </template>
+        </div>
+        </div>
+    </section>
+    </div>
+</template>
+
+<style scoped>
+.tris-pulse {
+    --pulse-muted: var(--tris-secondary, #7a7a7a);
+    --pulse-ink: var(--tris-primary, #111);
+    font-family: var(--tris-font, sans-serif);
+    padding: 28px 24px 30px;
+}
+.tris-pulse-date { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.tris-pulse-day { display: inline-flex; align-items: flex-start; gap: 6px; font-size: clamp(72px, 23vw, 104px); font-weight: 600; line-height: .84; letter-spacing: -.075em; color: var(--pulse-ink); }
+.tris-pulse-mascot-slot { flex: 0 0 10px; height: 10px; margin-top: 9px; border-radius: 50%; background: #ef655c; }
+.tris-pulse-date-meta { text-align: right; font-size: 16px; line-height: 1.25; color: var(--pulse-muted); }
+.tris-pulse-date-meta span { display: block; text-transform: capitalize; }
+.tris-pulse-date-meta span:first-child { color: var(--pulse-ink); font-weight: 500; }
+.tris-pulse-copy { font-size: clamp(23px, 6.2vw, 32px); line-height: 1.29; letter-spacing: -.035em; font-weight: 500; color: var(--pulse-muted); overflow-wrap: anywhere; }
+.tris-pulse-accent { color: var(--pulse-ink); font-weight: 600; }
+.tris-pulse-copy a { text-decoration: none; border-radius: 4px; transition: color 100ms ease; }
+.tris-pulse-copy a:active { color: var(--pulse-muted); }
+.tris-pulse-copy a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.tris-pulse-icon { display: inline-block; width: .85em; height: .85em; vertical-align: -.045em; margin-inline-end: .16em; }
+.tris-pulse-changed { animation: pulse-change 240ms ease-out both; }
+@keyframes pulse-change { from { opacity: .25; } to { opacity: 1; } }
+.tris-pulse-status { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--pulse-muted); }
+.tris-pulse-status button { color: var(--pulse-ink); text-decoration: underline; }
+.tris-pulse-skeleton { display: grid; gap: 12px; padding-block: 6px; }
+.tris-pulse-skeleton span { height: 19px; background: var(--tris-background, #f5f5f5); border-radius: 6px; }
+.tris-pulse-skeleton span:nth-child(2) { width: 88%; }
+.tris-pulse-skeleton span:nth-child(3) { width: 54%; }
+@media (prefers-reduced-motion: reduce) {
+    .tris-pulse-changed { animation: none; }
+    .tris-pulse-copy a { transition: none; }
+}
+
+.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),var(--focus-safe-top));--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(24px,6vw,32px));--focus-panel-pad:clamp(14px,4vw,20px);--focus-motion:440ms cubic-bezier(.22,.75,.22,1);--focus-open-progress:0;position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
+.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:var(--focus-date-bottom) var(--focus-gutter) 20px;transition:bottom var(--focus-motion),opacity 260ms ease,filter 320ms ease,transform var(--focus-motion);opacity:calc(1 - var(--focus-open-progress));filter:blur(calc(3px * var(--focus-open-progress)));transform:translateY(calc(-8px * var(--focus-open-progress)));--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
+.tris-pulse-mobile .tris-pulse-date {margin-bottom:clamp(24px,6vw,32px);align-items:center}
+.tris-focus-shared-date{position:absolute;z-index:3;top:var(--focus-date-top);left:var(--focus-gutter);right:var(--focus-gutter);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;--pulse-ink:#111;--pulse-muted:#858585}
+.tris-focus-shared-date button{pointer-events:auto;background:none;border:0;padding:0;cursor:pointer}
+.tris-focus-date-button{font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums tabular-nums;align-items:center;gap:6px;color:#111}
+.tris-focus-date-group{display:flex;align-items:center;gap:8px;min-width:0}.tris-focus-digits{display:inline-flex}
+.tris-focus-digit{display:inline-grid;position:relative;overflow:hidden;height:1.04em;width:.6em;line-height:1.02;place-items:center}
+.tris-focus-digit>span{display:block;grid-area:1/1}
+.focus-digit-enter-active,.focus-digit-leave-active{transition:transform 420ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,filter 260ms ease}
+.focus-digit-enter-from{transform:translateY(90%);opacity:0;filter:blur(2px)}
+.focus-digit-leave-to{transform:translateY(-90%);opacity:0;filter:blur(2px)}
+.backward .focus-digit-enter-from{transform:translateY(-90%)}
+.backward .focus-digit-leave-to{transform:translateY(90%)}
+.tris-focus-date-meta-button{font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em;text-align:right}
+.tris-focus-date-meta-button span:first-child{color:#444}
+.tris-focus-date-meta-button span:last-child{color:#858585}
+.tris-focus-shared-date .tris-pulse-mascot-slot {display:none}
+.tris-pulse-mobile .tris-pulse-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em}
+.tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#444}
+.tris-pulse-mobile .tris-pulse-copy{font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:anywhere}
+.tris-pulse-mobile{scrollbar-width:none}
+.tris-pulse-content{min-width:0}
+.tris-pulse-mobile .tris-pulse-accent {font-weight:500}
+.tris-pulse-mobile .tris-pulse-name {white-space:nowrap}
+.tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:clamp(36px,10vw,50px) clamp(36px,10vw,50px) 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-focus-panel.is-dragging {transition:none}
+.tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
+.tris-focus-panel-header {position:relative;display:flex;align-items:center;flex:none;touch-action:none;padding:clamp(14px,4vw,20px) var(--focus-gutter) 4px;user-select:none;min-height:48px}
+.tris-focus-handle {position:absolute;right:8px;top:0;width:44px;height:44px;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;color:#858585;touch-action:none}
+.tris-focus-handle svg {width:18px;height:18px}.tris-focus-handle:has(svg) span{display:none}
+.tris-focus-handle span {width:20px;height:3px;background:#D8D8D8;border-radius:999px}
+.tris-focus-tabs {display:flex;gap:20px;align-items:center}
+.tris-focus-tabs button {padding:8px 0;border:0;background:none;color:#858585;font-size:clamp(14px,3.6vw,18px);font-weight:500;line-height:1.3;cursor:pointer;letter-spacing:-.025em}
+.tris-focus-tabs button.active {color:#161616;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.tris-focus-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(68px + var(--tris-dock-bottom,40px));scroll-padding-bottom:calc(68px + var(--tris-dock-bottom,40px))}
+.tris-focus-panel-content{padding:0 var(--focus-gutter)}
+.tris-focus-return{margin-left:auto;width:44px;height:40px;display:grid;place-items:center;color:#858585;background:none;border:0;flex:none}
+.tris-focus-return svg{width:21px;height:21px}
+.tris-focus-period-label{font-size:14px;color:#444;font-weight:500;text-transform:capitalize}
+.tris-focus-pending{position:absolute;bottom:4px;right:4px;width:4px;height:4px;background:#2D6494;border-radius:50%}
+.tris-focus-task {display:flex;align-items:center;gap:7px;min-height:clamp(50px,13vw,65px);border-bottom:1px dashed #D9D9D9;font-size:clamp(14px,3.4vw,17px);font-weight:500;color:#111}
+.tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
+.tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
+.tris-focus-task-mark:disabled {opacity:.6}
+.tris-focus-task.overdue .tris-focus-task-mark {color:#B8862F}
+.tris-focus-task.done .tris-focus-task-mark {color:#858585}
+.tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.tris-focus-task.done .tris-focus-task-title {color:#858585;text-decoration:line-through}
+.tris-focus-task time {flex:none;font-size:clamp(12px,3vw,15px);font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
+.tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
+.tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
+.tris-focus-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tris-focus-calendar a,.tris-focus-weekday {position:relative;display:grid;place-items:center;min-width:0;aspect-ratio:1;border-radius:12px;font-size:14px;text-decoration:none;color:#2A1F1A;background:#F4F4F4}
+.tris-focus-weekday {background:none;color:#858585;font-size:11px;aspect-ratio:auto}
+.tris-focus-calendar .planned_work {background:#E7F6EC}
+.tris-focus-calendar .regular_day_off {background:#FCE8E8}
+.tris-focus-calendar .approved_absence {background:#FFF2CC}
+.tris-focus-calendar .current {outline:1px solid #2A1F1A;outline-offset:-1px}
+.tris-focus-calendar i {position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:#3489EC}
+.tris-focus-calendar-link {display:block;text-align:center;font-size:13px;color:#555;padding:16px 0;text-decoration:underline}
+@media (prefers-reduced-motion:reduce) {.tris-focus-panel,.tris-pulse-mobile {transition:none}}
+
+.tris-focus-date-clickable{cursor:pointer}
+.tris-focus-panel{transition:top var(--focus-motion),border-radius var(--focus-motion)}
+.tris-focus-panel.is-expanded{border-radius:0}
+.tris-focus-panel-header{padding-top:calc(var(--focus-panel-pad) + (var(--focus-date-bottom) - var(--focus-panel-pad)) * var(--focus-open-progress));transition:padding-top var(--focus-motion)}
+.tris-focus-calendar-reveal{display:grid;grid-template-rows:0fr;opacity:0;flex:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease;min-height:0;overflow:hidden}
+.tris-focus-calendar-reveal.is-open{grid-template-rows:1fr;opacity:1}
+.tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:none;overflow:hidden;padding-bottom:0}
+.tris-focus-calendar-reveal.is-open>.tris-focus-planner-calendar{padding-bottom:10px}
+.tris-focus-frame.is-focus-dragging .tris-focus-panel-header,.tris-focus-frame.is-focus-dragging .tris-pulse-mobile{transition:none}
+.tris-focus-open{width:100%;height:40px;display:flex;align-items:center;justify-content:space-between;border:0;background:none;color:#777;font-size:14px;font-weight:500}
+.tris-focus-open .tris-focus-shared-icon{width:23px;height:23px}
+.tris-focus-planner-head{display:flex;align-items:center;gap:12px;width:100%}
+.tris-focus-back{flex:none;width:42px;height:42px;border-radius:50%;background:#F2F2F2;color:#2A1F1A;display:grid;place-items:center}
+.tris-focus-back svg{width:22px;height:22px}
+.tris-focus-date-title{display:flex;align-items:center;gap:6px;font-size:48px;font-weight:700;line-height:1;letter-spacing:-.055em;text-transform:capitalize;background:none}
+.tris-focus-date-title i{width:10px;height:10px;background:#ef655c;border-radius:50%}
+.tris-focus-month-toggle{margin-left:auto;text-align:right;font-size:16px;font-weight:500;line-height:1.2;background:none;color:#2A1F1A}
+.tris-focus-month-toggle span{color:#858585;font-size:14px}
+.tris-focus-planner-calendar{padding:0 var(--focus-gutter) 10px;flex:none;min-width:0}
+.tris-focus-context{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:6px 0 12px}
+.tris-focus-context button{background:none;color:#858585;padding:8px 0;font-size:14px;font-weight:500;letter-spacing:-.02em}
+.tris-focus-context button[aria-pressed=true]{color:#111;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.tris-focus-person-name{max-width:100%;overflow-wrap:anywhere}
+.tris-focus-week-nav{display:flex;align-items:center;justify-content:space-between;color:#777;font-size:13px}
+.tris-focus-week-nav button{background:none;min-height:36px;padding:0 6px}
+.tris-focus-week-nav button:first-child,.tris-focus-week-nav button:last-child{font-size:24px;min-width:36px}
+.tris-focus-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tris-focus-date-grid button{min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;background:none;font-size:18px;color:#777;position:relative;border:1px solid transparent}
+.tris-focus-date-grid.is-month button{min-height:44px}
+.tris-focus-event-count{position:absolute;top:2px;right:4px;font-size:9px;font-weight:600;color:#777}
+.tris-focus-event{display:flex;align-items:center;gap:8px;min-height:49px;border-bottom:1px dashed #D9D9D9;font-size:14px;color:#111}
+.tris-focus-event>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.tris-focus-event small{font-size:10px;color:#858585;text-align:right;max-width:35%}
+.tris-focus-event-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#CFE8FF}
+.tris-focus-event-dot.event-finance{background:#8FDCAB}.tris-focus-event-dot.event-holiday{background:#F3B8B8}.tris-focus-event-dot.event-peak{background:#E4CF6F}.tris-focus-event-dot.event-strike{background:#F4C9A8}
+.tris-focus-date-grid button[aria-current=date]{font-weight:700;color:#111}
+.tris-focus-date-grid button.selected{color:#111;border-color:#CBCBCB;font-weight:650;background:#F5F5F5}
+.tris-focus-date-grid.is-month button.planned_work{background:#E7F6EC;color:#27683C}
+.tris-focus-date-grid.is-month button.regular_day_off{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.approved_absence{background:#FFF2CC;color:#805B00}
+.tris-focus-date-grid.is-month button.no_work,.tris-focus-date-grid.is-month button.unknown_schedule{background:#F1F2F4;color:#666B73}
+.tris-focus-date-grid.is-month button.selected{border-color:#222}
+.tris-focus-date-grid.is-month button i{display:none}
+.tris-focus-date-grid button.outside{opacity:.4}
+.tris-focus-date-grid button small{font-size:10px;color:#858585}
+.tris-focus-date-grid button i{width:5px;height:5px;border-radius:50%;background:#BBB}
+.tris-focus-date-grid button i.planned_work{background:#86B692}.tris-focus-date-grid button i.regular_day_off{background:#E88D8D}.tris-focus-date-grid button i.approved_absence{background:#F2CD63}
+.tris-focus-day-status{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px dashed #E6E6E6;font-size:14px;color:#777}
+.tris-focus-day-status .tris-focus-shared-icon{width:22px;height:22px}
+.tris-focus-person-search{width:100%;border:0;background:#F5F5F5;border-radius:999px;padding:12px 16px;margin:12px 0;font-size:14px}
+.tris-focus-person{width:100%;display:flex;align-items:center;gap:10px;min-height:58px;text-align:left;border-bottom:1px dashed #E6E6E6;background:none;font-size:15px}
+.tris-focus-person small{font-size:11px;color:#858585;max-width:42%;text-align:right}
+.tris-focus-person-avatar{position:relative;overflow:hidden;display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#E4E4E4;color:#777}
+.tris-focus-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-pulse-mobile,.tris-focus-panel-header,.tris-focus-calendar-reveal,.focus-digit-enter-active,.focus-digit-leave-active{transition:none}.tris-pulse-mobile{filter:none;transform:none}}
+
+.tris-focus-month-meta{pointer-events:auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;color:#858585;font-size:clamp(16px,4.3vw,20px);line-height:1.2;text-transform:capitalize}
+.tris-focus-month-choice{display:flex;align-items:center;gap:5px}
+.tris-focus-month-choice>button:not(.tris-focus-month-name){width:28px;min-height:36px;font-size:26px;color:#888}
+.tris-focus-month-name{overflow:hidden;touch-action:none;font-size:clamp(20px,5.5vw,25px);font-weight:500;letter-spacing:-.04em;color:#111;line-height:1.25;text-transform:capitalize}
+.tris-focus-month-name span{display:block}
+.tris-focus-tabs{gap:clamp(12px,3.8vw,20px);min-width:0;overflow:auto;scrollbar-width:none;white-space:nowrap;flex:1}
+.tris-focus-tabs button{font-size:clamp(12px,3.45vw,16px);flex:none}
+.tris-focus-return{width:30px}
+.tris-focus-filters{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;margin:5px 0 12px}
+.tris-focus-filters button{flex:none;padding:7px 0;font-size:12px;color:#929292;background:none;border:0}
+.tris-focus-filters button[aria-pressed=true]{color:#111;font-weight:650}
+.tris-focus-weekdays{margin-bottom:5px}
+.tris-focus-week{display:grid;gap:3px;margin-bottom:8px}
+.tris-focus-date-grid.is-month button{min-height:39px;height:clamp(38px,10vw,44px);border-radius:8px;font-size:15px;color:#222;background:#F1F1F1}
+.tris-focus-date-grid.is-month button.good,.tris-focus-date-grid.is-month button.planned_work{background:#E3F0E5;color:#417850}
+.tris-focus-date-grid.is-month button.warning{background:#F8EDCF;color:#94701F}
+.tris-focus-date-grid.is-month button.critical{background:#F8DEDE;color:#A83C3C}
+.tris-focus-date-grid.is-month button.approved_absence{background:#EBE2F3;color:#796098}
+.tris-focus-date-grid.is-month button.regular_day_off,.tris-focus-date-grid.is-month button.unknown,.tris-focus-date-grid.is-month button.no_work{background:#F0F0F0;color:#777}
+.tris-focus-date-grid.is-month button.outside{opacity:.42}
+.tris-focus-date-grid.is-month button.selected{border-color:#222;font-weight:700}
+.tris-focus-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tris-focus-bar{height:20px;min-width:0;border:0;border-radius:4px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;font-size:10px;font-weight:600;line-height:20px}
+.tone-risk{--event-bg:#F8DEDE;--event-ink:#A83C3C}.tone-attention{--event-bg:#F8EDCF;--event-ink:#94701F}.tone-personal{--event-bg:#EBE2F3;--event-ink:#796098}.tone-work{--event-bg:#DDEAF8;--event-ink:#416D9E}
+.tris-focus-bar{background:var(--event-bg);color:var(--event-ink)}
+.tris-focus-more-events{color:#858585;font-size:11px;background:none;border:0;padding:4px;text-align:left}
+.tris-focus-shift{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:14px 0;border-bottom:1px dashed #DDD;background:none;color:#417850}
+.tris-focus-shift.critical{color:#A83C3C}.tris-focus-shift.warning{color:#94701F}.tris-focus-shift.unknown{color:#777}
+.tris-focus-shift strong{font-size:30px;letter-spacing:-.045em;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.tris-focus-shift strong small{font-size:19px;color:#AAA}
+.tris-focus-shift>span:nth-child(2){flex:1;display:grid;gap:3px;font-size:14px;color:#222}
+.tris-focus-shift>span:nth-child(2) small{font-size:11px;color:#777}
+.tris-focus-chevron{color:#888;font-size:18px}
+.tris-focus-events-heading{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600;padding:17px 0 6px}
+.tris-focus-events-heading small{font-weight:400;color:#888;font-size:12px}
+.tris-focus-detail-event{display:flex;gap:11px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed #DDD;color:#111;text-decoration:none}
+.tris-focus-detail-icon{flex:0 0 25px;width:25px;height:25px;color:var(--event-ink)}
+.tris-focus-detail-body{flex:1;min-width:0;display:grid;gap:3px;font-size:14px;overflow-wrap:anywhere}
+.tris-focus-detail-body small,.tris-focus-detail-event time{font-size:11px;color:#858585}
+.tris-focus-detail-reason{font-size:13px;color:#555;white-space:pre-wrap}
+.tris-focus-regular{display:flex;width:100%;align-items:center;gap:11px;padding:13px 0;text-align:left;background:none;border-bottom:1px dashed #DDD;font-size:14px}
+.tris-focus-regular .tris-focus-shared-icon{width:24px;height:24px;color:#796098}
+.tris-focus-regular small{margin-left:auto;color:#888}
+.tris-focus-regular-list{padding:10px 0 10px 35px;font-size:13px;color:#555;display:grid;gap:8px}
+.tris-focus-employee-back{font-size:14px;font-weight:500;color:#444;padding:6px 0 12px;background:none;border:0}
+
+.tris-focus-frame{isolation:isolate}
+.tris-focus-month-name{touch-action:manipulation;cursor:pointer}
+.tris-focus-month-swipe{touch-action:pan-y;overflow:hidden;outline:none}
+.tris-focus-month-grid{transition:transform 180ms ease-out}
+.tris-focus-month-grid.is-swiping{transition:none}
+.tris-focus-bar{display:flex;align-items:center;gap:3px}
+.tris-focus-bar-icon{width:13px;height:13px;flex:none;display:grid;place-items:center}
+.tris-focus-bar-icon :deep(svg){display:block;width:100%;height:100%}
+.tris-focus-bar-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tris-focus-detail-icon{color:#222}
+.tris-focus-regular .tris-focus-shared-icon{color:#222}
+
+.tris-focus-scroll{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:20px;scroll-padding-bottom:20px}
+.tris-focus-panel-header{touch-action:pan-y}
+.tris-focus-tabs{overflow:visible;flex:1;gap:clamp(8px,2.7vw,16px)}
+.tris-focus-tabs button{touch-action:manipulation;font-size:clamp(12px,3.3vw,15px)}
+.tris-focus-return{flex:0 0 34px;width:34px;min-height:44px;touch-action:manipulation}
+.tris-focus-month-swipe{touch-action:pan-y}
+.tris-focus-month-swipe button{touch-action:pan-y}
+
+.tris-focus-staff-summary{padding:10px 0 0}
+.tris-focus-summary-heading,.tris-focus-role-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tris-focus-summary-heading{font-size:15px;font-weight:600;margin-bottom:8px}
+.tris-focus-summary-heading small{font-size:11px;font-weight:500}
+.tris-focus-summary-note{font-size:12px;color:#858585;line-height:1.45;margin:5px 0}
+.tris-focus-role-summary{padding:12px 0;border-bottom:1px dashed #DDD}
+.tris-focus-role-heading{font-size:16px;font-weight:600;margin-bottom:6px}
+.tris-focus-role-heading strong{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.tris-focus-role-heading strong small{font-size:13px;font-weight:400;color:#858585;letter-spacing:0}
+.tris-focus-absent-label{font-size:12px;color:#777;margin:8px 0 2px}
+.tris-focus-summary-person{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:32px;text-align:left;background:none;border:0;padding:5px 0;font-size:13px}
+.tris-focus-summary-person span{min-width:0;overflow-wrap:anywhere}
+.tris-focus-summary-person small{flex:0 1 50%;font-size:11px;color:#777;text-align:right}
+.shift-text-good{color:#417850!important}.shift-text-warning{color:#94701F!important}.shift-text-critical{color:#A83C3C!important}.shift-text-unknown{color:#777!important}.shift-text-personal{color:#796098!important}
+.tris-focus-detail-icon{background:none;border-radius:0;padding:0;width:26px;height:26px;flex:0 0 26px;color:var(--event-ink)}
+.tris-focus-detail-body small{color:#858585}
+/* Retain existing Duoicon shapes and replace only their monochrome layers. */
+.tris-focus-detail-icon :deep([fill="#B5B5B5"]){fill:currentColor;opacity:.3}
+.tris-focus-detail-icon :deep([fill="#222"]){fill:currentColor}
+.tris-focus-detail-icon :deep([stroke="#222"]){stroke:currentColor}
+.tris-focus-detail-icon :deep(svg){display:block;width:26px;height:26px}
+.tris-focus-regular .tris-focus-shared-icon{color:#796098}
+.tris-focus-regular .tris-focus-shared-icon :deep([fill="#B5B5B5"]){fill:currentColor;opacity:.3}
+.tris-focus-regular .tris-focus-shared-icon :deep([fill="#222"]){fill:currentColor}
+.tris-focus-regular .tris-focus-shared-icon :deep([stroke="#222"]){stroke:currentColor}
+.tris-focus-shift-toggle{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:12px 0;background:none;border:0;border-bottom:1px dashed #DDD;touch-action:manipulation}
+.tris-focus-shift-count{flex:none;font-size:30px;font-weight:600;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
+.tris-focus-shift-count small{font-size:19px;color:#999;font-weight:400;letter-spacing:-.03em}
+.tris-focus-shift-copy{flex:1;min-width:0;display:grid;gap:3px;font-size:14px;color:#222;font-weight:500}
+.tris-focus-shift-copy small{color:#858585;font-size:11px;line-height:1.35;font-weight:400}
+.tris-focus-shift-arrow{width:20px;height:20px;flex:none;color:#858585;transition:transform 220ms ease}
+.tris-focus-shift-arrow.opened{transform:rotate(180deg)}
+.tris-focus-staff-collapse{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 260ms cubic-bezier(.22,.61,.36,1),opacity 180ms ease}
+.tris-focus-staff-collapse.opened{grid-template-rows:1fr;opacity:1}
+.tris-focus-staff-inner{min-height:0;overflow:hidden}
+@media(prefers-reduced-motion:reduce){.tris-focus-staff-collapse,.tris-focus-shift-arrow{transition:none}}
+.tris-focus-month-content.month-forward{animation:tris-month-forward 210ms cubic-bezier(.22,.61,.36,1) both}
+.tris-focus-month-content.month-backward{animation:tris-month-backward 210ms cubic-bezier(.22,.61,.36,1) both}
+@keyframes tris-month-forward{from{transform:translateX(24px);opacity:.65}to{transform:none;opacity:1}}
+@keyframes tris-month-backward{from{transform:translateX(-24px);opacity:.65}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.tris-focus-month-content.month-forward,.tris-focus-month-content.month-backward{animation:none}}
+
+/* Birthday decoration is local to Focus and never captures touches. */
+.tris-pulse-avatar{overflow:visible;background:none}
+.tris-pulse-avatar-photo{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#E4E4E4}
+.tris-pulse-party-hat{position:absolute;width:.86em;height:.93em;top:-.72em;left:.24em;transform:rotate(17deg);transform-origin:50% 85%;pointer-events:none;filter:drop-shadow(0 1px 1px #0002)}
+.tris-pulse-avatar.is-birthday{margin-inline-end:.18em}
+</style>

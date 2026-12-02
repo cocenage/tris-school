@@ -18,6 +18,7 @@ beforeEach(function () {
     config(['database.connections.sqlite.database' => ':memory:']);
     DB::purge('sqlite');
     Schema::create('users', function (Blueprint $table) {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id();
         $table->string('name');
         $table->string('role');

@@ -1,5 +1,7 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "./knowledge.css";
+@import "./tris-tokens.css";
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -7,39 +9,17 @@
 @source '../**/*.js';
 
 @theme {
-    --font-sans: "Akt", sans-serif;
+    --font-sans: var(--tris-font);
 
-    --color-primary: #111111;
-    --color-secondary: #7a7a7a;
-    --color-background: #f5f5f5;
-    --color-surface: #ffffff;
+    --color-primary: var(--tris-primary);
+    --color-secondary: var(--tris-secondary);
+    --color-background: var(--tris-background);
+    --color-surface: var(--tris-surface);
 
-    --color-text: #2a1f1a;
+    --color-text: var(--tris-text);
 }
 
-@font-face {
-    font-family: "Akt";
-    src: url("/fonts/Akt-Regular.woff2") format("woff2");
-    font-weight: 400;
-    font-style: normal;
-        font-display: swap;
-}
 
-@font-face {
-    font-family: "Akt";
-    src: url("/fonts/Akt-Normal.woff2") format("woff2");
-    font-weight: 500;
-    font-style: normal;
-        font-display: swap;
-}
-
-@font-face {
-    font-family: "Akt";
-    src: url("/fonts/Akt-Medium.woff2") format("woff2");
-    font-weight: 600;
-    font-style: normal;
-        font-display: swap;
-}
 
 html {
     background-color: #f2f3f7;
@@ -169,3 +149,291 @@ p {
         transform: translateY(0);
     }
 }
+
+
+/* TRIS 1.0 mobile controls — scoped to the new mobile UI. */
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) {
+    font-family: "Manrope", "Akt", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) :is(button, input, select, textarea) {
+    font-family: inherit;
+}
+.tris-mobile-press {
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform 180ms cubic-bezier(.2,.8,.2,1), background-color 180ms ease, color 180ms ease;
+    transform-origin: center;
+}
+.tris-mobile-press:active { transform: scale(.96); }
+.tris-mobile-press:focus-visible { outline: 2px solid #8B817A; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+    .tris-mobile-press { transition: none; }
+    .tris-mobile-press:active { transform: none; }
+}
+.tris-mobile-search {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    border-radius: 999px;
+    padding: 0 16px;
+    background: #fff;
+    overflow: hidden;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    transition: background-color 180ms ease;
+}
+.tris-mobile-search:focus-within { background-color: #FFFEFC; }
+.tris-mobile-search:focus-within > svg { color: #2A1F1A; }
+.tris-mobile-search > svg { transition: color 180ms ease; }
+.tris-mobile-search input {
+    -webkit-appearance: none;
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    height: 100%;
+    min-width: 0;
+    width: 100%;
+    flex: 1 1 0;
+    background: transparent;
+    color: #171717;
+    font-size: 14px;
+    font-weight: 500;
+}
+.tris-mobile-search input:focus,
+.tris-mobile-search input:focus-visible {
+    border: 0;
+    outline: none;
+    box-shadow: none;
+}
+.tris-mobile-search input::placeholder { color: #777; opacity: 1; }
+.tris-mobile-search input::-webkit-search-decoration,
+.tris-mobile-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+/* Global input uses the exact same colors, typography and 48px geometry
+   as local search; its prominence comes from the secondary dock position. */
+body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-button { display: none; }
+
+/* The keyboard must not push the search landing's bottom shortcuts upward. */
+.tris-app-shell[data-keyboard-open="true"] [data-global-search-shortcuts] { display: none !important; }
+
+
+
+/* Expand and collapse without jumping or clipping long request content. */
+.tris-mobile-card-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows 280ms cubic-bezier(.22,.61,.36,1),
+        opacity 200ms ease, visibility 0s linear 280ms;
+}
+.tris-mobile-card-panel[data-expanded="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 280ms cubic-bezier(.22,.61,.36,1),
+        opacity 220ms ease, visibility 0s;
+}
+.tris-mobile-card-panel > div { min-height: 0; overflow: hidden; }
+.tris-mobile-tab-panel { animation: tris-mobile-tab-in 220ms cubic-bezier(.22,.61,.36,1) both; }
+@keyframes tris-mobile-tab-in {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tris-mobile-card-panel,
+    .tris-mobile-card-panel[data-expanded="true"] { transition: none; }
+    .tris-mobile-tab-panel { animation: none; }
+}
+
+
+/* Press the whole accordion rather than scaling its header independently. */
+.tris-mobile-card-press {
+    transform-origin: center;
+    transition: transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+.tris-mobile-card-trigger { cursor: pointer; touch-action: manipulation; }
+.tris-mobile-card-trigger:focus-visible { outline: 2px solid #8B817A; outline-offset: 3px; border-radius: 12px; }
+.tris-mobile-card-press:has(> .tris-mobile-card-trigger:active) { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+    .tris-mobile-card-press { transition: none; }
+    .tris-mobile-card-press:has(> .tris-mobile-card-trigger:active) { transform: none; }
+}
+
+
+/* Mobile filters and native-dialog transitions. */
+.tris-mobile-filter-button:active,
+.tris-mobile-filter-button[aria-expanded="true"],
+.tris-mobile-filter-button.tris-mobile-filter-selected {
+    background-color: #2A1F1A;
+    color: #FFFFFF;
+}
+.tris-mobile-bottom-sheet {
+    transform: translateY(0);
+    transition: transform 280ms cubic-bezier(.22,.61,.36,1);
+    overscroll-behavior: contain;
+}
+.tris-mobile-bottom-sheet:not([open]) { display: none; }
+.tris-mobile-bottom-sheet[open] {
+    display: block;
+    transform: translateY(var(--sheet-offset, 0px));
+}
+.tris-mobile-bottom-sheet[open]:not([data-state]):not([data-sheet-entered]) {
+    animation: tris-sheet-enter 280ms cubic-bezier(.22,.61,.36,1);
+}
+.tris-mobile-bottom-sheet[data-state="dragging"] { transition: none; }
+.tris-mobile-bottom-sheet[open][data-state="closing"] { transform: translateY(100%); }
+.tris-mobile-bottom-sheet::backdrop {
+    background: rgba(0,0,0,.35);
+    opacity: 1;
+    transition: opacity 280ms ease;
+}
+.tris-mobile-bottom-sheet[open]:not([data-sheet-entered]):not([data-state])::backdrop { animation: tris-sheet-backdrop-in 280ms ease; }
+.tris-mobile-bottom-sheet[data-state="closing"]::backdrop { opacity: 0; animation: none; }
+@keyframes tris-sheet-enter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes tris-sheet-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+:is(.tris-mobile-requests:has(dialog[data-sheet-ref="requestFilters"][open]), .tris-mobile-knowledge:has(dialog[data-sheet-ref="knowledgeFilters"][open]), .tris-inventory:has(dialog[data-sheet-ref="inventoryFilters"][open])) .tris-mobile-filter-button {
+    background-color: #2A1F1A;
+    color: #FFFFFF;
+}
+.tris-media-viewer[open] { animation: tris-media-in 180ms ease both; }
+@keyframes tris-media-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tris-mobile-bottom-sheet,
+    .tris-mobile-bottom-sheet::backdrop { transition: none; animation: none; }
+    .tris-mobile-bottom-sheet[open]:not([data-state]), .tris-mobile-bottom-sheet[open]::backdrop { animation: none; }
+    .tris-media-viewer[open] { animation: none; }
+}
+
+
+/* One document surface at every scale: 3:4, all typography and insets relative to width. */
+.tris-document-sheet {
+    container-type: inline-size;
+    font-family: "Manrope", "Akt", sans-serif;
+    border-radius: 8% / 6%;
+    box-shadow: inset 0 0 0 1px #ebebeb;
+    isolation: isolate;
+}
+.tris-document-content {
+    position: absolute;
+    inset: 0;
+    padding: 7.5cqw;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.tris-document-sheet[data-tris-doc-mode="collection"] .tris-document-content {
+    bottom: 7.5%;
+}
+.tris-document-sheet[data-tris-doc-mode="collection"] .tris-document-fade {
+    height: 20%;
+    background: linear-gradient(to bottom, rgba(255,255,255,0), #fff 62%);
+}
+.tris-document-sheet[data-tris-doc-mode="collection"] .tris-document-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+}
+.tris-document-title { font-size: 9cqw; font-weight: 600; line-height: 1.2; letter-spacing: -.045em; }
+.tris-document-lead, .tris-document-paragraph { font-size: 4.7cqw; font-weight: 400; line-height: 1.6; color: #555; margin-top: 3cqw; }
+.tris-document-heading { font-size: 6.7cqw; font-weight: 600; line-height: 1.3; letter-spacing: -.025em; margin-top: 6cqw; }
+.tris-document-image { display: block; width: 100%; max-height: 48cqw; object-fit: cover; margin-top: 5cqw; border-radius: 3cqw; }
+.tris-document-fade { position: absolute; pointer-events: none; inset: auto 1px 1px; height: 12%; background: linear-gradient(to bottom, transparent, white 85%); }
+.tris-document-flight { position: fixed; z-index: 29; pointer-events: none; transform-origin: center; will-change: transform, opacity; }
+.tris-document-flight > .tris-document-sheet { width: 100%; height: 100%; }
+/* Keep the opening document and the reader in the same typeface. */
+.tris-app-shell .instruction-reader { font-family: "Manrope", "Akt", sans-serif; }
+.tris-app-shell .instruction-reader .article-title { letter-spacing: -.045em; }
+
+
+
+/* Editorial page titles across the mobile shell; body and UI stay Manrope. */
+.tris-app-shell h1:not(.sr-only, .article-body h1),
+.tris-app-shell .tris-document-title {
+    font-family: Georgia, "Noto Serif", serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -.035em;
+}
+.tris-app-shell h1:not(.sr-only, .article-body h1) {
+    font-size: 38px;
+    line-height: 1.14;
+    padding-block-start: 10px;
+    overflow-wrap: anywhere;
+}
+.tris-app-shell [data-tris-knowledge-category] h1,
+.tris-app-shell .instruction-reader h1.article-title { font-size: 36px; line-height: 1.14; }
+/* All actual page headings support the same hold gesture without native selection. */
+.tris-app-shell h1:not(.sr-only):not([data-tris-no-heading-copy]) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: pan-y;
+}
+.tris-app-shell h1[data-tris-heading-held="true"] { opacity: .58; }
+@media (prefers-reduced-motion: no-preference) {
+    .tris-app-shell h1:not(.sr-only) { transition: opacity 120ms ease; }
+}
+
+
+/* Inventory uses the same page surface, type and interaction system as requests. */
+.tris-scroll-tabs { scrollbar-width:none; overscroll-behavior-x:contain; touch-action:pan-x pan-y; }
+.tris-scroll-tabs::-webkit-scrollbar { display:none; }
+.tris-inventory [data-inventory-panel][hidden] { display:none!important; }
+.tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
+.tris-inventory-card-photo { display:grid; place-items:center; width:100%; aspect-ratio:1/1; min-height:0; overflow:hidden; }
+.tris-inventory-card-title { font-size:16px; font-weight:600; line-height:22px; overflow-wrap:anywhere; padding-top:8px; }
+.tris-inventory-hero { display:flex; justify-content:center; padding:6px 0 20px; }
+.tris-inventory-hero-photo { width:min(68vw,248px); height:auto; aspect-ratio:1; overflow:visible; flex:none; }
+.tris-inventory-hero-title { max-width:100%; margin:0; text-align:center; font-size:32px; font-weight:600; line-height:1.12; letter-spacing:-.045em; overflow-wrap:anywhere; }
+.tris-inventory-card-photo img { display:block; }
+.tris-inventory-actions .tris-action-primary { white-space:nowrap; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions .tris-page-actions-content { display:flex; gap:8px; }
+body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+.tris-inventory-flight { position:fixed!important; z-index:1000; margin:0!important; padding:0!important; background:transparent!important; border:0!important; border-radius:0!important; box-shadow:none!important; pointer-events:none!important; overflow:visible; box-sizing:border-box; transform-origin:0 0; will-change:transform; }
+.tris-inventory-flight img { width:100%; height:100%; object-fit:contain; display:block; }
+.tris-inventory-veil { position:fixed; z-index:999; pointer-events:none; overflow:hidden; background:#F5F5F5; font-family:"Manrope","Akt",sans-serif; }
+
+
+/* Shared request creation form; keep the main scroll and existing mobile dock. */
+.tris-request-form { font-family:"Manrope","Akt",sans-serif; -webkit-tap-highlight-color:transparent; }
+.tris-request-form :is(button,input,textarea) { font-family:inherit; }
+.tris-form-textarea { display:block; width:100%; min-height:136px; resize:vertical; border:0; outline:none; border-radius:24px; background:white; padding:16px; color:#2A1F1A; font-size:15px; line-height:1.5; }
+.tris-form-textarea::placeholder { color:#858585; }
+.tris-form-textarea:focus { box-shadow:0 0 0 1px #D0CBC8; }
+.tris-form-error { margin-top:8px; font-size:13px; color:#C53B32; }
+.tris-form-actions .tris-action-primary { white-space:nowrap; }
+body:not(:has(.tris-app-shell)) .tris-form-actions { position:sticky; bottom:0; margin-top:24px; background:#F5F5F5; padding:12px 0; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-inner,body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-content { display:flex; align-items:center; gap:6px; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-page-actions-content { margin-left:auto; }
+body:not(:has(.tris-app-shell)) .tris-form-actions :is(.tris-action-back,.tris-action-primary) { min-height:44px; border-radius:999px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:5px; background:white; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary { background:#2A1F1A; color:white; }
+body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled { background:#EAEAEA; color:#777; }
+
+.tris-check-date:focus-within { outline:2px solid #D0CBC8; outline-offset:1px; }
+.tris-check-date input::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; cursor:pointer; }
+
+/* Shared floating context header: no space or touch interception when hidden. */
+.tris-floating-header { position: sticky; top: 0; height: 0; z-index: 16; margin-inline: calc(-1 * var(--article-gutter, 20px)); pointer-events: none; }
+.tris-floating-header-surface { display: flex; align-items: center; gap: 12px; height: 52px; padding-inline: var(--article-gutter, 20px); background: rgba(255,255,255,.97); border-bottom: 1px solid #ECECEC; border-radius: 0 0 16px 16px; color: #2A1F1A; font: 600 15px/1.35 "Manrope", "Akt", sans-serif; opacity: 0; transform: translateY(-5px); visibility: hidden; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s linear 180ms; }
+.tris-floating-header-surface > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tris-floating-header[data-visible="true"] .tris-floating-header-surface { opacity: 1; transform: none; visibility: visible; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s; }
+@media(prefers-reduced-motion: reduce) { .tris-floating-header-surface, .tris-floating-header[data-visible="true"] .tris-floating-header-surface { transition: none; } }
+
+/* Editorial article title; body text retains the reading hierarchy. */
+.tris-app-shell .instruction-reader h1.article-title { font-family: Georgia, "Noto Serif", serif; font-style: italic; font-size: 36px; font-weight: 400; line-height: 1.14; letter-spacing: -.035em; padding-block-start: 0; }
+@media(max-width:360px){.tris-app-shell .instruction-reader h1.article-title{font-size:32px}}
+.tris-mobile-search input::-webkit-search-cancel-button { display:none; -webkit-appearance:none; }

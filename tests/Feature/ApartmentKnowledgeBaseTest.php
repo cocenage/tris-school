@@ -19,6 +19,7 @@ beforeEach(function () {
 
     $schema = Schema::connection('sqlite');
     $schema->create('users', function (Blueprint $table): void {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id();
         $table->string('name')->nullable();
         $table->string('email')->nullable();
@@ -33,6 +34,7 @@ beforeEach(function () {
         $table->string('name');
         $table->string('code')->nullable();
         $table->string('address')->nullable();
+        $table->string('district', 40)->nullable();
         $table->string('image')->nullable();
         $table->text('notes')->nullable();
         $table->boolean('is_active')->default(true);
@@ -46,6 +48,30 @@ beforeEach(function () {
         $table->unsignedBigInteger('apartment_id')->nullable();
         $table->unsignedBigInteger('cleaner_id')->nullable();
         $table->unsignedBigInteger('supervisor_id')->nullable();
+        $table->string('status')->nullable();
+        $table->string('result_zone')->nullable();
+        $table->date('inspection_date')->nullable();
+        $table->date('cleaning_date')->nullable();
+        $table->timestamp('sent_at')->nullable();
+        $table->text('comment')->nullable();
+        $table->timestamps();
+    });
+    $schema->create('coachings', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('apartment_id')->nullable();
+        $table->unsignedBigInteger('user_id')->nullable();
+        $table->unsignedBigInteger('supervisor_id')->nullable();
+        $table->date('inspection_date')->nullable();
+        $table->text('reason')->nullable();
+        $table->string('status')->nullable();
+        $table->timestamps();
+    });
+    $schema->create('antigoccia_reports', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('apartment_id')->nullable();
+        $table->unsignedBigInteger('user_id')->nullable();
+        $table->string('cleaner_name')->nullable();
+        $table->date('cleaning_date')->nullable();
         $table->timestamps();
     });
     $schema->create('user_panel_accesses', function (Blueprint $table): void {
@@ -81,8 +107,10 @@ beforeEach(function () {
         $table->string('type', 40);
         $table->string('title');
         $table->text('content');
+        $table->json('blocks')->nullable();
         $table->unsignedInteger('sort_order')->default(0);
         $table->boolean('is_visible')->default(true);
+        $table->boolean('is_pinned')->default(false);
         $table->unsignedBigInteger('created_by')->nullable();
         $table->unsignedBigInteger('updated_by')->nullable();
         $table->timestamps();
@@ -275,8 +303,160 @@ it('rejects an attachment linked to a section from another apartment', function 
 it('escapes section content instead of rendering arbitrary html', function () {
     $admin = apartmentTestUser('admin', 'Admin');
     $apartment = apartmentTestRecord('Safe content apartment');
-    $apartment->informationSections()->create(['type' => 'general', 'title' => 'Описание', 'content' => '<script>alert(1)</script>']);
-    $response = $this->actingAs($admin)->get(route('page-apartments.show', $apartment));
+    $section = $apartment->informationSections()->create(['type' => 'general', 'title' => 'Описание', 'content' => '<script>alert(1)</script>']);
+    $response = $this->actingAs($admin)->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]));
     $response->assertOk();
     expect($response->getContent())->not->toContain('<script>alert(1)</script>');
+});
+
+
+it('filters the apartment directory by explicitly assigned district without expanding grants', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $allowed = apartmentTestRecord('Allowed Navigli Home');
+    $other = apartmentTestRecord('Allowed Lodi Home');
+    $hidden = apartmentTestRecord('Hidden Navigli Home');
+    $allowed->update(['district' => 'navigli']);
+    $other->update(['district' => 'lodi']);
+    $hidden->update(['district' => 'navigli']);
+    grantApartmentAccess($allowed, $cleaner, null, $admin);
+    grantApartmentAccess($other, $cleaner, null, $admin);
+
+    \Livewire\Livewire::actingAs($cleaner)->test('apartments.page-apartments')
+        ->set('tab', 'navigli')
+        ->assertSee('Allowed Navigli Home')
+        ->assertDontSee('Allowed Lodi Home')
+        ->assertDontSee('Hidden Navigli Home');
+});
+
+
+it('creates one pending access request and applies an authorized decision without exposing apartment contents', function () {
+    (require database_path('migrations/2026_11_30_010100_create_apartment_access_requests_table.php'))->up();
+    config(['services.telegram.bot_token' => null, 'mobile_push.enabled' => false]);
+    $admin = apartmentTestUser('admin', 'Access admin');
+    $cleaner = apartmentTestUser('cleaner', 'Access cleaner');
+    $apartment = apartmentTestRecord('Requestable home');
+    $service = app(\App\Services\Apartments\ApartmentAccessRequests::class);
+    $this->actingAs($cleaner);
+    expect($service->catalog($cleaner)->whereKey($apartment->id)->exists())->toBeTrue()
+        ->and(app(ApartmentAccessService::class)->canView($cleaner, $apartment))->toBeFalse();
+    $request = $service->submit($cleaner, $apartment->id, 'Назначена уборка');
+    expect($service->submit($cleaner, $apartment->id, 'Назначена уборка')->id)->toBe($request->id);
+    $this->get(route('page-apartments.show', $apartment))->assertForbidden();
+    expect(fn () => $service->decide($cleaner, $request->id, 'forever'))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->actingAs($admin);
+    expect($service->decide($admin, $request->id, 'week')->status)->toBe('approved')
+        ->and(app(ApartmentAccessService::class)->canView($cleaner, $apartment))->toBeTrue()
+        ->and($service->decide($admin, $request->id, 'reject')->status)->toBe('approved');
+});
+
+
+it('does not expose attachments of hidden apartment sections to staff with apartment access', function () {
+    Storage::fake('local');
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Hidden attachment apartment');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $section = $apartment->informationSections()->create([
+        'type' => 'access', 'title' => 'Hidden test section', 'content' => 'Hidden test content', 'is_visible' => false,
+    ]);
+    Storage::disk('local')->put('apartment-information/hidden.pdf', 'test');
+    $attachment = $apartment->informationAttachments()->create([
+        'information_section_id' => $section->id, 'disk' => 'local', 'path' => 'apartment-information/hidden.pdf',
+        'original_name' => 'hidden.pdf', 'mime_type' => 'application/pdf', 'file_size' => 4,
+    ]);
+    $url = route('page-apartments.attachment', [$apartment, $attachment]);
+    $this->actingAs($cleaner)->get($url)->assertForbidden();
+    $this->get(route('page-apartments.show', $apartment))->assertOk()->assertDontSee('Hidden test section');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))->assertNotFound();
+    $this->actingAs($admin)->get($url)->assertOk();
+    $section->update(['is_visible' => true]);
+    $this->actingAs($cleaner)->get($url)->assertOk();
+});
+
+it('separates active apartment grants from completed control participants and hides staff lists from cleaners', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $viewer = apartmentTestUser('cleaner', 'Viewer');
+    $grantee = apartmentTestUser('cleaner', 'Granted test employee');
+    $checked = apartmentTestUser('cleaner', 'Checked test employee');
+    $draft = apartmentTestUser('cleaner', 'Draft test employee');
+    $expired = apartmentTestUser('cleaner', 'Expired test employee');
+    $apartment = apartmentTestRecord('Linked apartment');
+    grantApartmentAccess($apartment, $viewer, null, $admin);
+    grantApartmentAccess($apartment, $grantee, null, $admin);
+    grantApartmentAccess($apartment, $expired, now()->subDay(), $admin);
+    DB::table('control_responses')->insert([
+        ['apartment_id' => $apartment->id, 'cleaner_id' => $checked->id, 'status' => 'sent'],
+        ['apartment_id' => $apartment->id, 'cleaner_id' => $draft->id, 'status' => 'draft'],
+    ]);
+    $url = route('page-apartments.show', ['apartment' => $apartment, 'view' => 'journal']);
+    $this->actingAs($admin)->get($url)->assertOk()
+        ->assertSee('Granted test employee')->assertSee('Checked test employee')
+        ->assertDontSee('Draft test employee')->assertDontSee('Expired test employee');
+    $this->actingAs($viewer)->get($url)->assertOk()
+        ->assertDontSee('Granted test employee')->assertDontSee('Checked test employee');
+    expect(app(ApartmentAccessService::class)->canView($checked, $apartment))->toBeFalse();
+});
+
+
+it('opens passport sections separately and rejects section ids from other apartments', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $viewer = apartmentTestUser('cleaner', 'Viewer');
+    $apartment = apartmentTestRecord('Passport home');
+    $other = apartmentTestRecord('Other home');
+    grantApartmentAccess($apartment, $viewer, null, $admin);
+    $section = $apartment->informationSections()->create(['type' => 'cleaning', 'title' => 'Passport cleaning', 'content' => 'Detailed passport instruction']);
+    $foreign = $other->informationSections()->create(['type' => 'access', 'title' => 'Foreign section', 'content' => 'Foreign content']);
+    $this->actingAs($viewer)->get(route('page-apartments.show', $apartment))->assertOk()
+        ->assertSee('Passport cleaning')->assertDontSee('Detailed passport instruction');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))->assertOk()
+        ->assertSee('Detailed passport instruction');
+    $this->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $foreign->id]))->assertNotFound();
+});
+
+
+it('shows only explicitly pinned visible sections in apartment quick access without duplicating them', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Pin test home');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $pinned = $apartment->informationSections()->create([
+        'type' => 'wifi', 'title' => 'Pinned demo network', 'content' => 'Network instruction', 'is_pinned' => true,
+    ]);
+    $apartment->informationSections()->create([
+        'type' => 'keys', 'title' => 'Unpinned demo keys', 'content' => 'Key instruction',
+    ]);
+    $apartment->informationSections()->create([
+        'type' => 'custom', 'title' => 'Hidden pinned material', 'content' => 'Hidden instruction',
+        'is_pinned' => true, 'is_visible' => false,
+    ]);
+    $url = route('page-apartments.show', $apartment);
+    $response = $this->actingAs($cleaner)->get($url)->assertOk()
+        ->assertSee('Быстрый доступ')->assertSeeInOrder(['Быстрый доступ', 'Pinned demo network', 'Документы и инструкции', 'Unpinned demo keys'])
+        ->assertDontSee('Hidden pinned material');
+    expect(substr_count($response->getContent(), 'Pinned demo network'))->toBe(1);
+
+    $pinned->update(['is_pinned' => false]);
+    $this->get($url)->assertOk()->assertDontSee('data-apartment-pinned', false)->assertSee('Pinned demo network');
+});
+
+
+it('renders structured apartment content while retaining legacy text and scoping galleries to the current section', function () {
+    $admin = apartmentTestUser('admin', 'Admin');
+    $cleaner = apartmentTestUser('cleaner', 'Cleaner');
+    $apartment = apartmentTestRecord('Structured home');
+    grantApartmentAccess($apartment, $cleaner, null, $admin);
+    $section = $apartment->informationSections()->create([
+        'type' => 'general', 'title' => 'Structured passport', 'content' => 'Legacy introduction',
+        'blocks' => [
+            ['type' => 'facts', 'data' => ['items' => [['label' => 'Area demo', 'value' => '62 m2']]]],
+            ['type' => 'inventory', 'data' => ['items' => [['name' => 'Towels demo', 'quantity' => '4']]]],
+            ['type' => 'checklist', 'data' => ['items' => [['text' => 'Check demo windows']]]],
+            ['type' => 'gallery', 'data' => ['attachment_ids' => [999999]]],
+            ['type' => 'warning', 'data' => ['title' => 'Warning demo', 'content' => '<script>alert(1)</script>']],
+        ],
+    ]);
+    $this->actingAs($cleaner)->get(route('page-apartments.show', ['apartment' => $apartment, 'section' => $section->id]))
+        ->assertOk()->assertSeeInOrder(['Legacy introduction','Area demo','62 m2','Towels demo','Check demo windows','Warning demo'])
+        ->assertDontSee('<script>alert(1)</script>', false);
 });

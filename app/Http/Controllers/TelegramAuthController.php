@@ -32,7 +32,7 @@ class TelegramAuthController extends Controller
 
         $startParam = (string) ($telegramUser['start_param'] ?? '');
         if (str_starts_with($startParam, 'salary_')) {
-            abort_unless(preg_match('/^salary_([1-9][0-9]*)_(approve|reject|work)$/D', $startParam, $match), 403);
+            abort_unless(preg_match('/^salary_([1-9][0-9]*)_(approve|reject|work|review)$/D', $startParam, $match), 403);
             $question = SalaryQuestion::query()->find((int) $match[1]);
             $user = User::query()->activeStaff()->where('telegram_id', $telegramUser['telegram_id'])->first();
             abort_unless($question && $user && app(SalaryQuestionDecisionService::class)->canOpenTelegram($question, $user), 403,
@@ -49,14 +49,14 @@ class TelegramAuthController extends Controller
             ]);
             $redirect = route('salary.decision.show', [$question, $match[2]]);
         } elseif (str_starts_with($startParam, 'schedule_') || str_starts_with($startParam, 'feedback_')) {
-            abort_unless(preg_match('/^(schedule|feedback)_([1-9][0-9]*)_(approve|reject|work|reply)$/D', $startParam, $match), 403);
+            abort_unless(preg_match('/^(schedule|feedback)_([1-9][0-9]*)_(approve|reject|work|reply|review)$/D', $startParam, $match), 403);
             [$model, $service] = match ($match[1]) {
                 'schedule' => [\App\Models\ScheduleQuestion::class, \App\Services\Forms\ScheduleQuestionDecisionService::class],
                 'feedback' => [\App\Models\FeedbackSuggestion::class, \App\Services\Forms\FeedbackSuggestionDecisionService::class],
             };
             $question = $model::query()->find((int) $match[2]);
             $user = User::query()->activeStaff()->where('telegram_id', $telegramUser['telegram_id'])->first();
-            abort_unless(isset($service::ACTIONS[$match[3]]) && $question && $user && app($service)->canOpenTelegram($question, $user), 403);
+            abort_unless((isset($service::ACTIONS[$match[3]]) || ($match[1] === 'schedule' && $match[3] === 'review')) && $question && $user && app($service)->canOpenTelegram($question, $user), 403);
             Auth::login($user);
             $request->session()->regenerate();
             app(RolePreviewContext::class)->assertWritable();
@@ -128,6 +128,7 @@ class TelegramAuthController extends Controller
             'redirect' => $redirect,
             'user' => [
                 'id' => $user->id,
+                'tris_id' => $user->tris_id,
                 'telegram_id' => $user->telegram_id,
                 'status' => $user->status,
             ],

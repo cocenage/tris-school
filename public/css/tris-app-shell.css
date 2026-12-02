@@ -1,0 +1,270 @@
+/* TRIS Android DEV shell; deliberately scoped, not a production redesign. */
+.tris-app-shell{--tris-dock-lift:60px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
+.tris-app-shell[data-dock-hidden="true"]{--tris-dock-lift:0px}
+.tris-app-shell>main{border-radius:0;padding-bottom:calc(60px + var(--tris-dock-bottom));scroll-padding-bottom:calc(60px + var(--tris-dock-bottom))}
+.tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(112px + var(--tris-dock-bottom));scroll-padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell>footer{height:0;flex-shrink:0}
+.tris-dock{position:absolute;z-index:35;bottom:var(--tris-dock-bottom);left:0;right:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
+.tris-dock-scroll{overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:0 4px 0;pointer-events:auto}
+.tris-dock-scroll::-webkit-scrollbar{display:none}
+.tris-dock-track{display:flex;align-items:center;gap:3px;width:max-content;margin-inline:auto}
+.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:0;height:50px;min-width:65px;padding:0 12px;border:0;border-radius:999px;background:#fff;color:#767676;box-shadow:none;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1);touch-action:manipulation}
+.tris-dock-pill svg{width:26px;height:26px;flex:none;display:block}
+.tris-dock-pill[aria-current="page"],.tris-dock-pill[aria-expanded="true"]{color:#202020;box-shadow:none}
+
+.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
+.tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
+.tris-dock-badge{position:absolute;top:1px;right:1px;background:#303030;color:white;border-radius:999px;padding:2px 4px;font-size:9px;line-height:1.1;border:1px solid white}
+.tris-app-shell[data-dock-hidden="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));opacity:0;pointer-events:none;visibility:hidden;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease,visibility 0s 250ms}
+.tris-app-shell[data-dock-hidden="true"] .tris-dock-scroll{pointer-events:none}
+.tris-page-actions{position:fixed;z-index:34;bottom:calc(var(--tris-dock-bottom) + var(--tris-dock-lift));left:50%;width:min(100%,768px);transform:translateX(-50%);pointer-events:none;transition:bottom 250ms cubic-bezier(.22,.61,.36,1)}
+.tris-page-actions-inner{display:flex;align-items:center;gap:6px;padding:0 12px;min-height:44px}
+.tris-page-actions-content{margin-left:auto;display:flex;gap:6px;align-items:center;pointer-events:auto}
+.tris-action-primary,.tris-action-back{min-height:44px;border:0;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 16px;font-size:14px;font-weight:600;cursor:pointer;pointer-events:auto;transition:transform 180ms ease,background 180ms ease;touch-action:manipulation}
+.tris-action-primary{color:#183c61;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);box-shadow:none}
+.tris-action-back{width:44px;padding:0;background:#fff;color:#242424;box-shadow:none;text-decoration:none}
+.tris-action-primary:disabled{color:#909090;background:#e4e4e4;cursor:default}
+.tris-app-shell[data-keyboard-open="true"] :is(.tris-dock,.tris-page-actions){visibility:hidden;pointer-events:none;opacity:0}
+.tris-app-shell .tris-mobile-bottom-sheet::backdrop{background:rgba(20,20,24,.22);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.tris-app-shell .tris-mobile-bottom-sheet{background:transparent;overflow:visible;max-height:calc(85dvh + 20px)}
+.tris-app-shell .tris-mobile-bottom-sheet>div.tris-sheet-panel{background:#fff;border-radius:28px 28px 0 0;overflow:hidden;max-height:85dvh}
+.tris-app-shell .tris-mobile-bottom-sheet [data-sheet-handle]{position:absolute;top:0;left:0;width:100%;height:22px;z-index:2}
+.tris-app-shell .tris-mobile-bottom-sheet [data-sheet-handle]>div{background:rgba(255,255,255,.86);width:38px;height:4px}
+.tris-app-shell .tris-mobile-bottom-sheet>div.tris-sheet-panel>div:first-child{padding-top:16px}
+.tris-app-shell .tris-mobile-bottom-sheet{padding-top:22px!important;border-radius:0}
+.tris-app-shell .tris-mobile-bottom-sheet[data-state="dragging"]::backdrop{transition:none;opacity:var(--sheet-backdrop-opacity,1)}
+.tris-app-shell .tris-mobile-bottom-sheet[open][data-state="closing"]{transform:translateY(calc(100% + 24px))}
+.tris-app-shell .tris-mobile-bottom-sheet[open]:not([data-state]):not([data-sheet-entered]){animation-name:tris-sheet-enter}
+.tris-app-shell .tris-dock-scroll:has(.tris-dock-pill:focus-visible){overflow-x:auto}
+@media(prefers-reduced-motion:reduce){.tris-app-shell :is(.tris-dock,.tris-dock-pill,.tris-page-actions,.tris-action-primary,.tris-action-back){transition:none;animation:none}.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:none}}
+
+/* Classic control retains its existing save/progress/validation actions. */
+.tris-app-shell>main:has(.tris-control-actions){padding-bottom:calc(136px + var(--tris-dock-bottom));scroll-padding-bottom:calc(136px + var(--tris-dock-bottom))}
+.tris-app-shell .tris-control-actions{padding:0 12px!important;background:transparent;border:0;backdrop-filter:none}
+.tris-app-shell .tris-control-actions>.grid{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.tris-app-shell .tris-control-actions>.grid>div{flex:0 1 auto;min-width:0;pointer-events:auto}
+.tris-app-shell .tris-control-actions>.grid button{width:auto;max-width:100%;height:44px;min-height:44px;padding-inline:14px;font-size:13px;white-space:normal}
+.tris-app-shell .tris-control-actions>[role="status"]{pointer-events:none;margin-top:3px}
+
+/* Separate white capsules, with measured label widths for SPA motion. */
+.tris-dock-label{display:block;flex:none;width:0;opacity:0;margin-left:0;overflow:hidden;white-space:nowrap}
+.tris-dock-label>span{display:inline-block;width:max-content;white-space:nowrap}
+.tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{width:var(--tris-label-width,auto);opacity:1;margin-left:5px}
+.tris-dock-pill{box-shadow:none}
+@media(max-width:410px){.tris-dock-pill{min-width:56px;padding-inline:10px}}
+@media(max-width:360px){.tris-dock-pill{min-width:50px;padding-inline:8px}.tris-dock-track{gap:2px}}
+
+.tris-app-shell>main:has(>.tris-mobile-requests),.tris-app-shell>main:has(>.tris-inventory){padding-bottom:0;background:#F5F5F5}
+.tris-app-shell :is(.tris-mobile-requests,.tris-inventory){padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell>main{overscroll-behavior-y:contain}
+
+/* Knowledge pages use the shared shell and floating icon-only context row. */
+.tris-app-shell>main:has(>section[data-tris-knowledge]){background:#F5F5F5}
+.tris-app-shell:not(:has([data-article-toc][data-heading-count]:not([data-heading-count="0"]))) [data-article-contents-button]{display:none}
+
+/* Keep the new app shell flat, including its action bar and dialog surfaces. */
+.tris-app-shell :is(.tris-dock-pill,.tris-action-primary,.tris-action-back,.tris-mobile-bottom-sheet,.tris-sheet-panel){box-shadow:none}
+.tris-dock-brand svg{color:inherit}
+.tris-request-actions .tris-page-actions-inner{justify-content:center}
+.tris-request-actions .tris-page-actions-content{margin-left:0}
+
+@media(prefers-reduced-motion:reduce){.tris-dock-label{transition:none}}
+
+/* Independent bottom content fade: never applies to the dock or page actions. */
+.tris-app-shell[data-bottom-fade] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 78px); }
+.tris-app-shell[data-bottom-fade="requests"] { --tris-fade-color:#F5F5F5; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
+.tris-app-shell[data-bottom-fade="knowledge"], .tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F2F2F2; }
+.tris-app-shell[data-bottom-fade="knowledge"]:has(>[data-tris-page-actions]) { --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
+.tris-app-shell[data-bottom-fade="menu"]>main { background:#F2F2F2; }
+.tris-bottom-fade { position:absolute; z-index:30; inset:auto 0 0; height:var(--tris-fade-height,118px); pointer-events:none; background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--tris-fade-color) 76%,transparent) 52%,var(--tris-fade-color) 88%); }
+@supports not (background:color-mix(in srgb,white 65%,transparent)) {
+    .tris-bottom-fade { background:linear-gradient(to bottom,transparent,var(--tris-fade-color) 88%); }
+}
+@supports ((backdrop-filter:blur(7px)) or (-webkit-backdrop-filter:blur(7px))) {
+    .tris-bottom-fade::before { content:""; position:absolute; inset:0; pointer-events:none; backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); mask-image:linear-gradient(to bottom,transparent 0%,#000 68%); -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 68%); }
+}
+.tris-app-shell[data-keyboard-open="true"]>.tris-bottom-fade,.tris-app-shell[data-dock-hidden="true"]>.tris-bottom-fade { display:none; }
+
+.tris-app-shell[data-bottom-fade="check-history"] { --tris-fade-color:#F5F6F8; }
+.tris-app-shell[data-bottom-fade="check-history"]>main { background:#F5F6F8; }
+
+/* Page motion is a temporary veil above content but below the floating controls. */
+.tris-app-shell>.tris-page-reveal{position:absolute;z-index:29;pointer-events:none;opacity:0;box-shadow:none}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-page-reveal{display:none}}
+
+
+/* Category context stays visible behind the expanding article, below the dock. */
+.tris-app-shell>.tris-document-grid-backdrop{position:absolute;z-index:28;overflow:hidden;pointer-events:none;background:#F5F5F5;font-family:"Manrope","Akt",sans-serif;color:#2A1F1A;transform-origin:center;will-change:transform,opacity}
+.tris-app-shell a:has(>[data-tris-doc-mode="card"]){touch-action:manipulation;transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
+.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-document-grid-backdrop{display:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]){transition:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:none}}
+
+
+/* Folder cover and paper grid use one coordinated transition, below the dock. */
+.tris-app-shell>.tris-folder-cover{position:absolute;z-index:29;overflow:hidden;border-radius:24px;pointer-events:none;will-change:transform,opacity;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:translate 180ms cubic-bezier(.22,.75,.22,1)}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:0 -3px}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:first-of-type{translate:-3px -2px}
+.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:last-of-type{translate:3px -2px}
+@media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-folder-cover{display:none}.tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:none}.tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:none}}
+
+.tris-app-shell>main:has(>.tris-request-form){padding-bottom:0;background:#F5F5F5}
+.tris-app-shell .tris-request-form{padding-bottom:calc(112px + var(--tris-dock-bottom))}
+
+/* IME: no dock above the keyboard, no reserved dock space in search/forms. */
+.tris-app-shell[data-keyboard-open="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));transition:none}
+.tris-app-shell[data-keyboard-open="true"] :is(.tris-page-actions,.tris-dock-scroll,.tris-page-actions-content,.tris-action-primary,.tris-action-back){pointer-events:none;transition:none}
+.tris-app-shell .tris-page-actions{transition:bottom 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease}
+.tris-app-shell[data-keyboard-open="true"] .tris-page-actions{transition:none}
+.tris-app-shell[data-keyboard-open="true"]>main:not(:has(.tris-control-actions)){padding-bottom:12px;scroll-padding-bottom:12px}
+.tris-app-shell[data-keyboard-open="true"]>main:has(>:is(.tris-mobile-requests,.tris-inventory,.tris-request-form)):not(:has(.tris-control-actions)){padding-bottom:0}
+.tris-app-shell[data-keyboard-open="true"] :is(.tris-mobile-requests,.tris-inventory,.tris-request-form){padding-bottom:12px}
+@media(prefers-reduced-motion:reduce){.tris-app-shell .tris-page-actions{transition:none}}
+
+.tris-app-shell:has(>main>.tris-check-result){--tris-result-color:#fff;--tris-fade-color:var(--tris-result-color);background:var(--tris-result-color)}
+.tris-app-shell:has(>main>.tris-check-result[data-result-background="green"]){--tris-result-color:#EAF7EF}
+.tris-app-shell:has(>main>.tris-check-result[data-result-background="yellow"]){--tris-result-color:#FFF4E5}
+.tris-app-shell>main:has(>.tris-check-result){background:var(--tris-result-color,#fff)}
+
+/* Keep preview exit in the existing second action level; never stack two bars. */
+.tris-preview-exit-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:180px;border-radius:999px;background:#2A1F1A;color:#fff;padding:0 12px;font-size:12px;font-weight:600;white-space:nowrap;pointer-events:auto}
+.tris-app-shell:has(main [data-tris-page-actions], >[data-tris-page-actions]) .tris-preview-fallback{display:none}
+.tris-app-shell[data-role-preview]>main{padding-bottom:calc(112px + var(--tris-dock-bottom));scroll-padding-bottom:calc(112px + var(--tris-dock-bottom))}
+.tris-app-shell[data-role-preview] .tris-page-actions-content{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.tris-app-shell[data-role-preview] .tris-request-actions .tris-page-actions-content{margin-left:auto}
+
+.tris-preview-exit-button svg{width:16px;height:16px;flex-shrink:0}.tris-preview-exit-button svg path[stroke="#222"]{stroke:#fff}
+
+/* The Focus workspace owns two independent scroll surfaces. */
+.tris-app-shell>main:has(>.tris-focus-root){padding:0;overflow:hidden;background:#F7F7F7;scroll-padding-bottom:0}
+.tris-app-shell .tris-focus-root,.tris-app-shell .tris-focus-island{height:100%;min-height:0;overflow:hidden}
+
+/* Full white reading surface; floating controls remain discernible on white paper. */
+.tris-app-shell:has(>main [data-tris-instruction-page]),
+.tris-app-shell>main:has([data-tris-instruction-page]) { background-color:#fff; }
+.tris-app-shell[data-bottom-fade="instruction"] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
+.tris-app-shell:has(>main [data-tris-instruction-page]) :is(.tris-dock-pill,.tris-action-back) { background:#F3F3F3; }
+
+/* Shared navigation geometry: secondary controls follow the main dock capsules. */
+.tris-app-shell { --tris-nav-height:50px; --tris-nav-cell:65px; --tris-nav-gap:3px; }
+@media(max-width:410px){.tris-app-shell{--tris-nav-cell:56px}}
+@media(max-width:360px){.tris-app-shell{--tris-nav-cell:50px;--tris-nav-gap:2px}}
+.tris-app-shell .tris-dock-pill { height:var(--tris-nav-height); min-width:var(--tris-nav-cell); }
+.tris-app-shell .tris-dock-track { gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions-inner { min-height:var(--tris-nav-height); gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions-content { gap:var(--tris-nav-gap); }
+.tris-app-shell .tris-page-actions :is(.tris-action-back,.tris-action-primary) { min-height:var(--tris-nav-height); }
+.tris-app-shell .tris-page-actions .tris-action-back { width:var(--tris-nav-cell); min-width:var(--tris-nav-cell); }
+.tris-app-shell .tris-page-actions .tris-action-back svg { width:26px;height:26px; }
+
+/* Match the visible outer edges of the primary row on knowledge and article pages. */
+.tris-app-shell :is(.tris-article-actions,.tris-knowledge-actions) { left:var(--tris-nav-track-center,50%); width:min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 760px); }
+.tris-app-shell :is(.tris-article-actions,.tris-knowledge-actions) .tris-page-actions-inner { padding-inline:0; }
+.tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
+
+/* Compact monochrome in-app feedback, not an operating-system notification. */
+.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 32px);max-width:430px;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell [data-tris-toast-item]{background:#EAEAEA!important;border:0!important;box-shadow:none!important;border-radius:22px;padding:14px 16px;backdrop-filter:none;color:#2A1F1A}
+.tris-app-shell [data-tris-toast-item]>div{gap:12px}
+.tris-app-shell [data-tris-toast-icon]{color:#2A1F1A!important}
+.tris-app-shell [data-tris-toast-icon] svg{width:26px;height:26px;display:block}
+.tris-app-shell [data-tris-toast-title]{font-size:15px;font-weight:600;line-height:21px;letter-spacing:-.015em;color:#2A1F1A;white-space:normal}
+.tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:13px;font-weight:400;line-height:19px;color:#777;white-space:normal}
+.tris-app-shell [data-tris-toast-item] button{padding:0;color:#777;background:transparent}
+.tris-app-shell [data-tris-toast-item] button svg{width:20px;height:20px}
+
+/* Apartment information is a white reading surface with the shared dock. */
+.tris-app-shell:has(>main [data-tris-apartment-page]),.tris-app-shell>main:has([data-tris-apartment-page]) {background:#fff}
+.tris-app-shell:has(>main [data-tris-apartment-page]) :is(.tris-dock-pill,.tris-action-back){background:#F3F3F3}
+.tris-app-shell [data-tris-apartment-page] h1 {padding-block-start:0}
+
+/* Focus has a real, independent navigation strip, not a floating hit area. */
+.tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate;min-height:0}
+.tris-app-shell:has(>main>.tris-focus-root)>footer{position:relative;z-index:40;flex:none;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:#fff}
+.tris-app-shell:has(>main>.tris-focus-root) .tris-dock{z-index:41}
+.tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock{transform:none;visibility:visible;opacity:1;pointer-events:none}
+.tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock-scroll{pointer-events:auto;touch-action:pan-x}
+.tris-app-shell:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:auto;touch-action:manipulation}
+.tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root)>footer{height:0}
+.tris-app-shell[data-keyboard-open="true"]:has(>main>.tris-focus-root) .tris-dock-pill{pointer-events:none}
+
+
+/* Search places the full-width input in the shared secondary row above the main dock.
+ * Keep one real input in the Livewire/Alpine component in both IME states. */
+.tris-app-shell:has([data-tris-global-search]) {
+    --tris-search-row: calc(var(--tris-nav-height, 50px) + 10px);
+    --tris-fade-height: calc(var(--tris-dock-bottom) + var(--tris-search-row) + 68px);
+}
+/* Keep the input outside the scrollable results: IME focus must not scroll
+ * the entire page down to the dock. The results occupy only the usable area. */
+.tris-app-shell [data-tris-global-search] {
+    height: 100%;
+    min-height: 0;
+    padding-top: 42px;
+    padding-bottom: 12px;
+}
+.tris-app-shell [data-tris-global-search] > div { min-height: 0; }
+.tris-app-shell .tris-global-search-scroll {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    overflow-anchor: none;
+    scroll-behavior: auto;
+    scrollbar-width: none;
+}
+/* Keep the same mask throughout scrolling; vary edge opacity continuously.
+ * The fully visible first and last rows are unmasked at their respective limits. */
+.tris-app-shell .tris-global-search-scroll {
+    --tris-search-edge-top: 1;
+    --tris-search-edge-bottom: 1;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
+}
+.tris-app-shell .tris-global-search-scroll > * { flex-shrink: 0; }
+.tris-app-shell:has([data-tris-global-search]) > main {
+    overflow: hidden;
+    overflow-anchor: none;
+    padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
+    scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
+}
+.tris-app-shell .tris-global-search-actions {
+    bottom: calc(var(--tris-dock-bottom) + var(--tris-dock-lift));
+    left: var(--tris-nav-track-center, 50%);
+    width: min(calc(100% - 24px), var(--tris-nav-track-width, 100%), 640px);
+    z-index: 36;
+}
+.tris-app-shell .tris-global-search-actions .tris-page-actions-inner { padding: 0; }
+.tris-app-shell .tris-global-search-actions .tris-page-actions-content {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+}
+.tris-app-shell .tris-global-search-actions .tris-global-search-field { flex: 1 1 0; min-width: 0; }
+
+/* Android adjustResize already moves the viewport; only compensate for a
+ * remaining visual viewport gap (overlay keyboard), not keyboard height twice. */
+.tris-app-shell[data-keyboard-open="true"]:has([data-tris-global-search]) > main {
+    padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
+    scroll-padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions {
+    bottom: calc(8px + var(--tris-search-ime-gap, 0px));
+    left: 50%;
+    width: min(calc(100% - 24px), 640px);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: none;
+    transition: none;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-page-actions-content,
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-global-search-field {
+    pointer-events: auto;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-preview-exit-button { display: none; }
+
+/* A contextual back button must align with the left edge of the main dock.
+   Keep the primary action centered independently; leave unlinked lists unchanged. */
+.tris-app-shell .tris-request-actions:has(.tris-action-back) {left:var(--tris-nav-track-center,50%);width:min(calc(100% - 8px),var(--tris-nav-track-width,100%),760px)}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-inner {position:relative;justify-content:center;padding-inline:0;min-width:0}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-action-back {position:absolute;inset-inline-start:0}
+.tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-content {margin-inline:calc(var(--tris-nav-cell,65px) + var(--tris-nav-gap,4px));min-width:0;justify-content:center}

@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Services\Apartments;
+
+use App\Models\Apartment;
+use App\Models\ApartmentAccessRequest;
+use App\Models\ApartmentUserAccess;
+use App\Models\User;
+use App\Services\MobilePush\RequestNotification;
+use App\Services\RolePreviewContext;
+use App\Services\Telegram\TelegramBotService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+
+final class ApartmentAccessRequests
+{
+    public function __construct(private ApartmentAccessService $access) {}
+
+    public static function available(): bool
+    {
+        return Schema::hasTable('apartment_access_requests');
+    }
+
+    public function canRequest(?User $user): bool
+    {
+        return $user?->isApproved() && in_array($user->role, ['cleaner', 'supervisor'], true)
+            && ! $this->access->canManage($user) && ! app(RolePreviewContext::class)->isActive();
+    }
+
+    public function canReview(?User $user): bool
+    {
+        return $user?->isApproved() && $this->access->canManage($user)
+            && ! app(RolePreviewContext::class)->isActive();
+    }
+
+    public function catalog(User $user): Builder
+    {
+        abort_unless($user->isApproved() && ! app(RolePreviewContext::class)->isActive(), 403);
+
+        if (! self::available() || ! $this->canRequest($user)) {
+            return $this->access->visibleQuery($user)
+                ->when(! $user->isAdmin(), fn (Builder $q) => $q->where('information_status', 'published'));
+        }
+
+        return Apartment::query()->where('is_active', true)->where('information_status', 'published');
+    }
+
+    public function submit(User $actor, int $apartmentId, string $reason): ApartmentAccessRequest
+    {
+        abort_unless($this->canRequest($actor), 403);
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 600) {
+            throw ValidationException::withMessages(['reason' => 'Укажите причину запроса (до 600 символов).']);
+        }
+        $created = false;
+        $record = DB::transaction(function () use ($actor, $apartmentId, $reason, &$created) {
+            $apartment = Apartment::query()->whereKey($apartmentId)->where('is_active', true)
+                ->where('information_status', 'published')->lockForUpdate()->firstOrFail();
+            $current = User::query()->lockForUpdate()->findOrFail($actor->id);
+            abort_unless($this->canRequest($current), 403);
+            if ($this->access->canView($current, $apartment)) {
+                throw ValidationException::withMessages(['reason' => 'У вас уже есть доступ к этой квартире.']);
+            }
+            $key = $current->id.':'.$apartment->id;
+            $existing = ApartmentAccessRequest::query()->where('pending_key', $key)->first();
+            if ($existing) {
+                return $existing;
+            }
+            $created = true;
+            return ApartmentAccessRequest::create([
+                'apartment_id' => $apartment->id, 'user_id' => $current->id,
+                'apartment_name' => $apartment->name, 'status' => 'pending',
+                'pending_key' => $key, 'comment' => $reason,
+            ]);
+        });
+        if ($created) {
+            try {
+                $this->notifyReviewers($record->load('user'));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+        return $record;
+    }
+
+    public function decide(User $actor, int $id, string $decision, ?string $comment = null): ApartmentAccessRequest
+    {
+        abort_unless($this->canReview($actor), 403);
+        abort_unless(in_array($decision, ['today', 'week', 'forever', 'reject'], true), 422);
+        $comment = trim((string) $comment);
+        abort_if(mb_strlen($comment) > 600, 422);
+        $changed = false;
+        $record = DB::transaction(function () use ($actor, $id, $decision, $comment, &$changed) {
+            $record = ApartmentAccessRequest::query()->findOrFail($id);
+            // Match submission lock order: apartment, user, then request.
+            $apartment = Apartment::query()->lockForUpdate()->findOrFail($record->apartment_id);
+            $user = User::query()->lockForUpdate()->findOrFail($record->user_id);
+            $record = ApartmentAccessRequest::query()->lockForUpdate()->findOrFail($id);
+            if ($record->status !== 'pending') {
+                return $record;
+            }
+            abort_unless($this->canReview($actor->fresh()), 403);
+            $expires = match ($decision) {
+                'today' => now('Europe/Rome')->endOfDay(),
+                'week' => now('Europe/Rome')->addDays(7),
+                default => null,
+            };
+            if ($decision !== 'reject') {
+                abort_unless($user->isApproved() && $apartment->is_active && $apartment->information_status === 'published', 409, 'Квартира или сотрудник больше недоступны.');
+                $grant = ApartmentUserAccess::query()->where('apartment_id', $apartment->id)->where('user_id', $user->id)->lockForUpdate()->first();
+                // Never shorten an existing active grant through a pending request.
+                if ($grant?->isActive() && ($grant->expires_at === null || ($expires && $grant->expires_at->gte($expires)))) {
+                    $expires = $grant->expires_at;
+                } else {
+                    $this->access->grant($actor, $apartment, $user, $expires);
+                }
+            }
+            $record->update([
+                'status' => $decision === 'reject' ? 'rejected' : 'approved',
+                'pending_key' => null, 'reviewed_by' => $actor->id, 'answered_at' => now(),
+                'answer_seen_at' => null, 'expires_at' => $decision === 'reject' ? null : $expires,
+                'admin_comment' => $comment !== '' ? $comment : null,
+            ]);
+            $changed = true;
+            return $record;
+        });
+        if ($changed) {
+            try {
+                $this->notifyEmployee($record->load('user'));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+        return $record;
+    }
+
+    private function notifyReviewers(ApartmentAccessRequest $record): void
+    {
+        $chat = (string) config('services.telegram.admin_chat_id');
+        if ($chat === '' || ! config('services.telegram.bot_token')) {
+            return;
+        }
+        $text = '<b>Запрос доступа к квартире</b>'."\n".e($record->user?->name)."\n".e($record->apartment_name)."\n".e($record->comment);
+        $buttons = [];
+        foreach (['today' => 'На сегодня', 'week' => 'На неделю', 'forever' => 'Бессрочно', 'reject' => 'Отказать'] as $action => $label) {
+            $buttons[] = ['text' => $label, 'callback_data' => 'aptaccess:'.$action.':'.$record->id];
+        }
+        app(TelegramBotService::class)->sendMessage($chat, $text, config('services.telegram.admin_thread_id') ? (string) config('services.telegram.admin_thread_id') : null,
+            replyMarkup: ['inline_keyboard' => [array_slice($buttons, 0, 2), array_slice($buttons, 2, 2)]]);
+    }
+
+    private function notifyEmployee(ApartmentAccessRequest $record): void
+    {
+        $sent = app(RequestNotification::class)->deliver($record->user_id, 'apartment_access', $record->id, $record->status, 'apartment_access:'.$record->id.':'.$record->status);
+        if (! $sent && $record->user?->isApproved() && $record->user->telegram_id && config('services.telegram.bot_token')) {
+            app(TelegramBotService::class)->sendMessage((string) $record->user->telegram_id,
+                'Заявка на доступ к квартире рассмотрена. Откройте TRIS Academy, чтобы посмотреть решение.');
+        }
+    }
+}

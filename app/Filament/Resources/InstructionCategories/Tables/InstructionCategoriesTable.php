@@ -24,6 +24,11 @@ class InstructionCategoriesTable
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('parent.title')
+                    ->label('Родительская категория')
+                    ->placeholder('—')
+                    ->sortable(),
+
                 TextColumn::make('slug')
                     ->label('Slug')
                     ->searchable()

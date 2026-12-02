@@ -29,6 +29,7 @@ beforeEach(function (): void {
     Cache::flush();
     Schema::dropIfExists('users');
     Schema::create('users', function (Blueprint $table): void {
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->id();
         $table->string('name')->nullable();
         $table->string('telegram_id')->nullable();

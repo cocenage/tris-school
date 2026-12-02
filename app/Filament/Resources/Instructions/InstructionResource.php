@@ -16,6 +16,15 @@ use Filament\Tables\Table;
 
 class InstructionResource extends Resource
 {
+    protected static ?string $recordTitleAttribute = 'title';
+
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['title'];
+    }
+
+    protected static string|\UnitEnum|null $navigationGroup = 'База знаний';
+
     protected static ?string $model = Instruction::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
