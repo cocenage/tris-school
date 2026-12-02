@@ -30,7 +30,7 @@ final class ShiftPlanService
         abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments', 'tasks'), [
-            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now('Europe/Rome')->toDateString(), 'before_or_equal:2100-12-31'],
+            'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
             'assignments' => ['required', 'array', 'min:1', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
             'assignments.*.duty' => ['required', 'in:'.implode(',', array_keys(self::DUTIES))],
@@ -42,7 +42,7 @@ final class ShiftPlanService
             'tasks.*.time' => ['nullable', 'date_format:H:i'],
             'tasks.*.assignees' => ['required', 'array', 'min:1', 'max:50'],
             'tasks.*.assignees.*' => ['integer'],
-        ])->validate();
+        ], ['date.in' => 'Планирование доступно только на завтра. Обновите страницу.'])->validate();
 
         $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->get()->keyBy('id');
         $rows = [];
