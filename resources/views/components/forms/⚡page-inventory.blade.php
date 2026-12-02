@@ -505,7 +505,8 @@ new class extends Component
                 default => 'товаров',
             };
         @endphp
-        <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-5" />
+        <x-mobile.page-header title="Инвентарь" :subtitle="$countLabel" class="mb-2" />
+        <p class="mb-5 text-[14px] leading-[21px] text-[#777777]">Выберите нужные товары и добавьте их в корзину.</p>
         <div class="flex items-center gap-2.5" data-guide-target="inventory-search">
             <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
             <x-mobile.filter-button data-sheet-open="tris-sheet-inventoryFilters"
@@ -636,41 +637,7 @@ new class extends Component
     </x-mobile.bottom-sheet>
 
 
-    <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
-        <x-ui.bottom-sheet x-model="sheetOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/success.webp') }}"
-                    alt="success"
-                >
-
-                <h1 class="mt-[28px] text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Заявка на инвентарь успешно отправлена
-                </h1>
-
-                <p class="pt-[18px] text-[15px] leading-[1.5] text-black/55">
-                    {{ $successMessage }}
-                </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-                        variant="secondary"
-                        href="{{ route('page-profile.applications') }}"
-                    >
-                        К заявкам
-                    </x-ui.button>
-
-                    <x-ui.button
-                        variant="primary"
-                        @click="sheetOpen = false"
-                    >
-                        Понятно
-                    </x-ui.button>
-                </div>
-            </div>
-        </x-ui.bottom-sheet>
-    </div>
+    <x-mobile.request-success :message="$successMessage" />
 
     <x-ui.guide
         guide-key="inventory-request-guide-v2"
