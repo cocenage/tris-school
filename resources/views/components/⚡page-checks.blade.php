@@ -24,6 +24,7 @@ new class extends Component
     #[Url] public string $employeeId = '';
     #[Url] public string $completed = '';
     #[Url] public string $fromApartment = '';
+    #[Url] public string $fromProfile = '';
 
     public function boot(): void
     {
@@ -90,6 +91,12 @@ new class extends Component
         $this->resetPage();
     }
 
+    public function clearHistoryPeriod(): void
+    {
+        $this->reset('dateFrom', 'dateTo');
+        $this->resetPage();
+    }
+
     public function resetList(): void
     {
         $this->reset('search', 'type');
@@ -145,8 +152,16 @@ new class extends Component
     if (isset($filters['completed'])) $addFilter('completed', 'Только завершённые');
     $filterCount = count($applied);
     $originApartment = \App\Services\Apartments\ApartmentReturn::resolve($fromApartment);
-    $apartmentBack = $originApartment ? route('page-apartments.show', $originApartment) : null;
-    $listState = $filters + ($originApartment ? ['fromApartment' => (string) $originApartment->id] : []) + ($items->currentPage() > 1 ? ['page' => (string) $items->currentPage()] : []);
+    $profileBack = null;
+    if (ctype_digit($fromProfile)) {
+        if ((int) $fromProfile === (int) auth()->id()) {
+            $profileBack = route('page-profile');
+        } elseif ($manager && app(\App\Services\StaffDirectory::class)->query(auth()->user())->whereKey((int) $fromProfile)->exists()) {
+            $profileBack = route('page-users.show', (int) $fromProfile);
+        }
+    }
+    $apartmentBack = $originApartment ? route('page-apartments.show', $originApartment) : $profileBack;
+    $listState = $filters + ($originApartment ? ['fromApartment' => (string) $originApartment->id] : []) + ($profileBack ? ['fromProfile' => $fromProfile] : []) + ($items->currentPage() > 1 ? ['page' => (string) $items->currentPage()] : []);
     $controlRoute = config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus';
 @endphp
 
@@ -159,7 +174,7 @@ new class extends Component
             default => 'записей',
         };
     @endphp
-    <x-mobile.page-header title="Контроли" :subtitle="$totalLabel" class="mb-5" />
+    <x-mobile.page-header :title="match($type) { 'coaching' => 'Коучинги', 'anti' => 'Антикапля', default => 'Контроли' }" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск контролей" maxlength="160" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-checkFilters" onclick="document.getElementById('tris-sheet-checkFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-checkFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры контролей" />
@@ -187,7 +202,9 @@ new class extends Component
             <x-controls.history-card wire:key="check-{{ $item->history_type }}-{{ $item->id }}" :record="$item" :list-state="$listState" />
         @empty
             <x-mobile.empty-state :title="$filters ? 'Ничего не найдено' : 'Пока нет контролей'" :description="$filters ? 'Попробуйте другой запрос или измените фильтры.' : 'Здесь появится история проверок.'">
-                @if($filters)
+                @if($profileBack && ($dateFrom !== '' || $dateTo !== ''))
+                    <button type="button" wire:click="clearHistoryPeriod" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">За всё время</button>
+                @elseif($filters)
                     <button type="button" wire:click="resetList" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
                 @endif
             </x-mobile.empty-state>
