@@ -61,12 +61,12 @@
         <div class="mt-4 flex flex-wrap gap-2 border-t border-[#EEEEEE] pt-4">
             @if($member['phone_url'])
                 <a href="{{ $member['phone_url'] }}" class="tris-mobile-press flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[#2A1F1A] px-3 py-3 text-[14px] font-medium text-white" aria-label="Позвонить: {{ $member['phone'] }}">
-                    <x-heroicon-o-phone class="size-[18px] shrink-0" /> Позвонить
+                    <x-heroicon-o-phone class="size-[18px] shrink-0" /> <span class="min-w-0 text-center"><span class="block">Позвонить</span><span class="mt-0.5 block break-all text-[11px] font-normal text-white/80">{{ $member['phone'] }}</span></span>
                 </a>
             @endif
             @if($member['telegram_url'])
                 <a href="{{ $member['telegram_url'] }}" target="_blank" rel="noopener noreferrer" class="tris-mobile-press flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[#F0EDEB] px-3 py-3 text-[14px] font-medium text-[#2A1F1A]">
-                    <x-heroicon-o-paper-airplane class="size-[18px] shrink-0" /> Telegram
+                    <x-heroicon-o-paper-airplane class="size-[18px] shrink-0" /> <span class="min-w-0 text-center"><span class="block">Telegram</span><span class="mt-0.5 block break-all text-[11px] font-normal text-[#777777]">{{ '@'.$member['telegram'] }}</span></span>
                 </a>
             @endif
         </div>
