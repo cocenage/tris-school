@@ -62,6 +62,11 @@ class ApartmentAccessRequestResource extends Resource
         return $count > 0 ? (string) $count : null;
     }
 
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
     public static function table(Table $table): Table
     {
         $actions = [];
