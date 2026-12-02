@@ -710,7 +710,7 @@ public function getFormButtonTextProperty(): string
 
 
 
-    <x-mobile.request-success :message="$successMessage" />
+    <x-mobile.request-success-return />
 
     <x-ui.guide
         guide-key="vacation-request-guide-v2"
