@@ -98,6 +98,16 @@ final class StaffDirectory
         return 'absence';
     }
 
+    public static function matchesTodayFilter(string $status, string $filter): bool
+    {
+        return match ($filter) {
+            'work' => $status === 'work',
+            'off' => in_array($status, ['off', 'vacation', 'absence', 'no_work'], true),
+            'unknown' => $status === 'unknown',
+            default => true,
+        };
+    }
+
     public static function statusLabel(string $status): string
     {
         return match ($status) {
