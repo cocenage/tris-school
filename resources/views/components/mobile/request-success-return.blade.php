@@ -1,4 +1,4 @@
-@props(['message' => null, 'clearDraftEvent' => null])
+@props(['clearDraftEvent' => null])
 <div x-data="{ returning: false, sheetOpen: @entangle('successSheetOpen').live }"
     x-effect="if (sheetOpen && !returning) {
         returning = true;
@@ -6,7 +6,7 @@
             const eventName = @js($clearDraftEvent);
             if (eventName) window.dispatchEvent(new CustomEvent(eventName));
             try {
-                sessionStorage.setItem('tris-request-success', JSON.stringify({ type: 'success', title: 'Заявка отправлена', message: @js($message), duration: 5000 }));
+                sessionStorage.setItem('tris-request-success', JSON.stringify({ type: 'success', title: 'Заявка отправлена', message: $wire.successMessage || '', duration: 5000 }));
             } catch (e) {}
             const url = @js(route('page-applications'));
             if (@js(app()->environment('mobiledev')) && window.Livewire?.navigate) window.Livewire.navigate(url);
