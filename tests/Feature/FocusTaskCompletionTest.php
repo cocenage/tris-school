@@ -51,7 +51,24 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
         $service->setCompletion($first, 1, false, $now);
         expect(FocusDayService::outstanding($first)->count())->toBe(1)
             ->and(DB::table('focus_task_completions')->count())->toBe(0);
+
+        // Ordinary web sessions must use exactly the same per-user task authorization.
+        \Carbon\CarbonImmutable::setTestNow($now);
+        $first->forceFill(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+        $outsider->forceFill(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+        config(['academy_ui.v1_enabled' => false, 'mobile_preview.enabled' => false]);
+        $url = route('focus.task.completion', ['task' => 1]);
+        $this->actingAs($first)->postJson($url, ['done' => true])->assertForbidden();
+
+        config(['academy_ui.v1_enabled' => true]);
+        $this->postJson($url, ['done' => true])->assertOk();
+        expect(DB::table('focus_task_completions')->where('user_id', 1)->count())->toBe(1);
+        $this->actingAs($outsider)->postJson($url, ['done' => true])->assertNotFound();
+        $this->actingAs($first)->withSession([\App\Services\RolePreviewContext::SESSION_KEY => 'cleaner'])
+            ->postJson($url, ['done' => false])->assertForbidden();
+        expect(DB::table('focus_task_completions')->where('user_id', 1)->count())->toBe(1);
     } finally {
+        \Carbon\CarbonImmutable::setTestNow();
         DB::purge('focus_test');
         config(['database.default' => $original]);
     }

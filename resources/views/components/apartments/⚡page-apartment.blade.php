@@ -129,7 +129,7 @@ new class extends Component {
     <div data-tris-apartment-page class="min-h-full bg-white px-5 pt-[42px] pb-10 text-[#2A1F1A]">
         <article class="mx-auto max-w-[640px] min-w-0" x-data="controlMediaGallery"
             data-media-group="apartment-{{ $apartment->id }}" data-media-title="{{ $apartment->name }}">
-            @unless(app()->environment('mobiledev'))
+            @unless(\App\Services\AcademyUi::enabled(request()))
                 <a href="{{ in_array($view, ['section','files','staff'], true) ? $passportUrl : route('page-apartments') }}" wire:navigate class="mb-4 inline-flex items-center gap-2 text-[14px] text-[#777777]"><x-heroicon-o-arrow-left class="size-4" /> {{ in_array($view, ['section','files','staff'], true) ? 'Квартира' : 'Квартиры' }}</a>
             @endunless
 
