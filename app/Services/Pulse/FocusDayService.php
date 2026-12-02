@@ -61,7 +61,7 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->get();
+        $tasks = $this->today($user, $selected, $isToday)->with('room')->get();
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday): array {
@@ -71,7 +71,7 @@ final class FocusDayService
             return [
                 'id' => $task->id,
                 'title' => $task->title,
-                'time' => $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                'time' => $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00' ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $time?->timestamp,
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone(),
@@ -90,7 +90,20 @@ final class FocusDayService
                 ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending']])->all();
         }
 
-        return ['tasks' => $items, 'calendar' => $days,
+        $assignment = null;
+        if (in_array($user->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+            $plan = \App\Models\ShiftPlan::query()->whereDate('date', $selected->toDateString())->first();
+            $row = collect($plan?->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
+            if ($row) {
+                $assignment = [
+                    'title' => \App\Services\ShiftPlanService::DUTIES[$row['duty']] ?? $row['duty'],
+                    'districts' => array_map(fn ($key) => \App\Services\Telegram\ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts']),
+                    'note' => $row['note'] ?? '',
+                ];
+            }
+        }
+
+        return ['tasks' => $items, 'calendar' => $days, 'shift_assignment' => $assignment,
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
     }
 
