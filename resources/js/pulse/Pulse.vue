@@ -637,11 +637,10 @@ const icons = {
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </button>
-                        <div class="tris-focus-task-copy">
-                            <a v-if="task.url" class="tris-focus-task-title tris-focus-task-link" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
-                            <span v-else class="tris-focus-task-title">{{ task.title }}</span>
-                            <span v-if="task.kind==='shift_plan'" class="tris-focus-task-subtitle">На завтра</span>
-                        </div>
+                        <component :is="task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :href="task.url || undefined" @click="task.url && go($event,task.url)">
+                            <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
+                            <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : task.title }}</span>
+                        </component>
                         <time v-if="task.time">{{ task.time }}</time>
                         <a v-if="task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
                     </div>
@@ -933,10 +932,12 @@ const icons = {
 
 .tris-focus-shift-assignment{display:grid;gap:4px;padding:12px 0;border-bottom:1px dashed #DDD;font-size:14px;font-weight:600;line-height:1.4}
 .tris-focus-shift-assignment small{font-size:12px;color:#777;font-weight:400;white-space:pre-wrap}
-.tris-focus-task-copy{flex:1;min-width:0;display:grid;align-content:center;gap:3px;padding:9px 0}
-.tris-focus-task-link{display:block;cursor:pointer}
+.tris-focus-task-copy{flex:1;min-width:0;display:grid;align-content:center;gap:4px;padding:12px 0;color:inherit;text-decoration:none;min-height:60px}
+.tris-focus-task-link[href]{cursor:pointer}
+.tris-focus-task-copy .tris-focus-task-title{font-weight:600;line-height:1.25}
+.tris-focus-task.done .tris-focus-task-subtitle{color:#A5A5A5}
 .tris-focus-task-link:focus-visible,.tris-focus-task-details:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
-.tris-focus-task-subtitle{font-size:12px;line-height:1.3;font-weight:400;color:#858585}
+.tris-focus-task-subtitle{font-size:clamp(13px,3.2vw,15px);line-height:1.35;font-weight:400;color:#777;overflow-wrap:anywhere}
 .tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
 .tris-focus-task-details svg{width:16px;height:16px}
 .tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:#fff;pointer-events:none}

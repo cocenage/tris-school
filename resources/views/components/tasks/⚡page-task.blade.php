@@ -557,11 +557,11 @@ public ?string $description = '';
             <div class="mt-[16px] space-y-[10px]">
             <div class="space-y-2">
                 <p class="text-[13px] font-medium text-[#777777]">Тип задачи</p>
-                <div class="flex flex-wrap gap-[5px]">
+                <div class="grid grid-cols-2 gap-[6px]">
                     @foreach(Task::TYPES as $key => $label)
-                        <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
+                        <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press flex min-h-12 min-w-0 items-center gap-2 rounded-[18px] px-3 py-2 text-left text-[13px] leading-tight font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
                             <x-mobile.task-icon :type="$key" class="size-5" />
-                            {{ $label }}
+                            <span class="min-w-0 break-words">{{ $label }}</span>
                         </button>
                     @endforeach
                 </div>

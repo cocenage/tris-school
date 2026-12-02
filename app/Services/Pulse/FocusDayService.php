@@ -72,6 +72,7 @@ final class FocusDayService
             return [
                 'id' => $task->id,
                 'kind' => $task->taskType(),
+                'type_label' => $task->typeLabel(),
                 'title' => $task->title,
                 'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $untimedShiftTask ? null : $time?->timestamp,
