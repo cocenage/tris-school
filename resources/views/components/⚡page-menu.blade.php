@@ -82,8 +82,7 @@ new class extends Component {
 
         <div x-ref="resultsScroll" class="tris-global-search-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5"
             x-on:scroll.passive="updateScrollFade()"
-            :data-fade-top="fadeTop ? 'true' : null"
-            :data-fade-bottom="fadeBottom ? 'true' : null">
+            :style="{ '--tris-search-edge-top': String(fadeTop), '--tris-search-edge-bottom': String(fadeBottom) }">
         <div x-cloak x-show="focused && !query.trim()" class="min-w-0 space-y-5">
             <template x-if="history.length">
                 <section class="space-y-2">
