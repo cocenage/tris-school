@@ -1,17 +1,27 @@
-@props(['employee', 'status' => 'unknown', 'role' => '', 'preview' => false, 'dossier' => false])
+@props(['employee' => null, 'publicMember' => null, 'status' => 'unknown', 'role' => '', 'preview' => false, 'dossier' => false])
 @php
     $tabs = ['Качество', 'Развитие', 'Данные'];
     if ($dossier) $tabs[] = 'Досье';
     $tabCount = count($tabs);
-    $roleLabel = \App\Services\StaffDirectory::roleLabel(($role ?? '') ?: $employee->role);
-    $city = $preview ? '' : \App\Services\StaffDirectory::city($employee);
-    $district = $preview ? '' : \App\Services\StaffDirectory::district($employee);
-    $location = implode(' · ', array_filter([$city, $district]));
-    $today = \Carbon\CarbonImmutable::now('Europe/Rome')->startOfDay();
-    $started = $preview ? null : $employee->work_started_at;
-    $tenure = $started && $started->toDateString() <= $today->toDateString()
-        ? $started->toImmutable()->locale('ru')->diffForHumans($today, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 1, 'short' => true])
-        : null;
+    if ($publicMember !== null) {
+        $roleLabel = 'Супервайзер';
+        $location = '';
+        $tenure = $publicMember['tenure'] ?? null;
+        $name = $publicMember['name'];
+        $avatarEmployee = (object) ['name' => $name, 'avatar_url' => $publicMember['avatar']];
+    } else {
+        $roleLabel = \App\Services\StaffDirectory::roleLabel(($role ?? '') ?: $employee->role);
+        $city = $preview ? '' : \App\Services\StaffDirectory::city($employee);
+        $district = $preview ? '' : \App\Services\StaffDirectory::district($employee);
+        $location = implode(' · ', array_filter([$city, $district]));
+        $today = \Carbon\CarbonImmutable::now('Europe/Rome')->startOfDay();
+        $started = $preview ? null : $employee->work_started_at;
+        $tenure = $started && $started->toDateString() <= $today->toDateString()
+            ? $started->toImmutable()->locale('ru')->diffForHumans($today, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 1, 'short' => true])
+            : null;
+        $name = $employee->name ?: 'Сотрудник';
+        $avatarEmployee = $employee;
+    }
 @endphp
 <section class="overflow-hidden rounded-[24px] bg-white pt-5">
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 px-4">
@@ -19,7 +29,7 @@
             {{ $roleLabel }}
             @if($location !== '')<div class="text-[12px] font-normal text-[#777777]">{{ $location }}</div>@endif
         </div>
-        <x-mobile.user-avatar :employee="$employee" :status="$status" size="lg" />
+        <x-mobile.user-avatar :employee="$avatarEmployee" :status="$status" :show-status="$publicMember === null" size="lg" />
         <div class="pt-2 text-right">
             @if($tenure)
                 <div class="text-[16px] font-semibold leading-5">{{ $tenure }}</div>
@@ -28,9 +38,11 @@
         </div>
     </div>
     <div class="px-4 pb-5 pt-3 text-center">
-        <h2 class="break-words text-[24px] font-semibold leading-tight tracking-[-0.035em]">{{ $employee->name ?: 'Сотрудник' }}</h2>
-        @if(!$preview && filled($employee->tris_id))<p class="mt-1.5 text-[12px] text-[#777777]">TRIS ID · {{ $employee->tris_id }}</p>@endif
+        <h2 class="break-words text-[24px] font-semibold leading-tight tracking-[-0.035em]">{{ $name }}</h2>
+        @if($publicMember !== null && filled($publicMember['specialization']))<p class="mt-1.5 break-words text-[14px] leading-5 text-[#777777]">{{ $publicMember['specialization'] }}</p>@endif
+        @if($publicMember === null && !$preview && filled($employee->tris_id))<p class="mt-1.5 text-[12px] text-[#777777]">TRIS ID · {{ $employee->tris_id }}</p>@endif
     </div>
+    @if($publicMember === null)
     <div class="relative mx-4 grid {{ $dossier ? 'grid-cols-4' : 'grid-cols-3' }} border-t border-[#EEEEEE]" role="tablist" aria-label="Разделы профиля">
         @foreach($tabs as $index => $label)
             <button type="button" role="tab" id="profile-tab-{{ $index }}" aria-controls="profile-panel-{{ $index }}"
@@ -47,4 +59,5 @@
             </div>
         </div>
     </div>
+    @endif
 </section>
