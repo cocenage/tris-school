@@ -106,13 +106,7 @@ new class extends Component
 
         return $this->employees->filter(function ($employee) use ($tab, $categories, $words, $workToday, $statuses) {
             $status = $statuses->get($employee->id, 'unknown');
-            if ($workToday === 'work' && $status !== 'work') {
-                return false;
-            }
-            if ($workToday === 'off' && ! in_array($status, ['off', 'vacation', 'absence', 'no_work'], true)) {
-                return false;
-            }
-            if ($workToday === 'unknown' && $status !== 'unknown') {
+            if (! StaffDirectory::matchesTodayFilter($status, $workToday)) {
                 return false;
             }
             if ($tab !== 'all' && $employee->role !== $tab) {
