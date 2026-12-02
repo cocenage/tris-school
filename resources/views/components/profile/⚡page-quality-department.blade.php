@@ -1,0 +1,48 @@
+<?php
+
+use App\Services\QualityDepartment;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+
+new class extends Component
+{
+    #[Locked]
+    public ?int $memberId = null;
+
+    public function boot(): void
+    {
+        abort_unless(QualityDepartment::canView(auth()->user()), 403);
+    }
+
+    public function mount(): void
+    {
+        $member = request()->query('member');
+        if ($member !== null) {
+            abort_unless(is_string($member) && ctype_digit($member) && strlen($member) <= 18, 404);
+            $this->memberId = (int) $member;
+        }
+    }
+};
+?>
+
+<x-slot:header><div class="hidden"></div></x-slot:header>
+
+@php
+    $members = app(QualityDepartment::class)->members(auth()->user(), $memberId);
+    abort_if($memberId !== null && $members->isEmpty(), 404);
+@endphp
+
+<div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    <div class="mx-auto max-w-[640px]">
+        <x-mobile.page-header title="Отдел качества" class="mb-3" />
+        <p class="mb-6 max-w-[420px] text-[14px] leading-5 text-[#777777]">Ваша команда поддержки, обучения и контроля качества.</p>
+        <div class="space-y-3">
+            @forelse($members as $member)
+                <x-mobile.quality-member-card :member="$member" wire:key="quality-member-{{ $member['id'] }}" />
+            @empty
+                <x-mobile.empty-state title="Пока нет сотрудников" description="Здесь появится команда отдела качества." />
+            @endforelse
+        </div>
+    </div>
+    <x-mobile.page-action-bar :back="$memberId !== null ? route('page-quality-department') : route('page-menu')" />
+</div>
