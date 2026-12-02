@@ -9,6 +9,8 @@
             $filters[$type === 'anti' ? 'fillerId' : ($manager ? 'checkerId' : 'employeeId')] = (string) $employeeId;
         }
 
+        $filters['fromProfile'] = (string) $employeeId;
+
         return route('page-checks', $filters);
     };
     $number = fn ($value) => $value === null ? '—' : str_pad((string) $value, 2, '0', STR_PAD_LEFT);
@@ -36,7 +38,9 @@
             @else
                 <div class="flex gap-1" aria-label="Последние результаты контролей">
                     @forelse($summary['controls'] as $control)
-                        @php($zone = $control->result_zone === 'red' && auth()->user()?->role === 'cleaner' ? 'yellow' : $control->result_zone)
+                        @php
+                            $zone = $control->result_zone === 'red' && auth()->user()?->role === 'cleaner' ? 'yellow' : $control->result_zone;
+                        @endphp
                         <span @class(['h-[6px] min-w-0 flex-1 rounded-full', 'bg-[#87B99A]' => $zone === 'green', 'bg-[#E4C36C]' => $zone === 'yellow', 'bg-[#DA8B84]' => $zone === 'red', 'bg-[#DCDCDC]' => !in_array($zone, ['green','yellow','red'], true)])></span>
                     @empty
                         <span class="h-[6px] flex-1 rounded-full bg-[#E9E9E9]"></span>
