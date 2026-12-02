@@ -618,6 +618,10 @@ const icons = {
                 </template>
             </template>
             <template v-else>
+                <div v-if="(expanded?currentPlanner:snapshot?.focus)?.shift_assignment" class="tris-focus-shift-assignment">
+                    <span>{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.title }}<template v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.length"> · {{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.join(', ') }}</template></span>
+                    <small v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.note">{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.note }}</small>
+                </div>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
@@ -625,7 +629,8 @@ const icons = {
                         <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
                         </button>
-                        <a class="tris-focus-task-title" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
+                        <button type="button" class="tris-focus-task-title tris-focus-task-toggle" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" @click="mark(task)">{{ task.title }}</button>
+                        <a v-if="expanded && task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" aria-label="Подробнее о задаче"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
                         <time v-if="task.time">{{ task.time }}</time>
                     </div>
             </template>
@@ -908,4 +913,10 @@ const icons = {
     -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 calc(100% - var(--focus-fade-bottom,0px)),transparent 100%);
     mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 calc(100% - var(--focus-fade-bottom,0px)),transparent 100%);
 }
+
+.tris-focus-shift-assignment{display:grid;gap:4px;padding:12px 0;border-bottom:1px dashed #DDD;font-size:14px;font-weight:600;line-height:1.4}
+.tris-focus-shift-assignment small{font-size:12px;color:#777;font-weight:400;white-space:pre-wrap}
+.tris-focus-task-toggle{border:0;background:none;text-align:left;padding:9px 0;min-height:44px;font:inherit;color:inherit;cursor:pointer}
+.tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
+.tris-focus-task-details svg{width:16px;height:16px}
 </style>
