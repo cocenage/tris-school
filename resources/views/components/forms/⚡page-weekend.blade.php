@@ -883,7 +883,7 @@ public function getFormButtonTextProperty(): string
         </x-ui.modal>
     </div>
 
-    <x-mobile.request-success :message="$successMessage" />
+    <x-mobile.request-success-return />
 
     <div x-data="{ modalOpen: @entangle('peakModalOpen').live }">
         <x-ui.modal x-model="modalOpen">
