@@ -90,6 +90,9 @@
 </head>
 
 <body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
+    @if(app()->environment('mobiledev') && auth()->user()?->isApproved() && !$previewRoleLabel)
+        <span hidden data-tris-widget-session></span>
+    @endif
     @if($trisWelcomeScreen)
         <main class="tris-auth-viewport">{{ $slot }}</main>
     @else
@@ -182,6 +185,9 @@
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
     @livewireScripts
+    @if(app()->environment('mobiledev'))
+        <script src="{{ asset('js/tris-dev-widgets.js').'?v='.filemtime(public_path('js/tris-dev-widgets.js')) }}" defer data-navigate-once></script>
+    @endif
     @if($trisMobileShell)
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
     @endif

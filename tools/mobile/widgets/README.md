@@ -1,23 +1,17 @@
-# TRIS Android Widgets — W.1 DEV scaffold
+# TRIS Android Widgets — W.2 DEV only
 
-Base examined: `feature/tris-1.0-unified-dev` in `cocenage/tris-school`.
-The generated Android project is local; tracked native templates are already under `tools/mobile`.
+Three native widgets: Focus, Planner, Focus + Planner. Vertical resize only. Four-cell default width is controlled by the launcher.
 
-Three providers: Focus, Planner, Focus + Planner. Default width is four launcher cells, vertical resize only. Android launchers control actual grid width; four cells do not guarantee full width on a five-column grid. Final sizing and appearance require a device check.
-
-The module uses the Kotlin version already declared by the Telegram native SDK (2.3.0) and Glance 1.1.1. Gradle/AGP compatibility is not verified. The installer only accepts `eu.trisservice.academy.dev` and fails on existing module/integration. It does not run migrations, servers, install an APK, or modify production/release build scripts.
-
-In a clean dedicated DEV worktree, after reviewing changes, place the files under `tools/mobile/widgets` and run from the project root:
-
+From the updated checkout, stop Gradle builds and run:
 ```powershell
-powershell.exe -NoProfile -File tools/mobile/widgets/Install-DevWidgets.ps1 -AndroidRoot mobile/android
+powershell.exe -NoProfile -File tools/mobile/widgets/Install-DevWidgets.ps1 -AndroidRoot mobile/android -Update
 Push-Location mobile/android
 .\gradlew.bat assembleDebug
 Pop-Location
 ```
 
-Run the existing DEV workflow to start the isolated server and install its APK, only with permission. Confirm the three providers in the launcher, resize each, check light/dark themes, and tap to open Academy. Current rendering is a non-personal placeholder. No fake tasks or personal content is injected.
+The installer backs up the generated module and MainActivity before updating, refuses non-DEV package IDs, and preserves existing Gradle wiring and activity code. Run it after any native Telegram installer (which regenerates MainActivity). Start the existing isolated mobiledev server using Start-Dev.ps1 -Widgets (preserve -NativeTelegram if previously used); open Academy and sign in with synthetic test data. This bridge is restricted to http://127.0.0.1:8765 and the DEV package. No release integration.
 
-Existing read-only API: `GET /focus/pulse?focus=1&planner_date=YYYY-MM-DD&scope=mine`. It checks approved accounts, role, role preview and mobile environment. `WidgetSnapshot.kt` maps existing payload fields without recreating business rules. It is not wired into networking or rendering; the user session, account-switch/logout invalidation, protected storage, freshness, action/deep-link routing, work manager scheduling, selected date/team scopes and full Planner UI remain open. The app's FLAG_SECURE does not protect launcher widgets. Do not ship or expose real personal data until logout and account-switch clearing, offline expiry, and privacy are verified. No new backend API or entity is added.
+The existing authorized GET /focus/pulse?focus=1&planner_date=YYYY-MM-DD&scope=mine is fetched in WebView using the existing session, on page open/resume and every 30 seconds while visible. Only the displayed fields are passed to native. No credentials or new API. Native memory expires after two minutes; navigation, logout submit, unauthorized fetch and offline clear the projection. No durable snapshot is written. Launcher RemoteViews may retain their last rendering after process death, OS suspension, or force stop: do not use real employee data. Background refresh, robust account-switch/revocation, exact widget privacy, task actions, Planner calendar/team scopes, and deep links are not complete. Tap opens the app. Android build/device acceptance is mandatory.
 
-Checks possible outside Android: compile `WidgetLayout.kt` and `tests/LayoutSmoke.kt` with Kotlin CLI; parse manifest/resources; `git apply --check` against target checkout. Android build and on-device test must still be run.
+Verify all three widgets on DEV: sign in, view current pulse and personal planner, change task on the existing app, check refresh, resize, theme, logout, offline, process death. No production changes or migrations.
