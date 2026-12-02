@@ -36,19 +36,13 @@ new class extends Component
     <div class="mx-auto max-w-[640px]">
         <x-mobile.page-header title="Отдел качества" class="mb-4" />
         <p class="mb-8 max-w-[420px] text-[15px] leading-6 text-[#777777]">Ваша команда поддержки, обучения и контроля качества.</p>
-        @if($members->count() > 1)
-            <div class="tris-scroll-tabs -mx-5 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-5 pb-2 [scroll-padding-inline:20px]"
-                data-no-page-swipe role="region" aria-label="Супервайзеры отдела качества" tabindex="0">
-                @foreach($members as $member)
-                    <x-mobile.quality-member-card :member="$member" wire:key="quality-member-{{ $member['id'] }}"
-                        class="w-[calc(100%_-_12px)] min-w-0 shrink-0 snap-start" />
-                @endforeach
-            </div>
-        @elseif($members->isNotEmpty())
-            <x-mobile.quality-member-card :member="$members->first()" />
-        @else
-            <x-mobile.empty-state title="Пока нет сотрудников" description="Здесь появится команда отдела качества." />
-        @endif
+        <div class="space-y-4">
+            @forelse($members as $member)
+                <x-mobile.quality-member-card :member="$member" wire:key="quality-member-{{ $member['id'] }}" />
+            @empty
+                <x-mobile.empty-state title="Пока нет сотрудников" description="Здесь появится команда отдела качества." />
+            @endforelse
+        </div>
     </div>
     <x-mobile.page-action-bar :back="$memberId !== null ? route('page-quality-department') : route('page-menu')" />
 </div>
