@@ -8,7 +8,7 @@
         $numbers = \App\Support\CollectionPagination::numbers($current, $last);
         $entries = array_merge([['page' => max(1, $current - 1), 'kind' => 'previous', 'disabled' => $current <= 1]], array_map(fn ($number) => ['page' => $number, 'kind' => 'number', 'disabled' => $number === $current], $numbers), [['page' => min($last, $current + 1), 'kind' => 'next', 'disabled' => $current >= $last]]);
     @endphp
-    <nav {{ $attributes->class(['mx-auto flex w-full max-w-[640px] flex-col items-center gap-2 py-2']) }}
+    <nav {{ $attributes->class(['mx-auto flex w-full max-w-[640px] items-center justify-center py-2']) }}
         aria-label="Пагинация" data-tris-pagination="{{ $pageName }}"
         @if($livewire)
             x-data="{ changing: false, async changePage(page) {
@@ -67,6 +67,5 @@
                 @endif
             @endforeach
         </div>
-        <p class="text-[12px] tabular-nums text-[#777777]" aria-live="polite">{{ $paginator->firstItem() }}–{{ $paginator->lastItem() }} из {{ $paginator->total() }}</p>
     </nav>
 @endif
