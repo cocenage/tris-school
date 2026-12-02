@@ -2,9 +2,15 @@
 @php
     $manager = $summary['manager'] ?? false;
     $period = array_filter(['dateFrom' => $summary['date_from'] ?? '', 'dateTo' => $summary['date_to'] ?? '']);
-    $checkUrl = fn ($type) => route('page-checks', ['type' => $type, 'completed' => '1'] + $period
-        + (auth()->user()?->canViewAllStaffActivity()
-            ? [$manager ? 'checkerId' : ($type === 'anti' ? 'fillerId' : 'employeeId') => $employeeId] : []));
+    $checkUrl = function (string $type) use ($manager, $period, $employeeId): string {
+        $filters = ['type' => $type, 'completed' => '1'] + $period;
+        // A cleaner's own history is scoped by the server, not a caller-supplied ID.
+        if (auth()->user()?->canViewAllStaffActivity()) {
+            $filters[$type === 'anti' ? 'fillerId' : ($manager ? 'checkerId' : 'employeeId')] = (string) $employeeId;
+        }
+
+        return route('page-checks', $filters);
+    };
     $number = fn ($value) => $value === null ? '—' : str_pad((string) $value, 2, '0', STR_PAD_LEFT);
     $activity = $summary['activity'] ?? array_fill(0, 10, 0);
     $peak = max(1, ...$activity);
@@ -15,7 +21,7 @@
         <span class="shrink-0 text-[12px] text-[#777777]">За {{ $summary['month_label'] ?? \Carbon\CarbonImmutable::now('Europe/Rome')->locale('ru')->translatedFormat('F') }}</span>
     </div>
     <div class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] grid-rows-2 gap-3">
-        <a href="{{ $checkUrl('control') }}" wire:navigate class="tris-mobile-card-press row-span-2 flex min-w-0 flex-col justify-between gap-4 rounded-[24px] bg-white p-4">
+        <a href="{{ $checkUrl('control') }}" class="tris-mobile-card-press row-span-2 flex min-w-0 flex-col justify-between gap-4 rounded-[24px] bg-white p-4">
             <div class="flex items-center justify-between"><x-controls.history-icon type="control" /><x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" /></div>
             <div class="mt-1 text-[46px] font-semibold leading-none tracking-[-0.06em] tabular-nums">{{ $number($summary['control_count']) }}</div>
             @if($manager)
@@ -39,19 +45,19 @@
             @endif
             <span class="text-[14px] font-medium leading-5">{{ $manager ? 'Проведено контролей' : 'Контроли' }}</span>
         </a>
-        <a href="{{ $checkUrl('coaching') }}" wire:navigate class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
+        <a href="{{ $checkUrl('coaching') }}" class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
             <div class="flex items-center justify-between gap-2"><x-controls.history-icon type="coaching" /><x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" /></div>
                 <div class="text-[36px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{{ $number($summary['coaching_count']) }}</div>
             <span class="text-[14px] font-medium">{{ $manager ? 'Проведено коучингов' : 'Коучинги' }}</span>
         </a>
         @if($manager)
-            <a href="{{ $checkUrl('control') }}" wire:navigate class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
+            <a href="{{ $checkUrl('control') }}" class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
                 <div class="flex items-center justify-between gap-2"><x-mobile.profile-data-icon name="team" /><x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" /></div>
                 <div class="text-[36px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{{ $number($summary['checked_employees'] ?? null) }}</div>
                 <span class="text-[14px] font-medium">Проверено сотрудников</span>
             </a>
         @else
-            <a href="{{ $checkUrl('anti') }}" wire:navigate class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
+            <a href="{{ $checkUrl('anti') }}" class="tris-mobile-card-press flex min-h-[146px] min-w-0 flex-col justify-between gap-3 rounded-[24px] bg-white p-4">
                 <div class="flex items-center justify-between gap-2"><x-controls.history-icon type="anti" /><x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" /></div>
                 <div class="text-[36px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{{ $number($summary['antigoccia_count']) }}</div>
                 <span class="text-[14px] font-medium">Антикапля</span>
