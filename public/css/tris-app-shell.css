@@ -302,3 +302,11 @@
 .tris-app-shell .tris-composer-actions .tris-page-actions-content {flex:1;justify-content:flex-end;margin-left:auto}
 .tris-app-shell .tris-composer-actions .tris-action-primary {background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;min-width:112px;padding-inline:20px}
 .tris-app-shell .tris-composer-actions .tris-action-primary:disabled {background:#E4E4E4;color:#777}
+
+/* Inventory: keep the catalog back action at the left edge, independent of the current panel. */
+.tris-app-shell .tris-inventory-actions .tris-page-actions-inner {position:relative;padding-inline:0}
+.tris-app-shell .tris-inventory-actions .tris-page-actions-content {flex:1;justify-content:flex-end;margin-left:calc(var(--tris-nav-cell,65px) + var(--tris-nav-gap,4px))}
+.tris-app-shell .tris-inventory-actions .tris-inventory-back {position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%)}
+.tris-app-shell .tris-inventory-actions .tris-inventory-back:active {transform:translateY(-50%) scale(.94)}
+.tris-app-shell .tris-inventory-actions .tris-action-primary {color:#183c61;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);min-width:112px;padding-inline:20px}
+.tris-app-shell .tris-inventory-actions .tris-action-primary:disabled {background:#E4E4E4;color:#777}
