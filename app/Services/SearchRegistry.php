@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\User;
-use App\Services\Apartments\ApartmentAccessRequests;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -75,9 +74,6 @@ final class SearchRegistry
             }
             if ($user->can('view-academy-analytics')) {
                 $definitions[] = ['page-analytics', 'Аналитика', 'Рабочая статистика', 'chart-bar', 'отчеты показатели статистика'];
-            }
-            if (app(ApartmentAccessRequests::class)->canReview($user)) {
-                $definitions[] = ['apartment-access.review', 'Запросы доступа к квартирам', 'Объекты', 'key', 'доступ заявки'];
             }
         }
 
