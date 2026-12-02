@@ -1,5 +1,5 @@
 @props(['options', 'selected', 'model', 'label' => 'Разделы', 'disabledOptions' => [], 'scrollable' => true])
-<div role="group" aria-label="{{ $label }}" @if($scrollable) data-no-page-swipe @endif {{ $attributes->class(['flex gap-[5px]', 'flex-wrap' => ! $scrollable, 'tris-scroll-tabs tris-edge-tabs min-w-0 flex-nowrap overflow-x-auto' => $scrollable]) }}>
+<div role="group" aria-label="{{ $label }}" @if($scrollable) data-no-page-swipe @endif {{ $attributes->class(['flex gap-[5px]', 'flex-wrap' => ! $scrollable, 'tris-scroll-tabs tris-edge-tabs tris-segmented-rail min-w-0 flex-nowrap overflow-x-auto' => $scrollable]) }}>
     @foreach($options as $value => $text)
         @php
             $locked = in_array($value, $disabledOptions, true);
