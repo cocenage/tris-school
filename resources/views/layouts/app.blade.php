@@ -5,7 +5,7 @@
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*', 'page-apartments', 'page-apartments.show');
     $trisBottomFade = match (true) {
         request()->routeIs('page-apartments.show') => 'instruction',
-        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile') => 'requests',
+        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department') => 'requests',
         request()->routeIs('page-home.instructions.single') => 'instruction',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
