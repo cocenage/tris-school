@@ -1,4 +1,4 @@
-# W.2 installer. Only generated TRIS DEV Android projects are accepted.
+# DEV widget installer. Only generated TRIS DEV Android projects are accepted.
 param([Parameter(Mandatory=$true)][string]$AndroidRoot, [switch]$Update)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $AndroidRoot).Path
@@ -53,5 +53,5 @@ try {
     elseif (Test-Path $plugin) { Remove-Item $plugin -Force }
     throw
 }
-Write-Host "W.2 DEV widgets installed. Backup: $backup"
+Write-Host "DEV widgets installed. Backup: $backup"
 Write-Host 'Build the existing debug app. No release integration.'

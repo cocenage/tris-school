@@ -11,5 +11,8 @@ fun main() {
         check(big.plannerRows in 0..12)
     }
     check(layoutFor(WidgetKind.COMBINED, 420f).plannerRows > layoutFor(WidgetKind.COMBINED, 180f).plannerRows)
+    check(layoutFor(WidgetKind.FOCUS, 130f).pulseLines >= 1)
+    check(layoutFor(WidgetKind.PLANNER, 156f).plannerRows >= 1)
+    check(layoutFor(WidgetKind.COMBINED, 216f).plannerRows >= 1)
     println("PASS: three variants, section visibility, vertical capacity")
 }

@@ -435,6 +435,17 @@ function onOffline() {
     phase.value = 'offline';
 }
 onMounted(() => {
+    // DEV launcher widget uses the existing planner state, not a second planner.
+    if (props.focusMode && location.origin === 'http://127.0.0.1:8765' &&
+        new URLSearchParams(location.search).get('widget') === 'planner') {
+        expanded.value = true;
+        monthOpen.value = false;
+        setScope('mine');
+        resetCalendarView();
+        const url = new URL(location.href);
+        url.searchParams.delete('widget');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    }
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
         focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
         if(frame.value) focusResizeObserver.observe(frame.value);

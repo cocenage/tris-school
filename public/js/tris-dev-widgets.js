@@ -8,6 +8,18 @@
     window.__trisDevWidgets = true;
     const call = (method, args = {}) => plugin?.[method] ? plugin[method](args) : cap.nativePromise('TrisWidgets', method, args);
     let generation = 0, pending, loggingOut = false;
+    let opening = false;
+    function openDestination(result) {
+        const path = result?.path;
+        if (opening || typeof path !== 'string' || !allowed()) return;
+        if (!['/home','/home?widget=planner','/shift-plan'].includes(path) && !/^\/tasks\/[1-9][0-9]{0,17}$/.test(path)) return;
+        opening = true;
+        if (location.pathname + location.search === path) location.reload();
+        else location.assign(path);
+    }
+    function consumeDestination() {
+        if (allowed()) Promise.resolve(call('consumeDestination')).then(openDestination).catch(() => {});
+    }
     let chain = Promise.resolve();
     const allowed = () => !loggingOut && !!document.querySelector('[data-tris-widget-session]');
     function enqueue(method, args, token) {
@@ -23,7 +35,8 @@
         return enqueue('clear', {}, token);
     }
     const pick = (item, done = false) => ({
-        title: item.title, time: item.time ?? null, ...(done ? {done: item.done} : {})
+        title: item.title, time: item.time ?? null, url: item.url ?? null, label: item.label ?? null,
+        ...(done ? {done: item.done, kind:item.kind, type_label:item.type_label, overdue:item.overdue} : {})
     });
     async function refresh() {
         if (!allowed()) return clear();
@@ -41,7 +54,7 @@
             const data = await response.json();
             if (token !== generation || !allowed()) return;
             const projection = {schema_version:data.schema_version,date:data.date,
-                segments:data.segments.map(({text})=>({text})),
+                segments:data.segments.map(({id,text})=>({id,text})),
                 focus:{tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};
             await enqueue('publish', {snapshot:JSON.stringify(projection)}, token);
@@ -59,12 +72,15 @@
         } catch {}
     }, true);
     document.addEventListener('livewire:navigating', () => { void clear(); });
-    document.addEventListener('livewire:navigated', () => { void refresh(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
-    window.addEventListener('pageshow', () => { void refresh(); });
+    document.addEventListener('livewire:navigated', () => { consumeDestination(); void refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeDestination(); void refresh(); } });
+    window.addEventListener('pageshow', () => { consumeDestination(); void refresh(); });
     window.addEventListener('online', () => { void refresh(); });
     window.addEventListener('offline', () => { void clear(); });
     setInterval(refresh, 30_000);
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh, {once:true});
-    else void refresh();
+    const init = () => { consumeDestination(); void refresh(); };
+    if (plugin?.addListener) Promise.resolve(plugin.addListener('widgetDestination', consumeDestination)).catch(() => {});
+    else if (cap.addListener) Promise.resolve(cap.addListener('TrisWidgets', 'widgetDestination', consumeDestination)).catch(() => {});
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
+    else init();
 })();

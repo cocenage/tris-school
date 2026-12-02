@@ -15,7 +15,8 @@ async function scenario() {
     const location = {origin:'http://127.0.0.1:8765'};
     const window = {Capacitor:{getPlatform:()=> 'android',Plugins:{TrisWidgets:{
         publish:async args=>calls.push(['publish',JSON.parse(args.snapshot)]),
-        clear:async()=>calls.push(['clear'])
+        clear:async()=>calls.push(['clear']),
+        consumeDestination:async()=>({})
     }}},addEventListener:()=>{}};
     const fetch=async()=>{hits++; if(hits===2) await new Promise(resolve=>{release=resolve}); return {ok:true,json:async()=>payload}};
     vm.runInNewContext(source,{window,document,location,fetch,URL,URLSearchParams,Intl,Date,AbortController,
