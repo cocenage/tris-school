@@ -58,6 +58,14 @@ class User extends Authenticatable implements FilamentUser
         'password',
 
         'weekend_days',
+        'quality_visible',
+        'quality_name',
+        'quality_specialization',
+        'quality_duties',
+        'quality_bio',
+        'quality_phone',
+        'quality_telegram',
+        'quality_sort',
     ];
 
     protected $hidden = [
@@ -82,6 +90,8 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'weekend_days' => 'array',
+            'quality_visible' => 'boolean',
+            'quality_sort' => 'integer',
         ];
     }
 
