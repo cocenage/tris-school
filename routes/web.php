@@ -300,6 +300,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/profile/checks', 'profile.page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
     Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
+    Route::livewire('/quality-department', 'profile.page-quality-department')->middleware(SafeguardRolePreviewData::class)->name('page-quality-department');
     Route::livewire('/users', 'profile.page-users')->middleware(SafeguardRolePreviewData::class)->name('page-users');
     Route::livewire('/users/{employee}', 'profile.page-user')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-users.show');
     Route::get('/users/{employee}/dossier/photos/{photo}', \App\Http\Controllers\EmployeeDossierPhotoController::class)
