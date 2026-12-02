@@ -65,6 +65,9 @@ final class SearchRegistry
             if ($user->role === 'admin') {
                 $definitions[] = ['page-shift-plan', 'Планирование смены', 'Дежурства и поручения', 'calendar-days', 'распределение график суперы обязанности завтра'];
             }
+            if ($user->role === 'cleaner' && QualityDepartment::canView($user)) {
+                $definitions[] = ['page-quality-department', 'Отдел качества', 'Команда поддержки', 'users', 'супервайзер контакты помощь обучение'];
+            }
             if ($user->canViewAllStaffActivity()) {
                 $definitions = array_merge($definitions, [
                     ['page-users', 'Пользователи', 'Сотрудники', 'users', 'команда персонал клинеры'],
