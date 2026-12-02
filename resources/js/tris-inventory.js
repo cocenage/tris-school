@@ -79,13 +79,13 @@ export function trisInventory() {
             const duration = next === 'catalog' ? 350 : 450;
             const shared = !reduced && id && ((previous === 'catalog' && next === 'product') || (previous === 'product' && next === 'catalog'));
             if (previous === 'catalog') this.scrollPosition = main?.scrollTop ?? 0;
-            let targetPhoto, oldRect;
+            let targetPhoto, oldRect, outgoingPhoto;
             const photoIn = card => card?.querySelector('[data-inventory-photo]');
             const switchScreen = async () => {
                 if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
                 this.screen = next;
                 await this.$nextTick();
-                if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
+                if (main) main.scrollTo({ top: next === 'catalog' ? this.scrollPosition : 0, behavior:'instant' });
             };
             try {
                 // Capture the outgoing screen before Alpine changes its visibility.
@@ -110,7 +110,10 @@ export function trisInventory() {
                             Object.assign(flight.style,{left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px',aspectRatio:'auto'});
                             const index = [...before.querySelectorAll('[data-inventory-photo]')].indexOf(sourcePhoto);
                             const copyPhoto = old.querySelectorAll('[data-inventory-photo]')[index];
-                            if (copyPhoto) copyPhoto.style.visibility = 'hidden';
+                            if (copyPhoto) {
+                                outgoingPhoto = copyPhoto;
+                                outgoingPhoto.style.visibility = 'hidden';
+                            }
                             activeFlight = flight;
                         }
                         veil.appendChild(old);
@@ -155,6 +158,7 @@ export function trisInventory() {
                     }
                     // Restore the real image and remove its flight in the same frame.
                 } else if (activeVeil) {
+                    if (outgoingPhoto) outgoingPhoto.style.visibility = '';
                     activeFlight?.remove();
                     activeFlight = null;
                     const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration:240,easing,fill:'forwards'});
