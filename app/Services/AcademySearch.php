@@ -53,7 +53,7 @@ final class AcademySearch
         if (mb_strlen($needle) < 2) return null;
         $matches = [];
         foreach ($groups as $key => $group) {
-            if (!in_array($key, ['pages','actions','admin','users','apartments','instructions','knowledge','tasks','inventory'], true)) continue;
+            if (!in_array($key, ['pages','actions','admin','users','quality','apartments','instructions','knowledge','tasks','inventory'], true)) continue;
             foreach ($group['items'] as $item) {
                 $exact = self::normalize($item['title']) === $needle;
                 $alias = $key === 'actions' && !str_contains($needle, ' ')
@@ -85,7 +85,7 @@ final class AcademySearch
                         'title' => $item['title'],
                         'subtitle' => $item['subtitle'],
                         'url' => $url,
-                        'image' => in_array($key, ['users', 'apartments'], true) ? ($item['image'] ?? null) : null,
+                        'image' => in_array($key, ['users', 'quality', 'apartments'], true) ? ($item['image'] ?? null) : null,
                         'kind' => $key,
                         'full_navigation' => (bool) ($item['full_navigation'] ?? isset($item['anchor'])),
                         'opened_at' => is_numeric($entry['opened_at'] ?? null) ? (int) $entry['opened_at'] : 0,
@@ -154,6 +154,9 @@ final class AcademySearch
         if (!$this->preview() && $user->canViewAllStaffActivity()) {
             array_unshift($rows, $this->item('Пользователи', 'Сотрудники', 'page-users', [], 'users'));
         }
+        if ($user->role === 'cleaner' && QualityDepartment::canView($user)) {
+            array_unshift($rows, $this->item('Отдел качества', 'Команда поддержки', 'page-quality-department', [], 'users'));
+        }
         if (!$this->preview() && $user->can('view-academy-analytics')) {
             $rows[] = $this->item('Аналитика', 'Рабочая статистика', 'page-analytics', [], 'chart-bar');
         }
@@ -180,13 +183,17 @@ final class AcademySearch
         abort_unless($user->isApproved(), 403);
 
         $cards = collect($this->directories($user))
-            ->whereIn('title', ['Пользователи', 'Квартиры'])->values();
+            ->whereIn('title', ['Пользователи', 'Квартиры', 'Отдел качества'])->values();
 
         if ($this->preview()) {
             return $cards->map(fn ($item) => $item + ['count' => null, 'photos' => []])->all();
         }
 
         return $cards->map(function ($item) use ($user) {
+            if ($item['title'] === 'Отдел качества') {
+                $members = app(QualityDepartment::class)->members($user);
+                return $item + ['count' => $members->count(), 'photos' => $members->pluck('avatar')->filter()->take(3)->values()->all()];
+            }
             if ($item['title'] === 'Пользователи') {
                 $query = $this->visibleEmployees($user);
                 $photos = (clone $query)
@@ -296,6 +303,18 @@ final class AcademySearch
                 'file_type' => Str::upper(pathinfo((string) $a->original_name, PATHINFO_EXTENSION)) ?: match(true) { str_starts_with((string) $a->mime_type, 'image/') => 'Фото', str_starts_with((string) $a->mime_type, 'video/') => 'Видео', default => 'Файл' },
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
+            if ($user->role === 'cleaner' && QualityDepartment::canView($user)) {
+                $members = app(QualityDepartment::class)->members($user)->filter(fn ($member) =>
+                    $matches($member['name'], 'Супервайзер', $member['specialization'], implode(' ', $member['duties']), $member['bio']));
+                $add('quality', 'Отдел качества', $members->map(fn ($member) => $this->item(
+                    $member['name'], implode(' · ', array_filter(['Супервайзер', $member['specialization']])), 'page-quality-department',
+                    ['member' => $member['id']], 'user-circle', [
+                        'image' => $member['avatar'],
+                        'description' => implode(' · ', $member['duties']),
+                        'keywords' => implode(' ', $member['duties']).' '.$member['specialization'],
+                    ]
+                )));
+            }
             if ($user->canViewAllStaffActivity()) {
                 $employees = $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'registration_data', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
                     ->filter(fn ($u) => $matches($u->name, StaffDirectory::roleLabel($u->role), StaffDirectory::district($u), StaffDirectory::city($u)));
