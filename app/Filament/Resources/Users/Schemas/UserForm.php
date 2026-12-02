@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Schemas;
 use App\Models\User;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -59,8 +60,46 @@ class UserForm
                     ])
                     ->columns(2),
 
+                Section::make('Отдел качества')
+                    ->description('Рабочий профиль, который видят клинеры. Контакты заполняются отдельно от личной анкеты.')
+                    ->visible(fn (Get $get): bool => $get('role') === 'supervisor' && \Illuminate\Support\Facades\Schema::hasColumn('users', 'quality_visible'))
+                    ->schema([
+                        Toggle::make('quality_visible')->label('Показывать в отделе качества')->default(true),
+                        TextInput::make('quality_sort')->label('Порядок отображения')->integer()->minValue(0)->maxValue(100000)->default(0)->required(),
+                        TextInput::make('quality_name')->label('Отображаемое имя')->maxLength(100)->helperText('Если пусто, используется имя профиля.'),
+                        TextInput::make('quality_specialization')->label('Специализация')->maxLength(160),
+                        Textarea::make('quality_duties')->label('Направления работы')->rows(4)->maxLength(1600)->helperText('Каждое направление с новой строки. До 12 пунктов.')->columnSpanFull(),
+                        Textarea::make('quality_bio')->label('Описание сотрудника')->rows(4)->maxLength(1600)->columnSpanFull(),
+                        TextInput::make('quality_phone')->label('Рабочий телефон')->tel()->maxLength(40)->regex('/^\+?[0-9\s().-]{6,40}$/D'),
+                        TextInput::make('quality_telegram')->label('Рабочий Telegram')->maxLength(64)->regex('/^@?[a-zA-Z][a-zA-Z0-9_]{4,31}$/D'),
+                    ])
+                    ->columns(2),
+
                 Section::make('Личная информация')
                     ->schema([
+                        Placeholder::make('current_profile_avatar')
+                            ->label('Текущий аватар')
+                            ->visible(fn (?User $record): bool => $record !== null)
+                            ->content(fn (?User $record) => $record?->avatar_url
+                                ? new HtmlString('<img src="'.e($record->avatar_url).'" alt="Аватар" class="h-20 w-20 rounded-full object-cover" />')
+                                : 'Фото не установлено'),
+                        FileUpload::make('profile_avatar_path')
+                            ->label('Фото профиля')
+                            ->visible(fn (?User $record): bool => $record !== null && auth()->user()?->isAdmin() === true && \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path'))
+                            ->disk('public')
+                            ->directory(fn (?User $record): string => 'profile-avatars/'.$record?->id)
+                            ->visibility('public')
+                            ->image()
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->maxSize(5120)
+                            ->preventFilePathTampering()
+                            ->getUploadedFileNameForStorageUsing(fn (\Livewire\Features\SupportFileUploads\TemporaryUploadedFile $file): string => (string) \Illuminate\Support\Str::uuid().'.'.match ($file->getMimeType()) {
+                                'image/png' => 'png',
+                                'image/webp' => 'webp',
+                                default => 'jpg',
+                            })
+                            ->helperText('Используется во всех профилях, в том числе в отделе качества. Если убрать фото, будет использован аватар Telegram.'),
+
                         Placeholder::make('tris_id_display')
                             ->label('TRIS ID')
                             ->content(fn (?User $record): string => $record?->tris_id ?? 'Присваивается автоматически'),
@@ -144,21 +183,6 @@ CheckboxList::make('weekend_days')
     ->helperText('Меняйте график на вкладке «История графика» — изменения сохраняются с датой вступления в силу.'),
 
         ])
-                    ->columns(2),
-
-                Section::make('Отдел качества')
-                    ->description('Рабочий профиль, который видят клинеры. Контакты заполняются отдельно от личной анкеты.')
-                    ->visible(fn (Get $get): bool => $get('role') === 'supervisor' && \Illuminate\Support\Facades\Schema::hasColumn('users', 'quality_visible'))
-                    ->schema([
-                        Toggle::make('quality_visible')->label('Показывать в отделе качества')->default(true),
-                        TextInput::make('quality_sort')->label('Порядок отображения')->integer()->minValue(0)->maxValue(100000)->default(0)->required(),
-                        TextInput::make('quality_name')->label('Отображаемое имя')->maxLength(100)->helperText('Если пусто, используется имя профиля.'),
-                        TextInput::make('quality_specialization')->label('Специализация')->maxLength(160),
-                        Textarea::make('quality_duties')->label('Направления работы')->rows(4)->maxLength(1600)->helperText('Каждое направление с новой строки. До 12 пунктов.')->columnSpanFull(),
-                        Textarea::make('quality_bio')->label('Описание сотрудника')->rows(4)->maxLength(1600)->columnSpanFull(),
-                        TextInput::make('quality_phone')->label('Рабочий телефон')->tel()->maxLength(40)->regex('/^\+?[0-9\s().-]{6,40}$/D'),
-                        TextInput::make('quality_telegram')->label('Рабочий Telegram')->maxLength(64)->regex('/^@?[a-zA-Z][a-zA-Z0-9_]{4,31}$/D'),
-                    ])
                     ->columns(2),
 
                 Section::make('Telegram')
