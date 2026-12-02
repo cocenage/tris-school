@@ -97,6 +97,12 @@ class EditUser extends EditRecord
                 );
             }
 
+            if (array_key_exists('profile_avatar_path', $data)) {
+                abort_unless(auth()->user()?->isAdmin(), 403);
+                $record->forceFill(['profile_avatar_path' => $data['profile_avatar_path'] ?: null]);
+                unset($data['profile_avatar_path']);
+            }
+
             return parent::handleRecordUpdate($record, $data);
         });
     }
