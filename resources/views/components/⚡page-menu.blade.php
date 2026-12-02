@@ -19,7 +19,7 @@ new class extends Component {
     public function runSearch(string $query, string $group = ''): array
     {
         $this->search = trim(Str::limit($query, 200, ''));
-        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','instructions','wiki','requests','controls','attachments','tasks','knowledge','inventory'], true) ? $group : '';
+        $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','quality','instructions','wiki','requests','controls','attachments','tasks','knowledge','inventory'], true) ? $group : '';
         unset($this->searchResponse);
         return ['ok' => !$this->searchResponse['failed']];
     }
@@ -56,7 +56,7 @@ new class extends Component {
 
 <section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search
     x-data="academySearch({
-        words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : [], ['Найти нужный файл', 'Поиск по Академии'])),
+        words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : ['Найти супервайзера'], ['Найти нужный файл', 'Поиск по Академии'])),
         historyKey: @js('tris-global-search-v2-' . auth()->id() . '-' . auth()->user()->role),
         allowHistory: @js(app(RolePreviewContext::class)->displayRole() === null)
     })"
@@ -116,7 +116,7 @@ new class extends Component {
                     <div x-show="recent.length && !recentPending" class="overflow-hidden rounded-[24px] bg-white divide-y divide-[#F2F2F2]">
                         <template x-for="item in recent" :key="item.url">
                             <button type="button" x-on:pointerdown.prevent x-on:click="openRecent(item)" class="tris-mobile-press flex min-h-[80px] w-full items-center gap-4 px-4 py-4 text-left">
-                                <template x-if="item.image"><img :src="item.image" alt="" :class="item.kind === 'users' ? 'size-9 rounded-full object-cover' : 'size-9 rounded-[9px] object-cover'" class="shrink-0" x-on:error="$el.style.display='none'"></template>
+                                <template x-if="item.image"><img :src="item.image" alt="" :class="['users','quality'].includes(item.kind) ? 'size-9 rounded-full object-cover' : 'size-9 rounded-[9px] object-cover'" class="shrink-0" x-on:error="$el.style.display='none'"></template>
                                 <template x-if="!item.image"><x-heroicon-o-clock class="size-6 shrink-0 text-[#555555]"/></template>
                                 <div class="min-w-0 flex-1">
                                     <p class="break-words text-[16px] font-semibold leading-[22px]" x-text="item.title"></p>
@@ -144,9 +144,9 @@ new class extends Component {
             @endif
             @foreach($this->directoryCards as $item)
                 @php
-                    $isPeople = $item['title'] === 'Пользователи';
+                    $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
                     $count = $item['count'];
-                    $noun = $isPeople ? ['сотрудник', 'сотрудника', 'сотрудников'] : ['объект', 'объекта', 'объектов'];
+                    $noun = $item['title'] === 'Отдел качества' ? ['супервайзер', 'супервайзера', 'супервайзеров'] : ($isPeople ? ['сотрудник', 'сотрудника', 'сотрудников'] : ['объект', 'объекта', 'объектов']);
                     $form = $count === null ? 2 : (in_array($count % 100, [11,12,13,14], true) ? 2 : match ($count % 10) { 1 => 0, 2,3,4 => 1, default => 2 });
                     $subtitle = $count === null ? ($isPeople ? 'Сотрудники Академии' : 'Доступные объекты') : $count.' '.$noun[$form];
                 @endphp
