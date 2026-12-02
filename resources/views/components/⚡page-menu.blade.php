@@ -133,6 +133,15 @@ new class extends Component {
         </div>
 
         <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
+            @if(auth()->user()->role === 'admin' && !app(RolePreviewContext::class)->isActive())
+                <a href="{{ route('page-shift-plan') }}" wire:navigate class="tris-mobile-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4">
+                    <div class="min-w-0 flex-1">
+                        <span class="block text-[16px] font-semibold">Планирование смены</span>
+                        <span class="mt-1 block text-[14px] text-[#777777]">Дежурства и поручения</span>
+                    </div>
+                    <div class="grid size-12 shrink-0 place-items-center text-[#555555]"><x-mobile.request-icon type="schedule"/></div>
+                </a>
+            @endif
             @foreach($this->directoryCards as $item)
                 @php
                     $isPeople = $item['title'] === 'Пользователи';
