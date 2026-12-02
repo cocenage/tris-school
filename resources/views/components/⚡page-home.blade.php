@@ -18,7 +18,7 @@ new class extends Component {
 };
 ?>
 @php
-    $mobileFocus = app()->environment('mobiledev') && auth()->user()?->isApproved();
+    $mobileFocus = (app()->environment('mobiledev') || \App\Services\MobilePreview::active(request())) && auth()->user()?->isApproved();
     $preview = app(\App\Services\RolePreviewContext::class)->isActive();
 @endphp
 <x-slot:header>

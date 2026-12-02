@@ -20,7 +20,7 @@ final class PulseController extends Controller
 
         $now = CarbonImmutable::now('Europe/Rome');
         $snapshot = $pulse->snapshot($request->user(), $now);
-        if ($request->boolean('focus') && app()->environment('mobiledev')) {
+        if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
             $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
@@ -42,7 +42,7 @@ final class PulseController extends Controller
     }
     public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
-        abort_unless(app()->environment('mobiledev') && $request->user()?->isApproved(), 403);
+        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
         $preview->assertWritable();
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
         $data = $request->validate(['done' => ['required', 'boolean']]);

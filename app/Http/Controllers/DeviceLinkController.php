@@ -109,8 +109,15 @@ class DeviceLinkController extends Controller
         }
 
         $request->session()->forget(self::SESSION_KEY);
-        Auth::login($user, true);
+        $pilot = $request->session()->pull('tris_mobile_preview_pending', false);
+        if ($pilot) {
+            abort_unless(\App\Services\MobilePreview::allowed($user), 403);
+        }
+        Auth::login($user, ! $pilot);
         $request->session()->regenerate();
+        if ($pilot) {
+            $request->session()->put(\App\Services\MobilePreview::SESSION_KEY, $user->getKey());
+        }
 
         return redirect()->route('page-home');
     }

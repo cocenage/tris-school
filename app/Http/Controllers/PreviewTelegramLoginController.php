@@ -92,6 +92,7 @@ final class PreviewTelegramLoginController extends Controller
         abort_unless(MobilePreview::allowed($user), 403);
         Auth::login($user, false);
         $request->session()->regenerate();
+        $request->session()->forget('tris_mobile_preview_pending');
         $request->session()->put(MobilePreview::SESSION_KEY, $user->getKey());
 
         return response()->json(['ok' => true, 'redirect' => route('page-home', [], false)])
