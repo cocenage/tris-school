@@ -278,3 +278,12 @@
 
 /* Keep the search scroller full bleed, with the original content gutters. */
 .tris-app-shell .tris-global-search-scroll { margin-inline:-20px; padding-inline:20px; }
+
+/* Shift planner: second-level navigation shares the primary dock track. */
+.tris-app-shell .tris-shift-actions {
+    left:var(--tris-nav-track-center,50%);
+    width:min(calc(100% - 8px),var(--tris-nav-track-width,100%),760px);
+}
+.tris-app-shell .tris-shift-actions .tris-page-actions-inner { padding-inline:0;min-width:0; }
+.tris-app-shell .tris-shift-actions .tris-page-actions-content { min-width:0;flex:1;justify-content:flex-end; }
+.tris-app-shell .tris-shift-actions .tris-action-primary { min-width:0;max-width:100%;padding-inline:12px;white-space:normal;text-align:center; }

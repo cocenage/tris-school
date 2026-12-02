@@ -23,6 +23,12 @@ new class extends Component {
     public array $calendarStatuses = [];
     public array $tasks = [];
 
+    #[Locked]
+    public bool $editing = false;
+
+    #[Locked]
+    public ?string $revision = null;
+
     public function boot(): void
     {
         abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'admin', 403);
@@ -60,6 +66,8 @@ new class extends Component {
         $this->resetValidation();
         unset($this->published, $this->people);
         $this->tasks = [];
+        $this->editing = false;
+        $this->revision = null;
         if ($this->published) {
             $this->assignments = $this->published->assignments;
             $this->tasks = $this->published->tasks;
@@ -81,9 +89,37 @@ new class extends Component {
         })->all();
     }
 
+    public function editPlan(): void
+    {
+        abort_unless($this->published !== null, 404);
+        $plan = $this->published;
+        $this->resetValidation();
+        $this->revision = ShiftPlanService::revision($plan);
+        $this->calendarStatuses = app(ShiftPlanService::class)->calendarStatuses($this->people, $this->date);
+        $previous = collect($plan->assignments)->keyBy('user_id');
+        $this->assignments = $this->people->map(function (User $person) use ($previous): array {
+            $row = $previous->get($person->id, []);
+            $working = ($this->calendarStatuses[$person->id] ?? 'unknown') === 'work';
+
+            return [
+                'user_id' => $person->id, 'name' => $person->name,
+                'activities' => $working ? ShiftPlanService::activitiesFor($row) : [],
+                'districts' => $working ? ($row['districts'] ?? []) : [],
+                'note' => $working ? ($row['note'] ?? '') : '',
+            ];
+        })->all();
+        $this->tasks = array_values($plan->tasks);
+        $this->editing = true;
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->loadDay();
+    }
+
     public function toggleActivity(int $index, string $activity): void
     {
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         abort_unless(isset($this->assignments[$index], ShiftPlanService::ACTIVITIES[$activity]), 422);
         abort_unless(($this->calendarStatuses[$this->assignments[$index]['user_id']] ?? 'unknown') === 'work', 403);
         $current = $this->assignments[$index]['activities'];
@@ -94,7 +130,7 @@ new class extends Component {
 
     public function toggleDistrict(int $index, string $district): void
     {
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         abort_unless(isset($this->assignments[$index], ScheduledControlTypes::DISTRICTS[$district]), 422);
         abort_unless(($this->calendarStatuses[$this->assignments[$index]['user_id']] ?? 'unknown') === 'work', 403);
         $current = $this->assignments[$index]['districts'];
@@ -105,7 +141,7 @@ new class extends Component {
 
     public function toggleAllDistricts(int $index): void
     {
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         abort_unless(isset($this->assignments[$index]), 422);
         abort_unless(($this->calendarStatuses[$this->assignments[$index]['user_id']] ?? 'unknown') === 'work', 403);
         $all = array_keys(ScheduledControlTypes::DISTRICTS);
@@ -114,7 +150,7 @@ new class extends Component {
 
     public function addTask(): ?int
     {
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         if (count($this->tasks) < 40) {
             $this->tasks[] = ['title' => '', 'time' => '', 'assignees' => []];
 
@@ -126,7 +162,7 @@ new class extends Component {
 
     public function removeTask(int $index): void
     {
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         if (isset($this->tasks[$index])) {
             array_splice($this->tasks, $index, 1);
         }
@@ -135,9 +171,9 @@ new class extends Component {
     public function publish(ShiftPlanService $service): void
     {
         abort_unless($this->ready, 503);
-        abort_if($this->published !== null, 409);
+        abort_if($this->published !== null && ! $this->editing, 409);
         try {
-            $service->publish(auth()->user(), $this->date, $this->assignments, $this->tasks);
+            $service->publish(auth()->user(), $this->date, $this->assignments, $this->tasks, $this->revision);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             if (ShiftPlan::query()->whereDate('date', $this->date)->exists()) {
                 throw ValidationException::withMessages(['date' => 'План уже опубликован другим администратором. Обновите страницу.']);
@@ -166,15 +202,68 @@ new class extends Component {
 
         @if(!$this->ready)
             <p class="rounded-[24px] bg-white p-4 text-[14px] text-[#777777]">Планирование смены пока недоступно.</p>
-            <x-mobile.page-action-bar :back="route('page-home')" />
-        @elseif($this->published)
-            <section class="space-y-4 rounded-[24px] bg-white p-4">
-                <div class="flex items-center gap-2 text-[#417850]"><x-mobile.dock-icon name="approved"/><span class="text-[15px] font-medium">План опубликован</span></div>
-                <div class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $this->published->telegram_text }}</div>
-                <p class="text-[13px] leading-5 text-[#777777]">Поручения уже доступны в Академии. Текст можно отправить в Telegram.</p>
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
+        @elseif($this->published && !$editing)
+            @php
+                $plan = $this->published;
+                $names = collect($plan->assignments)->pluck('name', 'user_id');
+                $publishedPeople = $this->people->keyBy('id');
+            @endphp
+            <section class="space-y-3">
+                <div class="flex items-center justify-between gap-2 px-1">
+                    <h2 class="text-[14px] font-medium text-[#777777]">Состав смены</h2>
+                    <span class="flex items-center gap-1 text-[12px] text-[#417850]"><x-heroicon-o-check-circle class="size-4"/>Опубликовано</span>
+                </div>
+                <div class="overflow-hidden rounded-[24px] bg-white">
+                    <table class="w-full table-fixed border-collapse text-left">
+                        <thead class="border-b border-[#EAEAEA] text-[12px] font-medium text-[#777777]">
+                            <tr><th scope="col" class="w-[43%] px-4 py-3 font-medium">Сотрудник</th><th scope="col" class="py-3 pr-4 font-medium">Обязанности</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#EAEAEA]">
+                            @foreach($plan->assignments as $row)
+                                @php
+                                    $person = $publishedPeople->get($row['user_id']);
+                                    $status = $row['calendar_status'] ?? (($row['duty'] ?? '') === 'off' ? 'off' : 'work');
+                                    $zones = array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []);
+                                @endphp
+                                <tr>
+                                    <td class="px-4 py-3 align-top">
+                                        <div class="flex items-center gap-2">
+                                            @if($person)<x-mobile.user-avatar :employee="$person" :status="$status" class="!size-8" />@endif
+                                            <span class="min-w-0 break-words text-[14px] font-medium leading-5">{{ $row['name'] }}</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-3 pr-4 align-top">
+                                        <p @class(['break-words text-[14px] leading-5', 'text-[#777777]' => $status !== 'work', 'font-medium' => $status === 'work'])>{{ ShiftPlanService::assignmentTitle($row) }}</p>
+                                        @if($zones)<p class="mt-1 break-words text-[13px] leading-5 text-[#777777]">{{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' + ', $zones) }}</p>@endif
+                                        @if(filled($row['note'] ?? null))<p class="mt-1 break-words whitespace-pre-wrap text-[13px] leading-5 text-[#777777]">{{ $row['note'] }}</p>@endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </section>
-            <x-mobile.page-action-bar :back="route('page-home')">
-                <button type="button" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js($this->published->telegram_text)); copied=true } catch { copied=false }" class="tris-action-primary" x-text="copied?'Скопировано':'Скопировать для Telegram'"></button>
+            @if(count($plan->tasks))
+                <section class="space-y-3">
+                    <h2 class="px-1 text-[14px] font-medium text-[#777777]">Поручения</h2>
+                    <div class="divide-y divide-[#EAEAEA] rounded-[24px] bg-white px-4">
+                        @foreach(collect($plan->tasks)->sortBy(fn ($task) => $task['time'] ?: '99:99') as $task)
+                            <div class="flex items-start gap-3 py-4">
+                                <x-mobile.dock-icon name="clipboard"/>
+                                <div class="min-w-0 flex-1">
+                                    <p class="break-words text-[15px] font-medium leading-5">{{ $task['title'] }}</p>
+                                    <p class="mt-1 break-words text-[13px] leading-5 text-[#777777]">{{ collect($task['assignees'])->map(fn ($id) => $names->get($id))->filter()->implode(', ') }}</p>
+                                </div>
+                                @if(filled($task['time']))<span class="shrink-0 text-[13px] tabular-nums text-[#777777]">{{ $task['time'] }}</span>@endif
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+            <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js($plan->telegram_text)); copied=true } catch { copied=false }" class="tris-action-primary tris-mobile-press w-full"><x-heroicon-o-document-duplicate class="size-5"/><span x-text="copied?'Скопировано':'Копировать для Telegram'"></span></button>
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <button type="button" wire:click="editPlan" class="tris-action-primary"><x-heroicon-o-pencil-square class="size-5"/>Изменить план</button>
             </x-mobile.page-action-bar>
         @else
             @php
@@ -252,7 +341,7 @@ new class extends Component {
                         </label>
                     </div>
                     <x-slot:footer>
-                        <button type="button" data-sheet-close class="tris-mobile-press h-11 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
+                        <button type="button" data-sheet-close class="tris-action-primary tris-mobile-press h-11 w-full">Готово</button>
                     </x-slot:footer>
                 </x-mobile.bottom-sheet>
             @endforeach
@@ -298,14 +387,17 @@ new class extends Component {
                         <button type="button" x-on:click="$el.closest('dialog').close(); $wire.removeTask({{ $index }})" class="text-[14px] text-[#A83C3C]">Удалить поручение</button>
                     </div>
                     <x-slot:footer>
-                        <button type="button" data-sheet-close class="tris-mobile-press h-11 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
+                        <button type="button" data-sheet-close class="tris-action-primary tris-mobile-press h-11 w-full">Готово</button>
                     </x-slot:footer>
                 </x-mobile.bottom-sheet>
             @endforeach
 
-            <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
-                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="publish" wire:confirm="Опубликовать план на завтра? После публикации изменить его пока нельзя.">
-                    <span wire:loading.remove wire:target="publish">Опубликовать план</span>
+            @if($editing)
+                <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="tris-mobile-press w-full py-3 text-center text-[14px] text-[#777777]">Отменить изменения</button>
+            @endif
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения плана?' : 'Опубликовать план на завтра?' }}">
+                    <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать план' }}</span>
                     <span wire:loading wire:target="publish">Сохраняем…</span>
                 </button>
             </x-mobile.page-action-bar>
