@@ -185,6 +185,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
     Route::livewire('/home', 'page-home')->name('page-home');
     Route::livewire('/menu', 'page-menu')->name('page-menu');
+    Route::livewire('/shift-plan', 'tasks.page-shift-plan')->name('page-shift-plan');
 
     Route::livewire('/analytics', 'page-analytics')
         ->can('view-academy-analytics')
