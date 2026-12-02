@@ -138,6 +138,9 @@ it('renders per-photo comments in control summaries, completed results and the F
     $result = file_get_contents(base_path('resources/views/components/profile/⚡page-check-result.blade.php'));
     $infolist = file_get_contents(base_path('app/Filament/Resources/ControlResponses/Schemas/ControlResponseInfolist.php'));
 
+    $media = file_get_contents(base_path('resources/views/components/controls/detail-media.blade.php'));
+    $viewer = file_get_contents(base_path('resources/views/components/mobile/media-viewer.blade.php'));
+
     expect($classic)
         ->toContain("\$photo['comment'] ?? null")
         ->toContain('saveMediaComment(')
@@ -147,10 +150,15 @@ it('renders per-photo comments in control summaries, completed results and the F
         ->toContain('saveMediaComment(')
         ->toContain('min-[390px]:grid-cols-3')
         ->and($result)
+        ->toContain('x-controls.detail-media')
+        ->toContain('x-mobile.media-viewer')
+        ->and($media)
         ->toContain("\$file['comment'] ?? ''")
-        ->toContain('$fileComment')
-        ->toContain('role="dialog"')
-        ->toContain('aria-modal="true"')
+        ->toContain('data-caption="{{ $comment }}"')
+        ->toContain('figcaption')
+        ->and($viewer)
+        ->toContain('<dialog x-ref="viewer"')
+        ->toContain('aria-label="{{ $label }}"')
         ->toContain('max-w-full')
         ->and($infolist)
         ->toContain('e($comment)')

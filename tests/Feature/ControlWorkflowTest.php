@@ -2128,10 +2128,12 @@ it('lists critical findings first and connects evidence to the exact question', 
     ]);
 
     Livewire::actingAs($cleaner)->test('profile.page-check-result', ['controlResponse' => $record])
-        ->assertSeeInOrder(['Замечания', 'Критическое замечание', 'Замечание во входной зоне', 'Комнаты'])
-        ->assertSeeHtml('data-finding-media="1-0"')
+        ->assertSeeInOrder(['Критическое замечание', 'Замечание во входной зоне'])
+        ->assertSeeHtml('data-control-highlight="1-0"')
         ->assertSeeHtml('data-media-group="1-0"')
-        ->assertDontSeeHtml('data-finding-media="0-0"');
+        ->assertSeeHtml('data-control-highlight="0-0"')
+        ->assertDontSee('Все ответы')
+        ->assertDontSeeHtml('data-finding-media=');
 });
 
 it('persists distinct Classic media comments across draft restore and final submission, then reopens the stored JSON result', function () {
@@ -2201,7 +2203,7 @@ it('persists distinct Classic media comments across draft restore and final subm
         ->assertDontSee('<video src=', false)
         ->assertSee('Замечание из уже сохранённого JSON')
         ->assertSee('Скол на поверхности')
-        ->assertSeeInOrder(['Резюме', 'Общее замечание к контролю']);
+        ->assertSee('Общее замечание к контролю');
 
     $unauthorized = User::create(['name' => 'Unauthorized', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $this->actingAs($unauthorized)->get($resultUrl)->assertOk();
@@ -2408,7 +2410,8 @@ it('submits a negative Focus answer without corrective UI while preserving exist
     $response = ControlResponse::query()->sole();
     expect($response->comment)->toBe("Проверьте ключи после уборки.\nОстальное в порядке.");
     Livewire::actingAs($cleaner)->test('profile.page-check-result', ['controlResponse' => $response])
-        ->assertSeeInOrder(['Резюме', 'Проверьте ключи после уборки.', 'Остальное в порядке.', 'Замечания']);
+        ->assertSeeInOrder(['Проверьте ключи после уборки.', 'Остальное в порядке.'])
+        ->assertDontSee('Все ответы');
 });
 
 it('keeps previously saved corrective data when Focus hides that UI', function () {

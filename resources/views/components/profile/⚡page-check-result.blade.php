@@ -134,11 +134,9 @@ new class extends Component {
     };
     $errors = $this->errors();
     $mediaItems = $record->mediaItems();
-    $mediaByQuestion = collect($mediaItems)->keyBy(fn (array $item) => $item['room_index'].'-'.$item['question_index']);
-    $errorsByQuestion = collect($errors)->keyBy(fn (array $error) => $error['room_index'].'-'.$error['question_index']);
-    $errorsByRoom = collect($errors)->groupBy('room_index');
     $schema = is_array($record->schema_snapshot) ? $record->schema_snapshot : [];
     $responses = is_array($record->responses) ? $record->responses : [];
+    $highlights = \App\Services\Controls\ControlResultHighlights::rooms($schema, $responses, $errors, $mediaItems);
     $errorCount = max(count($errors), (int) $record->errors_count);
     $resultText = $record->result_zone === 'green' ? 'Ошибок нет' : 'Нет детализации результата';
     // Russian plurals also apply to numbers above 20.
@@ -180,48 +178,63 @@ new class extends Component {
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
         </section>
 
-        @if($errors !== [])
-            <section aria-label="Ошибки">
-                <div class="space-y-5">
-                    @foreach($errorsByRoom as $roomErrors)
-                        <section class="space-y-3 border-b border-black/10 pb-5 last:border-0 last:pb-0">
-                            <h3 class="text-[14px] font-medium text-[#777777]">{{ $roomErrors->first()['room_title'] ?? 'Комната' }}</h3>
-                            @foreach($roomErrors as $error)
-                                @php
-                                    $key = $error['room_index'].'-'.$error['question_index'];
-                                    $item = $mediaByQuestion->get($key);
-                                    $corrective = is_array($error['corrective'] ?? null) ? $error['corrective'] : [];
-                                @endphp
-                                <div class="space-y-2.5 {{ $loop->first ? '' : 'pt-3' }}">
-                                    <div>
-                                        <p class="break-words text-[15px] font-semibold leading-5">{{ $error['question'] ?? 'Вопрос' }}</p>
-                                        @if(filled($error['selected_label'] ?? null) && $error['selected_label'] !== '—')
-                                            <p class="mt-1 break-words text-[14px] leading-5 {{ $resultColor }}">{{ $error['selected_label'] }}</p>
-                                        @endif
-                                        @if(!empty($error['is_critical']))
-                                            <p class="mt-1 text-[12px] font-medium {{ $manager ? 'text-[#C53B32]' : 'text-[#9C5B12]' }}">Критическая ошибка</p>
-                                        @endif
-                                    </div>
-                                    @if($item)
-                                        <x-controls.detail-media :item="$item" />
+        @if($manager)
+            <div class="space-y-1 text-[13px] leading-5 text-[#777777]">
+                <p>{{ $this->zoneLabel() }} · Штрафные баллы: {{ (int) $record->penalty_points }}</p>
+                @if(filled($record->result_zone_reason))<p class="break-words">{{ $record->result_zone_reason }}</p>@endif
+            </div>
+        @endif
+
+        @if($highlights->isNotEmpty())
+            <section aria-label="Замечания и материалы" class="space-y-5">
+                @foreach($highlights as $roomEntries)
+                    <section class="space-y-4 border-b border-black/10 pb-5 last:border-0 last:pb-0">
+                        <h3 class="text-[14px] font-medium text-[#777777]">{{ $roomEntries->first()['room_title'] }}</h3>
+                        @foreach($roomEntries as $entry)
+                            @php
+                                $finding = $entry['finding'];
+                                $corrective = $entry['corrective'];
+                            @endphp
+                            <div class="space-y-2.5" data-control-highlight="{{ $entry['key'] }}">
+                                <div>
+                                    <p class="break-words text-[15px] font-semibold leading-5">{{ $entry['question'] }}</p>
+                                    @if($entry['answer'] !== '—')
+                                        <p class="mt-1 whitespace-pre-wrap break-words text-[14px] leading-5 {{ $finding ? $resultColor : 'text-[#777777]' }}">{{ $entry['answer'] }}</p>
                                     @endif
-                                    @if(filled($corrective['action'] ?? null))
-                                        <p class="whitespace-pre-wrap break-words text-[14px] leading-5 text-[#555555]">{{ $corrective['action'] }}</p>
+                                    @if($entry['custom'] !== '')
+                                        <p class="mt-1 whitespace-pre-wrap break-words text-[14px] leading-5 text-[#444444]">{{ $entry['custom'] }}</p>
                                     @endif
-                                    @if(($corrective['repeats'] ?? null) === true || ($corrective['recheck'] ?? null) === true)
-                                        <p class="text-[13px] leading-5 text-[#777777]">
-                                            @if($corrective['repeats'] ?? false)Повторная ошибка.@endif
-                                            @if($corrective['recheck'] ?? false) Нужен повторный контроль.@endif
-                                        </p>
+                                    @if(!empty($finding['is_critical']))
+                                        <p class="mt-1 text-[12px] font-medium {{ $manager ? 'text-[#C53B32]' : 'text-[#9C5B12]' }}">Критическая ошибка</p>
+                                    @endif
+                                    @if($manager && $finding)
+                                        <p class="mt-1 text-[12px] text-[#777777]">Штраф: {{ (int) ($finding['penalty_points'] ?? 0) }}</p>
                                     @endif
                                 </div>
-                            @endforeach
-                        </section>
-                    @endforeach
-                </div>
+                                @if($entry['media'])
+                                    <x-controls.detail-media :item="$entry['media']" />
+                                @endif
+                                @if($entry['action'] !== '')
+                                    <div class="space-y-1">
+                                        <p class="text-[12px] text-[#777777]">Корректирующие действия</p>
+                                        <p class="whitespace-pre-wrap break-words text-[14px] leading-5 text-[#555555]">{{ $entry['action'] }}</p>
+                                    </div>
+                                @endif
+                                @if(!empty($corrective['repeats']) || !empty($corrective['recheck']))
+                                    <p class="text-[13px] leading-5 text-[#777777]">
+                                        @if(!empty($corrective['repeats']))Повторная ошибка.@endif
+                                        @if(!empty($corrective['recheck'])) Повторный контроль необходим.@endif
+                                    </p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </section>
+                @endforeach
             </section>
-        @elseif($errorCount > 0)
-            <p class="text-[14px] text-[#777777]">Подробности ошибок в этой записи не сохранились.</p>
+        @endif
+
+        @if($errorCount > count($errors))
+            <p class="text-[14px] text-[#777777]">Часть подробностей ошибок в этой записи не сохранилась.</p>
         @endif
 
         @if($hasV2Evidence && $evidenceProgress['state'] !== 'complete')
@@ -232,60 +245,9 @@ new class extends Component {
                 </span>
                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
             </a>
+        @elseif($hasV2Evidence)
+            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 border-t border-[#E5E5E5] py-3 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
         @endif
-
-        <details class="group border-t border-black/10">
-            <summary class="tris-mobile-press flex min-h-14 cursor-pointer list-none items-center gap-3 py-3 text-[20px] font-semibold leading-6 tracking-[-0.025em] text-[#2A1F1A] [&::-webkit-details-marker]:hidden">
-                <span class="flex-1">Все ответы</span>
-                <x-heroicon-o-chevron-down class="size-4 shrink-0 text-[#777777] transition-transform group-open:rotate-180" />
-            </summary>
-            @if($manager)
-                <div class="space-y-1 pb-4 text-[13px] leading-5 text-[#777777]">
-                    <p>{{ $this->zoneLabel() }} · Штрафные баллы: {{ (int) $record->penalty_points }}</p>
-                    @if(filled($record->result_zone_reason))<p class="break-words">{{ $record->result_zone_reason }}</p>@endif
-                    @if($record->has_critical_failure)<p class="text-[#C53B32]">Критическая ошибка</p>@endif
-                </div>
-            @endif
-            @forelse($schema as $roomIndex => $room)
-                @continue(!is_array($room))
-                <section class="space-y-4 border-t border-black/10 py-4">
-                    <h3 class="text-[14px] font-medium text-[#777777]">{{ $room['title'] ?? 'Комната' }}</h3>
-                    @foreach((array) ($room['items'] ?? []) as $questionIndex => $question)
-                        @continue(!is_array($question))
-                        @php
-                            $key = $roomIndex.'-'.$questionIndex;
-                            $answer = data_get($responses, "{$roomIndex}.{$questionIndex}", []);
-                            $answer = is_array($answer) ? $answer : [];
-                            $answerLabel = ControlResponse::resolveAnswerText($question, trim((string) ($answer['selected'] ?? '')), trim((string) ($answer['custom'] ?? '')));
-                            $finding = $errorsByQuestion->get($key);
-                            $item = $mediaByQuestion->get($key);
-                            $corrective = is_array($answer['corrective'] ?? null) ? $answer['corrective'] : [];
-                        @endphp
-                        <div class="space-y-1.5">
-                            <div class="flex items-start gap-2">
-                                <p class="min-w-0 flex-1 break-words text-[15px] font-semibold leading-5">{{ $question['question'] ?? 'Вопрос' }}</p>
-                                @if($finding)<x-heroicon-o-exclamation-circle class="size-4 shrink-0 text-[#B76A16]" />@endif
-                            </div>
-                            <p class="break-words text-[14px] leading-5 {{ $finding ? $resultColor : 'text-[#777777]' }}">{{ $answerLabel }}</p>
-                            @if($manager && $finding)<p class="text-xs text-[#777777]">Штраф: {{ (int) ($finding['penalty_points'] ?? 0) }}</p>@endif
-                            @if(filled($corrective['action'] ?? null))<p class="whitespace-pre-wrap break-words text-[13px] text-[#555555]">{{ $corrective['action'] }}</p>@endif
-                            @if(($corrective['repeats'] ?? null) !== null)<p class="text-xs text-[#777777]">Ошибка повторяется: {{ $corrective['repeats'] ? 'да' : 'нет' }}</p>@endif
-                            @if(($corrective['recheck'] ?? null) !== null)<p class="text-xs text-[#777777]">Повторный контроль: {{ $corrective['recheck'] ? 'нужен' : 'не нужен' }}</p>@endif
-                            @if($item && !$finding)
-                                <x-controls.detail-media :item="$item" />
-                            @elseif($item)
-                                <button type="button" data-finding-media="{{ $key }}" x-on:click="openFinding($el)" class="text-[13px] font-medium text-[#555555] underline underline-offset-2">Фото и видео</button>
-                            @endif
-                        </div>
-                    @endforeach
-                </section>
-            @empty
-                <p class="py-3 text-[14px] text-[#777777]">Ответы не сохранились.</p>
-            @endforelse
-            @if($hasV2Evidence && $evidenceProgress['state'] === 'complete')
-                <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 border-t border-[#E5E5E5] py-3 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
-            @endif
-        </details>
 
         @if($linkedCoachings->isNotEmpty() || $canCreateCoaching)
             <x-controls.detail-section title="Коучинг" class="border-t border-black/10 pt-5">
@@ -300,7 +262,7 @@ new class extends Component {
                 @empty
                     <p class="text-[14px] leading-5 text-[#777777]">По этому контролю ещё не проводился.</p>
                 @endforelse
-                @if($canCreateCoaching)
+                @if($canCreateCoaching && !app()->environment('mobiledev'))
                     <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">Провести коучинг</a>
                 @endif
             </x-controls.detail-section>
@@ -311,6 +273,10 @@ new class extends Component {
         @endif
     </div>
     @if(app()->environment('mobiledev'))
-        <x-mobile.page-action-bar :back="$backUrl" />
+        <x-mobile.page-action-bar :back="$backUrl" :class="$canCreateCoaching ? 'tris-request-actions' : ''">
+            @if($canCreateCoaching)
+                <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-action-primary whitespace-nowrap">Провести коучинг</a>
+            @endif
+        </x-mobile.page-action-bar>
     @endif
 </div>
