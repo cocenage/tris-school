@@ -211,16 +211,13 @@
     scroll-behavior: auto;
     scrollbar-width: none;
 }
-/* Fade only a clipped edge, so complete first/last rows stay crisp. */
+/* Keep the same mask throughout scrolling; vary edge opacity continuously.
+ * The fully visible first and last rows are unmasked at their respective limits. */
 .tris-app-shell .tris-global-search-scroll {
-    --tris-search-fade-top: 0px;
-    --tris-search-fade-bottom: 0px;
-}
-.tris-app-shell .tris-global-search-scroll[data-fade-top="true"] { --tris-search-fade-top: 24px; }
-.tris-app-shell .tris-global-search-scroll[data-fade-bottom="true"] { --tris-search-fade-bottom: 24px; }
-.tris-app-shell .tris-global-search-scroll:is([data-fade-top="true"], [data-fade-bottom="true"]) {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--tris-search-fade-top), #000 calc(100% - var(--tris-search-fade-bottom)), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--tris-search-fade-top), #000 calc(100% - var(--tris-search-fade-bottom)), transparent 100%);
+    --tris-search-edge-top: 1;
+    --tris-search-edge-bottom: 1;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
 }
 .tris-app-shell .tris-global-search-scroll > * { flex-shrink: 0; }
 .tris-app-shell:has([data-tris-global-search]) > main {
