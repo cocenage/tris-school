@@ -10,6 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class UnifiedChecksHistory
@@ -19,16 +20,21 @@ class UnifiedChecksHistory
         abort_unless($actor->isApproved() && in_array($actor->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
         $queries = [];
+        $type = $filters['type'] ?? 'all';
         foreach ([
             'control' => ['control_responses', 'cleaner_id', 'supervisor_id', 'comment', 'Контроль', "COALESCE(NULLIF(CAST(r.inspection_date AS TEXT), ''), NULLIF(CAST(r.cleaning_date AS TEXT), ''), NULLIF(CAST(r.sent_at AS TEXT), ''), CAST(r.created_at AS TEXT))"],
             'coaching' => ['coachings', 'user_id', 'supervisor_id', 'reason', 'Коучинг', "COALESCE(NULLIF(CAST(r.inspection_date AS TEXT), ''), CAST(r.created_at AS TEXT))"],
             'anti' => ['antigoccia_reports', 'user_id', 'user_id', 'cleaner_name', 'Антикапля', "COALESCE(NULLIF(CAST(r.cleaning_date AS TEXT), ''), CAST(r.created_at AS TEXT))"],
         ] as $kind => [$table, $subject, $author, $comment, $label, $date]) {
+            if ((in_array($type, ['control', 'coaching', 'anti'], true) && $type !== $kind)
+                || ! Schema::hasTable($table)) {
+                continue;
+            }
             $q = DB::table($table.' as r')
                 ->leftJoin('apartments as a', 'a.id', '=', 'r.apartment_id')
                 ->leftJoin('users as s', 's.id', '=', 'r.'.$subject)
                 ->leftJoin('users as u', 'u.id', '=', 'r.'.$author)
-                ->selectRaw('? as item_type, r.id, '.$date.' as sort_date', [$kind]);
+                ->selectRaw('CAST(? AS TEXT) as item_type, r.id, '.$date.' as sort_date', [$kind]);
             if (! $actor->canViewAllStaffActivity()) {
                 $q->where('r.'.$subject, $actor->id);
             } elseif (ctype_digit((string) ($filters['employeeId'] ?? ''))) {
@@ -48,11 +54,6 @@ class UnifiedChecksHistory
 
             if (($filters['completed'] ?? '') === '1' && $kind !== 'anti') {
                 $q->where('r.status', 'sent');
-            }
-
-            $type = $filters['type'] ?? 'all';
-            if (in_array($type, ['control', 'coaching', 'anti'], true) && $type !== $kind) {
-                $q->whereRaw('1 = 0');
             }
 
             $zone = $filters['zone'] ?? 'all';
@@ -79,6 +80,13 @@ class UnifiedChecksHistory
             }
 
             $queries[] = $q;
+        }
+
+        if ($queries === []) {
+            return new LengthAwarePaginator([], 0, max(1, min($perPage, 100)), $pageNumber ?? LengthAwarePaginator::resolveCurrentPage($pageName), [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'pageName' => $pageName,
+            ]);
         }
 
         $union = array_shift($queries);
@@ -128,6 +136,9 @@ class UnifiedChecksHistory
             ['coachings', 'user_id', 'supervisor_id', 'checkers'],
             ['antigoccia_reports', 'user_id', 'user_id', 'fillers'],
         ] as [$table, $subject, $author, $group]) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
             $query = DB::table($table.' as r')
                 ->leftJoin('apartments as a', 'a.id', '=', 'r.apartment_id')
                 ->leftJoin('users as s', 's.id', '=', 'r.'.$subject)
