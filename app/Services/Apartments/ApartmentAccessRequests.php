@@ -9,6 +9,9 @@ use App\Models\User;
 use App\Services\MobilePush\RequestNotification;
 use App\Services\RolePreviewContext;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Telegram\TelegramOutboundMonitor;
+use App\Models\TelegramOutboundOperation;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -31,7 +34,7 @@ final class ApartmentAccessRequests
 
     public function canReview(?User $user): bool
     {
-        return $user?->isApproved() && $this->access->canManage($user)
+        return $user?->isApproved() && $user->isAdmin() && $this->access->canManage($user)
             && ! app(RolePreviewContext::class)->isActive();
     }
 
@@ -85,7 +88,7 @@ final class ApartmentAccessRequests
         return $record;
     }
 
-    public function decide(User $actor, int $id, string $decision, ?string $comment = null): ApartmentAccessRequest
+    public function decide(User $actor, int $id, string $decision, ?string $comment = null, bool $syncTelegram = true): ApartmentAccessRequest
     {
         abort_unless($this->canReview($actor), 403);
         abort_unless(in_array($decision, ['today', 'week', 'forever', 'reject'], true), 422);
@@ -127,6 +130,13 @@ final class ApartmentAccessRequests
             return $record;
         });
         if ($changed) {
+            if ($syncTelegram) {
+                try {
+                    $this->syncReviewMessage($record);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                }
+            }
             try {
                 $this->notifyEmployee($record->load('user'));
             } catch (\Throwable $exception) {
@@ -139,16 +149,81 @@ final class ApartmentAccessRequests
     private function notifyReviewers(ApartmentAccessRequest $record): void
     {
         $chat = (string) config('services.telegram.admin_chat_id');
+        $thread = (string) config('services.telegram.admin_thread_id');
+        $context = [
+            'operation_key' => 'apartment_access:created:'.$record->id,
+            'notification_type' => 'apartment_access',
+            'bot' => 'work',
+            'source_type' => 'ApartmentAccessRequest',
+            'source_id' => $record->id,
+            'chat_id' => $chat !== '' ? $chat : null,
+            'message_thread_id' => $thread !== '' ? $thread : null,
+        ];
+        $monitor = app(TelegramOutboundMonitor::class);
+        $monitor->expect($context);
         if ($chat === '' || ! config('services.telegram.bot_token')) {
+            Log::warning('Apartment access Telegram destination is not configured.', ['request_id' => $record->id]);
             return;
         }
-        $text = '<b>Запрос доступа к квартире</b>'."\n".e($record->user?->name)."\n".e($record->apartment_name)."\n".e($record->comment);
+        if (Schema::hasTable('telegram_outbound_operations') && ! $monitor->reserveExpected($context)) {
+            return;
+        }
         $buttons = [];
         foreach (['today' => 'На сегодня', 'week' => 'На неделю', 'forever' => 'Бессрочно', 'reject' => 'Отказать'] as $action => $label) {
             $buttons[] = ['text' => $label, 'callback_data' => 'aptaccess:'.$action.':'.$record->id];
         }
-        app(TelegramBotService::class)->sendMessage($chat, $text, config('services.telegram.admin_thread_id') ? (string) config('services.telegram.admin_thread_id') : null,
-            replyMarkup: ['inline_keyboard' => [array_slice($buttons, 0, 2), array_slice($buttons, 2, 2)]]);
+        $keyboard = [array_slice($buttons, 0, 2), array_slice($buttons, 2, 2)];
+        $keyboard[] = [['text' => 'Открыть админку', 'url' => route('filament.admin.resources.apartment-access-requests.index')]];
+        $id = $monitor->withContext($context, fn () => app(TelegramBotService::class)->sendMessage(
+            $chat, $this->reviewText($record), $thread !== '' ? $thread : null,
+            replyMarkup: ['inline_keyboard' => $keyboard],
+        ));
+        if (! $id) {
+            Log::warning('Apartment access Telegram delivery is not confirmed.', ['request_id' => $record->id]);
+        }
+    }
+
+    private function reviewText(ApartmentAccessRequest $record): string
+    {
+        $record->loadMissing('user');
+        $status = match ($record->status) {
+            'approved' => 'Доступ одобрен'.($record->expires_at ? ' до '.$record->expires_at->copy()->timezone('Europe/Rome')->format('d.m.Y H:i') : ' бессрочно'),
+            'rejected' => 'Отказано',
+            default => 'На рассмотрении',
+        };
+
+        return implode("\n", [
+            '<b>Запрос доступа к квартире #'.$record->id.'</b>',
+            '',
+            '<b>Сотрудник:</b> '.e($record->user?->name ?? '—'),
+            '<b>Квартира:</b> '.e($record->apartment_name),
+            '<b>Причина:</b> '.e($record->comment),
+            '',
+            '<b>'.e($status).'</b>',
+            ...($record->admin_comment ? ['Комментарий: '.e($record->admin_comment)] : []),
+        ]);
+    }
+
+    private function syncReviewMessage(ApartmentAccessRequest $record): void
+    {
+        if (! Schema::hasTable('telegram_outbound_operations') || ! config('services.telegram.bot_token')) {
+            return;
+        }
+        $source = TelegramOutboundOperation::query()
+            ->where('operation_key', 'apartment_access:created:'.$record->id)
+            ->where('status', 'sent')->first();
+        if (! $source?->telegram_message_id || ! $source->chat_id) {
+            return;
+        }
+        app(TelegramOutboundMonitor::class)->withContext([
+            'operation_key' => 'apartment_access:reviewed:'.$record->id,
+            'notification_type' => 'apartment_access',
+            'source_type' => 'ApartmentAccessRequest',
+            'source_id' => $record->id,
+        ], fn () => app(TelegramBotService::class)->editMessage(
+            (string) $source->chat_id, (string) $source->telegram_message_id, [],
+            $this->reviewText($record), replyMarkup: ['inline_keyboard' => []], forceLegacy: true,
+        ));
     }
 
     private function notifyEmployee(ApartmentAccessRequest $record): void
@@ -156,7 +231,8 @@ final class ApartmentAccessRequests
         $sent = app(RequestNotification::class)->deliver($record->user_id, 'apartment_access', $record->id, $record->status, 'apartment_access:'.$record->id.':'.$record->status);
         if (! $sent && $record->user?->isApproved() && $record->user->telegram_id && config('services.telegram.bot_token')) {
             app(TelegramBotService::class)->sendMessage((string) $record->user->telegram_id,
-                'Заявка на доступ к квартире рассмотрена. Откройте TRIS Academy, чтобы посмотреть решение.');
+                'Заявка на доступ к квартире рассмотрена. '.($record->status === 'approved' ? 'Доступ предоставлен.' : 'В доступе отказано.'),
+                replyMarkup: ['inline_keyboard' => [[['text' => 'Открыть заявку', 'url' => route('page-applications', ['request' => 'apartment_access:'.$record->id])]]]]);
         }
     }
 }
