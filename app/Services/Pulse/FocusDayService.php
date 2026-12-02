@@ -117,7 +117,7 @@ final class FocusDayService
             $row = collect($plan?->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
             if ($row) {
                 $assignment = [
-                    'title' => \App\Services\ShiftPlanService::DUTIES[$row['duty']] ?? $row['duty'],
+                    'title' => \App\Services\ShiftPlanService::assignmentTitle($row),
                     'districts' => array_map(fn ($key) => \App\Services\Telegram\ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts']),
                     'note' => $row['note'] ?? '',
                 ];

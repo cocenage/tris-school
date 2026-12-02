@@ -7,6 +7,7 @@ use App\Models\ShiftPlan;
 use App\Models\Task;
 use App\Models\TaskRoom;
 use App\Models\User;
+use App\Services\Calendar\EmployeeWorkCalendarService;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,51 @@ final class ShiftPlanService
         'off' => 'Выходной',
     ];
 
+    public const ACTIVITIES = [
+        'schedule' => 'В графике',
+        'duty' => 'Дежурство',
+        'control' => 'Контроль',
+        'coaching' => 'Коучинг',
+        'admin' => 'Админ',
+        'home' => 'Работа из дома',
+    ];
+
+    public function calendarStatuses(iterable $people, string $date): array
+    {
+        $people = collect($people);
+        $day = CarbonImmutable::parse($date, 'Europe/Rome');
+        $projection = app(EmployeeWorkCalendarService::class)->forEmployees($people, $day, $day);
+
+        return $people->mapWithKeys(fn (User $person) => [
+            $person->id => StaffDirectory::statusForDay($projection->get($person->id)?->get($date) ?? []),
+        ])->all();
+    }
+
+    public static function activitiesFor(array $row): array
+    {
+        if (array_key_exists('activities', $row)) {
+            return $row['activities'] ?? [];
+        }
+
+        return match ($row['duty'] ?? '') {
+            'control' => ['schedule', 'control'],
+            'off', '', 'unknown' => [],
+            default => isset(self::ACTIVITIES[$row['duty']]) ? [$row['duty']] : [],
+        };
+    }
+
+    public static function assignmentTitle(array $row): string
+    {
+        $activities = self::activitiesFor($row);
+        if ($activities === []) {
+            return isset($row['calendar_status'])
+                ? StaffDirectory::statusLabel($row['calendar_status'])
+                : (self::DUTIES[$row['duty'] ?? ''] ?? 'Не назначено');
+        }
+
+        return implode(' + ', array_map(fn ($key) => self::ACTIVITIES[$key] ?? $key, $activities));
+    }
+
     public function publish(User $actor, string $date, array $assignments, array $tasks): ShiftPlan
     {
         abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
@@ -33,7 +79,8 @@ final class ShiftPlanService
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
             'assignments' => ['required', 'array', 'min:1', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
-            'assignments.*.duty' => ['required', 'in:'.implode(',', array_keys(self::DUTIES))],
+            'assignments.*.activities' => ['present', 'array', 'max:6'],
+            'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
             'assignments.*.note' => ['nullable', 'string', 'max:300'],
@@ -45,15 +92,27 @@ final class ShiftPlanService
         ], ['date.in' => 'Планирование доступно только на завтра. Обновите страницу.'])->validate();
 
         $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->get()->keyBy('id');
+        $statuses = $this->calendarStatuses($people, $date);
         $rows = [];
         $districts = [];
+        if (count($data['assignments']) !== $people->count()) {
+            throw ValidationException::withMessages(['assignments' => 'Состав сотрудников изменился. Обновите страницу.']);
+        }
         foreach ($data['assignments'] as $row) {
             $id = (int) $row['user_id'];
             if (! $people->has($id)) {
                 throw ValidationException::withMessages(['assignments' => 'Сотрудник недоступен. Обновите страницу.']);
             }
-            $selected = $row['duty'] === 'duty' ? array_values(array_unique($row['districts'] ?? [])) : [];
-            if ($row['duty'] === 'duty' && $selected === []) {
+            $status = $statuses[$id] ?? 'unknown';
+            $activities = array_values(array_unique($row['activities']));
+            if ($status !== 'work' && $activities !== []) {
+                throw ValidationException::withMessages(['assignments' => 'График сотрудника '.$people[$id]->name.' изменился или не подтверждён. Обновите страницу.']);
+            }
+            if ($status === 'work' && $activities === []) {
+                throw ValidationException::withMessages(['assignments' => 'Назначьте обязанности: '.$people[$id]->name.'.']);
+            }
+            $selected = in_array('duty', $activities, true) ? array_values(array_unique($row['districts'] ?? [])) : [];
+            if (in_array('duty', $activities, true) && $selected === []) {
                 throw ValidationException::withMessages(['assignments' => 'Укажите районы дежурного.']);
             }
             foreach ($selected as $district) {
@@ -62,15 +121,19 @@ final class ShiftPlanService
                 }
                 $districts[$district] = $id;
             }
-            $rows[$id] = ['user_id' => $id, 'name' => $people[$id]->name, 'duty' => $row['duty'],
-                'districts' => $selected, 'note' => trim($row['note'] ?? '')];
+            $legacyDuty = in_array('duty', $activities, true) ? 'duty' : ($activities[0] ?? ($status === 'unknown' ? 'unknown' : 'off'));
+            $rows[$id] = [
+                'user_id' => $id, 'name' => $people[$id]->name,
+                'duty' => $legacyDuty, 'activities' => $activities, 'calendar_status' => $status,
+                'districts' => $selected, 'note' => $status === 'work' ? trim($row['note'] ?? '') : '',
+            ];
         }
 
         $planned = [];
         foreach ($data['tasks'] as $row) {
             $ids = array_values(array_unique(array_map('intval', $row['assignees'])));
             foreach ($ids as $id) {
-                if (! isset($rows[$id]) || $rows[$id]['duty'] === 'off') {
+                if (! isset($rows[$id]) || $rows[$id]['calendar_status'] !== 'work') {
                     throw ValidationException::withMessages(['tasks' => 'Назначайте поручения только работающим сотрудникам из плана.']);
                 }
             }
@@ -83,7 +146,7 @@ final class ShiftPlanService
         $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y · l'), ''];
         foreach ($rows as $row) {
             $districtLabels = array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key], $row['districts']);
-            $lines[] = $row['name'].' — '.self::DUTIES[$row['duty']].($districtLabels ? ' · '.implode(', ', $districtLabels) : '');
+            $lines[] = $row['name'].' — '.self::assignmentTitle($row).($districtLabels ? ' · '.(count($districtLabels) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' + ', $districtLabels)) : '');
             if ($row['note'] !== '') {
                 $lines[] = $row['note'];
             }
