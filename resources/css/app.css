@@ -152,11 +152,11 @@ p {
 
 
 /* TRIS 1.0 mobile controls — scoped to the new mobile UI. */
-:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory, [data-tris-global-search]) {
     font-family: "Manrope", "Akt", sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
-:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory) :is(button, input, select, textarea) {
+:is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory, [data-tris-global-search]) :is(button, input, select, textarea) {
     font-family: inherit;
 }
 .tris-mobile-press {
