@@ -61,10 +61,10 @@ export function academySearch(options) {
             if (this.disposed) return;
             const surface = this.$refs.resultsScroll;
             if (!surface?.closest('.tris-app-shell')) return;
-            // Interpolate the mask opacity over the final 32px instead of
+            // Interpolate the mask opacity over the final 64px instead of
             // switching the entire gradient on/off at a 1px threshold.
             const opacityAtEdge = distance => {
-                const t = Math.min(1, Math.max(0, distance / 32));
+                const t = Math.min(1, Math.max(0, distance / 64));
                 return 1 - t * t * (3 - 2 * t);
             };
             this.fadeTop = opacityAtEdge(surface.scrollTop);
