@@ -588,23 +588,20 @@ public function getFormButtonTextProperty(): string
 
 <div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]" x-data="{}">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <div class="mb-[26px] flex items-start justify-between gap-2">
-            <x-mobile.page-header title="Заявка на отпуск" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
-        </div>
+        <x-mobile.request-form-header type="vacation" title="Заявка на отпуск" description="Выберите начало и конец отпуска, затем укажите причину." />
         <div class="mb-[24px]" data-guide-target="vacation-period">
-                        <h2 class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">
+                        <h2 class="mb-3 text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A]">
                             Период отпуска
                         </h2>
 
-                        <div class="rounded-[24px] bg-white py-4 px-2">
-                            <div class="mb-[18px] flex items-center justify-between">
+                        <div class="rounded-[24px] bg-white p-3.5">
+                            <div class="mb-4 flex items-center justify-between">
                                 <button
                                     type="button"
-                                    wire:click="prevMonth"
-                                    class="ml-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#2A1F1A] transition-all duration-200 cursor-pointer active:scale-[0.96]"
+                                    wire:click="prevMonth" aria-label="Предыдущий месяц"
+                                    class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
                                 >
-                                    <x-heroicon-o-chevron-left class="h-[20px] w-[20px] stroke-[2.5px] transition-transform duration-200 group-hover:-translate-x-[2px]" />
+                                    <x-heroicon-o-chevron-left class="size-[18px]" />
                                 </button>
 
                                 <div class="text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A] capitalize">
@@ -613,16 +610,16 @@ public function getFormButtonTextProperty(): string
 
                                 <button
                                     type="button"
-                                    wire:click="nextMonth"
-                                    class="mr-[15px] group flex h-[40px] w-[40px] items-center justify-center rounded-full text-[#2A1F1A] transition-all duration-200 cursor-pointer active:scale-[0.96]"
+                                    wire:click="nextMonth" aria-label="Следующий месяц"
+                                    class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
                                 >
-                                    <x-heroicon-o-chevron-right class="h-[20px] w-[20px] stroke-[2.5px] transition-transform duration-200 group-hover:translate-x-[2px]" />
+                                    <x-heroicon-o-chevron-right class="size-[18px]" />
                                 </button>
                             </div>
 
                             <div class="mb-[12px] grid grid-cols-7">
                                 @foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $weekday)
-                                    <div class="text-center text-[11px] font-semibold uppercase tracking-[0.04em] text-[#777777]">
+                                    <div class="text-center text-[12px] font-medium text-[#777777]">
                                         {{ $weekday }}
                                     </div>
                                 @endforeach
@@ -653,7 +650,7 @@ public function getFormButtonTextProperty(): string
                                             $style .= 'background:#FDECEC;color:#C74A4A;';
                                         } else {
                                             $style .= 'color:#2A1F1A;';
-                                            $class .= ' hover:bg-white active:scale-[0.96]';
+                                            $class .= ' hover:bg-[#F5F5F5] active:scale-[0.96]';
                                         }
                                     @endphp
 
@@ -679,6 +676,12 @@ public function getFormButtonTextProperty(): string
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FFF4E5] border border-[#B76A16]"></span>На рассмотрении</span>
             
         </div>
+        @if($draftStartDate)
+            <div class="mt-5 grid grid-cols-2 gap-2 rounded-[24px] bg-white p-4">
+                <div><p class="text-[12px] text-[#777777]">Начало</p><p class="mt-1 text-[15px] font-semibold">{{ \Carbon\Carbon::parse($draftStartDate)->format('d.m.Y') }}</p></div>
+                <div><p class="text-[12px] text-[#777777]">Окончание</p><p class="mt-1 text-[15px] font-semibold">{{ $draftEndDate ? \Carbon\Carbon::parse($draftEndDate)->format('d.m.Y') : 'Выберите дату' }}</p></div>
+            </div>
+        @endif
         <section x-ref="reasonBlock" data-guide-target="vacation-reason" class="mt-[26px]">
             <x-mobile.request-editor :comment="$comment" :limit="500" :rows="4" :debounce="500" label="Причина" placeholder="Укажите причину отпуска…" />
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
@@ -696,41 +699,7 @@ public function getFormButtonTextProperty(): string
     </form>
 
 
-    <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
-        <x-ui.bottom-sheet x-model="sheetOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/success.webp') }}"
-                    alt="success"
-                >
-
-                <h1 class="mt-[28px] text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                   Заявка на отпуск успешно отправлена
-                </h1>
-
-                <p class="pt-[18px] text-[15px] leading-[1.5] text-black/55">
-                    {{ $successMessage }}
-                </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-    variant="secondary"
-    href="{{ route('page-profile.applications') }}"
->
-    К заявкам
-</x-ui.button>
-
-<x-ui.button
-    variant="primary"
-    @click="sheetOpen = false"
->
-    Понятно
-</x-ui.button>
-                </div>
-            </div>
-        </x-ui.bottom-sheet>
-    </div>
+    <x-mobile.request-success :message="$successMessage" />
 
     <x-ui.guide
         guide-key="vacation-request-guide-v2"
