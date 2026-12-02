@@ -1,9 +1,8 @@
 @props(['summary', 'employeeId', 'staff' => true])
 @php
     $manager = $summary['manager'] ?? false;
-    $period = array_filter(['dateFrom' => $summary['date_from'] ?? '', 'dateTo' => $summary['date_to'] ?? '']);
-    $checkUrl = function (string $type) use ($manager, $period, $employeeId): string {
-        $filters = ['type' => $type, 'completed' => '1'] + $period;
+    $checkUrl = function (string $type) use ($manager, $employeeId): string {
+        $filters = ['type' => $type, 'completed' => '1'];
         // A cleaner's own history is scoped by the server, not a caller-supplied ID.
         if (auth()->user()?->canViewAllStaffActivity()) {
             $filters[$type === 'anti' ? 'fillerId' : ($manager ? 'checkerId' : 'employeeId')] = (string) $employeeId;
