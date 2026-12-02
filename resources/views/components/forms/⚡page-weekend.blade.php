@@ -697,13 +697,34 @@ public function getFormButtonTextProperty(): string
 
 <div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]" x-data="{}">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <x-mobile.request-form-header type="day_off" title="Запрос выходного" description="Выберите нужные даты. Можно указать несколько отдельных выходных." />
-        <div class="mb-[24px]" x-ref="calendarBlock" data-guide-target="calendar">
-                        <h2 class="mb-3 text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A]">
-                           Даты выходного
-                        </h2>
+        @php
+            $dateSummary = collect($ranges)->map(fn ($range) => \Carbon\Carbon::parse($range['start'])->format('d.m.Y').($range['end'] !== $range['start'] ? ' – '.\Carbon\Carbon::parse($range['end'])->format('d.m.Y') : ''))->implode(', ');
+        @endphp
+        <x-mobile.request-composer title="Запрос выходного">
+            <x-mobile.request-composer-field label="Даты" :value="$dateSummary" placeholder="Выберите даты" sheet="weekendDates" data-guide-target="calendar" />
+            @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <div class="pt-4" data-guide-target="reason">
+                <x-mobile.request-editor :comment="$comment" :limit="500" :rows="7" :debounce="300" label="Причина" placeholder="Почему нужен выходной?" embedded />
+            </div>
+        </x-mobile.request-composer>
+        @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+        <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
 
-                        <div class="rounded-[24px] bg-white p-3.5">
+            <button type="submit" class="tris-action-primary" data-guide-target="submit"
+
+                @disabled(! $this->formReady)
+                wire:loading.attr="disabled" wire:target="submit">
+                <span wire:loading.remove wire:target="submit">Отправить</span>
+                <span wire:loading wire:target="submit">Отправляем…</span>
+            </button>
+        </x-mobile.page-action-bar>
+
+    </form>
+
+    <x-mobile.bottom-sheet title="Даты выходного" ref="weekendDates" compact-typography wire:ignore.self data-sheet-native-scroll
+        x-data="{ calendarNotice: '' }" x-on:toast.window="if ($el.open && $event.detail?.type === 'warning') calendarNotice = $event.detail.message || $event.detail.title || ''" x-on:click="if ($event.target.closest('button')) calendarNotice = ''" x-effect="if ($wire.peakModalOpen && $el.open) $el.close()">
+        <p x-cloak x-show="calendarNotice" x-text="calendarNotice" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-[13px] text-[#2A1F1A]"></p>
+                        <div class="rounded-[24px] bg-white">
                             <div class="mb-4 flex items-center justify-between">
                           <button
     type="button"
@@ -795,7 +816,6 @@ public function getFormButtonTextProperty(): string
                             </div>
 
                         </div>
-                    </div>
                 @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
         <div class="mt-5 mb-4 flex flex-wrap gap-x-3 gap-y-2 text-[12px] text-[#777777]">
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#2A1F1A]"></span>Выбрано</span>
@@ -804,7 +824,7 @@ public function getFormButtonTextProperty(): string
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FDE2E2] border border-[#B42318]"></span>Пиковая нагрузка</span>
         </div>
         @if(!empty($ranges))
-            <section class="mt-5 rounded-[24px] bg-white px-4 py-3">
+            <section class="mt-4 border-t border-[#EEEEEE] pt-3">
                 <h2 class="text-[13px] font-medium text-[#777777]">Выбранные даты</h2>
                 <div class="mt-2 flex flex-wrap gap-2">
                     @foreach($ranges as $index => $range)
@@ -816,21 +836,13 @@ public function getFormButtonTextProperty(): string
                 </div>
             </section>
         @endif
-        <section x-ref="reasonBlock" data-guide-target="reason" class="mt-[26px]">
-            <x-mobile.request-editor :comment="$comment" :limit="500" :rows="4" :debounce="500" label="Причина" placeholder="Почему нужен выходной?" />
-        @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        </section>
-        <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
-            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
-            <button type="submit" class="tris-action-primary" data-guide-target="submit"
-                x-on:click="if (!{{ $this->formReady ? 'true' : 'false' }}) { $event.preventDefault(); const target = {{ empty($this->ranges) ? 'true' : 'false' }} ? $refs.calendarBlock : $refs.reasonBlock; target?.scrollIntoView({behavior:'smooth',block:'center'}); }"
-                wire:loading.attr="disabled" wire:target="submit">
-                <span wire:loading.remove wire:target="submit">{{ $this->formReady ? 'Отправить заявку' : $this->formButtonText }}</span>
-                <span wire:loading wire:target="submit">Отправляем…</span>
-            </button>
-        </x-mobile.page-action-bar>
 
-    </form>
+        <x-slot:footer>
+            <button type="button" data-sheet-close class="tris-mobile-press min-h-12 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
+        </x-slot:footer>
+    </x-mobile.bottom-sheet>
+
+
 
 
     <div x-data="{ modalOpen: @entangle('policyModalOpen').live }">
