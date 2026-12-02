@@ -75,3 +75,22 @@ it('registers the department behind approved access and preview protection', fun
     expect($route->uri())->toBe('quality-department')
         ->and($route->gatherMiddleware())->toContain('auth', 'approved', \App\Http\Middleware\SafeguardRolePreviewData::class);
 });
+
+
+it('reuses the profile identity without rendering private profile tabs or identifiers', function () {
+    $employee = new User([
+        'name' => 'Олеся',
+        'role' => 'supervisor',
+        'quality_specialization' => 'Набор и обучение',
+        'quality_duties' => "Обучение\nКонтроли",
+        'quality_bio' => 'Помощь сотрудникам',
+        'quality_telegram' => 'work_account',
+    ]);
+    $employee->id = 15;
+    $employee->forceFill(['tris_id' => 'private-test-id']);
+    $member = QualityDepartment::card($employee);
+    $html = \Illuminate\Support\Facades\Blade::render('<x-mobile.quality-member-card :member="$member" />', compact('member'));
+
+    expect($html)->toContain('size-[80px]', 'Олеся', 'Набор и обучение', 'Направления работы', 'Контакты', 'https://t.me/work_account')
+        ->not->toContain('private-test-id', 'role="tablist"', 'profileTab', 'График не зафиксирован');
+});
