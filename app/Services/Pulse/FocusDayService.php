@@ -71,6 +71,7 @@ final class FocusDayService
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             return [
                 'id' => $task->id,
+                'kind' => $task->taskType(),
                 'title' => $task->title,
                 'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $untimedShiftTask ? null : $time?->timestamp,

@@ -16,6 +16,7 @@ new class extends Component {
 
   public ?string $title = '';
 public ?string $description = '';
+    public string $type = 'general';
     public string $priority = 'normal';
     public string $deadlineAt = '';
 
@@ -46,6 +47,7 @@ public ?string $description = '';
     {
         $this->title = $this->task->title;
         $this->description = $this->task->description ?? '';
+        $this->type = $this->task->taskType();
         $this->priority = $this->task->priority;
         $this->deadlineAt = $this->task->deadline_at?->format('Y-m-d\TH:i') ?? '';
 
@@ -102,6 +104,7 @@ public ?string $description = '';
         $this->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'assigneeIds' => ['array'],
             'assigneeIds.*' => ['exists:users,id'],
@@ -121,6 +124,7 @@ public ?string $description = '';
         $this->task->update([
             'title' => $this->title,
             'description' => $this->description ?: null,
+            'type' => $this->type,
             'priority' => $this->priority,
             'assigned_to' => $this->assigneeIds[0] ?? null,
             'deadline_at' => $this->deadlineAt ?: null,
@@ -551,6 +555,18 @@ public ?string $description = '';
             </p>
 
             <div class="mt-[16px] space-y-[10px]">
+            <div class="space-y-2">
+                <p class="text-[13px] font-medium text-[#777777]">Тип задачи</p>
+                <div class="flex flex-wrap gap-[5px]">
+                    @foreach(Task::TYPES as $key => $label)
+                        <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
+                            <x-mobile.task-icon :type="$key" class="size-5" />
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                </div>
+                @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
+            </div>
                 <input
                     type="text"
                     wire:model="title"

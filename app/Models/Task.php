@@ -10,7 +10,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Task extends Model
 {
+    public const TYPES = [
+        'general' => 'Обычная задача',
+        'cleaning' => 'Уборка',
+        'control' => 'Контроль',
+        'coaching' => 'Коучинг',
+        'antigoccia' => 'Антикапля',
+        'inventory' => 'Доставка инвентаря',
+    ];
+
+    protected $attributes = ['type' => 'general'];
+
     protected $fillable = [
+        'type',
         'task_room_id',
         'task_board_id',
         'task_board_column_id',
@@ -33,6 +45,16 @@ class Task extends Model
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
     ];
+
+    public function taskType(): string
+    {
+        return array_key_exists($this->type ?? '', self::TYPES) ? $this->type : 'general';
+    }
+
+    public function typeLabel(): string
+    {
+        return self::TYPES[$this->taskType()];
+    }
 
     public function room(): BelongsTo
     {

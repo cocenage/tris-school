@@ -29,6 +29,7 @@ new class extends Component {
 
     public ?string $title = '';
     public ?string $description = '';
+    public string $type = 'general';
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
 
@@ -268,6 +269,7 @@ public function getMembersProperty()
         $this->description = '';
         $this->deadlineAt = '';
         $this->priority = 'normal';
+        $this->type = 'general';
         $this->assigneeIds = [];
 
         $this->resetValidation();
@@ -286,6 +288,7 @@ public function getMembersProperty()
             'assigneeIds.*' => ['exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
@@ -340,6 +343,7 @@ public function getMembersProperty()
                 ? trim((string) $this->description)
                 : null,
             'status' => $column->slug ?: 'new',
+            'type' => $this->type,
             'priority' => $this->priority,
             'deadline_at' => $this->deadlineAt ?: null,
             'sort_order' => Task::query()
@@ -357,6 +361,7 @@ public function getMembersProperty()
         $this->description = '';
         $this->deadlineAt = '';
         $this->priority = 'normal';
+        $this->type = 'general';
         $this->assigneeIds = [];
         $this->createTaskOpen = false;
 
@@ -740,6 +745,19 @@ public function getMembersProperty()
         </div>
 
         <div class="mt-[18px] space-y-[14px]">
+
+            <div class="space-y-2">
+                <p class="text-[13px] font-medium text-[#777777]">Тип задачи</p>
+                <div class="flex flex-wrap gap-[5px]">
+                    @foreach(Task::TYPES as $key => $label)
+                        <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
+                            <x-mobile.task-icon :type="$key" class="size-5" />
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                </div>
+                @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
+            </div>
 
             {{-- Что сделать --}}
             <div>

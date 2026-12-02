@@ -34,6 +34,10 @@ new class extends Component {
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
             @unless($preview) data-journal-endpoint="{{ route('focus.journal', [], false) }}" data-avatar="{{ auth()->user()?->avatar_url }}" @endunless>
             <template data-focus-icon="task"><x-mobile.dock-icon name="approved" /></template>
+            @foreach(array_keys(\App\Models\Task::TYPES) as $taskType)
+                <template data-focus-icon="task_{{ $taskType }}"><x-mobile.task-icon :type="$taskType" /></template>
+            @endforeach
+            <template data-focus-icon="task_shift_plan"><x-mobile.task-icon type="shift_plan" /></template>
             <template data-focus-icon="control"><x-mobile.dock-icon name="approved" /></template>
             <template data-focus-icon="request"><x-mobile.dock-icon name="clipboard" /></template>
             <template data-focus-icon="calendar"><x-mobile.request-icon type="schedule" /></template>
