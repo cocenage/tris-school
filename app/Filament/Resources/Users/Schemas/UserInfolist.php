@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use Filament\Infolists\Components\IconEntry;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
@@ -28,6 +29,13 @@ class UserInfolist
                         Section::make('Пользователь')
                             ->description('Основная карточка сотрудника.')
                             ->schema([
+                                ImageEntry::make('avatar_url')
+                                    ->label('Фото')
+                                    ->circular()
+                                    ->imageSize(80)
+                                    ->defaultImageUrl(asset('images/avatar-placeholder.png'))
+                                    ->columnSpanFull(),
+
                                 TextEntry::make('name')
                                     ->label('ФИО')
                                     ->weight('bold')
@@ -129,6 +137,21 @@ class UserInfolist
                                     ->placeholder('—'),
                             ])
                             ->columns(3)
+                            ->columnSpan(12),
+
+                        Section::make('Отдел качества')
+                            ->visible(fn ($record): bool => $record->role === 'supervisor' && \Illuminate\Support\Facades\Schema::hasColumn('users', 'quality_visible'))
+                            ->schema([
+                                IconEntry::make('quality_visible')->label('Показывать клинерам')->boolean(),
+                                TextEntry::make('quality_sort')->label('Порядок')->placeholder('0'),
+                                TextEntry::make('quality_name')->label('Отображаемое имя')->placeholder('Имя профиля'),
+                                TextEntry::make('quality_specialization')->label('Специализация')->placeholder('—'),
+                                TextEntry::make('quality_duties')->label('Направления работы')->placeholder('—')->columnSpanFull(),
+                                TextEntry::make('quality_bio')->label('Описание')->placeholder('—')->columnSpanFull(),
+                                TextEntry::make('quality_phone')->label('Рабочий телефон')->placeholder('—'),
+                                TextEntry::make('quality_telegram')->label('Рабочий Telegram')->placeholder('—'),
+                            ])
+                            ->columns(2)
                             ->columnSpan(12),
 
                         Section::make('Telegram')
