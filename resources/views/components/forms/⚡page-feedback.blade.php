@@ -231,31 +231,15 @@ activity()
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
     }" x-on:feedback-suggestion-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <header class="mb-6">
-            <p class="mb-1.5 text-[13px] font-medium text-[#777777]">Новая заявка</p>
-            <x-mobile.page-header title="Обратная связь" />
-        </header>
-        <div class="rounded-[24px] bg-white px-4 pb-4">
-            <div class="relative flex min-h-[60px] items-center gap-3 border-b border-[#EEEEEE]">
-                <label for="feedback-topic" class="shrink-0 text-[14px] text-[#777777]">Тема</label>
-                <div class="relative min-w-0 flex-1">
-                    <select id="feedback-topic" wire:model.live="type" required
-                        @class(['min-h-[56px] w-full appearance-none border-0 bg-transparent bg-none py-3 pl-2 pr-7 text-right text-[15px] font-medium focus:ring-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#D0CBC8]', 'text-[#858585]' => $type === '', 'text-[#2A1F1A]' => $type !== ''])>
-                        <option value="" disabled>Выберите тему</option>
-                        @foreach(['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое'] as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
-                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-0 top-1/2 size-4 -translate-y-1/2 text-[#777777]" />
-                </div>
-            </div>
+        <x-mobile.request-composer title="Обратная связь">
+            <x-mobile.request-composer-field label="Тема" :value="$type" placeholder="Выберите тему" sheet="feedbackTopic" />
             @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             <div class="pt-4">
                 <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" placeholder="Расскажите подробнее…" :rows="7" :debounce="250" embedded />
             </div>
-        </div>
+        </x-mobile.request-composer>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        <x-mobile.page-action-bar class="tris-form-actions tris-feedback-actions" :back="route('page-applications')">
+        <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
             <button type="submit" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
@@ -266,6 +250,10 @@ activity()
 
     </form>
 
+
+
+
+    <x-mobile.request-choice-sheet title="Тема" ref="feedbackTopic" model="type" :options="array_combine(['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое'], ['Отзыв', 'Предложение', 'Жалоба', 'Идея', 'Другое'])" :selected="$type" />
 
     <x-mobile.request-success :message="$successMessage" />
 
