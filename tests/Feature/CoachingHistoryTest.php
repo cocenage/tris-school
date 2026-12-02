@@ -43,6 +43,7 @@ beforeEach(function () {
         $table->integer('total_points')->default(0);
         $table->integer('max_points')->default(0);
         $table->string('result_zone')->nullable();
+        $table->string('status')->default('sent');
         $table->timestamps();
     });
     (require database_path('migrations/2026_10_24_000000_create_coachings_table.php'))->up();
@@ -155,4 +156,49 @@ it('shows individual controls by zone and searches within the permitted lists', 
     Livewire::actingAs($this->cleaner)->test('profile.page-all-checks')->assertForbidden();
     Livewire::actingAs($this->cleaner)->test('profile.page-checks')
         ->set('search', 'Alpini')->assertSee('Green control')->assertDontSee('Red control');
+});
+
+
+it('creates a coaching from the actual submitted control and preserves the source link in both directions', function () {
+    $id = historyFixture($this->cleaner->id, $this->supervisor->id, 'control', '2026-10-23', 'Source inspection');
+
+    Livewire::actingAs($this->supervisor)->withQueryParams(['control_response' => (string) $id])
+        ->test('forms.page-coaching-create')
+        ->assertSet('sourceControlId', $id)
+        ->assertSet('cleanerId', $this->cleaner->id)
+        ->set('conductedDate', '2026-10-24')
+        ->set('description', 'Отработали исходные ошибки.')
+        ->call('save')->assertHasNoErrors();
+
+    $coaching = Coaching::query()->sole();
+    $source = \App\Models\ControlResponse::findOrFail($id);
+    $links = app(\App\Services\Controls\CoachingControlLinks::class);
+
+    expect($links::ids($coaching->control_response_ids))->toBe([$id])
+        ->and($links->forCoaching($coaching, $this->cleaner)->modelKeys())->toBe([$id])
+        ->and($links->forControl($source, $this->cleaner)->first()->id)->toBe($coaching->id);
+
+    $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    expect($links->forCoaching($coaching, $other))->toBeEmpty()
+        ->and($links->forControl($source, $other))->toBeEmpty();
+
+    $coaching->update(['user_id' => $other->id]);
+    expect($links->forCoaching($coaching, $this->supervisor))->toBeEmpty()
+        ->and($links->forControl($source, $this->supervisor))->toBeEmpty();
+});
+
+it('does not allow coaching on an unfinished control or for another cleaner', function () {
+    $id = historyFixture($this->cleaner->id, $this->supervisor->id, 'control', '2026-10-23', 'Source inspection');
+    $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+
+    Livewire::actingAs($this->supervisor)->withQueryParams(['control_response' => (string) $id])
+        ->test('forms.page-coaching-create')
+        ->set('cleanerId', $other->id)
+        ->set('conductedDate', '2026-10-24')
+        ->set('description', 'Не тот сотрудник.')
+        ->call('save')->assertHasErrors('cleanerId');
+
+    DB::table('control_responses')->where('id', $id)->update(['status' => 'draft']);
+    $this->actingAs($this->supervisor)->get(route('page-coachings.create', ['control_response' => $id]))->assertForbidden();
+    expect(Coaching::query()->count())->toBe(0);
 });

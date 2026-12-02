@@ -20,10 +20,15 @@ new class extends Component
 ?>
 
 @php
+    $linkedControls = app(\App\Services\Controls\CoachingControlLinks::class)->forCoaching($coaching, auth()->user());
     $isOwnCoaching = (int) $coaching->user_id === (int) auth()->id();
     $fromOwnStatistics = $isOwnCoaching && request()->query('stats_view') === 'quality';
     $fromChecks = request()->query('from') === 'checks';
     $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($fromOwnStatistics ? route('page-profile.checks') : route('page-coachings.history'));
+    $fromControlId = request()->query('from_control');
+    if (is_string($fromControlId) && ctype_digit($fromControlId) && ($backControl = $linkedControls->firstWhere('id', (int) $fromControlId))) {
+        $backUrl = route('page-profile.checks.result', $backControl);
+    }
     $historyUrl = match (true) {
         $fromChecks => $backUrl,
         ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-profile.employee-history', $coaching->user_id),
@@ -53,8 +58,40 @@ new class extends Component
         <x-controls.detail-section title="Что разобрали">
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
-        @if($coaching->control)
-            <x-controls.detail-section title="Связанный контроль">
+        @if($linkedControls->isNotEmpty())
+            <x-controls.detail-section title="Исходный контроль" class="border-t border-black/10 pt-5">
+                @foreach($linkedControls as $source)
+                    @php
+                        $sourceErrors = \App\Models\ControlResponse::analyzeAnswers($source->schema_snapshot ?? [], $source->responses ?? [])['errors'] ?? [];
+                        $sourceDate = $source->inspection_date ?? $source->cleaning_date ?? $source->created_at;
+                    @endphp
+                    <section class="space-y-3 border-b border-black/10 pb-4 last:border-0 last:pb-0">
+                        <a href="{{ route('page-profile.checks.result', $source) }}" wire:navigate class="tris-mobile-press flex items-center justify-between gap-3">
+                            <span class="min-w-0">
+                                <span class="block break-words text-[15px] font-medium">{{ $source->apartment?->name ?? 'Контроль' }}</span>
+                                <span class="mt-1 block text-[13px] text-[#777777]">{{ $sourceDate?->format('d.m.Y') }}</span>
+                            </span>
+                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
+                        </a>
+                        @foreach(collect($sourceErrors)->groupBy('room_index') as $roomErrors)
+                            <div class="space-y-2">
+                                <p class="text-[13px] text-[#777777]">{{ $roomErrors->first()['room_title'] ?? 'Комната' }}</p>
+                                @foreach($roomErrors as $error)
+                                    <div>
+                                        <p class="break-words text-[15px] font-medium leading-5">{{ $error['question'] ?? 'Вопрос' }}</p>
+                                        <p class="mt-1 break-words text-[14px] leading-5 text-[#9C5B12]">{{ $error['selected_label'] ?? '—' }}</p>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endforeach
+                        @if($sourceErrors === [])
+                            <p class="text-[14px] text-[#777777]">{{ $source->result_zone === 'green' ? 'Ошибок нет' : 'Детализация ошибок отсутствует.' }}</p>
+                        @endif
+                    </section>
+                @endforeach
+            </x-controls.detail-section>
+        @elseif($coaching->control)
+            <x-controls.detail-section title="Шаблон контроля">
                 <p class="break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->control->name ?: 'Контроль #'.$coaching->control->id }}</p>
             </x-controls.detail-section>
         @endif

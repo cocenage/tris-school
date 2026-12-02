@@ -155,6 +155,9 @@ new class extends Component {
     };
 
     $apartmentName = $record->apartment?->name ?? 'Квартира не указана';
+    $coachingLinks = app(\App\Services\Controls\CoachingControlLinks::class);
+    $linkedCoachings = $coachingLinks->forControl($record, auth()->user());
+    $canCreateCoaching = $coachingLinks->canCreateFrom(auth()->user(), $record);
     $resume = trim((string) ($record->comment ?? ''));
     $canReviewEvidence = Auth::id() === $record->supervisor_id || Auth::user()?->role === 'admin';
     $hasV2Evidence = $canReviewEvidence
@@ -170,15 +173,15 @@ new class extends Component {
     <div class="mx-auto max-w-2xl space-y-6">
         <x-controls.detail-header type="control" title="Контроль"
             :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
-            :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor"
-            :result="$resultText" :result-color="$resultColor" />
+            :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor" />
 
-        <x-controls.detail-section title="Резюме">
+        <section class="space-y-3">
+            <h2 class="text-[26px] font-semibold leading-8 tracking-[-0.035em] {{ $resultColor }}">{{ $resultText }}</h2>
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
-        </x-controls.detail-section>
+        </section>
 
         @if($errors !== [])
-            <x-controls.detail-section title="Ошибки">
+            <section aria-label="Ошибки">
                 <div class="space-y-5">
                     @foreach($errorsByRoom as $roomErrors)
                         <section class="space-y-3 border-b border-black/10 pb-5 last:border-0 last:pb-0">
@@ -216,7 +219,7 @@ new class extends Component {
                         </section>
                     @endforeach
                 </div>
-            </x-controls.detail-section>
+            </section>
         @elseif($errorCount > 0)
             <p class="text-[14px] text-[#777777]">Подробности ошибок в этой записи не сохранились.</p>
         @endif
@@ -283,6 +286,25 @@ new class extends Component {
                 <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 border-t border-[#E5E5E5] py-3 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
             @endif
         </details>
+
+        @if($linkedCoachings->isNotEmpty() || $canCreateCoaching)
+            <x-controls.detail-section title="Коучинг" class="border-t border-black/10 pt-5">
+                @forelse($linkedCoachings as $linkedCoaching)
+                    <a href="{{ route('page-coachings.show', ['coaching' => $linkedCoaching, 'from_control' => $record->id]) }}" wire:navigate class="tris-mobile-press flex items-start gap-3 py-2">
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[15px] font-medium">{{ $linkedCoaching->inspection_date?->format('d.m.Y') ?? 'Дата не указана' }} · {{ $linkedCoaching->supervisor?->name ?? 'Супервайзер не указан' }}</span>
+                            <span class="mt-1 block line-clamp-3 break-words text-[14px] leading-5 text-[#555555]">{{ $linkedCoaching->description }}</span>
+                        </span>
+                        <x-heroicon-o-chevron-right class="mt-1 size-4 shrink-0 text-[#777777]" />
+                    </a>
+                @empty
+                    <p class="text-[14px] leading-5 text-[#777777]">По этому контролю ещё не проводился.</p>
+                @endforelse
+                @if($canCreateCoaching)
+                    <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">Провести коучинг</a>
+                @endif
+            </x-controls.detail-section>
+        @endif
 
         @if($mediaItems !== [])
             <x-mobile.media-viewer label="Фото и видео контроля" />
