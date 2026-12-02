@@ -256,37 +256,31 @@ public function resetForm(): void
         };
     @endphp
     <form id="tris-salary-form" wire:submit="submit" class="mx-auto max-w-[640px]">
-        <x-mobile.request-form-header type="salary" title="Вопрос по зарплате" description="Выберите тему и расчётный период, затем опишите ситуацию." />
-        <div class="space-y-6">
-            <x-mobile.request-topic :options="['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое']" :selected="$type" />
-            <section>
-                <label for="salary-period" class="mb-3 block text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A]">Расчётный период</label>
-                <div class="relative flex min-h-14 items-center rounded-[20px] bg-white">
-                    <select id="salary-period" wire:model.live="period" class="min-h-14 w-full appearance-none rounded-[20px] border-0 bg-transparent bg-none py-3 pl-4 pr-12 text-[15px] text-[#2A1F1A] focus:ring-1 focus:ring-[#D0CBC8]" style="font-family:inherit">
-                        <option value="">Выберите период</option>
-                        @foreach($this->periodOptions as $value => $label)
-                            <option value="{{ $value }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <x-heroicon-o-chevron-down class="pointer-events-none absolute right-4 size-[18px] text-[#777777]"/>
-                </div>
-                @error('period')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            </section>
-            <x-mobile.request-editor :comment="$comment" :attachments="$attachments" :limit="$this->commentLimit" :placeholder="$salaryPlaceholder" label="Сообщение" :debounce="250" />
-        </div>
+        <x-mobile.request-composer title="Вопрос по зарплате">
+            <x-mobile.request-composer-field label="Тема" :value="$type" placeholder="Выберите тему" sheet="salaryTopic" />
+            @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <x-mobile.request-composer-field label="Период" :value="$this->periodOptions[$period] ?? ''" placeholder="Выберите период" sheet="salaryPeriod" />
+            @error('period')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <div class="pt-4">
+                <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" :limit="$this->commentLimit" :placeholder="$salaryPlaceholder" :rows="7" :debounce="250" embedded />
+            </div>
+        </x-mobile.request-composer>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
-            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
+        <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
+
             <button type="submit" form="tris-salary-form" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
-                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
+                <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
 
     </form>
 
+
+    <x-mobile.request-choice-sheet title="Тема" ref="salaryTopic" model="type" :options="array_combine(['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое'], ['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое'])" :selected="$type" />
+    <x-mobile.request-choice-sheet title="Расчётный период" ref="salaryPeriod" model="period" :options="$this->periodOptions" :selected="$period" />
 
     <x-mobile.request-success :message="$successMessage" />
 
