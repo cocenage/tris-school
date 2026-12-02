@@ -68,11 +68,11 @@ new class extends Component
         <a href="{{ route('page-profile') }}" aria-label="Назад в профиль" class="p-2">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
-        <h1 class="text-[18px] leading-none">Календари сотрудников</h1>
     </div>
 </x-slot:header>
 
 <div class="px-4 pb-8 pt-4">
+    <x-mobile.page-header title="Календари сотрудников" class="mb-5" />
     <div class="mb-4 space-y-3">
         <label class="block text-sm font-medium text-[#213259]">
             Поиск по сотрудникам
