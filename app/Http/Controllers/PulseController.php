@@ -23,6 +23,10 @@ final class PulseController extends Controller
         if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
             $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
+            $snapshot['focus']['task_create_url'] = $request->user()->canManageTasks()
+                ? route('page-tasks', ['create' => 1], false) : null;
+            $snapshot['focus']['employee_calendars_url'] = $snapshot['focus']['can_view_team']
+                ? route('page-profile.employee-calendars', [], false) : null;
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
             $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));

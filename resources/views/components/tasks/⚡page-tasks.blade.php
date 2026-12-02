@@ -32,6 +32,13 @@ new class extends Component {
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
 
+    public function mount(DefaultTaskBoardService $defaultBoard): void
+    {
+        if (request()->boolean('create') && $this->canCreateTasks) {
+            $this->openCreateTask($defaultBoard);
+        }
+    }
+
     public function getCanCreateTasksProperty(): bool
     {
         return $this->isTaskAdmin(Auth::user());
