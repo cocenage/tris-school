@@ -12,6 +12,7 @@
             rows="{{ $rows }}" maxlength="{{ $limit }}" placeholder="{{ $placeholder }}"
             @class(['block w-full border-0 bg-transparent p-0 text-[15px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0', 'min-h-[180px] resize-none' => $embedded, 'min-h-[152px] resize-none' => !$embedded && $compact, 'min-h-[112px] resize-none' => !$embedded && !$compact])></textarea>
         @endif
+        @if(!$embedded || $attachments !== null)
         <div @class(['flex min-h-8 items-center justify-between gap-2 mt-3', 'border-t border-[#EAEAEA] pt-2' => $attachments !== null && !$embedded])>
             @if($attachments !== null)
                 @if($embedded)
@@ -40,6 +41,7 @@
     <span @class(['ml-auto shrink-0 text-[12px] tabular-nums', 'text-[#C53B32]' => mb_strlen($comment) >= $limit, 'text-[#777777]' => mb_strlen($comment) < $limit])>{{ mb_strlen($comment) }}/{{ $limit }}</span>
             @endif
         </div>
+        @endif
         @if($attachments !== null && !empty($attachments))
             <div class="mt-2 flex gap-2 overflow-x-auto tris-scroll-tabs">
                 @foreach($attachments as $index => $file)
