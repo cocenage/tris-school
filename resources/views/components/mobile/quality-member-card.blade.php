@@ -1,12 +1,12 @@
 @props(['member'])
 
-<article {{ $attributes->class(['flex flex-col gap-6']) }}>
+<article {{ $attributes->class(['flex flex-col overflow-hidden rounded-[24px] bg-white pb-4']) }}>
     <x-mobile.profile-identity :public-member="$member" />
 
     @if($member['since'] || $member['bio'] !== '')
-        <section class="flex flex-col gap-2.5">
-            <h3 class="px-1 text-[13px] font-medium text-[#777777]">О сотруднике</h3>
-            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4">
+        <section class="mx-4 flex flex-col gap-2.5 border-t border-[#EEEEEE] pt-5 pb-4">
+            <h3 class="text-[13px] font-medium text-[#777777]">О сотруднике</h3>
+            <div class="divide-y divide-[#EEEEEE]">
                 @foreach(['В компании с' => $member['since']] as $label => $value)
                     @if(filled($value))
                         <div class="py-3">
@@ -23,9 +23,9 @@
     @endif
 
     @if($member['duties'])
-        <section class="flex flex-col gap-2.5">
-            <h3 class="px-1 text-[13px] font-medium text-[#777777]">Направления работы</h3>
-            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+        <section class="mx-4 flex flex-col gap-2.5 border-t border-[#EEEEEE] pt-5 pb-4">
+            <h3 class="text-[13px] font-medium text-[#777777]">Направления работы</h3>
+            <div class="divide-y divide-[#EEEEEE]">
                 @foreach($member['duties'] as $duty)
                     @php
                         $text = mb_strtolower($duty);
@@ -54,9 +54,9 @@
     @endif
 
     @if($member['phone_url'] || $member['telegram_url'])
-        <section class="flex flex-col gap-2.5">
-            <h3 class="px-1 text-[13px] font-medium text-[#777777]">Контакты</h3>
-            <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+        <section class="mx-4 flex flex-col gap-2.5 border-t border-[#EEEEEE] pt-5 pb-4">
+            <h3 class="text-[13px] font-medium text-[#777777]">Контакты</h3>
+            <div class="divide-y divide-[#EEEEEE]">
                 @if($member['phone_url'])
                     <a href="{{ $member['phone_url'] }}" class="tris-mobile-press flex min-h-[60px] items-center gap-3 py-4 text-[15px]">
                         <x-heroicon-o-phone class="size-6 shrink-0" />
