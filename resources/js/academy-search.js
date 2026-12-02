@@ -9,7 +9,7 @@ export function academySearch(options) {
         pending: false, error: false, group: '', history: [], opened: [], recent: [],
         recentPending: false, recentError: false, recentSequence: 0,
         keyboardObserver: null, fadeObserver: null, disposed: false, scrollFrame: 0,
-        fadeTop: false, fadeBottom: false,
+        fadeTop: 1, fadeBottom: 1,
 
         init() {
             if (this.allowHistory) {
@@ -61,8 +61,14 @@ export function academySearch(options) {
             if (this.disposed) return;
             const surface = this.$refs.resultsScroll;
             if (!surface?.closest('.tris-app-shell')) return;
-            this.fadeTop = surface.scrollTop > 1;
-            this.fadeBottom = surface.scrollHeight - surface.clientHeight - surface.scrollTop > 1;
+            // Interpolate the mask opacity over the final 32px instead of
+            // switching the entire gradient on/off at a 1px threshold.
+            const opacityAtEdge = distance => {
+                const t = Math.min(1, Math.max(0, distance / 32));
+                return 1 - t * t * (3 - 2 * t);
+            };
+            this.fadeTop = opacityAtEdge(surface.scrollTop);
+            this.fadeBottom = opacityAtEdge(surface.scrollHeight - surface.clientHeight - surface.scrollTop);
         },
         resultsViewport() {
             const surface = this.$refs.resultsScroll;
