@@ -62,6 +62,9 @@ final class SearchRegistry
             if (\App\Services\MobilePush\PushService::enabled()) {
                 $definitions[] = ['mobile.push', 'Уведомления', 'Профиль', 'bell', 'push история уведомлений'];
             }
+            if ($user->role === 'admin') {
+                $definitions[] = ['page-shift-plan', 'Планирование смены', 'Дежурства и поручения', 'calendar-days', 'распределение график суперы обязанности завтра'];
+            }
             if ($user->canViewAllStaffActivity()) {
                 $definitions = array_merge($definitions, [
                     ['page-users', 'Пользователи', 'Сотрудники', 'users', 'команда персонал клинеры'],
