@@ -3,6 +3,7 @@
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Pulse\FocusDayService;
+use App\Services\RolePreviewContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -28,13 +29,13 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
         });
         $migration = require database_path('migrations/2026_11_30_150000_create_focus_task_completions_table.php');
         $migration->up();
-        DB::table('users')->insert([['id'=>1], ['id'=>2], ['id'=>3]]);
+        DB::table('users')->insert([['id' => 1], ['id' => 2], ['id' => 3]]);
         $now = CarbonImmutable::parse('2026-11-30 11:00:00', 'Europe/Rome');
-        DB::table('tasks')->insert(['id'=>1, 'assigned_to'=>1, 'status'=>'new', 'deadline_at'=>$now->addHour()]);
-        DB::table('task_assignees')->insert([['task_id'=>1,'user_id'=>1], ['task_id'=>1,'user_id'=>2]]);
-        $first = (new User)->forceFill(['id'=>1]);
-        $second = (new User)->forceFill(['id'=>2]);
-        $outsider = (new User)->forceFill(['id'=>3]);
+        DB::table('tasks')->insert(['id' => 1, 'assigned_to' => 1, 'status' => 'new', 'deadline_at' => $now->addHour()]);
+        DB::table('task_assignees')->insert([['task_id' => 1, 'user_id' => 1], ['task_id' => 1, 'user_id' => 2]]);
+        $first = (new User)->forceFill(['id' => 1]);
+        $second = (new User)->forceFill(['id' => 2]);
+        $outsider = (new User)->forceFill(['id' => 3]);
         $service = app(FocusDayService::class);
 
         $service->setCompletion($first, 1, true, $now);
@@ -53,7 +54,7 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
             ->and(DB::table('focus_task_completions')->count())->toBe(0);
 
         // Ordinary web sessions must use exactly the same per-user task authorization.
-        \Carbon\CarbonImmutable::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
         $first->forceFill(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
         $outsider->forceFill(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
         config(['academy_ui.v1_enabled' => false, 'mobile_preview.enabled' => false]);
@@ -64,11 +65,11 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
         $this->postJson($url, ['done' => true])->assertOk();
         expect(DB::table('focus_task_completions')->where('user_id', 1)->count())->toBe(1);
         $this->actingAs($outsider)->postJson($url, ['done' => true])->assertNotFound();
-        $this->actingAs($first)->withSession([\App\Services\RolePreviewContext::SESSION_KEY => 'cleaner'])
+        $this->actingAs($first)->withSession([RolePreviewContext::SESSION_KEY => 'cleaner'])
             ->postJson($url, ['done' => false])->assertForbidden();
         expect(DB::table('focus_task_completions')->where('user_id', 1)->count())->toBe(1);
     } finally {
-        \Carbon\CarbonImmutable::setTestNow();
+        CarbonImmutable::setTestNow();
         DB::purge('focus_test');
         config(['database.default' => $original]);
     }

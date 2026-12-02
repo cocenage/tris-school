@@ -3,13 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Services\AcademyUi;
-use App\Services\Pulse\PulseService;
-use App\Services\Pulse\FocusDayService;
 use App\Services\Pulse\FocusBirthday;
-use Carbon\CarbonImmutable;
+use App\Services\Pulse\FocusDayService;
+use App\Services\Pulse\PulseService;
 use App\Services\RolePreviewContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 final class PulseController extends Controller
 {
@@ -23,7 +24,7 @@ final class PulseController extends Controller
         $snapshot = $pulse->snapshot($request->user(), $now);
         if ($request->boolean('focus') && AcademyUi::enabled($request)) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
-            $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
+            $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && Gate::forUser($request->user())->allows('view-employee-calendars');
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
             $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
@@ -41,6 +42,7 @@ final class PulseController extends Controller
         return response()->json($snapshot)
             ->header('Cache-Control', 'private, no-store');
     }
+
     public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
         abort_unless(AcademyUi::enabled($request), 403);
