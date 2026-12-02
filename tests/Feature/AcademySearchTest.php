@@ -117,3 +117,14 @@ it('links inventory search cards directly to a product without altering original
     expect($html)->toContain('product=42', '<strong class="font-bold">Перч</strong>атки')
         ->not->toContain('</strong> атки');
 });
+
+
+it('lets long result titles and descriptions wrap using the mobile card typography', function () {
+    $title = str_repeat('Длинное название ', 6);
+    $description = str_repeat('Подробности результата ', 8);
+    $html = \Illuminate\Support\Facades\Blade::render('<x-mobile.search-result :item="$item" group="pages" query="длинное" />', [
+        'item' => ['title' => trim($title), 'subtitle' => 'Длинный адрес', 'description' => trim($description), 'section' => 'Раздел с длинным названием', 'url' => route('page-menu'), 'icon' => 'document'],
+    ]);
+    expect($html)->toContain(trim($description), 'text-[16px]', 'leading-[22px]', '[overflow-wrap:anywhere]')
+        ->not->toContain('line-clamp-2');
+});
