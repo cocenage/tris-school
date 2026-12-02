@@ -341,7 +341,6 @@ new class extends Component {
         <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll @if(app()->environment('mobiledev')) wire:navigate @endif aria-label="Назад" class="flex size-11 items-center justify-center rounded-full bg-[#E9EDF3] text-[#20386B] transition-colors hover:bg-[#DFE8F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20386B]">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
-        <span class="text-[16px] font-bold tracking-[-0.02em] text-[#20386B]">Антикапля</span>
         <div class="size-11" aria-hidden="true"></div>
     </div>
 </x-slot:header>
@@ -349,6 +348,7 @@ new class extends Component {
 <div x-data
     x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.focus({preventScroll: true}); } }))" class="h-full min-h-0 w-full overflow-y-auto bg-[#F2F2F2]">
     <main class="mx-auto flex w-full max-w-[840px] flex-col gap-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4">
+        <x-mobile.page-header title="Антикапля" />
         @if($saved)
             <section role="status" class="flex items-start gap-4 rounded-2xl border border-emerald-200 bg-[#F0FAF4] p-4 text-emerald-900">
                 <div class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100">
