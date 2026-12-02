@@ -16,6 +16,16 @@ const frame = ref(null);
 const pulseSection = ref(null);
 const pulseContent = ref(null);
 const plannerScroll = ref(null);
+const plannerContent = ref(null);
+const scrollFade = ref({top:0,bottom:0});
+function measureScrollFade() {
+    const el=plannerScroll.value;
+    if(!el)return;
+    const max=Math.max(0,el.scrollHeight-el.clientHeight);
+    const position=Math.min(max,Math.max(0,el.scrollTop));
+    const top=Math.min(18,position),bottom=Math.min(18,max-position);
+    if(scrollFade.value.top!==top||scrollFade.value.bottom!==bottom)scrollFade.value={top,bottom};
+}
 const restingTop = ref(null);
 let focusResizeObserver;
 function measureFocus() {
@@ -224,6 +234,8 @@ function closePlanner() {
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
+const visibleTasks = computed(() => expanded.value ? plannerTasks.value : tasks.value.filter(task=>!task.done));
+watch([visibleTasks,expanded,monthOpen],measureScrollFade,{flush:'post'});
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
 const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
 const calendarCells = computed(() => {
@@ -289,16 +301,27 @@ function togglePanel() {
 async function mark(task) {
     if (pendingTask.value!==null || phase.value!=='ready' || !task.editable) return;
     pendingTask.value=task.id;
+    const done=!task.done;
+    const taskDate=todayKey.value;
     taskError.value='';
     try {
         const url = destination({action:{type:'navigate',url:task.completion_url}});
         if (!url) throw new Error('Invalid task URL');
         const token = document.querySelector('meta[name="csrf-token"]')?.content;
         if (!token) throw new Error('Missing CSRF token');
-        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done:!task.done})});
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done})});
         if (!response.ok) throw new Error('Not saved');
         if (disposed) return;
-        // Update only from an authoritative fresh snapshot.
+        // The successful POST is authoritative for this user's mark. Update
+        // both representations immediately, then reconcile with a fresh GET.
+        const data=snapshot.value;
+        if(data?.date===taskDate){
+            const update=items=>items?.map(item=>item.id===task.id?{...item,done,overdue:done?false:item.overdue}:item)??[];
+            if(data.focus)data.focus={...data.focus,tasks:update(data.focus.tasks)};
+            if(data.planner?.scope==='mine'&&data.planner.date===taskDate){
+                data.planner={...data.planner,tasks:update(data.planner.tasks)};
+            }
+        }
         if (controller) {
             refreshPending=true;
             // Keep the current request from overwriting the saved mark with
@@ -374,7 +397,7 @@ async function refresh() {
         }
         if (!response.ok) throw new Error('Pulse unavailable');
         const next = await response.json();
-        if (disposed) return;
+        if (disposed || request.signal.aborted) return;
         if (next.schema_version !== 1 || !Array.isArray(next.segments) ||
             !next.segments.every(s => typeof s.id === 'string' && typeof s.text === 'string')) {
             throw new Error('Invalid Pulse snapshot');
@@ -413,9 +436,11 @@ function onOffline() {
 }
 onMounted(() => {
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
-        focusResizeObserver=new ResizeObserver(measureFocus);
+        focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
         if(frame.value) focusResizeObserver.observe(frame.value);
         if(pulseContent.value) focusResizeObserver.observe(pulseContent.value);
+        if(plannerScroll.value) focusResizeObserver.observe(plannerScroll.value);
+        if(plannerContent.value) focusResizeObserver.observe(plannerContent.value);
     }
     measureFocus();
     if (props.focusMode) birthdayClock = setInterval(() => { clock.value = new Date(); }, 30000);
@@ -520,7 +545,7 @@ const icons = {
             </div>
             <button type="button" class="tris-focus-return" :aria-label="expanded?'Вернуться к Пульсу':'Раскрыть задачи'" :aria-expanded="expanded" @click.stop="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="expanded?'m6 9 6 6 6-6':'m6 15 6-6 6 6'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll">
+        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
@@ -544,7 +569,7 @@ const icons = {
             </div>
             </div>
         </div>
-        <div class="tris-focus-panel-content">
+        <div ref="plannerContent" class="tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
                 <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
                 <template v-else>
@@ -595,8 +620,8 @@ const icons = {
             <template v-else>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
-                    <p v-else-if="!(expanded?plannerTasks:tasks).length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':'На сегодня нет задач.' }}</p>
-                    <div v-for="task in (expanded?plannerTasks:tasks)" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                    <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
+                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
                         <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
                         </button>
@@ -691,7 +716,8 @@ const icons = {
 .tris-focus-task.overdue .tris-focus-task-mark {color:#B8862F}
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}
 .tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
-.tris-focus-task.done .tris-focus-task-title {color:#858585;text-decoration:line-through}
+.tris-focus-task.done .tris-focus-task-title {color:#A5A5A5;text-decoration:none}
+.tris-focus-task.done .tris-focus-task-mark,.tris-focus-task.done time {color:#A5A5A5}
 .tris-focus-task time {flex:none;font-size:clamp(12px,3vw,15px);font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
 .tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
@@ -875,4 +901,11 @@ const icons = {
 .tris-pulse-avatar-photo{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#E4E4E4}
 .tris-pulse-party-hat{position:absolute;width:.86em;height:.93em;top:-.72em;left:.24em;transform:rotate(17deg);transform-origin:50% 85%;pointer-events:none;filter:drop-shadow(0 1px 1px #0002)}
 .tris-pulse-avatar.is-birthday{margin-inline-end:.18em}
+
+/* Fade only the edges of a genuinely scrollable task list. The header and dock
+   remain opaque and interactive. Fade depth follows the remaining scroll. */
+.tris-focus-scroll.is-task-list {
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 calc(100% - var(--focus-fade-bottom,0px)),transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 calc(100% - var(--focus-fade-bottom,0px)),transparent 100%);
+}
 </style>
