@@ -216,22 +216,28 @@ public function resetForm(): void
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
     }" x-on:schedule-question-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <x-mobile.request-form-header type="schedule" title="Вопрос по графику" description="Укажите, что нужно изменить или уточнить в рабочем расписании." />
-        <x-mobile.request-text-fields :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
-            subject="Тема" comment-label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" />
+        <x-mobile.request-composer title="Вопрос по графику">
+            <x-mobile.request-composer-field label="Тема" :value="$type" placeholder="Выберите тему" sheet="scheduleTopic" />
+            @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <div class="pt-4">
+                <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" :rows="7" :debounce="250" embedded />
+            </div>
+        </x-mobile.request-composer>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-applications')">
-            <button type="button" wire:click="resetForm" wire:loading.attr="disabled" wire:target="submit,attachments" class="tris-action-back tris-mobile-press" aria-label="Сбросить" title="Сбросить"><x-heroicon-o-arrow-path class="size-5"/></button>
+        <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
+
             <button type="submit" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
                 wire:loading.attr="disabled" wire:target="submit,attachments">
-                <span wire:loading.remove wire:target="submit">Отправить заявку</span>
+                <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
 
     </form>
 
+
+    <x-mobile.request-choice-sheet title="Тема" ref="scheduleTopic" model="type" :options="array_combine(['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое'], ['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое'])" :selected="$type" />
 
     <x-mobile.request-success :message="$successMessage" />
 
