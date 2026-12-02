@@ -537,15 +537,12 @@ const icons = {
         </div>
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
-        <div class="tris-focus-panel-header" :class="{'has-create-task':expanded && !monthOpen && snapshot?.focus?.task_create_url}" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+        <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
             <div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
                 <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Мой график</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Общий календарь</button>
             </div>
-            <a v-if="expanded && !monthOpen && snapshot?.focus?.task_create_url" class="tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            </a>
             <button type="button" class="tris-focus-return" :aria-label="expanded?'Вернуться к Пульсу':'Раскрыть задачи'" :aria-expanded="expanded" @click.stop="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="expanded?'m6 9 6 6 6-6':'m6 15 6-6 6 6'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
@@ -650,6 +647,11 @@ const icons = {
                     </div>
             </template>
         </div>
+        </div>
+        <div v-if="expanded && !monthOpen && snapshot?.focus?.task_create_url" class="tris-focus-task-actions" aria-label="Действия с задачами">
+            <a class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </a>
         </div>
     </section>
     </div>
@@ -937,10 +939,10 @@ const icons = {
 .tris-focus-task-subtitle{font-size:12px;line-height:1.3;font-weight:400;color:#858585}
 .tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
 .tris-focus-task-details svg{width:16px;height:16px}
-.tris-focus-create-task{flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;margin-left:4px;border-radius:999px;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;text-decoration:none;touch-action:manipulation}
-.tris-focus-create-task svg{width:20px;height:20px}
-.tris-focus-panel-header.has-create-task .tris-focus-tabs{overflow-x:auto;scrollbar-width:none;min-width:0}
-.tris-focus-panel-header.has-create-task .tris-focus-tabs::-webkit-scrollbar{display:none}
+.tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:#fff;pointer-events:none}
+.tris-focus-create-task{flex:none;display:grid;place-items:center;width:var(--tris-nav-cell,65px);height:var(--tris-nav-height,50px);min-height:var(--tris-nav-height,50px);padding:0;border-radius:999px;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;text-decoration:none;touch-action:manipulation;pointer-events:auto}
+.tris-focus-create-task svg{width:26px;height:26px}
+.tris-focus-create-task:active{transform:scale(.94)}
 .tris-focus-create-task:focus-visible,.tris-focus-all-calendars:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .tris-focus-all-calendars{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 0;color:#222;text-decoration:none;font-size:14px;font-weight:500;border-bottom:1px dashed #D9D9D9}
 .tris-focus-all-calendars>span:nth-child(2){flex:1}
