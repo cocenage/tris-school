@@ -440,3 +440,22 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 
 /* Horizontal categories extend through the standard 20px page gutter. */
 .tris-edge-tabs { margin-inline:-20px; padding-inline:20px; max-width:none; }
+
+/* Filter sheets retain wrapped chips; edge-to-edge rails belong to page navigation. */
+.tris-mobile-bottom-sheet .tris-segmented-rail {
+    flex-wrap: wrap;
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+    overscroll-behavior-x: auto;
+    touch-action: auto;
+}
+.tris-mobile-bottom-sheet .tris-segmented-rail > button {
+    flex-shrink: 1;
+    white-space: normal;
+    height: auto;
+    min-height: 36px;
+    max-width: 100%;
+    padding-block: 8px;
+    line-height: 1.25;
+}
