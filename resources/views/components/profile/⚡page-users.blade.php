@@ -17,6 +17,9 @@ new class extends Component
     #[Url(except: [])]
     public array $categories = [];
 
+    #[Url(except: 'all')]
+    public string $workToday = 'all';
+
     public function boot(): void
     {
         app(StaffDirectory::class)->query(auth()->user());
@@ -26,6 +29,27 @@ new class extends Component
     public function employees()
     {
         return app(StaffDirectory::class)->query(auth()->user())->orderBy('name')->orderBy('id')->get();
+    }
+
+    #[Computed]
+    public function todayStatuses()
+    {
+        return app(StaffDirectory::class)->todayStatuses($this->employees);
+    }
+
+    public function workOptions(): array
+    {
+        return ['all' => 'Все', 'work' => 'Работают сегодня', 'off' => 'Не работают сегодня', 'unknown' => 'График не указан'];
+    }
+
+    public function resetWorkToday(): void
+    {
+        $this->reset('workToday');
+    }
+
+    public function resetDirectoryFilters(): void
+    {
+        $this->reset('categories', 'workToday');
     }
 
     public function categoryLabels(): array
@@ -57,7 +81,7 @@ new class extends Component
 
     public function resetListFilters(): void
     {
-        $this->reset('search', 'tab', 'categories');
+        $this->reset('search', 'tab', 'categories', 'workToday');
     }
 
     public function tabs(): array
@@ -77,7 +101,20 @@ new class extends Component
         $categories = array_values(array_intersect(array_keys($this->categoryLabels()), $this->categories));
         $words = preg_split('/\s+/u', AcademySearch::normalize(mb_substr($this->search, 0, 200)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return $this->employees->filter(function ($employee) use ($tab, $categories, $words) {
+        $workToday = array_key_exists($this->workToday, $this->workOptions()) ? $this->workToday : 'all';
+        $statuses = $this->todayStatuses;
+
+        return $this->employees->filter(function ($employee) use ($tab, $categories, $words, $workToday, $statuses) {
+            $status = $statuses->get($employee->id, 'unknown');
+            if ($workToday === 'work' && $status !== 'work') {
+                return false;
+            }
+            if ($workToday === 'off' && ! in_array($status, ['off', 'vacation', 'absence', 'no_work'], true)) {
+                return false;
+            }
+            if ($workToday === 'unknown' && $status !== 'unknown') {
+                return false;
+            }
             if ($tab !== 'all' && $employee->role !== $tab) {
                 return false;
             }
@@ -104,7 +141,11 @@ new class extends Component
     $visible = $this->visible;
     $cities = $this->categoryLabels();
     $selectedCities = array_values(array_intersect(array_keys($cities), $categories));
-    $statuses = app(StaffDirectory::class)->todayStatuses($visible);
+    $statuses = $this->todayStatuses;
+    $workOptions = $this->workOptions();
+    $selectedWork = array_key_exists($workToday, $workOptions) ? $workToday : 'all';
+    $workFilter = $selectedWork === 'all' ? [] : ['workToday' => ['label' => $workOptions[$selectedWork], 'action' => 'resetWorkToday']];
+    $filterCount = count($selectedCities) + count($workFilter);
     $total = $visible->count();
     $totalLabel = $total.' '.match(true) {
         $total % 10 === 1 && $total % 100 !== 11 => 'сотрудник',
@@ -117,21 +158,25 @@ new class extends Component
     <x-mobile.page-header title="Пользователи" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск пользователей" />
-        <x-mobile.filter-button data-sheet-open="tris-sheet-userFilters" onclick="document.getElementById('tris-sheet-userFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-userFilters" aria-haspopup="dialog" :count="count($selectedCities)" label="Фильтры пользователей" />
+        <x-mobile.filter-button data-sheet-open="tris-sheet-userFilters" onclick="document.getElementById('tris-sheet-userFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-userFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры пользователей" />
     </div>
     <x-mobile.segmented-tabs :options="$this->tabs()" :selected="$tab" model="tab" label="Роль сотрудника" class="mt-[15px] mb-[26px]" />
 
-    <x-mobile.applied-filters :options="$cities" :selected="$selectedCities" reset-action="resetCategories" class="-mt-3 mb-4" />
+    <x-mobile.applied-filters :items="$workFilter" :options="$cities" :selected="$selectedCities" reset-action="resetDirectoryFilters" class="-mt-3 mb-4" />
 
     <div wire:key="users-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($visible as $employee)
-            @php($city = StaffDirectory::city($employee))
+            @php
+                $city = StaffDirectory::city($employee);
+                $status = $statuses->get($employee->id, 'unknown');
+            @endphp
             <a wire:key="user-{{ $employee->id }}" href="{{ $employee->id === (int) auth()->id() ? route('page-profile') : route('page-users.show', $employee) }}" wire:navigate
                 class="tris-mobile-card-press flex min-h-[80px] items-center gap-4 rounded-[24px] bg-white px-4 py-4 text-left text-[#171717]">
-                <x-mobile.user-avatar :employee="$employee" :status="$statuses->get($employee->id, 'unknown')" />
+                <x-mobile.user-avatar :employee="$employee" :status="$status" />
                 <span class="min-w-0 flex-1">
                     <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $employee->name ?: 'Сотрудник' }}</span>
                     <span class="mt-1 block break-words text-[14px] font-normal leading-5 text-[#777777]">{{ StaffDirectory::roleLabel($employee->role) }}@if($city !== '') · {{ $city }}@endif</span>
+                    <span class="mt-1 block break-words text-[12px] leading-4 text-[#777777]">{{ StaffDirectory::statusLabel($status) }}</span>
                 </span>
                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" aria-hidden="true" />
             </a>
@@ -144,11 +189,23 @@ new class extends Component
         @endforelse
     </div>
 
-    <x-mobile.bottom-sheet title="Город" ref="userFilters" wire:ignore.self>
-        @if($cities)
-            <x-mobile.category-filter :options="$cities" :selected="$selectedCities" class="pb-[max(12px,env(safe-area-inset-bottom))]" />
-        @else
-            <p class="pb-4 text-sm text-[#777777]">В профилях пока не указаны города.</p>
-        @endif
+    <x-mobile.bottom-sheet title="Фильтры" ref="userFilters" compact-typography wire:ignore.self>
+        <x-slot:actions>
+            <button type="button" wire:click="resetDirectoryFilters" class="text-[13px] font-medium text-[#777777]">Сбросить</button>
+        </x-slot:actions>
+        <div class="space-y-5 pb-3">
+            <section>
+                <h3 class="mb-2.5 text-[13px] font-medium text-[#777777]">Работают сегодня</h3>
+                <x-mobile.segmented-tabs :options="$workOptions" :selected="$selectedWork" model="workToday" label="Рабочий день" />
+            </section>
+            <section>
+                <h3 class="mb-2.5 text-[13px] font-medium text-[#777777]">Город</h3>
+                @if($cities)
+                    <x-mobile.category-filter :options="$cities" :selected="$selectedCities" compact />
+                @else
+                    <p class="text-sm text-[#777777]">В профилях пока не указаны города.</p>
+                @endif
+            </section>
+        </div>
     </x-mobile.bottom-sheet>
 </div>
