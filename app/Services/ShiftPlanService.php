@@ -30,7 +30,7 @@ final class ShiftPlanService
         abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments', 'tasks'), [
-            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now('Europe/Rome')->toDateString()],
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.now('Europe/Rome')->toDateString(), 'before_or_equal:2100-12-31'],
             'assignments' => ['required', 'array', 'min:1', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
             'assignments.*.duty' => ['required', 'in:'.implode(',', array_keys(self::DUTIES))],
@@ -78,7 +78,7 @@ final class ShiftPlanService
             if ($title === '') {
                 throw ValidationException::withMessages(['tasks' => 'Введите название поручения.']);
             }
-            $planned[] = ['title' => $title, 'time' => $row['time'] ?: null, 'assignees' => $ids];
+            $planned[] = ['title' => $title, 'time' => ($row['time'] ?? null) ?: null, 'assignees' => $ids];
         }
         $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y · l'), ''];
         foreach ($rows as $row) {
