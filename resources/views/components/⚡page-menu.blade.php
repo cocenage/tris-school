@@ -205,7 +205,7 @@ new class extends Component {
                     }
                 @endphp
                 @if(count($groups) > 1 || $expandedGroup !== '')
-                    <div class="tris-scroll-tabs flex min-w-0 flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
+                    <div class="tris-scroll-tabs tris-edge-tabs flex min-w-0 flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
                         <button type="button" x-on:click="runSearch()" aria-pressed="{{ $expandedGroup === '' ? 'true' : 'false' }}"
                             @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === '', 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== ''])>Все</button>
                         @foreach($groups as $categoryKey => $categoryGroup)
