@@ -12,9 +12,9 @@ class NativeTelegramTokenVerifier
 {
     public const ISSUER = 'https://oauth.telegram.org';
 
-    public function verify(string $token): array
+    public function verify(string $token, ?string $expectedClient = null): array
     {
-        $client = (string) config('native_telegram.client_id');
+        $client = $expectedClient ?? (string) config('native_telegram.client_id');
         if (! preg_match('/^[1-9][0-9]{0,19}$/D', $client)) {
             throw new RuntimeException('Telegram client is not configured.');
         }

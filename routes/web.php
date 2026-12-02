@@ -75,6 +75,11 @@ Route::controller(\App\Http\Controllers\NativeTelegramLoginController::class)->g
     Route::post('/telegram/native/complete', 'complete')->middleware('throttle:5,1')->name('telegram.native.complete');
 });
 
+Route::controller(\App\Http\Controllers\PreviewTelegramLoginController::class)->group(function () {
+    Route::post('/telegram/preview/start', 'start')->middleware('throttle:5,1')->name('telegram.preview.start');
+    Route::post('/telegram/preview/complete', 'complete')->middleware('throttle:5,1')->name('telegram.preview.complete');
+});
+
 Route::post('/telegram/auth', TelegramAuthController::class)
     ->name('telegram.auth');
 
