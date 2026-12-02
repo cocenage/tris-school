@@ -8,7 +8,8 @@ export function academySearch(options) {
         debounce: null, historyTimer: null, requestTimeout: null, sequence: 0,
         pending: false, error: false, group: '', history: [], opened: [], recent: [],
         recentPending: false, recentError: false, recentSequence: 0,
-        keyboardObserver: null, disposed: false, scrollFrame: 0,
+        keyboardObserver: null, fadeObserver: null, disposed: false, scrollFrame: 0,
+        fadeTop: false, fadeBottom: false,
 
         init() {
             if (this.allowHistory) {
@@ -26,6 +27,17 @@ export function academySearch(options) {
                 } catch {}
             }
             this.startTyping();
+            this.$nextTick(() => {
+                if (this.disposed) return;
+                const surface = this.$refs.resultsScroll;
+                if (!surface?.closest('.tris-app-shell')) return;
+                this.updateScrollFade();
+                if (typeof ResizeObserver === 'function') {
+                    this.fadeObserver = new ResizeObserver(() => this.updateScrollFade());
+                    this.fadeObserver.observe(surface);
+                    Array.from(surface.children).forEach(child => this.fadeObserver.observe(child));
+                }
+            });
 
             const shell = this.$el.closest('.tris-app-shell');
             if (shell) {
@@ -42,7 +54,15 @@ export function academySearch(options) {
             this.disposed = true; this.sequence++; this.recentSequence++;
             [this.timer, this.debounce, this.historyTimer, this.requestTimeout].forEach(clearTimeout);
             this.keyboardObserver?.disconnect();
+            this.fadeObserver?.disconnect();
             cancelAnimationFrame(this.scrollFrame);
+        },
+        updateScrollFade() {
+            if (this.disposed) return;
+            const surface = this.$refs.resultsScroll;
+            if (!surface?.closest('.tris-app-shell')) return;
+            this.fadeTop = surface.scrollTop > 1;
+            this.fadeBottom = surface.scrollHeight - surface.clientHeight - surface.scrollTop > 1;
         },
         resultsViewport() {
             const surface = this.$refs.resultsScroll;
@@ -58,6 +78,7 @@ export function academySearch(options) {
                     if (this.disposed) return;
                     const scroll = this.resultsViewport();
                     if (scroll) scroll.scrollTop = Math.max(0, scrollTop);
+                    this.updateScrollFade();
                 });
             });
         },
