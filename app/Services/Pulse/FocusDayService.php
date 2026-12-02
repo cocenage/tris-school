@@ -68,11 +68,12 @@ final class FocusDayService
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
+            $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             return [
                 'id' => $task->id,
                 'title' => $task->title,
-                'time' => $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00' ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
-                'sort_at' => $time?->timestamp,
+                'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                'sort_at' => $untimedShiftTask ? null : $time?->timestamp,
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone(),
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
