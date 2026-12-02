@@ -88,37 +88,40 @@ export function trisInventory() {
                 if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
             };
             try {
-                if (shared) {
-                    const source = clickedCard || findCard(previous);
-                    const sourcePhoto = photoIn(source);
-                    oldRect = sourcePhoto?.getBoundingClientRect();
-                    if (oldRect?.width && oldRect?.height && main) {
-                        const before = panel(previous);
-                        const viewport = main.getBoundingClientRect();
-                        const panelRect = before.getBoundingClientRect();
+                // Capture the outgoing screen before Alpine changes its visibility.
+                // Keep it above the new screen until the full transition has finished.
+                if (!reduced && main) {
+                    const before = panel(previous);
+                    const viewport = main.getBoundingClientRect();
+                    const panelRect = before?.getBoundingClientRect();
+                    if (panelRect?.width && panelRect?.height) {
+                        const source = shared ? (clickedCard || findCard(previous)) : null;
+                        const sourcePhoto = photoIn(source);
+                        oldRect = sourcePhoto?.getBoundingClientRect();
                         const veil = document.createElement('div');
                         veil.className = 'tris-inventory-veil';
                         veil.setAttribute('aria-hidden','true');
                         Object.assign(veil.style,{left:viewport.left+'px',top:viewport.top+'px',width:viewport.width+'px',height:viewport.height+'px'});
                         const old = staticCopy(before);
                         Object.assign(old.style,{position:'absolute',margin:0,left:(panelRect.left-viewport.left)+'px',top:(panelRect.top-viewport.top)+'px',width:panelRect.width+'px'});
-                        // Only the product image is shared. The old card, title and grid stay put.
-                        const sourcePhotos = [...before.querySelectorAll('[data-inventory-photo]')];
-                        const copyPhotos = [...old.querySelectorAll('[data-inventory-photo]')];
-                        const index = sourcePhotos.indexOf(sourcePhoto);
-                        if (index >= 0 && copyPhotos[index]) copyPhotos[index].style.visibility = 'hidden';
+                        if (oldRect?.width && oldRect?.height) {
+                            const flight = staticCopy(sourcePhoto);
+                            flight.classList.add('tris-inventory-flight');
+                            Object.assign(flight.style,{left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px',aspectRatio:'auto'});
+                            const index = [...before.querySelectorAll('[data-inventory-photo]')].indexOf(sourcePhoto);
+                            const copyPhoto = old.querySelectorAll('[data-inventory-photo]')[index];
+                            if (copyPhoto) copyPhoto.style.visibility = 'hidden';
+                            activeFlight = flight;
+                        }
                         veil.appendChild(old);
                         document.body.appendChild(veil);
                         activeVeil = veil;
-                        const flight = staticCopy(sourcePhoto);
-                        flight.classList.add('tris-inventory-flight');
-                        Object.assign(flight.style,{left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px',aspectRatio:'auto'});
-                        document.body.appendChild(flight);
-                        activeFlight = flight;
+                        if (activeFlight) document.body.appendChild(activeFlight);
                     }
                 }
                 await switchScreen();
                 if (disposed) return;
+                const incoming = panel(next);
                 targetPhoto = shared ? photoIn(findCard(next)) : null;
                 let rect = targetPhoto?.getBoundingClientRect();
                 if (activeFlight && (!rect?.width || !rect?.height)) {
@@ -129,28 +132,39 @@ export function trisInventory() {
                 if (activeFlight && rect?.width && rect?.height) {
                     targetPhoto.style.visibility = 'hidden';
                     const flight = activeFlight;
-                    // Both photo slots are square. Uniform scale keeps the PNG proportions unchanged.
+                    const image = targetPhoto.querySelector('img');
+                    if (image?.decode) await Promise.race([image.decode().catch(()=>{}),delay(200)]);
+                    if (disposed) return;
+                    rect = targetPhoto.getBoundingClientRect();
                     const scale = Math.min(rect.width/oldRect.width, rect.height/oldRect.height);
                     const dx = rect.left + (rect.width-oldRect.width*scale)/2-oldRect.left;
                     const dy = rect.top + (rect.height-oldRect.height*scale)/2-oldRect.top;
                     const destination = 'translate3d('+dx+'px,'+dy+'px,0) scale('+scale+')';
                     const motion = animate(flight,[{transform:'translate3d(0,0,0) scale(1)'},{transform:destination}],{duration,easing,fill:'forwards'});
-                    const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration:Math.round(duration*.75),easing:'ease-out',fill:'forwards'});
-                    const details = panel(next)?.querySelector('[data-inventory-details]');
-                    if (details) animate(details,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:280,delay:140,easing,fill:'backwards'});
-                    if (motion) await motion.finished.catch(()=>{});
+                    const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration,easing,fill:'forwards'});
+                    const details = incoming?.querySelector('[data-inventory-details]');
+                    const reveal = details && animate(details,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],{duration,easing});
+                    if (motion && fade) await Promise.all([motion.finished.catch(()=>{}),fade.finished.catch(()=>{}),reveal?.finished.catch(()=>{})]);
                     else {
                         flight.style.transition = 'transform '+duration+'ms '+easing;
+                        activeVeil.style.transition = 'opacity '+duration+'ms '+easing;
                         await frame();
                         flight.style.transform = destination;
-                        if (activeVeil) { activeVeil.style.transition = 'opacity 300ms'; activeVeil.style.opacity = '0'; }
+                        activeVeil.style.opacity = '0';
                         await delay(duration);
                     }
-                    fade?.cancel();
-                } else if (!reduced) {
-                    cleanup();
-                    const motion = animate(panel(next),[{opacity:0},{opacity:1}],{duration:240,easing});
-                    if (motion) await motion.finished.catch(()=>{});
+                    // Restore the real image and remove its flight in the same frame.
+                } else if (activeVeil) {
+                    activeFlight?.remove();
+                    activeFlight = null;
+                    const fade = animate(activeVeil,[{opacity:1},{opacity:0}],{duration:240,easing,fill:'forwards'});
+                    if (fade) await fade.finished.catch(()=>{});
+                    else {
+                        activeVeil.style.transition = 'opacity 240ms '+easing;
+                        await frame();
+                        activeVeil.style.opacity = '0';
+                        await delay(240);
+                    }
                 }
             } catch(error) {
                 console.warn('TRIS inventory transition skipped',error);
@@ -169,6 +183,7 @@ export function trisInventory() {
             await this.move('catalog');
         },
         back() {
+            if (this.busy || disposed) return;
             if (this.screen !== 'catalog') this.move('catalog');
             else if (window.Livewire?.navigate) window.Livewire.navigate(root.dataset.backUrl);
             else location.href = root.dataset.backUrl;
