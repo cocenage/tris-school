@@ -41,10 +41,7 @@ new class extends Component
 <div class="min-h-full bg-[#F5F6F8] px-4 pb-10 pt-6 text-[#182230] sm:px-6">
     <div class="mx-auto max-w-2xl space-y-4">
         @php($items = $this->items)
-        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 class="text-[28px] font-bold leading-tight tracking-tight">Все контроли</h1>
-            <span class="text-sm text-[#475467]">Найдено {{ $items->total() }}</span>
-        </div>
+        <x-mobile.page-header title="Все контроли" :subtitle="'Найдено '.$items->total()" />
         <div class="relative">
             <x-heroicon-o-magnifying-glass class="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-[#475467]" />
             <input type="search" wire:model.live.debounce.300ms="search" maxlength="100" placeholder="Сотрудник, квартира или комментарий" aria-label="Поиск контролей" class="min-h-12 w-full rounded-full border-0 bg-white pl-12 pr-4 text-base placeholder:text-[#596476] focus:ring-2 focus:ring-[#285B86]">
