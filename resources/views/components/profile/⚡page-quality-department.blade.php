@@ -36,7 +36,7 @@ new class extends Component
     <div class="mx-auto max-w-[640px]">
         <x-mobile.page-header title="Отдел качества" class="mb-4" />
         <p class="mb-8 max-w-[420px] text-[15px] leading-6 text-[#777777]">Ваша команда поддержки, обучения и контроля качества.</p>
-        <div class="space-y-6">
+        <div class="space-y-10">
             @forelse($members as $member)
                 <x-mobile.quality-member-card :member="$member" wire:key="quality-member-{{ $member['id'] }}" />
             @empty
