@@ -456,6 +456,15 @@ new class extends Component
 @endphp
 
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
+    <div x-data x-init="$nextTick(() => {
+        try {
+            const raw = sessionStorage.getItem('tris-request-success');
+            if (!raw) return;
+            sessionStorage.removeItem('tris-request-success');
+            const notice = JSON.parse(raw);
+            if (notice?.type === 'success') window.dispatchEvent(new CustomEvent('toast', { detail: notice }));
+        } catch (e) {}
+    })" hidden></div>
     @php
         $total = $visible->count();
         $totalLabel = $total.' '.match(true) {
