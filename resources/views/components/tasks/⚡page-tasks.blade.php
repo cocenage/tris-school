@@ -30,6 +30,7 @@ new class extends Component {
     public ?string $title = '';
     public ?string $description = '';
     public string $type = 'general';
+    public ?string $apartmentId = null;
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
 
@@ -38,6 +39,12 @@ new class extends Component {
         if (request()->boolean('create') && $this->canCreateTasks) {
             $this->openCreateTask($defaultBoard);
         }
+    }
+
+    public function getTaskApartmentsProperty()
+    {
+        return app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery(Auth::user())
+            ->where('is_active', true)->orderBy('name')->get(['id', 'name']);
     }
 
     public function getCanCreateTasksProperty(): bool
@@ -270,6 +277,7 @@ public function getMembersProperty()
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
+        $this->apartmentId = null;
         $this->assigneeIds = [];
 
         $this->resetValidation();
@@ -289,6 +297,7 @@ public function getMembersProperty()
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
+            'apartmentId' => ['nullable', 'integer'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
@@ -296,6 +305,12 @@ public function getMembersProperty()
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
         ]);
+
+        $apartmentId = in_array($this->type, Task::APARTMENT_TYPES, true) && filled($this->apartmentId)
+            ? (int) $this->apartmentId : null;
+        if ($apartmentId !== null && ! $this->taskApartments->contains('id', $apartmentId)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['apartmentId' => 'Квартира недоступна.']);
+        }
 
         if ($this->boardId) {
             $board = TaskBoard::query()
@@ -344,6 +359,7 @@ public function getMembersProperty()
                 : null,
             'status' => $column->slug ?: 'new',
             'type' => $this->type,
+            'apartment_id' => $apartmentId,
             'priority' => $this->priority,
             'deadline_at' => $this->deadlineAt ?: null,
             'sort_order' => Task::query()
@@ -362,6 +378,7 @@ public function getMembersProperty()
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
+        $this->apartmentId = null;
         $this->assigneeIds = [];
         $this->createTaskOpen = false;
 
@@ -758,6 +775,19 @@ public function getMembersProperty()
                 </div>
                 @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
             </div>
+
+                @if(in_array($type, Task::APARTMENT_TYPES, true))
+                    <label class="block space-y-2">
+                        <span class="text-[13px] font-medium text-[#777777]">Квартира</span>
+                        <select wire:model.live="apartmentId" class="h-[50px] w-full rounded-[20px] border-0 bg-[#F6F6F6] px-3 text-[14px]">
+                            <option value="">Не выбрана</option>
+                            @foreach($this->taskApartments as $apartment)
+                                <option value="{{ $apartment->id }}">{{ $apartment->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('apartmentId')<span class="text-[12px] text-red-500">{{ $message }}</span>@enderror
+                    </label>
+                @endif
 
             {{-- Что сделать --}}
             <div>

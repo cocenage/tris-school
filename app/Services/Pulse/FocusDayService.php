@@ -61,19 +61,29 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get();
+        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'apartment'])->get();
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday): array {
+        $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->all();
+        $visibleApartmentIds = $apartmentIds === [] ? [] : app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery($user)
+            ->whereIn('apartments.id', $apartmentIds)
+            ->pluck('apartments.id')->map(fn ($id) => (int) $id)->all();
+        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $visibleApartmentIds): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
+            $apartment = $task->apartment && in_array((int) $task->apartment_id, $visibleApartmentIds, true)
+                ? $task->apartment : null;
+            $instructionUrl = $task->taskType() === 'cleaning' && $apartment
+                ? route('page-apartments.show', ['apartment' => $apartment->id], false) : null;
             return [
                 'id' => $task->id,
                 'kind' => $task->taskType(),
                 'type_label' => $task->typeLabel(),
                 'title' => $task->title,
+                'apartment_name' => $apartment?->name,
+                'action_url' => $instructionUrl,
                 'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $untimedShiftTask ? null : $time?->timestamp,
                 'done' => $done,

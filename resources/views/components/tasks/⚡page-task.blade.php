@@ -17,6 +17,7 @@ new class extends Component {
   public ?string $title = '';
 public ?string $description = '';
     public string $type = 'general';
+    public ?string $apartmentId = null;
     public string $priority = 'normal';
     public string $deadlineAt = '';
 
@@ -48,6 +49,7 @@ public ?string $description = '';
         $this->title = $this->task->title;
         $this->description = $this->task->description ?? '';
         $this->type = $this->task->taskType();
+        $this->apartmentId = $this->task->apartment_id === null ? null : (string) $this->task->apartment_id;
         $this->priority = $this->task->priority;
         $this->deadlineAt = $this->task->deadline_at?->format('Y-m-d\TH:i') ?? '';
 
@@ -70,6 +72,12 @@ public ?string $description = '';
             'comments.user',
             'checklistItems',
         ]);
+    }
+
+    public function getTaskApartmentsProperty()
+    {
+        return app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery(Auth::user())
+            ->where('is_active', true)->orderBy('name')->get(['id', 'name']);
     }
 
     public function getMembersProperty()
@@ -105,6 +113,7 @@ public ?string $description = '';
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
+            'apartmentId' => ['nullable', 'integer'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'assigneeIds' => ['array'],
             'assigneeIds.*' => ['exists:users,id'],
@@ -118,6 +127,12 @@ public ?string $description = '';
             );
         }
 
+        $apartmentId = in_array($this->type, Task::APARTMENT_TYPES, true) && filled($this->apartmentId)
+            ? (int) $this->apartmentId : null;
+        if ($apartmentId !== null && ! $this->taskApartments->contains('id', $apartmentId)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['apartmentId' => 'Квартира недоступна.']);
+        }
+
         $oldDeadline = $this->task->deadline_at?->format('Y-m-d H:i:s');
         $oldAssigneeIds = $this->task->assignees()->pluck('users.id')->sort()->values()->all();
 
@@ -125,6 +140,7 @@ public ?string $description = '';
             'title' => $this->title,
             'description' => $this->description ?: null,
             'type' => $this->type,
+            'apartment_id' => $apartmentId,
             'priority' => $this->priority,
             'assigned_to' => $this->assigneeIds[0] ?? null,
             'deadline_at' => $this->deadlineAt ?: null,
@@ -371,6 +387,13 @@ public ?string $description = '';
                 {{ $task->title }}
             </h1>
 
+            @if($task->apartment && app(\App\Services\Apartments\ApartmentAccessService::class)->canView(auth()->user(), $task->apartment))
+                <a href="{{ route('page-apartments.show', $task->apartment) }}" wire:navigate class="mt-3 flex items-center justify-between gap-2 rounded-[20px] bg-white/70 px-3 py-3 text-[14px]">
+                    <span>{{ $task->apartment->name }}</span>
+                    <x-heroicon-o-chevron-right class="size-4" />
+                </a>
+            @endif
+
             @if ($task->description)
                 <p class="mt-[14px] text-[15px] leading-[1.35] text-black/70">
                     {{ $task->description }}
@@ -392,6 +415,27 @@ public ?string $description = '';
                     </p>
                 </div>
             </div>
+
+            @php
+                $assignedPeople = $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id');
+                $personalMarks = \Illuminate\Support\Facades\DB::table('focus_task_completions')
+                    ->where('task_id', $task->id)->pluck('completed_at', 'user_id');
+            @endphp
+            @if($assignedPeople->isNotEmpty())
+                <div class="mt-3 space-y-2 rounded-[22px] bg-white/70 p-3">
+                    <p class="text-[12px] text-black/50">Отметки выполнения · {{ $assignedPeople->filter(fn ($person) => $personalMarks->has($person->id))->count() }}/{{ $assignedPeople->count() }}</p>
+                    @foreach($assignedPeople as $person)
+                        <div class="flex items-center justify-between gap-3 text-[14px]">
+                            <span>{{ $person->name }}</span>
+                            @if($personalMarks->has($person->id))
+                                <span class="inline-flex items-center gap-1 text-[#458655]"><x-heroicon-o-check class="size-4"/> Выполнено</span>
+                            @else
+                                <span class="text-[#858585]">Нет отметки</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
 
             <div class="mt-[12px] flex flex-wrap gap-[8px]">
                 <button
@@ -567,6 +611,18 @@ public ?string $description = '';
                 </div>
                 @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
             </div>
+                @if(in_array($type, Task::APARTMENT_TYPES, true))
+                    <label class="block space-y-2">
+                        <span class="text-[13px] font-medium text-[#777777]">Квартира</span>
+                        <select wire:model.live="apartmentId" class="h-[50px] w-full rounded-[20px] border-0 bg-[#F6F6F6] px-3 text-[14px]">
+                            <option value="">Не выбрана</option>
+                            @foreach($this->taskApartments as $apartment)
+                                <option value="{{ $apartment->id }}">{{ $apartment->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('apartmentId')<span class="text-[12px] text-red-500">{{ $message }}</span>@enderror
+                    </label>
+                @endif
                 <input
                     type="text"
                     wire:model="title"
