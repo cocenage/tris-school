@@ -173,7 +173,7 @@ final class ApartmentAccessRequests
             $buttons[] = ['text' => $label, 'callback_data' => 'aptaccess:'.$action.':'.$record->id];
         }
         $keyboard = [array_slice($buttons, 0, 2), array_slice($buttons, 2, 2)];
-        $keyboard[] = [['text' => 'Открыть админку', 'url' => route('filament.admin.resources.apartment-access-requests.index')]];
+        $keyboard[] = [['text' => 'Открыть админку', 'url' => (\Illuminate\Support\Facades\Route::has('filament.admin.resources.apartment-access-requests.index') ? route('filament.admin.resources.apartment-access-requests.index') : url('/admin/apartment-access-requests'))]];
         $id = $monitor->withContext($context, fn () => app(TelegramBotService::class)->sendMessage(
             $chat, $this->reviewText($record), $thread !== '' ? $thread : null,
             replyMarkup: ['inline_keyboard' => $keyboard],
