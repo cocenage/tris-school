@@ -287,3 +287,13 @@
 .tris-app-shell .tris-shift-actions .tris-page-actions-inner { padding-inline:0;min-width:0; }
 .tris-app-shell .tris-shift-actions .tris-page-actions-content { min-width:0;flex:1;justify-content:flex-end; }
 .tris-app-shell .tris-shift-actions .tris-action-primary { min-width:0;max-width:100%;padding-inline:12px;white-space:normal;text-align:center; }
+
+/* Request forms: use the same quiet contextual action row as the rest of Academy. */
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) {left:var(--tris-nav-track-center,50%);width:min(calc(100% - 8px),var(--tris-nav-track-width,100%),760px)}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-inner {padding-inline:0;min-width:0}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-content {min-width:0;justify-content:flex-end}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary {background:#2A1F1A;color:white;min-width:0;max-width:100%;white-space:normal;text-align:center;line-height:1.25;padding-inline:14px}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary:disabled {background:#E4E4E4;color:#777;cursor:default}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary svg {flex-shrink:0}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-content>.tris-action-back {width:var(--tris-nav-cell);min-width:var(--tris-nav-cell)}
+@media(max-width:360px){.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary {font-size:13px;padding-inline:10px}}
