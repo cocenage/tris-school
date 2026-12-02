@@ -75,7 +75,8 @@
 .tris-app-shell[data-bottom-fade="requests"] { --tris-fade-color:#F5F5F5; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
 .tris-app-shell[data-bottom-fade="knowledge"], .tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F2F2F2; }
 .tris-app-shell[data-bottom-fade="knowledge"]:has(>[data-tris-page-actions]) { --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
-.tris-app-shell[data-bottom-fade="menu"]>main { background:#F2F2F2; }
+.tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F5F5F5; }
+.tris-app-shell[data-bottom-fade="menu"]>main { background:#F5F5F5; }
 .tris-bottom-fade { position:absolute; z-index:30; inset:auto 0 0; height:var(--tris-fade-height,118px); pointer-events:none; background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--tris-fade-color) 76%,transparent) 52%,var(--tris-fade-color) 88%); }
 @supports not (background:color-mix(in srgb,white 65%,transparent)) {
     .tris-bottom-fade { background:linear-gradient(to bottom,transparent,var(--tris-fade-color) 88%); }
@@ -211,13 +212,16 @@
     scroll-behavior: auto;
     scrollbar-width: none;
 }
+@property --tris-search-edge-top { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --tris-search-edge-bottom { syntax: '<number>'; inherits: false; initial-value: 1; }
 /* Keep the same mask throughout scrolling; vary edge opacity continuously.
  * The fully visible first and last rows are unmasked at their respective limits. */
 .tris-app-shell .tris-global-search-scroll {
     --tris-search-edge-top: 1;
     --tris-search-edge-bottom: 1;
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
-    mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(24px, 50%), #000 max(calc(100% - 24px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
+    transition: --tris-search-edge-top 150ms ease-out, --tris-search-edge-bottom 150ms ease-out;
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(36px, 50%), #000 max(calc(100% - 36px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--tris-search-edge-top)) 0, #000 min(36px, 50%), #000 max(calc(100% - 36px), 50%), rgba(0,0,0,var(--tris-search-edge-bottom)) 100%);
 }
 .tris-app-shell .tris-global-search-scroll > * { flex-shrink: 0; }
 .tris-app-shell:has([data-tris-global-search]) > main {
@@ -268,3 +272,7 @@
 .tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-inner {position:relative;justify-content:center;padding-inline:0;min-width:0}
 .tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-action-back {position:absolute;inset-inline-start:0}
 .tris-app-shell .tris-request-actions:has(.tris-action-back) .tris-page-actions-content {margin-inline:calc(var(--tris-nav-cell,65px) + var(--tris-nav-gap,4px));min-width:0;justify-content:center}
+
+@media(prefers-reduced-motion:reduce){.tris-app-shell .tris-global-search-scroll{transition:none}}
+.tris-app-shell:has([data-tris-dossier-active]) { --tris-fade-color:#fff; }
+.tris-app-shell:has([data-tris-dossier-active]) > main { background:#fff; }
