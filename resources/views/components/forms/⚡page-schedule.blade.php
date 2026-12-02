@@ -14,6 +14,7 @@ new class extends Component {
     public string $type = '';
     public string $comment = '';
     public array $attachments = [];
+    public array $newAttachments = [];
 
     public bool $successSheetOpen = false;
     public ?string $successMessage = null;
@@ -82,6 +83,25 @@ public function getFormButtonTextProperty(): string
         return 'Ответ ожидайте сегодня с 10:00 до 18:00';
     }
 
+    public function updatedNewAttachments(): void
+    {
+        if (empty($this->newAttachments)) {
+            return;
+        }
+
+        try {
+            $this->validate([
+                'newAttachments.*' => ['required', 'file', 'max:10240'],
+            ], [
+                'newAttachments.*.max' => 'Один файл может быть максимум 10 МБ.',
+            ]);
+
+            $this->attachments = array_values(array_merge($this->attachments, $this->newAttachments));
+        } finally {
+            $this->newAttachments = [];
+        }
+    }
+
     public function removeAttachment(int $index): void
     {
         if (! isset($this->attachments[$index])) {
@@ -97,6 +117,7 @@ public function resetForm(): void
     $this->type = '';
     $this->comment = '';
     $this->attachments = [];
+    $this->newAttachments = [];
 
     $this->resetErrorBag();
     $this->resetValidation();
@@ -217,8 +238,7 @@ public function resetForm(): void
     }" x-on:schedule-question-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <x-mobile.request-composer title="Вопрос по графику">
-            <x-mobile.request-composer-field label="Тема" :value="$type" placeholder="Выберите тему" sheet="scheduleTopic" />
-            @error('type')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
+            <x-mobile.request-composer-topics :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" />
             <div class="pt-4">
                 <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" :rows="7" :debounce="250" embedded />
             </div>
@@ -228,7 +248,7 @@ public function resetForm(): void
 
             <button type="submit" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
-                wire:loading.attr="disabled" wire:target="submit,attachments">
+                wire:loading.attr="disabled" wire:target="submit,attachments,newAttachments">
                 <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
@@ -237,9 +257,7 @@ public function resetForm(): void
     </form>
 
 
-    <x-mobile.request-choice-sheet title="Тема" ref="scheduleTopic" model="type" :options="array_combine(['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое'], ['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое'])" :selected="$type" />
-
-    <x-mobile.request-success :message="$successMessage" />
+    <x-mobile.request-success-return :message="$successMessage" clear-draft-event="schedule-question-clear-draft" />
 
     <x-ui.guide
         guide-key="schedule-question-guide-v1"
