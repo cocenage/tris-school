@@ -216,10 +216,7 @@ public function resetForm(): void
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
     }" x-on:schedule-question-clear-draft.window="clearDraft()">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        <div class="mb-[26px] flex items-start justify-between gap-2">
-            <x-mobile.page-header title="Вопрос по графику работы" />
-            <button type="button" @click="window.dispatchEvent(new CustomEvent('open-guide'))" class="tris-mobile-press grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#777777]" aria-label="Как заполнить?"><x-heroicon-o-question-mark-circle class="size-5"/></button>
-        </div>
+        <x-mobile.request-form-header type="schedule" title="Вопрос по графику" description="Укажите, что нужно изменить или уточнить в рабочем расписании." />
         <x-mobile.request-text-fields :options="['Не могу выйти', 'Хочу поменять смену', 'Вопрос по расписанию', 'Хочу больше смен', 'Хочу меньше смен', 'Другое']" :selected="$type" :comment="$comment" :attachments="$attachments"
             subject="Тема" comment-label="Сообщение" placeholder="Укажите даты, смены и что нужно изменить…" />
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
@@ -236,41 +233,7 @@ public function resetForm(): void
     </form>
 
 
-    <div x-data="{ sheetOpen: @entangle('successSheetOpen').live }">
-        <x-ui.bottom-sheet x-model="sheetOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/success.webp') }}"
-                    alt="success"
-                >
-
-                <h2 class="mt-[28px] text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Ваш вопрос успешно отправлен
-                </h2>
-
-                <p class="pt-[18px] text-[15px] leading-[1.5] text-black/55">
-                    {{ $successMessage }}
-                </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-                        variant="secondary"
-                        href="{{ route('page-profile.applications') }}"
-                    >
-                        К заявкам
-                    </x-ui.button>
-
-                    <x-ui.button
-                        variant="primary"
-                        @click="sheetOpen = false"
-                    >
-                        Понятно
-                    </x-ui.button>
-                </div>
-            </div>
-        </x-ui.bottom-sheet>
-    </div>
+    <x-mobile.request-success :message="$successMessage" />
 
     <x-ui.guide
         guide-key="schedule-question-guide-v1"
