@@ -83,6 +83,26 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
+        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
+        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+            $planningDate = $now->addDay()->toDateString();
+            $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
+                ->whereNotNull('published_at')->exists();
+            $items[] = [
+                'id' => 'shift-plan-'.$planningDate,
+                'kind' => 'shift_plan',
+                'title' => 'Планирование смены',
+                'time' => null,
+                'sort_at' => null,
+                'done' => $published,
+                'editable' => false,
+                'marked_at' => null,
+                'overdue' => false,
+                'url' => route('page-shift-plan', [], false),
+                'completion_url' => null,
+            ];
+        }
+
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
             $start = $selected->startOfMonth()->startOfWeek(1);

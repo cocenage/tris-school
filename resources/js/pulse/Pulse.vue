@@ -626,11 +626,19 @@ const icons = {
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
-                        <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
-                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
-                        </button>
-                        <button type="button" class="tris-focus-task-title tris-focus-task-toggle" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" @click="mark(task)">{{ task.title }}</button>
-                        <a v-if="expanded && task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" aria-label="Подробнее о задаче"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+                        <template v-if="task.kind==='shift_plan'">
+                            <a class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
+                                <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
+                            </a>
+                            <a class="tris-focus-task-title tris-focus-task-toggle" :href="task.url" @click="go($event,task.url)">{{ task.title }}</a>
+                        </template>
+                        <template v-else>
+                            <button class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
+                                <span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[task.done?'control':'request']"></span>
+                            </button>
+                            <button type="button" class="tris-focus-task-title tris-focus-task-toggle" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" @click="mark(task)">{{ task.title }}</button>
+                            <a v-if="expanded && task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" aria-label="Подробнее о задаче"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+                        </template>
                         <time v-if="task.time">{{ task.time }}</time>
                     </div>
             </template>

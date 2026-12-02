@@ -1,0 +1,72 @@
+<?php
+
+use App\Models\User;
+use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Pulse\FocusDayService;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+it('puts tomorrow shift planning last for the admin only and completes it on publication', function () {
+    $original = config('database.default');
+    config(['database.connections.focus_shift_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'focus_shift_test']);
+    try {
+        Schema::create('users', fn (Blueprint $table) => $table->id());
+        Schema::create('tasks', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('assigned_to')->nullable();
+            $table->unsignedBigInteger('task_room_id')->nullable();
+            $table->string('title');
+            $table->string('status');
+            $table->timestamp('starts_at')->nullable();
+            $table->timestamp('deadline_at')->nullable();
+            $table->timestamp('completed_at')->nullable();
+        });
+        Schema::create('task_assignees', function (Blueprint $table) {
+            $table->unsignedBigInteger('task_id');
+            $table->unsignedBigInteger('user_id');
+        });
+        Schema::create('task_rooms', function (Blueprint $table) {
+            $table->id();
+            $table->text('description')->nullable();
+        });
+        Schema::create('shift_plans', function (Blueprint $table) {
+            $table->id();
+            $table->date('date');
+            $table->timestamp('published_at')->nullable();
+            $table->text('assignments')->nullable();
+        });
+        $migration = require database_path('migrations/2026_11_30_150000_create_focus_task_completions_table.php');
+        $migration->up();
+        DB::table('users')->insert([['id' => 1], ['id' => 2], ['id' => 3]]);
+        $now = CarbonImmutable::parse('2026-12-02 12:00:00', 'Europe/Rome');
+        DB::table('tasks')->insert([
+            ['id' => 1, 'assigned_to' => 1, 'title' => 'Поздняя задача', 'status' => 'new', 'starts_at' => $now->addHours(8)],
+            ['id' => 2, 'assigned_to' => 1, 'title' => 'Ранняя задача', 'status' => 'new', 'starts_at' => $now->subHours(2)],
+        ]);
+        $calendar = Mockery::mock(EmployeeWorkCalendarService::class);
+        $calendar->shouldReceive('forEmployee')->andReturn(collect());
+        $service = new FocusDayService($calendar);
+        $admin = (new User)->forceFill(['id' => 1, 'role' => 'admin']);
+        $supervisor = (new User)->forceFill(['id' => 2, 'role' => 'supervisor']);
+        $cleaner = (new User)->forceFill(['id' => 3, 'role' => 'cleaner']);
+
+        $tasks = $service->snapshot($admin, $now)['tasks'];
+        expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'Планирование смены'])
+            ->and($tasks[2]['url'])->toBe(route('page-shift-plan', [], false))
+            ->and($tasks[2]['done'])->toBeFalse()
+            ->and($tasks[2]['editable'])->toBeFalse()
+            ->and($service->snapshot($supervisor, $now)['tasks'])->toBe([])
+            ->and($service->snapshot($cleaner, $now)['tasks'])->toBe([])
+            ->and($service->snapshot($admin, $now, $now->subDay())['tasks'])->toBe([]);
+
+        DB::table('shift_plans')->insert(['date' => $now->addDay()->toDateString(), 'published_at' => $now]);
+        $publishedTasks = $service->snapshot($admin, $now)['tasks'];
+        expect($publishedTasks[2]['done'])->toBeTrue()
+            ->and($publishedTasks[2]['kind'])->toBe('shift_plan');
+    } finally {
+        DB::purge('focus_shift_test');
+        config(['database.default' => $original]);
+    }
+});
