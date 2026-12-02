@@ -25,15 +25,13 @@ class UsersTable
             ->recordUrl(fn ($record) => UserResource::getUrl('view', ['record' => $record]))
 
             ->columns([
-               ImageColumn::make('avatar_url')->visibleFrom('md')
-    ->label('')
-    ->circular()
-    ->size(44)
-    ->defaultImageUrl(asset('images/avatar-placeholder.png'))
-    ->extraImgAttributes([
-        'class' => 'object-cover',
-    ])
-    ->grow(false),
+                ImageColumn::make('avatar_url')
+                    ->label('Фото')
+                    ->circular()
+                    ->size(44)
+                    ->defaultImageUrl(asset('images/avatar-placeholder.png'))
+                    ->extraImgAttributes(['class' => 'object-cover'])
+                    ->grow(false),
 
                 TextColumn::make('name')
                     ->label('Сотрудник')
