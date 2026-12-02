@@ -5,12 +5,17 @@ use App\Services\StaffDirectory;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithPagination;
-use App\Support\CollectionPagination;
+use Livewire\Attributes\Locked;
 
 new class extends Component
 {
-    use WithPagination;
+    #[Locked]
+    public int $visibleLimit = 30;
+
+    public function loadMore(): void
+    {
+        $this->visibleLimit = min($this->visible->count(), $this->visibleLimit + 30);
+    }
 
     #[Url(except: '')]
     public string $search = '';
@@ -27,7 +32,7 @@ new class extends Component
     public function updated(string $property): void
     {
         if (in_array($property, ['search', 'tab', 'categories', 'workToday'], true)) {
-            $this->resetPage();
+            $this->visibleLimit = 30;
         }
     }
 
@@ -56,13 +61,13 @@ new class extends Component
     public function resetWorkToday(): void
     {
         $this->reset('workToday');
-        $this->resetPage();
+        $this->visibleLimit = 30;
     }
 
     public function resetDirectoryFilters(): void
     {
         $this->reset('categories', 'workToday');
-        $this->resetPage();
+        $this->visibleLimit = 30;
     }
 
     public function categoryLabels(): array
@@ -85,19 +90,19 @@ new class extends Component
         if (count($this->categories) === count($options)) {
             $this->categories = [];
         }
-        $this->resetPage();
+        $this->visibleLimit = 30;
     }
 
     public function resetCategories(): void
     {
         $this->reset('categories');
-        $this->resetPage();
+        $this->visibleLimit = 30;
     }
 
     public function resetListFilters(): void
     {
         $this->reset('search', 'tab', 'categories', 'workToday');
-        $this->resetPage();
+        $this->visibleLimit = 30;
     }
 
     public function tabs(): array
@@ -149,7 +154,7 @@ new class extends Component
 @php
     $employees = $this->employees;
     $visible = $this->visible;
-    $employeePage = CollectionPagination::make($visible, $this->getPage(), 20);
+    $employeePage = $visible->take($this->visibleLimit);
     $cities = $this->categoryLabels();
     $selectedCities = array_values(array_intersect(array_keys($cities), $categories));
     $statuses = $this->todayStatuses;
@@ -200,7 +205,25 @@ new class extends Component
         @endforelse
     </div>
 
-    <x-mobile.pagination :paginator="$employeePage" class="mt-5" />
+    @if($employeePage->count() < $total)
+        <div wire:key="users-load-more-{{ $visibleLimit }}" class="mt-5 flex justify-center"
+            x-data="{ observer: null, loading: false, init() {
+                if (!('IntersectionObserver' in window)) return;
+                this.observer = new IntersectionObserver(entries => {
+                    if (entries.some(entry => entry.isIntersecting)) this.more();
+                }, { root: this.$el.closest('main'), rootMargin: '0px 0px 160px 0px' });
+                this.observer.observe(this.$el);
+            }, destroy() { this.observer?.disconnect() }, async more() {
+                if (this.loading) return;
+                this.loading = true;
+                try { await $wire.loadMore() } finally { this.loading = false }
+            } }">
+            <button type="button" x-on:click="more()" x-bind:disabled="loading" class="tris-mobile-press min-h-11 rounded-full bg-white px-5 text-[14px] font-medium">
+                <span x-show="!loading">Показать ещё · {{ $employeePage->count() }} из {{ $total }}</span>
+                <span x-show="loading" x-cloak>Загрузка…</span>
+            </button>
+        </div>
+    @endif
 
     <x-mobile.bottom-sheet title="Фильтры" ref="userFilters" compact-typography wire:ignore.self>
         <x-slot:actions>
