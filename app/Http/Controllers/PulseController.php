@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Pulse\PulseService;
 use App\Services\Pulse\FocusDayService;
+use App\Services\Pulse\FocusBirthday;
 use Carbon\CarbonImmutable;
 use App\Services\RolePreviewContext;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ final class PulseController extends Controller
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
             $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
+            $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
             $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
             if ($request->filled('planner_date')) {
                 $data = $request->validate([

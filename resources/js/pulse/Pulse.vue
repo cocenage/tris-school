@@ -1,13 +1,14 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import Journal from './Journal.vue';
+import { claimBirthday } from './birthday.js';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(null);
 const phase = ref('loading');
 const changed = ref(new Set());
 const clock = ref(new Date());
-let timer, controller;
+let timer, controller, birthdayTimer, birthdayClock;
 let disposed = false;
 let refreshPending = false;
 const panel = ref(null);
@@ -135,6 +136,40 @@ const currentPlanner = computed(() => {
     if (!monthOpen.value && scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
     return null;
 });
+const birthdayKey = computed(() => {
+    const romeDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(clock.value);
+    return props.focusMode && snapshot.value?.date === romeDate
+        ? snapshot.value?.focus?.birthday_key || null : null;
+});
+const displaySegments = computed(() => (snapshot.value?.segments ?? []).map(segment =>
+    birthdayKey.value && segment.id === 'greeting'
+        ? { ...segment, text: snapshot.value.segments.some(s => s.id === 'name') ? 'С днём рождения, ' : 'С днём рождения!' }
+        : segment));
+const confettiVisible = ref(false);
+const confettiColors = ['#3683C5', '#F3B749', '#E77883', '#79B69A', '#9B83CE'];
+const confettiPieces = Array.from({ length: 42 }, (_, i) => ({
+    left: ((i * 37 + 5) % 101) + '%',
+    '--confetti-color': confettiColors[i % confettiColors.length],
+    '--confetti-drift': ((i * 47) % 111 - 55) + 'px',
+    '--confetti-spin': (i % 2 ? -1 : 1) * (360 + i * 19) + 'deg',
+    animationDelay: ((i * 71) % 650) + 'ms',
+    animationDuration: (1950 + (i * 83) % 650) + 'ms',
+    borderRadius: i % 3 === 0 ? '50%' : '1px',
+}));
+watch([birthdayKey, expanded], ([key, isExpanded]) => {
+    if (!key) {
+        clearTimeout(birthdayTimer);
+        confettiVisible.value = false;
+        return;
+    }
+    if (isExpanded || document.hidden) return;
+    let storage;
+    try { storage = window.localStorage; } catch {}
+    if (!claimBirthday(key, storage) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    confettiVisible.value = true;
+    clearTimeout(birthdayTimer);
+    birthdayTimer = setTimeout(() => { confettiVisible.value = false; }, 3300);
+}, { flush: 'post' });
 const currentAvatar = computed(() => snapshot.value?.focus?.avatar || props.avatar || '');
 const avatarInitial = computed(() => snapshot.value?.focus?.initials || snapshot.value?.segments.find(s=>s.id==='name')?.text.trim().slice(0,1).toUpperCase() || '•');
 watch(currentAvatar,()=>avatarFailed.value=false);
@@ -393,6 +428,7 @@ onMounted(() => {
         if(pulseContent.value) focusResizeObserver.observe(pulseContent.value);
     }
     measureFocus();
+    if (props.focusMode) birthdayClock = setInterval(() => { clock.value = new Date(); }, 30000);
     document.fonts?.ready?.then(()=>{if(!disposed)measureFocus();});
     refresh();
     document.addEventListener('visibilitychange', onVisibility);
@@ -403,6 +439,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     disposed = true;
     focusResizeObserver?.disconnect();
+    clearTimeout(birthdayTimer);
+    clearInterval(birthdayClock);
     clearTimeout(timer);
     controller?.abort();
     document.removeEventListener('visibilitychange', onVisibility);
@@ -421,6 +459,9 @@ const icons = {
 
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
+    <div v-if="confettiVisible" class="tris-focus-confetti" aria-hidden="true">
+        <i v-for="(piece, index) in confettiPieces" :key="index" :style="piece"></i>
+    </div>
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
@@ -452,13 +493,13 @@ const icons = {
         <div ref="pulseContent" class="tris-pulse-content">
         <div v-if="snapshot" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
             <component
-                v-for="segment in snapshot.segments"
+                v-for="segment in displaySegments"
                 :key="segment.id + ':' + JSON.stringify(segment)"
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
                 @click="phase === 'ready' && go($event, destination(segment))"
                 :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id), 'tris-pulse-name': focusMode && segment.id==='name' }"
-            ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
+            ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar" :class="{ 'is-birthday': birthdayKey }"><span class="tris-pulse-avatar-photo"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><svg v-if="birthdayKey" class="tris-pulse-party-hat" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26 15 5l12 21c-6 4-16 4-22 0Z" fill="#3683C5" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><path d="m11 14 9 2m-13 6 16 3" stroke="#F3C45C" stroke-width="3" stroke-linecap="round"/><circle cx="15" cy="5" r="3" fill="#E77883" stroke="#fff" stroke-width="1"/></svg></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
         <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
             <span></span><span></span><span></span>
@@ -830,4 +871,14 @@ const icons = {
 @keyframes tris-month-forward{from{transform:translateX(24px);opacity:.65}to{transform:none;opacity:1}}
 @keyframes tris-month-backward{from{transform:translateX(-24px);opacity:.65}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.tris-focus-month-content.month-forward,.tris-focus-month-content.month-backward{animation:none}}
+
+/* Birthday decoration is local to Focus and never captures touches. */
+.tris-pulse-avatar{overflow:visible;background:none}
+.tris-pulse-avatar-photo{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#E4E4E4}
+.tris-pulse-party-hat{position:absolute;width:.75em;height:.75em;top:-.37em;right:-.14em;transform:rotate(15deg);pointer-events:none;filter:drop-shadow(0 1px 1px #0002)}
+.tris-pulse-avatar.is-birthday{margin-inline-end:.18em}
+.tris-focus-confetti{position:absolute;inset:0;z-index:20;overflow:hidden;pointer-events:none}
+.tris-focus-confetti i{position:absolute;top:-18px;width:7px;height:12px;background:var(--confetti-color);animation-name:tris-birthday-fall;animation-timing-function:cubic-bezier(.15,.55,.65,1);animation-fill-mode:both}
+@keyframes tris-birthday-fall{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}8%{opacity:1}78%{opacity:1}100%{transform:translate3d(var(--confetti-drift),105vh,0) rotate(var(--confetti-spin));opacity:0}}
+@media(prefers-reduced-motion:reduce){.tris-focus-confetti{display:none}}
 </style>
