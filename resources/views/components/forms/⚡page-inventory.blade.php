@@ -544,7 +544,7 @@ new class extends Component
                         <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
                         <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
                     </div>
-                    <h1 class="tris-inventory-card-title" x-text="product.name"></h1>
+                    <div role="heading" aria-level="1" class="tris-inventory-card-title" x-text="product.name"></div>
                     <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
                 </article>
                 <div data-inventory-details>
