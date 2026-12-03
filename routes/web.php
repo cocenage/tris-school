@@ -169,6 +169,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->whereIn('kind', ['day_off', 'vacation', 'inventory'])->whereNumber('requestId')->name('structured.admin.show');
     Route::post('/requests/structured/{kind}/{requestId}/admin', [\App\Http\Controllers\TelegramStructuredDecisionController::class, 'store'])
         ->whereIn('kind', ['day_off', 'vacation', 'inventory'])->whereNumber('requestId')->middleware('throttle:20,1')->name('structured.admin.store');
+    Route::get('/oks/opening/today', [TelegramOksCardController::class, 'today'])->name('oks.opening.today');
     Route::get('/oks/control/{delivery}/{district?}', [TelegramOksCardController::class, 'show'])->whereNumber('delivery')->name('oks.card.show');
     Route::post('/oks/control/{delivery}/{district}', [TelegramOksCardController::class, 'store'])->whereNumber('delivery')->name('oks.card.save');
     Route::get('/oks/respond/{delivery}/{question}/{district}', [TelegramOksResponseController::class, 'show'])->name('oks.response.show');
