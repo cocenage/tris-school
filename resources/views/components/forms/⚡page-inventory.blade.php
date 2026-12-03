@@ -495,10 +495,11 @@ new class extends Component
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     data-back-url="{{ route('page-applications') }}"
     x-data="trisInventory">
-    <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :inert="busy">
+    <section :hidden="screen === 'cart'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :class="{ 'tris-inventory-catalog-expanded': openId !== null }" :inert="busy">
         @php
             $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
         @endphp
+        <div data-inventory-background :inert="openId !== null">
         <x-mobile.page-header title="Инвентарь" class="mb-5" />
         <div data-guide-target="inventory-search">
             <x-mobile.search-bar model="search" wire:model.live.debounce.250ms="search" placeholder="Поиск инвентаря" maxlength="200" />
@@ -514,37 +515,30 @@ new class extends Component
             </div>
         </div>
 
-        <div wire:key="inventory-grid-{{ $tab }}" class="tris-mobile-tab-panel grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
-            @forelse($catalogPage as $product)
-                <button type="button" wire:key="inventory-product-{{ $product['id'] }}" data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}" @click="openProduct($event.currentTarget)"
-                    data-inventory-card="{{ $product['id'] }}" class="tris-mobile-press tris-inventory-card relative min-w-0 overflow-hidden rounded-[24px] bg-white text-[#171717]">
-                    <div class="tris-inventory-card-photo" data-inventory-photo>
-                        @if($product['photo'])
-                            <img src="{{ $product['photo'] }}" alt="" class="h-full w-full object-contain" loading="lazy">
-                        @else
-                            <x-heroicon-o-archive-box class="size-12 text-[#B7B7B7]" />
-                        @endif
-                    </div>
-                    <div class="tris-inventory-card-title" data-inventory-title>{{ $product['name'] }}</div>
-                </button>
-            @empty
-                <div class="col-span-2">
-                    <x-mobile.empty-state title="Ничего не найдено" description="Попробуйте изменить запрос или выбрать другую категорию." />
-                </div>
-            @endforelse
         </div>
-        <x-mobile.pagination :paginator="$catalogPage" class="mt-5" />
-    </section>
-
-    <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]" :inert="busy">
-        <template x-if="product">
-            <article :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-expanded-card rounded-[24px] bg-white text-[#171717]">
-                    <div class="tris-inventory-card-photo tris-inventory-hero-photo" data-inventory-photo>
-                        <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
-                        <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
-                    </div>
-                    <div role="heading" aria-level="1" class="tris-inventory-card-title" data-inventory-title x-text="product.name"></div>
-                <div data-inventory-details class="tris-inventory-product-details">
+        <div wire:key="inventory-grid-{{ $tab }}" class="grid grid-cols-2 gap-3" data-guide-target="inventory-catalog">
+            @forelse($catalogPage as $product)
+                <div wire:key="inventory-product-{{ $product['id'] }}" data-inventory-slot class="min-w-0"
+                    :class="{ 'tris-inventory-slot-active': isOpen(@js((string) $product['id'])) }"
+                    :style="isOpen(@js((string) $product['id'])) ? slotStyle : null" :inert="openId !== null && !isOpen(@js((string) $product['id']))">
+                    <article data-inventory-card="{{ $product['id'] }}"
+                        data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}"
+                        class="tris-inventory-card rounded-[24px] bg-white text-[#171717]"
+                        :class="{ 'tris-inventory-card-open': isOpen(@js((string) $product['id'])) }"
+                        :style="isOpen(@js((string) $product['id'])) ? cardStyle : null">
+                        <button type="button" class="tris-inventory-card-trigger" @click="openProduct($el.closest('[data-inventory-card]'))"
+                            :aria-expanded="isOpen(@js((string) $product['id']))" :tabindex="openId !== null ? -1 : 0">
+                            <div class="tris-inventory-card-photo" data-inventory-photo :style="isOpen(@js((string) $product['id'])) ? artStyle : null">
+                                @if($product['photo'])
+                                    <img src="{{ $product['photo'] }}" alt="" class="h-full w-full object-contain" loading="lazy">
+                                @else
+                                    <x-heroicon-o-archive-box class="size-12 text-[#B7B7B7]" />
+                                @endif
+                            </div>
+                            <div class="tris-inventory-card-title" data-inventory-title>{{ $product['name'] }}</div>
+                        </button>
+                        <template x-if="isOpen(@js((string) $product['id']))">
+                <div data-inventory-details class="tris-inventory-product-details" x-show="detailsVisible" x-transition.opacity.duration.130ms style="display:none">
                     <p x-show="product.description" class="whitespace-pre-line text-[14px] leading-5 text-[#777777]" x-text="product.description"></p>
                 <div class="mt-5 space-y-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
@@ -570,8 +564,17 @@ new class extends Component
                     </div>
                 </div>
                 </div>
-            </article>
-        </template>
+
+                        </template>
+                    </article>
+                </div>
+            @empty
+                <div class="col-span-2">
+                    <x-mobile.empty-state title="Ничего не найдено" description="Попробуйте изменить запрос или выбрать другую категорию." />
+                </div>
+            @endforelse
+        </div>
+        <div data-inventory-background :inert="openId !== null"><x-mobile.pagination :paginator="$catalogPage" class="mt-5" /></div>
     </section>
 
     <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]" :inert="busy">
@@ -616,10 +619,13 @@ new class extends Component
     <x-mobile.page-action-bar class="tris-inventory-actions">
         <button type="button" @click="back()" class="tris-action-back tris-inventory-back" :disabled="busy" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
         <button x-show="screen === 'catalog'" type="button" @click="move('cart')" :disabled="busy" class="tris-action-primary" data-guide-target="inventory-submit">
-            Корзина · {{ $this->totalSelectedLines }}
+            <span>Корзина</span>
+            @if($this->totalSelectedLines > 0)
+                <span class="tris-inventory-cart-badge" aria-label="Позиций: {{ $this->totalSelectedLines }}">{{ $this->totalSelectedLines }}</span>
+            @endif
         </button>
         <button x-cloak x-show="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
-            В корзину <span x-text="'· ' + quantity"></span>
+            <span>В корзину</span><span class="tris-inventory-cart-badge" x-text="quantity"></span>
         </button>
         <button x-cloak x-show="screen === 'cart'" type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
             @disabled(empty($this->selectedSummary)) class="tris-action-primary">
