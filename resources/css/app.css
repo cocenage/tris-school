@@ -395,8 +395,6 @@ body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-b
 .tris-inventory-card { display:flex; flex-direction:column; width:100%; padding:12px 14px 14px; text-align:center; box-sizing:border-box; }
 .tris-inventory-card-photo { display:grid; place-items:center; width:100%; aspect-ratio:1/1; min-height:0; overflow:hidden; }
 .tris-inventory-card-title { font-size:16px; font-weight:600; line-height:22px; overflow-wrap:anywhere; padding-top:8px; }
-.tris-inventory-expanded-card { align-items:center; }
-.tris-inventory-hero-photo { width:min(100%,248px); height:auto; aspect-ratio:1; flex:none; }
 .tris-inventory .tris-inventory-card-title { margin:0; font-family:inherit; font-style:normal; font-size:16px; font-weight:600; line-height:22px; letter-spacing:normal; }
 .tris-inventory-card-photo img { display:block; }
 .tris-inventory-actions .tris-action-primary { white-space:nowrap; }
@@ -458,15 +456,24 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 }
 
 /* Inventory card motion: one surface and unchanged typography, with the dock above it. */
-.tris-inventory-motion-overlay { position:fixed; z-index:28; overflow:hidden; pointer-events:auto; touch-action:none; }
-.tris-inventory-motion-backdrop { position:absolute; inset:0; overflow:hidden; background:#F5F5F5; pointer-events:none; }
-.tris-inventory-motion-backdrop :is(button,input,select,textarea) { font-family:inherit; }
-.tris-inventory-motion-card { position:absolute; z-index:1; overflow:hidden; background:#fff; border-radius:24px; box-sizing:border-box; pointer-events:none; }
-.tris-inventory-motion-card > * { box-sizing:border-box; }
-.tris-inventory-motion-card [data-inventory-photo] { display:grid; place-items:center; overflow:hidden; }
-.tris-inventory-motion-card [data-inventory-photo] img { display:block; width:100%; height:100%; object-fit:contain; }
-.tris-inventory .tris-inventory-card-title, .tris-inventory-motion-backdrop .tris-inventory-card-title { margin:0; font-family:inherit; font-style:normal; font-size:16px; font-weight:600; line-height:22px; letter-spacing:normal; }
-.tris-inventory-expanded-card .tris-inventory-card-title { width:100%; }
+.tris-inventory .tris-inventory-card-title { margin:0; font-family:inherit; font-style:normal; font-size:16px; font-weight:600; line-height:22px; letter-spacing:normal; }
 .tris-inventory-product-details { width:100%; margin-top:20px; text-align:left; }
-.tris-inventory button.tris-inventory-card:active { transform:none; }
 
+
+/* Inventory: the original article is the expanded surface. */
+.tris-inventory [data-inventory-slot] { min-width:0; }
+.tris-inventory [data-inventory-slot] > .tris-inventory-card { height:100%; overflow:hidden; }
+.tris-inventory-card-trigger { display:flex; flex-direction:column; align-items:center; width:100%; min-width:0; padding:0; margin:0; border:0; background:none; color:inherit; font:inherit; text-align:center; cursor:pointer; }
+.tris-inventory-card-trigger:focus-visible { outline:2px solid #8B817A; outline-offset:3px; border-radius:12px; }
+.tris-inventory-card-trigger .tris-inventory-card-photo { flex:none; }
+.tris-inventory-card-trigger .tris-inventory-card-title { width:100%; }
+.tris-inventory [data-inventory-background], .tris-inventory [data-inventory-slot]:not(.tris-inventory-slot-active) { transition:opacity 400ms cubic-bezier(.22,.75,.22,1); }
+.tris-inventory-catalog-expanded [data-inventory-background], .tris-inventory-catalog-expanded [data-inventory-slot]:not(.tris-inventory-slot-active) { opacity:0; pointer-events:none; }
+.tris-inventory [data-inventory-slot] > .tris-inventory-card-open { position:fixed; z-index:28; height:auto; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:none; }
+.tris-inventory [data-inventory-slot] > .tris-inventory-card-open::-webkit-scrollbar { display:none; }
+.tris-inventory [data-inventory-slot] > .tris-inventory-card-moving { overflow:hidden; }
+.tris-inventory-card-open .tris-inventory-card-photo { aspect-ratio:auto; max-width:none; }
+.tris-inventory-card-open .tris-inventory-card-trigger { cursor:default; flex:none; }
+main:has(.tris-inventory .tris-inventory-slot-active) { overflow-y:hidden; }
+.tris-inventory-cart-badge { display:inline-grid; place-items:center; min-width:25px; height:25px; border-radius:999px; padding:0 6px; background:#fff; color:#183c61; font-size:12px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
+@media(prefers-reduced-motion:reduce) { .tris-inventory [data-inventory-background], .tris-inventory [data-inventory-slot] { transition:none; } }
