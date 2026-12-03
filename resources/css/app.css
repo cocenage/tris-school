@@ -457,10 +457,16 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
     line-height: 1.25;
 }
 
-/* Native shared element: animate the full product card and its surrounding screen together. */
-html.tris-inventory-transition::view-transition-group(tris-inventory-card) { animation-duration:320ms; animation-timing-function:cubic-bezier(.22,.75,.22,1); z-index:1; }
-html.tris-inventory-transition::view-transition-old(tris-inventory-card),
-html.tris-inventory-transition::view-transition-new(tris-inventory-card),
-html.tris-inventory-transition::view-transition-old(root),
-html.tris-inventory-transition::view-transition-new(root) { animation-duration:320ms; animation-timing-function:ease-in-out; }
-html.tris-inventory-transition::view-transition-image-pair(tris-inventory-card) { overflow:hidden; border-radius:24px; background:white; }
+/* Inventory card motion: one surface and unchanged typography, with the dock above it. */
+.tris-inventory-motion-overlay { position:fixed; z-index:28; overflow:hidden; pointer-events:auto; touch-action:none; }
+.tris-inventory-motion-backdrop { position:absolute; inset:0; overflow:hidden; background:#F5F5F5; pointer-events:none; }
+.tris-inventory-motion-backdrop :is(button,input,select,textarea) { font-family:inherit; }
+.tris-inventory-motion-card { position:absolute; z-index:1; overflow:hidden; background:#fff; border-radius:24px; box-sizing:border-box; pointer-events:none; }
+.tris-inventory-motion-card > * { box-sizing:border-box; }
+.tris-inventory-motion-card [data-inventory-photo] { display:grid; place-items:center; overflow:hidden; }
+.tris-inventory-motion-card [data-inventory-photo] img { display:block; width:100%; height:100%; object-fit:contain; }
+.tris-inventory .tris-inventory-card-title, .tris-inventory-motion-backdrop .tris-inventory-card-title { margin:0; font-family:inherit; font-style:normal; font-size:16px; font-weight:600; line-height:22px; letter-spacing:normal; }
+.tris-inventory-expanded-card .tris-inventory-card-title { width:100%; }
+.tris-inventory-product-details { width:100%; margin-top:20px; text-align:left; }
+.tris-inventory button.tris-inventory-card:active { transform:none; }
+
