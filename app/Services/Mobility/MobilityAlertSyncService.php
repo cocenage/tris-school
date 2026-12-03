@@ -296,7 +296,7 @@ class MobilityAlertSyncService
         $this->strikeSourceStatuses['mit'] = [
             'status' => $failed ? 'unavailable' : (($this->strikeReport['relevant'] ?? 0) > 0 ? 'events_found' : 'checked_empty'),
             'event_count' => max(0, (int) ($this->strikeReport['relevant'] ?? 0)),
-            'issue' => $failed ? 'fetch_or_parse_failed' : null,
+            'issue' => $failed ? ($sync->sourceIssue ?? 'invalid_or_unprocessed_registry_rows') : null,
         ];
         foreach ($sync->previewItems as $item) {
             $this->previewEvents[] = [
