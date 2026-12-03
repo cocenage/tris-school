@@ -494,8 +494,9 @@ new class extends Component
 
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     data-back-url="{{ route('page-applications') }}"
+    data-inventory-cart-count="{{ $this->totalSelectedLines }}"
     x-data="trisInventory">
-    <section :hidden="screen === 'cart'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :class="{ 'tris-inventory-catalog-expanded': catalogMuted }" :inert="busy">
+    <section :hidden="screen === 'cart' && cartCount > 0" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :class="{ 'tris-inventory-catalog-expanded': catalogMuted }" :inert="busy">
         @php
             $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
         @endphp
@@ -575,7 +576,7 @@ new class extends Component
         <div data-inventory-background :inert="openId !== null"><x-mobile.pagination :paginator="$catalogPage" class="mt-5" /></div>
     </section>
 
-    <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]" :inert="busy">
+    <section x-cloak :hidden="screen !== 'cart' || cartCount === 0" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]" :inert="busy">
         @php
             $cartCount = $this->totalSelectedLines;
             $cartSubtitle = $cartCount.' '.match(true) {
@@ -607,7 +608,7 @@ new class extends Component
                     </div>
                 </article>
             @empty
-                <x-mobile.empty-state title="Корзина пуста" description="Выберите нужные товары в каталоге и добавьте их в корзину." />
+                {{-- When the last position is removed, the catalog is restored automatically. --}}
             @endforelse
         </div>
 
@@ -617,20 +618,15 @@ new class extends Component
     <x-mobile.page-action-bar class="tris-inventory-actions">
         <button type="button" @click="back()" class="tris-action-back tris-inventory-back" :disabled="busy" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
         <button type="button" class="tris-action-primary tris-inventory-primary" data-guide-target="inventory-submit"
-            @click="primaryAction()" :disabled="(actionMode === 'cart' && {{ $cartCount === 0 ? 'true' : 'false' }}) || (actionMode === 'product' && !currentVariant)"
-            :aria-disabled="busy ? 'true' : null" :aria-busy="submitting ? 'true' : null"
-            :aria-label="actionMode === 'catalog' ? 'Корзина, позиций: {{ $cartCount }}' : (actionMode === 'product' ? 'В корзину, количество: ' + quantity : 'Отправить заявку')">
-            <span class="tris-inventory-primary-content" x-ref="primaryContent" x-effect="syncPrimaryWidth(actionMode)" aria-hidden="true">
-                <span data-inventory-action-label="catalog" :class="{ 'is-current': actionMode === 'catalog' }" class="tris-inventory-primary-label">
-                    <span>Корзина</span>
-                    @if($cartCount > 0)
-                        <span class="tris-inventory-cart-badge">{{ $cartCount }}</span>
-                    @endif
+            @click="primaryAction()" :disabled="(actionMode !== 'product' && cartCount === 0) || (actionMode === 'product' && !currentVariant)"
+            :aria-disabled="busy || (actionMode !== 'product' && cartCount === 0) || (actionMode === 'product' && !currentVariant) ? 'true' : null"
+            :aria-busy="submitting ? 'true' : null"
+            :aria-label="actionMode === 'catalog' ? 'Корзина, позиций: ' + cartCount : (actionMode === 'product' ? 'В корзину, количество: ' + quantity : actionText)">
+            <span class="tris-inventory-primary-content" x-ref="primaryContent" x-effect="syncPrimaryWidth(actionText, actionCount)" aria-hidden="true">
+                <span x-ref="primaryLabel" class="tris-inventory-primary-label is-current">
+                    <span x-text="actionText">Корзина</span>
+                    <span x-show="actionCount > 0" x-text="actionCount" class="tris-inventory-cart-badge" style="display:none"></span>
                 </span>
-                <span data-inventory-action-label="product" :class="{ 'is-current': actionMode === 'product' }" class="tris-inventory-primary-label">
-                    <span>В корзину</span><span class="tris-inventory-cart-badge" x-text="quantity"></span>
-                </span>
-                <span data-inventory-action-label="cart" :class="{ 'is-current': actionMode === 'cart' }" class="tris-inventory-primary-label" x-text="submitting ? 'Отправляем…' : 'Отправить заявку'">Отправить заявку</span>
             </span>
         </button>
     </x-mobile.page-action-bar>
