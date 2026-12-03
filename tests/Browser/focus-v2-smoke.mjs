@@ -341,6 +341,7 @@ async function main() {
             const { page, errors } = await pageFor(context, backend);
             await selectTestStaff(page);
             await page.getByRole('button', { name: 'Нет' }).click();
+            assert.equal(await page.getByRole('button', { name: 'Нет' }).getAttribute('aria-pressed'), 'true');
             await addPhoto(page);
             await expectPhoto(page);
             await page.getByRole('button', { name: 'Удалить' }).waitFor({ timeout: 15000 });

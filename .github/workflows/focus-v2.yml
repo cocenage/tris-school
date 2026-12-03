@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'codex/focus-control-v2-foundation'
+      - 'feature/tris-1.0-unified-dev'
     paths:
       - 'app/Http/Controllers/FocusV2*.php'
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'

@@ -63,7 +63,10 @@ final class FocusV2BootstrapController extends Controller
         $answers = [];
         $media = [];
         foreach ($rooms as $roomIndex => $room) {
-            foreach (array_values($room['items'] ?? []) as $questionIndex => $question) {
+            // Empty rooms still occupy their original position in the draft.
+            $answers[$roomIndex] = [];
+            $media[$roomIndex] = [];
+            foreach (array_values((array) ($room['items'] ?? [])) as $questionIndex => $question) {
                 $stored = ! $conflict ? ($draft?->responses[$roomIndex][$questionIndex] ?? []) : [];
                 $stored = is_array($stored) ? $stored : [];
                 $answers[$roomIndex][$questionIndex] = [
@@ -82,8 +85,11 @@ final class FocusV2BootstrapController extends Controller
                     }
                     $disk = $file['disk'] ?? null;
                     $path = (string) ($file['path'] ?? '');
+                    $prefix = $isSandbox
+                        ? 'focus-v2-sandbox/'.$user->getKey().'/'.$draft->run_id.'/'
+                        : 'controls/'.$control->id.'/';
                     if (! in_array($disk, ['local', 'public'], true)
-                        || ! str_starts_with($path, 'controls/'.$control->id.'/')
+                        || ! str_starts_with($path, $prefix)
                         || str_contains($path, '..') || str_contains($path, '\\')) {
                         continue;
                     }
@@ -109,9 +115,9 @@ final class FocusV2BootstrapController extends Controller
         // ControlSchema hash or the server-side snapshot used for validation.
         $clientRooms = $rooms;
         foreach ($clientRooms as &$clientRoom) {
-            if (! is_array($clientRoom['items'] ?? null)) {
-                continue;
-            }
+            // Vue and the draft validator use positional question indexes.
+            // Normalize only the presentation copy; leave schema identity intact.
+            $clientRoom['items'] = array_values((array) ($clientRoom['items'] ?? []));
             foreach ($clientRoom['items'] as &$question) {
                 if (is_array($question) && filled($question['question_image'] ?? null)) {
                     $question['question_image_url'] = Storage::disk('public')->url($question['question_image']);

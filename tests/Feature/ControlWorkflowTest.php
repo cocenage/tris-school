@@ -266,6 +266,35 @@ it('boots the isolated Focus V2 API for active supervisors without changing exis
         ->and(ControlResponse::count())->toBe(0);
 });
 
+it('keeps empty rooms and associative question indexes aligned through Focus V2 bootstrap and save', function (): void {
+    [, $cleaner, $apartment, $control] = mountControlWorkflow();
+    $rooms = [
+        ['title' => 'Пустая комната', 'is_optional' => true, 'items' => []],
+        ['title' => 'Вход', 'items' => [7 => controlWorkflowSchema()[0]['items'][0]]],
+    ];
+    $control->update(['main' => $rooms]);
+    $boot = $this->getJson(route('page-checks.control.focus-v2.bootstrap'))
+        ->assertOk()
+        ->assertJsonPath('rooms.0.items', [])
+        ->assertJsonPath('rooms.1.items.0.question', 'Ключи на месте?')
+        ->assertJsonPath('answers.0', [])
+        ->assertJsonPath('answers.1.0.selected', '')
+        ->json();
+
+    $payload = focusV2DraftSavePayload($control, $cleaner, $apartment);
+    $payload['run_id'] = $boot['run']['id'];
+    $payload['schema_version'] = $boot['control']['schema_version'];
+    $payload['answers'] = $boot['answers'];
+    $payload['answers'][1][0]['selected'] = 'yes';
+    $this->postJson(route('page-checks.control.focus-v2.draft'), $payload)
+        ->assertOk()->assertJsonPath('run.revision', 1);
+
+    $this->getJson(route('page-checks.control.focus-v2.bootstrap'))
+        ->assertOk()
+        ->assertJsonPath('answers.0', [])
+        ->assertJsonPath('answers.1.0.selected', 'yes');
+});
+
 it('restores a matching Focus V2 draft without exposing file system paths', function (): void {
     [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
     $schema = new ControlSchema($control->id, controlWorkflowSchema());
@@ -689,6 +718,10 @@ it('runs a genuine admin sandbox upload without creating responses, activity, re
         'draft_id' => $sandbox->id, 'expected_revision' => $sandbox->revision,
     ])->assertOk()->assertJsonPath('run.revision', 2);
     $sandbox->refresh();
+
+    $this->getJson(route('page-checks.control.focus-v2.bootstrap').'?test_mode=1')
+        ->assertOk()
+        ->assertJsonPath('media.0.0.0.upload_id', $upload['upload_id']);
 
     $fileUrl = route('page-checks.control.draft-media', [
         $control, 0, 0, 0, 'draft_id' => $sandbox->id, 'test_mode' => 1,
