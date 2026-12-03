@@ -10,7 +10,7 @@ const artSize = rect => ({width:rect.width,height:rect.height});
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function trisInventory() {
-    let root, main, disposed = false, resizeHandler, primaryObserver, cartObserver;
+    let root, main, disposed = false, resizeHandler, cartObserver;
     const motions = new Set();
     const cancelMotions = () => {
         for (const motion of motions) motion.cancel();
@@ -25,7 +25,7 @@ export function trisInventory() {
         const dockTop = dock?.getBoundingClientRect().top;
         const pageInset = parseFloat(getComputedStyle(root).paddingTop) || 42;
         const top = Math.max(0,bounds.top)+Math.min(pageInset,Math.max(16,bounds.height*.15));
-        const bottom = Math.min(innerHeight,bounds.top+bounds.height, dockTop > top ? dockTop-12 : Infinity);
+        const bottom = Math.min(innerHeight,bounds.top+bounds.height, dockTop > top ? dockTop-18 : Infinity);
         const width = Math.max(1,panel.width);
         return {left:panel.left,top,width,height:Math.max(1,bottom-top)};
     };
@@ -57,15 +57,6 @@ export function trisInventory() {
                 this.artStyle = px(expandedArt(end));
             };
             window.addEventListener('resize',resizeHandler);
-            this.$nextTick(() => {
-                if (disposed) return;
-                const content = this.$refs.primaryContent;
-                if (content && typeof ResizeObserver === 'function') {
-                    primaryObserver = new ResizeObserver(() => this.syncPrimaryWidth(this.actionText,this.actionCount));
-                    if (this.$refs.primaryLabel) primaryObserver.observe(this.$refs.primaryLabel);
-                }
-                this.syncPrimaryWidth(this.actionText,this.actionCount);
-            });
             const requested = new URLSearchParams(location.search).get('product');
             if (!requested || !/^\d+$/.test(requested)) return;
             this.$nextTick(() => {
@@ -79,7 +70,6 @@ export function trisInventory() {
             disposed = true;
             cancelMotions();
             window.removeEventListener('resize',resizeHandler);
-            primaryObserver?.disconnect();
             cartObserver?.disconnect();
         },
         syncCartCount() {
@@ -101,14 +91,6 @@ export function trisInventory() {
         get actionCount() {
             if (this.actionMode === 'product') return this.quantity;
             return this.actionMode === 'catalog' ? this.cartCount : 0;
-        },
-        syncPrimaryWidth(text,count) {
-            this.$nextTick(() => {
-                if (disposed || text !== this.actionText || count !== this.actionCount) return;
-                const content = this.$refs.primaryContent;
-                const width = this.$refs.primaryLabel?.offsetWidth;
-                if (content && width > 0) content.style.width = width+'px';
-            });
         },
         async primaryAction() {
             if (disposed || this.busy) return;
