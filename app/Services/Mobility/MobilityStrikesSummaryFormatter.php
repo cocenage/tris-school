@@ -16,7 +16,11 @@ class MobilityStrikesSummaryFormatter
         $source = (string) $alert->source;
         $mode = $coverage->transportMode($source, $item);
         $operator = $coverage->operator($source, $item);
-        $impact = $mode === 'rail' ? 'Возможны перебои с поездами' : 'Возможны перебои с городским транспортом';
+        $impact = match ($mode) {
+            'rail' => 'Возможны перебои с поездами',
+            'mixed' => 'Возможны перебои с поездами и общественным транспортом',
+            default => 'Возможны перебои с городским транспортом',
+        };
 
         $lines = [match ($kind) {
             'cancelled' => '✅ <b>Забастовка отменена</b>',
@@ -37,7 +41,11 @@ class MobilityStrikesSummaryFormatter
             $lines[] = 'Прежняя дата: '.$this->telegramDate(CarbonImmutable::parse($item['previous']['starts_at'], 'Europe/Rome'));
         }
 
-        $network = $mode === 'rail' ? 'Железнодорожный транспорт' : 'Городской транспорт';
+        $network = match ($mode) {
+            'rail' => 'Железнодорожный транспорт',
+            'mixed' => 'Железнодорожный и городской транспорт',
+            default => 'Городской транспорт',
+        };
         $transport = $inactive ? ($operator ?? $network) : ($operator === null ? $impact : $operator.' · '.mb_strtolower($impact));
         $lines[] = ($mode === 'rail' ? '🚆 ' : '🚇 ').$transport;
 
