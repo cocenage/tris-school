@@ -584,11 +584,11 @@ new class extends Component
     <x-mobile.bottom-sheet title="Новая заявка" ref="requestCreate" wire:ignore.self>
         <div class="divide-y divide-[#EAEAEA]">
             @foreach([
-                ['inventory', 'page-applications.inventory', 'Запрос инвентаря'],
-                ['salary', 'page-applications.salary', 'Вопрос по зарплате'],
                 ['day_off', 'page-applications.weekend', 'Запрос выходного'],
                 ['vacation', 'page-applications.vacation', 'Заявка на отпуск'],
+                ['salary', 'page-applications.salary', 'Вопрос по зарплате'],
                 ['schedule', 'page-applications.schedule', 'Вопрос по графику работы'],
+                ['inventory', 'page-applications.inventory', 'Запрос инвентаря'],
                 ['feedback', 'page-applications.feedback', 'Обратная связь'],
             ] as [$type, $route, $label])
                 <a href="{{ route($route) }}" class="tris-mobile-press flex min-h-16 items-center gap-3 py-3 text-[#2A1F1A]">
