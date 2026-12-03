@@ -30,7 +30,7 @@ class TelegramOksCardController extends Controller
         }
         abort_unless($district === null || isset($districts[$district]), 403);
 
-        return $this->page($card, $districts, $district);
+        return $this->page($card, $districts, $district, allowOpeningCorrection: $request->user()->role === 'admin');
     }
 
     public function store(Request $request, string $delivery, string $district, TelegramBotService $telegram): View
@@ -39,11 +39,19 @@ class TelegramOksCardController extends Controller
         $districts = $this->districts($request, $card);
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]), 403);
-            $validated = $request->validate(['answers.opening.choice' => ['required', Rule::in(['yes', 'no'])]]);
-            [$saved, $synced] = $this->opening->mark($card, $district, $request->user(), $validated['answers']['opening']['choice'], $telegram);
+            $admin = $request->user()->role === 'admin';
+            $validated = $request->validate([
+                'answers.opening.choice' => ['required', Rule::in(['yes', 'no'])],
+                'answers.opening.version' => $admin ? ['required', 'integer', 'min:0'] : ['prohibited'],
+            ]);
+            $revision = $admin ? (int) $validated['answers']['opening']['version'] : null;
+            [$saved, $synced] = $this->opening->mark($card, $district, $request->user(),
+                $validated['answers']['opening']['choice'], $telegram, expectedRevision: $revision);
+            $card->refresh();
 
-            return $this->page($card, $this->opening->remainingDistricts($card), $district,
-                $saved ? 'Отметка сохранена.' : 'Район уже отмечен.', $synced);
+            return $this->page($card, $this->districts($request, $card), $district,
+                $saved ? ($revision > 0 ? 'Отметка исправлена.' : 'Отметка сохранена.') : 'Район уже отмечен.', $synced,
+                allowOpeningCorrection: $admin);
         }
 
         abort_unless(isset($districts[$district]), 403);
@@ -74,6 +82,18 @@ class TelegramOksCardController extends Controller
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless($this->opening->canMark($card, $request->user()), 403);
 
+            if ($request->user()->role === 'admin') {
+                $choices = $card->sequence_context['opening_draft'] ?? [];
+
+                return collect(ScheduledControlTypes::DISTRICTS)->map(function (string $name, string $key) use ($choices): string {
+                    return $name.' · '.match (true) {
+                        ! array_key_exists($key, $choices) => 'Не отмечен',
+                        $choices[$key] > 0 => 'Есть уборки',
+                        default => 'Нет уборок',
+                    };
+                })->all();
+            }
+
             return $this->opening->remainingDistricts($card);
         }
 
@@ -83,12 +103,18 @@ class TelegramOksCardController extends Controller
         return $districts;
     }
 
-    private function page(TelegramScheduledMessageDelivery $card, array $districts, ?string $district, ?string $result = null, ?bool $synced = null): View
+    private function page(TelegramScheduledMessageDelivery $card, array $districts, ?string $district, ?string $result = null, ?bool $synced = null, bool $allowOpeningCorrection = false): View
     {
         $opening = $card->control_type === ScheduledControlTypes::SHIFT_OPENING;
+        $choice = $opening && $district !== null ? ($card->sequence_context['opening_draft'][$district] ?? null) : null;
         $questions = match (true) {
             $district === null || $result !== null => [],
-            $opening => ['opening' => ['title' => 'Есть уборки в этом районе?', 'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'], 'selected' => null]],
+            $opening => ['opening' => [
+                'title' => 'Есть уборки в этом районе?',
+                'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'],
+                'selected' => $allowOpeningCorrection && $choice !== null ? ($choice > 0 ? 'yes' : 'no') : null,
+                ...($allowOpeningCorrection ? ['version' => $this->opening->districtRevision($card, $district)] : []),
+            ]],
             default => $this->cards->formQuestions($card, $district),
         };
 
