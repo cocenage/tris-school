@@ -495,7 +495,7 @@ new class extends Component
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     data-back-url="{{ route('page-applications') }}"
     x-data="trisInventory">
-    <section :hidden="screen === 'cart'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :class="{ 'tris-inventory-catalog-expanded': openId !== null }" :inert="busy">
+    <section :hidden="screen === 'cart'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :class="{ 'tris-inventory-catalog-expanded': catalogMuted }" :inert="busy">
         @php
             $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
         @endphp
@@ -524,7 +524,7 @@ new class extends Component
                     <article data-inventory-card="{{ $product['id'] }}"
                         data-inventory-product="{{ json_encode($product, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) }}"
                         class="tris-inventory-card rounded-[24px] bg-white text-[#171717]"
-                        :class="{ 'tris-inventory-card-open': isOpen(@js((string) $product['id'])) }"
+                        :class="{ 'tris-inventory-card-open': isOpen(@js((string) $product['id'])), 'tris-inventory-card-moving': isOpen(@js((string) $product['id'])) && busy }"
                         :style="isOpen(@js((string) $product['id'])) ? cardStyle : null">
                         <button type="button" class="tris-inventory-card-trigger" @click="openProduct($el.closest('[data-inventory-card]'))"
                             :aria-expanded="isOpen(@js((string) $product['id']))" :tabindex="openId !== null ? -1 : 0">
