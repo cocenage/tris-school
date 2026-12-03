@@ -41,6 +41,7 @@ beforeEach(function () {
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name')->nullable();
         $table->string('role')->default('cleaner');
         $table->string('status')->default('approved');
@@ -403,9 +404,11 @@ it('keeps the Focus landing card feature-gated with a Classic fallback', functio
     $markup = file_get_contents(resource_path('views/components/⚡page-checks.blade.php'));
 
     expect($markup)->toContain("config('focus-v2.enabled')")
-        ->toContain("route('page-checks.control.focus-v2')")
-        ->toContain("route('page-checks.control.focus')")
-        ->toContain("['admin', 'supervisor']");
+        ->toContain("'page-checks.control.focus-v2' : 'page-checks.control.focus'")
+        ->toContain("['control', \$controlRoute, 'Контроль']")
+        ->toContain('route($route)')
+        ->toContain('$manager = auth()->user()->canViewAllStaffActivity()')
+        ->toContain('@if($manager)');
 });
 
 it('serves the experimental Vue Focus page only to active supervisors and admins', function (): void {

@@ -412,6 +412,41 @@ async function main() {
             await context.close();
         }
 
+        // A full album stays compact while every saved item remains reachable.
+        {
+            const backend = new FakeFocusBackend();
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Нет', exact: true }).click();
+            await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+            await page.locator('input[type=file][multiple]').last().setInputFiles(
+                Array.from({ length: 12 }, (_, i) => ({ name: 'album-' + (i + 1) + '.png', mimeType: 'image/png', buffer: image }))
+            );
+            await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).waitFor();
+            await page.getByRole('button', { name: 'Добавить 12', exact: true }).click();
+            const more = page.getByRole('button', { name: 'Показать все вложения: 12', exact: true });
+            await more.waitFor({ timeout: 30000 });
+            assert.equal(backend.media[0][0].length, 12);
+            assert.equal(await page.getByRole('button', { name: 'Добавить', exact: true }).isEnabled(), false);
+            await more.click();
+            assert.equal(await page.getByRole('button', { name: /^Открыть фото album-/ }).count(), 12);
+            await page.getByRole('button', { name: 'Открыть фото album-12.png' }).click();
+            await page.getByRole('dialog', { name: 'Галерея фото и видео' }).waitFor();
+            await page.getByRole('button', { name: 'Закрыть галерею' }).click();
+            await page.getByRole('button', { name: /Свернуть/ }).click();
+            await more.waitFor();
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.getByRole('heading', { name: 'Данные проверки' }).waitFor();
+            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await more.waitFor();
+            assert.equal(backend.media[0][0].length, 12);
+            assert.equal(await page.getByRole('button', { name: 'Нет', exact: true }).getAttribute('aria-pressed'), 'true');
+            assert.deepEqual(errors, []);
+            console.log('PASS mobile UI: twelve-file upload, compact album, full gallery and reload');
+            await context.close();
+        }
+
         // Replacement preserves the old server photo until the new one has
         // been uploaded and attached. Then only the old upload ID is removed.
         {
