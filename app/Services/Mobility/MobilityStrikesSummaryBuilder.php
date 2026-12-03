@@ -122,11 +122,7 @@ class MobilityStrikesSummaryBuilder
                 return false;
             }
 
-            $transport = mb_strtolower(implode(' ', [
-                $metadata['sector'] ?? '', $metadata['operator'] ?? '', $metadata['notes'] ?? '',
-            ]));
-
-            return preg_match('/ferroviar|trasporto pubblico locale|\batm\b|trenord/iu', $transport) === 1;
+            return $this->coverage->transportMode($source, $metadata) !== null;
         }
 
         if (! in_array($source, ['atm', 'trenord', 'luceverde'], true) || ! $this->mentionsDate($text, $date)
@@ -235,9 +231,11 @@ class MobilityStrikesSummaryBuilder
         $guarantee = preg_match('/fasce?\s+garantit|servizi?\s+minimi?\s+garantit/iu', $notes)
             ? $notes : null;
         $sector = mb_strtolower((string) ($metadata['sector'] ?? ''));
+        $mode = $this->coverage->transportMode($source, $metadata);
         $effect = match (true) {
-            str_contains($sector, 'ferroviar') || $operator === 'Trenord' => 'Возможны перебои железнодорожного сообщения.',
-            str_contains($sector, 'trasporto pubblico') || $operator === 'ATM Milano' => 'Возможны перебои в работе общественного транспорта.',
+            $mode === 'mixed' => 'Возможны перебои в работе поездов и общественного транспорта.',
+            $mode === 'rail', str_contains($sector, 'ferroviar') || $operator === 'Trenord' => 'Возможны перебои железнодорожного сообщения.',
+            $mode === 'local', str_contains($sector, 'trasporto pubblico') || $operator === 'ATM Milano' => 'Возможны перебои в работе общественного транспорта.',
             default => null,
         };
         $geography = collect([
