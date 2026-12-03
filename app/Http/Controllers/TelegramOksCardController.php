@@ -9,6 +9,7 @@ use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOksControlCards;
 use App\Services\Telegram\TelegramOksRichCard;
 use App\Services\Telegram\TelegramShiftOpening;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,25 @@ class TelegramOksCardController extends Controller
         private readonly TelegramOksControlCards $cards,
         private readonly TelegramShiftOpening $opening,
     ) {}
+
+    public function today(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+        $day = CarbonImmutable::now('Europe/Rome')->startOfDay();
+        $cards = TelegramScheduledMessageDelivery::query()
+            ->where('control_type', ScheduledControlTypes::SHIFT_OPENING)
+            ->where('bot_type', 'work')->where('status', 'sent')
+            ->where('scheduled_for', '>=', $day->format('Y-m-d H:i:s'))
+            ->where('scheduled_for', '<', $day->addDay()->format('Y-m-d H:i:s'))
+            ->get()
+            ->filter(fn (TelegramScheduledMessageDelivery $card): bool => TelegramOksRichCard::enabled($card)
+                && $this->opening->canMark($card, $request->user()));
+
+        abort_if($cards->isEmpty(), 404, 'Открытие сегодняшней смены не найдено.');
+        abort_unless($cards->count() === 1, 409, 'Найдено несколько открытий смены. Откройте нужную карточку.');
+
+        return redirect()->route('oks.card.show', $cards->first());
+    }
 
     public function show(Request $request, string $delivery, ?string $district = null): View|RedirectResponse
     {
