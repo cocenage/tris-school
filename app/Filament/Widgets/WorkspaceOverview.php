@@ -19,6 +19,7 @@ use App\Filament\Resources\VacationRequests\VacationRequestResource;
 use App\Filament\Support\SupervisorWorkspaceNavigation;
 use App\Models\ControlResponse;
 use App\Models\User;
+use App\Services\Analytics\SupervisorQualityWorkspace;
 use App\Services\Authorization\SupervisorPanelAccess;
 use App\Services\Calendar\CalendarEventsService;
 use App\Services\Calendar\EmployeeWorkCalendarStatisticsService;
@@ -111,6 +112,22 @@ class WorkspaceOverview extends Widget
             }
             $links[] = self::link('Контроли', 'heroicon-o-clipboard-document-check', ControlResponseResource::getUrl());
         }
+        $quality = null;
+        $qualityUnavailable = false;
+        if ($supervisor && ControlResponseResource::canViewAny() && Gate::allows('view-academy-analytics')) {
+            try {
+                $quality = app(SupervisorQualityWorkspace::class)->snapshot(auth()->user(), $today);
+                if ($quality['flagged_controls'] > 0) {
+                    $attention[] = self::item('Отметки качества', $quality['flagged_controls'], 'heroicon-o-flag', '#supervisor-quality', 'Повторные ошибки или запрос повторного контроля за 30 дней');
+                }
+                if ($quality['coaching_count'] > 0) {
+                    $attention[] = self::item('Рассмотреть коучинг', $quality['coaching_count'], 'heroicon-o-academic-cap', '#supervisor-coaching', 'По последним контролям сотрудников');
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+                $qualityUnavailable = true;
+            }
+        }
         $calendarReportUrl = EmployeeWorkCalendarReport::canAccess()
             ? EmployeeWorkCalendarReport::getUrl()
             : ($supervisor && Gate::allows('view-employee-calendars') && Route::has('page-profile.employee-calendars')
@@ -202,7 +219,7 @@ class WorkspaceOverview extends Widget
                 ])->all();
         }
 
-        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable');
+        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable', 'quality', 'qualityUnavailable');
     }
 
     private static function filteredUrl(string $resource, string $filter, string $value): string

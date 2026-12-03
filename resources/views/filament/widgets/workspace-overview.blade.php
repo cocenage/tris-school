@@ -30,6 +30,10 @@
             </div>
         </section>
 
+        @if ($supervisor && ($quality !== null || $qualityUnavailable))
+            @include('filament.widgets.supervisor-quality')
+        @endif
+
         @if ($metrics)
             <section class="space-y-3" aria-labelledby="workspace-today">
                 <h2 id="workspace-today" class="text-lg font-semibold">Сегодня</h2>
