@@ -1058,6 +1058,37 @@ it('starts the new OKS shift with individual district answers and only sends con
     expect($opening->refresh()->sequence_context['opening_draft'])->toBe(['navigli' => $supervisor, 'como' => 0])
         ->and(ShiftDuty::sole()->user_id)->toBe($supervisor);
 
+    $adminId = DB::table('users')->insertGetId([
+        'name' => 'Администратор', 'role' => 'admin', 'status' => 'approved', 'is_active' => true, 'telegram_id' => '104',
+    ]);
+    $admin = User::query()->findOrFail($adminId);
+    $duty = User::query()->findOrFail($supervisor);
+    $save = route('oks.card.save', [$opening, 'como']);
+
+    $this->actingAs($duty)->get(route('oks.card.show', [$opening, 'como']))->assertForbidden();
+    $this->postJson($save, ['answers' => ['opening' => ['choice' => 'yes', 'version' => 1]]])->assertUnprocessable();
+    $this->actingAs($admin)->get(route('oks.card.show', $opening))->assertOk()->assertSee('Como · Нет уборок');
+    $this->get(route('oks.card.show', [$opening, 'como']))->assertOk()
+        ->assertSee('name="answers[opening][version]" value="1"', false);
+
+    $this->post($save, ['answers' => ['opening' => ['choice' => 'yes', 'version' => 1]]])
+        ->assertOk()->assertSee('Отметка исправлена.');
+    expect(ShiftDuty::query()->where('district_key', 'como')->sole()->user_id)->toBe($adminId);
+
+    $this->post($save, ['answers' => ['opening' => ['choice' => 'no', 'version' => 2]]])
+        ->assertOk()->assertSee('Отметка исправлена.');
+    $this->postJson($save, ['answers' => ['opening' => ['choice' => 'yes', 'version' => 1]]])->assertStatus(409);
+
+    $context = $opening->refresh()->sequence_context;
+    expect($context['opening_draft'])->toBe(['navigli' => $supervisor, 'como' => 0])
+        ->and($context['opening_revisions']['como'])->toBe(3)
+        ->and($context['opening_corrections'])->toHaveCount(2)
+        ->and($context['opening_corrections'][1])->toMatchArray(['district' => 'como', 'previous' => $adminId, 'current' => 0, 'actor_id' => $adminId])
+        ->and(ShiftDuty::sole()->user_id)->toBe($supervisor);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText')
+        && (int) $request['message_id'] === 123
+        && str_contains((string) ($request['rich_message']['html'] ?? $request['text'] ?? ''), 'Нет уборок'));
+
     Carbon::setTestNow(Carbon::parse('2026-09-28 09:30:20', 'Europe/Rome'));
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
     $control = TelegramScheduledMessageDelivery::query()->where('control_type', 'oks_schedule')->sole();
