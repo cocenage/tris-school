@@ -14,11 +14,14 @@ class MobilityStrikeSyncService
 {
     public array $previewItems = [];
 
+    public ?string $sourceIssue = null;
+
     public function __construct(private MitStrikeSource $source) {}
 
     public function sync(bool $dryRun = false): array
     {
         $this->previewItems = [];
+        $this->sourceIssue = null;
         $counts = array_fill_keys(['fetched', 'normalized', 'relevant', 'new', 'updated', 'cancelled', 'unchanged', 'queued', 'already_notified', 'would_queue', 'failed'], 0);
         $counts['targets_configured'] = count($this->targets());
         $counts['analytics_bot_configured'] = filled(config('services.telegram.analytics_bot_token'));
@@ -26,8 +29,14 @@ class MobilityStrikeSyncService
             $result = $this->source->fetch();
         } catch (\Throwable $error) {
             $counts['failed']++;
+            $this->sourceIssue = match (true) {
+                $error instanceof \Illuminate\Http\Client\ConnectionException => str_contains($error->getMessage(), 'cURL error 28') ? 'connection_timeout' : 'connection_failed',
+                $error instanceof \Illuminate\Http\Client\RequestException => 'http_'.$error->response->status(),
+                $error instanceof \RuntimeException && str_contains($error->getMessage(), 'registry table was not recognized') => 'registry_structure_unrecognized',
+                default => 'fetch_or_parse_failed',
+            };
             if (! $dryRun) {
-                Log::warning('Mobility MIT fetch/parse failed; ledger unchanged', $counts + ['error_class' => get_class($error)]);
+                Log::warning('Mobility MIT fetch/parse failed; ledger unchanged', $counts + ['error_class' => get_class($error), 'issue' => $this->sourceIssue]);
             }
 
             return $counts;

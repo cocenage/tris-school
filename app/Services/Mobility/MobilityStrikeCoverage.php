@@ -52,6 +52,24 @@ class MobilityStrikeCoverage
         $sector = mb_strtolower((string) ($item['sector'] ?? ''));
         $operator = $this->operator($source, $item);
 
+        if ($source === 'mit' && in_array(trim($sector), ['generale', 'plurisettoriale'], true)) {
+            // For a general strike, the ministry's modalities field identifies the affected transport sectors.
+            $description = mb_strtolower(implode(' ', [$item['operator'] ?? '', $item['duration'] ?? '', $item['notes'] ?? '']));
+            if (preg_match('/\besclus(?:ione|o|i|a|e)\s+(?:del\s+|il\s+)?(?:settore\s+)?(?:dei\s+)?trasporti\b/u', $description)) {
+                return null;
+            }
+
+            $rail = preg_match('/\bferroviar\w*\b/u', $description) === 1;
+            $local = preg_match('/\b(?:tpl|trasporto pubblico locale|autoferrotranvier\w*)\b/u', $description) === 1;
+
+            return match (true) {
+                $rail && $local => 'mixed',
+                $rail => 'rail',
+                $local => 'local',
+                default => null,
+            };
+        }
+
         return match (true) {
             $operator === 'Trenord', str_contains($sector, 'ferroviar') => 'rail',
             $operator === 'ATM Milano', str_contains($sector, 'trasporto pubblico locale') => 'local',
