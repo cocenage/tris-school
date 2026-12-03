@@ -758,8 +758,8 @@ const icons = {
     .tris-pulse-copy a { transition: none; }
 }
 
-.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),var(--focus-safe-top));--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(24px,6vw,32px));--focus-panel-pad:clamp(14px,4vw,20px);--focus-motion:440ms cubic-bezier(.22,.75,.22,1);--focus-open-progress:0;position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
-.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:var(--focus-date-bottom) var(--focus-gutter) 20px;transition:bottom var(--focus-motion),opacity 260ms ease,filter 320ms ease,transform var(--focus-motion);opacity:calc(1 - var(--focus-open-progress));filter:blur(calc(3px * var(--focus-open-progress)));transform:translateY(calc(-8px * var(--focus-open-progress)));--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
+.tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);--focus-gutter:clamp(20px,5.5vw,24px);--focus-date-top:max(clamp(42px,6.7vh,60px),var(--focus-safe-top));--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(28px,7vw,36px));--focus-panel-pad:clamp(18px,5vw,24px);--focus-motion:440ms cubic-bezier(.22,.75,.22,1);--focus-open-progress:0;position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
+.tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:var(--focus-date-bottom) var(--focus-gutter) 20px;transition:bottom var(--focus-motion),opacity 260ms ease,filter 320ms ease,transform var(--focus-motion);opacity:calc(1 - var(--focus-open-progress));filter:blur(calc(3px * var(--focus-open-progress)));transform:translateY(calc(-8px * var(--focus-open-progress)));--pulse-ink:#111111;--pulse-muted:#757575;font-family:"Manrope","Akt",sans-serif}
 .tris-pulse-mobile .tris-pulse-date {margin-bottom:clamp(24px,6vw,32px);align-items:center}
 .tris-focus-shared-date{position:absolute;z-index:3;top:var(--focus-date-top);left:var(--focus-gutter);right:var(--focus-gutter);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;--pulse-ink:#111;--pulse-muted:#858585}
 .tris-focus-shared-date button{pointer-events:auto;background:none;border:0;padding:0;cursor:pointer}
@@ -778,10 +778,10 @@ const icons = {
 .tris-focus-shared-date .tris-pulse-mascot-slot {display:none}
 .tris-pulse-mobile .tris-pulse-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em}
 .tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#444}
-.tris-pulse-mobile .tris-pulse-copy{font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:anywhere}
+.tris-pulse-mobile .tris-pulse-copy{font-size:clamp(26px,7vw,34px);line-height:1.28;letter-spacing:-.035em;font-weight:400;overflow-wrap:anywhere}
 .tris-pulse-mobile{scrollbar-width:none}
 .tris-pulse-content{min-width:0}
-.tris-pulse-mobile .tris-pulse-accent {font-weight:500}
+.tris-pulse-mobile .tris-pulse-accent {font-weight:600}
 .tris-pulse-mobile .tris-pulse-name {white-space:nowrap}
 .tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:clamp(36px,10vw,50px) clamp(36px,10vw,50px) 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
@@ -1022,10 +1022,11 @@ const icons = {
 .tris-focus-swipe-row{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-height:64px;width:100%;background:white;color:inherit;text-decoration:none;touch-action:pan-y;user-select:none;transition:transform 260ms cubic-bezier(.22,.75,.22,1)}
 .tris-focus-swipe-row.is-swiping{transition:none}
 .tris-focus-swipe-row .tris-focus-type-icon{width:25px;height:25px;flex:none;color:#2A1F1A}
-.tris-focus-swipe-row .tris-focus-task-copy{gap:3px;padding:12px 0;min-height:64px}
+.tris-focus-swipe-row .tris-focus-task-copy{gap:4px;padding:12px 0;min-height:64px}
 .tris-focus-swipe-row .tris-focus-task-title{font-size:clamp(14px,3.8vw,17px);font-weight:600;letter-spacing:-.02em}
-.tris-focus-swipe-row .tris-focus-task-subtitle{font-size:clamp(12px,3.3vw,14px);color:#858585}
-.tris-focus-swipe-row time{font-size:13px;letter-spacing:-.015em}
+.tris-focus-swipe-row .tris-focus-task-subtitle{font-size:clamp(12px,3.3vw,14px);color:#757575}
+.tris-focus-swipe-row time{font-size:13px;letter-spacing:-.015em;color:#757575}
+.tris-focus-task.done .tris-focus-swipe-row time{color:#A5A5A5}
 .tris-focus-task.done .tris-focus-type-icon{color:#A5A5A5;opacity:.65}
 .tris-focus-task.done .tris-focus-task-subtitle{color:#A5A5A5}
 .tris-focus-task.overdue:not(.done) .tris-focus-type-icon{color:#B8862F}
