@@ -1,86 +1,75 @@
-// One continuous card: interpolate the white surface, image and unchanged title.
+// Expand the real catalog article in place. No clone, second product panel or image handoff.
 const DURATION = 400;
 const EASING = 'cubic-bezier(.22,.75,.22,1)';
 const box = el => {
-    const {left, top, width, height} = el.getBoundingClientRect();
-    return {left, top, width, height};
+    const {left,top,width,height} = el.getBoundingClientRect();
+    return {left,top,width,height};
 };
-const relative = (rect, origin) => ({...rect, left: rect.left-origin.left, top: rect.top-origin.top});
-const px = rect => Object.fromEntries(Object.entries(rect).map(([key,value]) => [key, value+'px']));
-const visible = rect => rect.width > 0 && rect.height > 0;
-const intersects = (a,b) => a.left < b.left+b.width && a.left+a.width > b.left && a.top < b.top+b.height && a.top+a.height > b.top;
-
-function visualCopy(el) {
-    const copy = el.cloneNode(true);
-    copy.querySelectorAll('template,script,style,dialog').forEach(node => node.remove());
-    for (const node of [copy,...copy.querySelectorAll('*')]) {
-        for (const attr of [...node.attributes]) {
-            if (/^(wire:|x-|x:|@|:|on)/i.test(attr.name) || ['id','href','autofocus','data-guide-target','data-inventory-product','data-inventory-card'].includes(attr.name)) node.removeAttribute(attr.name);
-        }
-        if (node.tagName === 'IMG') node.loading = 'eager';
-    }
-    copy.inert = true;
-    copy.setAttribute('aria-hidden','true');
-    return copy;
-}
-
-function typography(from,to) {
-    const style = getComputedStyle(from);
-    for (const prop of ['fontFamily','fontSize','fontWeight','fontStyle','lineHeight','letterSpacing','textAlign','color','overflowWrap','whiteSpace']) {
-        to.style[prop] = style[prop];
-    }
-}
+const px = rect => Object.fromEntries(Object.entries(rect).map(([key,value]) => [key,Math.max(key === 'width' || key === 'height' ? 0 : -Infinity,value)+'px']));
+const artSize = rect => ({width:rect.width,height:rect.height});
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function trisInventory() {
-    let root, overlay, disposed = false;
-    const animations = new Set(), hidden = new Map();
-    const hide = el => {
-        if (!el || hidden.has(el)) return;
-        hidden.set(el,el.style.visibility);
-        el.style.visibility = 'hidden';
+    let root, main, disposed = false, resizeHandler;
+    const motions = new Set();
+    const cancelMotions = () => {
+        for (const motion of motions) motion.cancel();
+        motions.clear();
     };
-    const restore = el => {
-        if (!hidden.has(el)) return;
-        el.style.visibility = hidden.get(el);
-        hidden.delete(el);
+    const catalog = () => root?.querySelector('[data-inventory-panel="catalog"]');
+    const cardById = id => [...(catalog()?.querySelectorAll('[data-inventory-card]') ?? [])].find(el => el.dataset.inventoryCard === String(id));
+    const destination = () => {
+        const bounds = box(main || root);
+        const panel = box(catalog());
+        const dock = root.querySelector('.tris-inventory-actions');
+        const dockTop = dock?.getBoundingClientRect().top;
+        const top = Math.max(0,bounds.top)+26;
+        const bottom = Math.min(innerHeight,bounds.top+bounds.height, dockTop > top ? dockTop-12 : Infinity);
+        const width = Math.max(1,panel.width);
+        return {left:panel.left,top,width,height:Math.max(1,bottom-top)};
     };
-    const cleanup = () => {
-        for (const animation of animations) animation.cancel();
-        animations.clear();
-        for (const el of [...hidden.keys()]) restore(el);
-        overlay?.remove();
-        overlay = null;
+    const expandedArt = rect => {
+        const side = Math.max(1,Math.min(248,rect.width-28));
+        return {width:side,height:side};
     };
-    const animate = (el,frames,options={}) => {
-        const motion = el.animate(frames,{duration:DURATION,easing:EASING,fill:'forwards',...options});
-        animations.add(motion);
+    const run = (el,from,to) => {
+        if (!el || reducedMotion() || typeof el.animate !== 'function') return null;
+        const motion = el.animate([px(from),px(to)],{duration:DURATION,easing:EASING,fill:'both'});
+        motions.add(motion);
         return motion;
     };
-    const wait = (...motions) => Promise.all(motions.filter(Boolean).map(motion => motion.finished.catch(()=>{})));
     return {
         screen:'catalog', product:null, choice:null, quantity:1, busy:false, scrollPosition:0,
+        openId:null, catalogMuted:false, detailsVisible:false, cardStyle:{}, artStyle:{}, slotStyle:{},
         init() {
             root = this.$el;
+            main = root.closest('main');
+            resizeHandler = () => {
+                if (disposed || this.busy || this.openId === null || !catalog()) return;
+                const end = destination();
+                this.cardStyle = px(end);
+                this.artStyle = px(expandedArt(end));
+            };
+            window.addEventListener('resize',resizeHandler);
             const requested = new URLSearchParams(location.search).get('product');
             if (!requested || !/^\d+$/.test(requested)) return;
             this.$nextTick(() => {
-                if (disposed) return;
-                const card = [...root.querySelectorAll('[data-inventory-card]')].find(el => el.dataset.inventoryCard === requested);
-                if (!card) return;
-                try {
-                    const item = JSON.parse(card.dataset.inventoryProduct);
-                    this.product = item;
-                    this.choice = item.variants[0]?.key;
-                    this.quantity = 1;
-                    this.screen = 'product';
-                } catch { /* Missing or stale product: keep the catalog visible. */ }
+                if (!disposed) {
+                    const card = cardById(requested);
+                    if (card) this.openProduct(card);
+                }
             });
         },
-        destroy() { disposed = true; cleanup(); },
+        destroy() {
+            disposed = true;
+            cancelMotions();
+            window.removeEventListener('resize',resizeHandler);
+        },
+        isOpen(id) { return this.openId !== null && this.openId === String(id); },
         get variants() { return this.product?.variants ?? []; },
         get groups() {
             const keys = [...new Set(this.variants.flatMap(v => Object.keys(v.attributes || {})))];
-            return keys.map(key => ({key, values:[...new Set(this.variants.map(v => v.attributes?.[key]).filter(Boolean))]}));
+            return keys.map(key => ({key,values:[...new Set(this.variants.map(v => v.attributes?.[key]).filter(Boolean))]}));
         },
         get currentVariant() { return this.variants.find(v => v.key === this.choice); },
         changeOption(key,value) {
@@ -91,134 +80,119 @@ export function trisInventory() {
             candidates.sort((a,b) => score(b)-score(a));
             this.choice = candidates[0].key;
         },
-        openProduct(card) {
-            const item = JSON.parse(card.dataset.inventoryProduct);
-            return this.move('product',item,card);
-        },
-        async move(next,item=null,clickedCard=null) {
-            if (disposed || this.busy || this.screen === next) return;
+        async openProduct(card) {
+            if (disposed || this.busy || this.openId !== null || !card) return;
+            let item;
+            try { item = JSON.parse(card.dataset.inventoryProduct); } catch { return; }
+            const art = card.querySelector('[data-inventory-photo]');
+            const slot = card.closest('[data-inventory-slot]');
+            if (!art || !slot) return;
             this.busy = true;
-            const previous = this.screen;
-            const main = root.closest('main');
-            const host = root.closest('.tris-app-shell') || document.body;
-            const id = item?.id ?? this.product?.id;
-            const panel = name => root.querySelector('[data-inventory-panel="'+name+'"]');
-            const findCard = name => [...(panel(name)?.querySelectorAll('[data-inventory-card]') ?? [])].find(el => el.dataset.inventoryCard === String(id));
-            const shared = id && ((previous === 'catalog' && next === 'product') || (previous === 'product' && next === 'catalog'));
-            const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (previous === 'catalog') this.scrollPosition = main?.scrollTop ?? 0;
-            const switchScreen = async () => {
-                if (disposed) return;
-                if (item) { this.product = item; this.choice = item.variants[0]?.key; this.quantity = 1; }
-                this.screen = next;
-                await this.$nextTick();
-                if (main) main.scrollTo({top:next === 'catalog' ? this.scrollPosition : 0,behavior:'instant'});
-            };
+            const from = box(card), fromArt = artSize(box(art));
+            this.scrollPosition = main?.scrollTop ?? 0;
+            this.product = item;
+            this.choice = item.variants[0]?.key;
+            this.quantity = 1;
+            this.slotStyle = {height:box(slot).height+'px'};
+            this.cardStyle = px(from);
+            this.artStyle = px(fromArt);
+            this.openId = String(item.id);
+            this.catalogMuted = true;
             try {
-                const source = shared ? (clickedCard || findCard(previous)) : null;
-                if (!source || !main || reduced || typeof source.animate !== 'function') {
-                    await switchScreen();
-                    return;
-                }
-                const sourceArt = source.querySelector('[data-inventory-photo]');
-                const sourceTitle = source.querySelector('[data-inventory-title]');
-                const before = panel(previous);
-                const viewport = box(main), from = box(source);
-                if (!sourceArt || !sourceTitle || !visible(from) || !intersects(from,viewport)) {
-                    await switchScreen();
-                    return;
-                }
-                const fromArt = relative(box(sourceArt),from), fromTitle = relative(box(sourceTitle),from);
-
-                // Keep the old page visible while the destination is laid out.
-                overlay = document.createElement('div');
-                overlay.className = 'tris-inventory-motion-overlay';
-                overlay.setAttribute('aria-hidden','true');
-                Object.assign(overlay.style,px(viewport));
-                typography(root,overlay);
-                const backdrop = document.createElement('div');
-                backdrop.className = 'tris-inventory-motion-backdrop';
-                const oldPage = visualCopy(before);
-                const sourceIndex = [...before.querySelectorAll('[data-inventory-card]')].indexOf(source);
-                // The copy has its Alpine/Livewire identifiers removed; visual cards remain in order.
-                const oldCard = oldPage.querySelectorAll('.tris-inventory-card')[sourceIndex];
-                if (oldCard) oldCard.style.visibility = 'hidden';
-                Object.assign(oldPage.style,px(relative(box(before),viewport)),{position:'absolute',margin:'0',maxWidth:'none'});
-                backdrop.append(oldPage);
-                overlay.append(backdrop);
-
-                const flight = document.createElement('div');
-                flight.className = 'tris-inventory-motion-card';
-                Object.assign(flight.style,px(relative(from,viewport)));
-                typography(source,flight);
-                const art = visualCopy(sourceArt), title = visualCopy(sourceTitle);
-                Object.assign(art.style,px(fromArt),{position:'absolute',margin:'0',aspectRatio:'auto',maxWidth:'none'});
-                Object.assign(title.style,px(fromTitle),{position:'absolute',margin:'0',height:'auto'});
-                typography(sourceTitle,title);
-                flight.append(art,title);
-                const sourceDetails = source.querySelector('[data-inventory-details]');
-                let closingDetails;
-                if (sourceDetails) {
-                    closingDetails = visualCopy(sourceDetails);
-                    Object.assign(closingDetails.style,px(relative(box(sourceDetails),from)),{position:'absolute',margin:'0'});
-                    flight.append(closingDetails);
-                }
-                overlay.append(flight);
-                host.append(overlay);
-                await switchScreen();
+                await this.$nextTick();
                 if (disposed) return;
-
-                const target = findCard(next);
-                const targetArt = target?.querySelector('[data-inventory-photo]');
-                const targetTitle = target?.querySelector('[data-inventory-title]');
-                if (!target || !targetArt || !targetTitle || !visible(box(target))) return;
-
-                // Both pages are ready before the animation starts. The actual destination
-                // stays hidden underneath the moving card until the final frame.
-                const to = box(target);
-                const toArt = relative(box(targetArt),to), toTitle = relative(box(targetTitle),to);
-                const details = target.querySelector('[data-inventory-details]');
-                hide(target);
-                hide(details);
-
-                const moveCard = animate(flight,[px(relative(from,viewport)),px(relative(to,viewport))]);
-                const moveArt = animate(art,[px(fromArt),px(toArt)]);
-                const moveTitle = animate(title,[
-                    px({left:fromTitle.left,top:fromTitle.top,width:fromTitle.width}),
-                    px({left:toTitle.left,top:toTitle.top,width:toTitle.width})
-                ]);
-                const fadePage = animate(backdrop,[{opacity:1},{opacity:0}],{easing:'ease-out'});
-                const fadeDetails = closingDetails && animate(closingDetails,[{opacity:1},{opacity:0}],{duration:120,easing:'ease-out'});
-                await wait(moveCard,moveArt,moveTitle,fadePage,fadeDetails);
+                const to = destination(), toArt = expandedArt(to);
+                const moves = [run(card,from,to),run(art,fromArt,toArt)].filter(Boolean);
+                await Promise.all(moves.map(motion => motion.finished.catch(()=>{})));
                 if (disposed) return;
-
-                // Atomic handoff: the card matches the destination's measured geometry.
-                restore(target);
-                overlay.remove();
-                overlay = null;
-                if (details) {
-                    const reveal = animate(details,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:130,easing:'ease-out'});
-                    restore(details);
-                    await wait(reveal);
-                }
+                this.cardStyle = px(to);
+                this.artStyle = px(toArt);
+                await this.$nextTick();
+                cancelMotions();
+                this.detailsVisible = true;
+                this.screen = 'product';
             } catch (error) {
-                console.warn('TRIS inventory transition skipped',error);
-                if (this.screen !== next && !disposed) await switchScreen();
+                console.warn('TRIS inventory expansion failed',error);
+                this.resetExpansion();
             } finally {
-                cleanup();
+                cancelMotions();
                 this.busy = false;
             }
+        },
+        resetExpansion() {
+            this.detailsVisible = false;
+            this.catalogMuted = false;
+            this.openId = null;
+            this.cardStyle = {};
+            this.artStyle = {};
+            this.slotStyle = {};
+            this.product = null;
+            this.choice = null;
+            this.quantity = 1;
+            this.screen = 'catalog';
+        },
+        async closeProduct() {
+            if (disposed || this.busy || this.openId === null) return;
+            this.busy = true;
+            const card = cardById(this.openId);
+            const slot = card?.closest('[data-inventory-slot]');
+            const art = card?.querySelector('[data-inventory-photo]');
+            try {
+                this.detailsVisible = false;
+                this.catalogMuted = false;
+                if (card && slot && art) {
+                    card.scrollTop = 0;
+                    if (main) main.scrollTop = this.scrollPosition;
+                    const from = box(card), to = box(slot);
+                    const fromArt = artSize(box(art));
+                    const style = getComputedStyle(card);
+                    const side = Math.max(1,to.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight));
+                    const toArt = {width:side,height:side};
+                    const moves = [run(card,from,to),run(art,fromArt,toArt)].filter(Boolean);
+                    await Promise.all(moves.map(motion => motion.finished.catch(()=>{})));
+                    if (disposed) return;
+                    this.cardStyle = px(to);
+                    this.artStyle = px(toArt);
+                    await this.$nextTick();
+                }
+            } catch (error) {
+                console.warn('TRIS inventory collapse failed',error);
+            } finally {
+                if (!disposed) {
+                    this.resetExpansion();
+                    await this.$nextTick();
+                    if (main) main.scrollTop = this.scrollPosition;
+                }
+                cancelMotions();
+                this.busy = false;
+            }
+        },
+        async move(next) {
+            if (disposed || this.busy || this.screen === next) return;
+            if (this.openId !== null) {
+                if (next === 'catalog') await this.closeProduct();
+                return;
+            }
+            if (next !== 'catalog' && next !== 'cart') return;
+            if (this.screen === 'catalog') this.scrollPosition = main?.scrollTop ?? 0;
+            this.screen = next;
+            await this.$nextTick();
+            if (main) main.scrollTop = next === 'catalog' ? this.scrollPosition : 0;
         },
         async add() {
             if (!this.currentVariant || this.busy) return;
             this.busy = true;
             try { await this.$wire.addToCart(this.choice,this.quantity); }
-            finally { this.busy = false; }
-            await this.move('catalog');
+            catch (error) {
+                console.warn('TRIS inventory add failed',error);
+                return;
+            } finally { this.busy = false; }
+            await this.closeProduct();
         },
         back() {
             if (this.busy || disposed) return;
-            if (this.screen !== 'catalog') this.move('catalog');
+            if (this.openId !== null) this.closeProduct();
+            else if (this.screen !== 'catalog') this.move('catalog');
             else if (window.Livewire?.navigate) window.Livewire.navigate(root.dataset.backUrl);
             else location.href = root.dataset.backUrl;
         }
