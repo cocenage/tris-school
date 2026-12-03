@@ -63,10 +63,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', clickAway));
 
 <template>
     <div ref="root" class="relative">
-        <label :for="id" class="block text-sm font-semibold text-slate-900">{{ label }}</label>
-        <div class="mt-1.5 flex min-h-12 items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100">
-            <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-9 shrink-0 rounded-lg object-cover">
-            <span v-else-if="selected" class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500">{{ selected.name.slice(0, 1) }}</span>
+        <label :for="id" class="block text-[13px] font-medium text-[#777]">{{ label }}</label>
+        <div class="mt-2 flex min-h-14 items-center gap-3 rounded-2xl bg-[#F5F5F5] px-3 focus-within:ring-1 focus-within:ring-[#A7C9E9]">
+            <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-9 shrink-0 rounded-full object-cover">
+            <span v-else-if="selected" class="grid size-9 shrink-0 place-items-center rounded-full bg-[#EAEAEA] text-xs font-semibold text-slate-500">{{ selected.name.slice(0, 1) }}</span>
             <svg v-else class="size-5 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
             <input :id="id" v-model="query" type="search" autocomplete="off" :disabled="disabled" :placeholder="placeholder"
                 role="combobox" aria-autocomplete="list" :aria-expanded="open" :aria-controls="listId"
@@ -76,14 +76,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', clickAway));
                 :aria-label="'Изменить: ' + label" @click="startSearch">Изменить</button>
         </div>
         <div v-if="open && !disabled" :id="listId" role="listbox"
-            class="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+            class="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-[20px] border border-[#EAEAEA] bg-white p-1 shadow-lg">
             <button v-for="(item, index) in filtered" :key="item.id" type="button" role="option"
                 :aria-selected="String(item.id) === String(modelValue)"
-                class="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm"
-                :class="activeIndex === index ? 'bg-blue-50 text-blue-900' : 'hover:bg-slate-50'"
+                class="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm"
+                :class="activeIndex === index ? 'bg-[#F5F5F5] text-[#2A1F1A]' : 'hover:bg-[#F5F5F5]'"
                 @pointermove="activeIndex = index" @click="choose(item)">
-                <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 rounded-lg object-cover">
-                <span v-else class="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-100 font-semibold text-slate-600">{{ item.name.slice(0, 1) }}</span>
+                <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 rounded-full object-cover">
+                <span v-else class="grid size-10 shrink-0 place-items-center rounded-full bg-[#EAEAEA] font-semibold text-slate-600">{{ item.name.slice(0, 1) }}</span>
                 <span class="min-w-0 flex-1 break-words font-medium">{{ item.name }}</span>
                 <span v-if="String(item.id) === String(modelValue)" class="text-blue-700" aria-hidden="true">✓</span>
             </button>

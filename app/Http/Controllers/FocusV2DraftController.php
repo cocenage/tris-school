@@ -163,6 +163,7 @@ final class FocusV2DraftController extends Controller
             if (! is_array($provided) || ! array_is_list($provided) || count($provided) !== count($items)) {
                 throw ValidationException::withMessages(['answers' => 'Структура вопросов не совпадает с шаблоном.']);
             }
+            $answers[$roomIndex] = [];
             foreach ($items as $questionIndex => $question) {
                 $answer = $provided[$questionIndex] ?? null;
                 if (! is_array($answer) || array_key_exists('media', $answer)

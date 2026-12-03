@@ -63,7 +63,7 @@ onMounted(() => { void nextTick(() => container.value?.focus()); });
 </script>
 
 <template>
-    <div ref="container" class="fixed inset-0 z-50 flex flex-col bg-black/95 text-white outline-none"
+    <div ref="container" class="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none"
         tabindex="-1" role="dialog" aria-modal="true" aria-label="Галерея фото и видео"
         @keydown="handleKey" @touchstart.passive="beginTouch" @touchend.passive="endTouch">
         <header class="flex min-h-16 items-center justify-between gap-3 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
@@ -73,7 +73,7 @@ onMounted(() => { void nextTick(() => container.value?.focus()); });
                 <p class="text-sm font-semibold" aria-live="polite">{{ Math.min(index + 1, count) }} из {{ count }}</p>
                 <p class="max-w-52 truncate text-xs text-white/65">{{ item?.name || 'Медиа' }}</p>
             </div>
-            <button v-if="canDelete" type="button" class="rounded-xl bg-red-500/20 px-3 py-3 text-xs font-bold text-red-100"
+            <button v-if="canDelete" type="button" class="rounded-full bg-white/15 px-3 py-3 text-xs font-medium text-white"
                 aria-label="Удалить этот файл" @click="deleteCurrent">Удалить</button>
             <div v-else class="size-11"></div>
         </header>
@@ -91,10 +91,10 @@ onMounted(() => { void nextTick(() => container.value?.focus()); });
                 </p>
             </template>
             <button v-if="count > 1" type="button"
-                class="absolute left-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-2xl"
+                class="absolute left-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-2xl"
                 aria-label="Предыдущее вложение" @click="move(-1)">‹</button>
             <button v-if="count > 1" type="button"
-                class="absolute right-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-2xl"
+                class="absolute right-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-2xl"
                 aria-label="Следующее вложение" @click="move(1)">›</button>
         </div>
         <footer class="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-center text-xs text-white/65">
