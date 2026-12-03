@@ -10,7 +10,7 @@ const artSize = rect => ({width:rect.width,height:rect.height});
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function trisInventory() {
-    let root, main, disposed = false, resizeHandler;
+    let root, main, disposed = false, resizeHandler, primaryObserver;
     const motions = new Set();
     const cancelMotions = () => {
         for (const motion of motions) motion.cancel();
@@ -23,7 +23,8 @@ export function trisInventory() {
         const panel = box(catalog());
         const dock = root.querySelector('.tris-inventory-actions');
         const dockTop = dock?.getBoundingClientRect().top;
-        const top = Math.max(0,bounds.top)+26;
+        const pageInset = parseFloat(getComputedStyle(root).paddingTop) || 42;
+        const top = Math.max(0,bounds.top)+Math.min(pageInset,Math.max(16,bounds.height*.15));
         const bottom = Math.min(innerHeight,bounds.top+bounds.height, dockTop > top ? dockTop-12 : Infinity);
         const width = Math.max(1,panel.width);
         return {left:panel.left,top,width,height:Math.max(1,bottom-top)};
@@ -39,7 +40,7 @@ export function trisInventory() {
         return motion;
     };
     return {
-        screen:'catalog', product:null, choice:null, quantity:1, busy:false, scrollPosition:0,
+        screen:'catalog', product:null, choice:null, quantity:1, busy:false, submitting:false, scrollPosition:0,
         openId:null, catalogMuted:false, detailsVisible:false, cardStyle:{}, artStyle:{}, slotStyle:{},
         init() {
             root = this.$el;
@@ -51,6 +52,15 @@ export function trisInventory() {
                 this.artStyle = px(expandedArt(end));
             };
             window.addEventListener('resize',resizeHandler);
+            this.$nextTick(() => {
+                if (disposed) return;
+                const content = this.$refs.primaryContent;
+                if (content && typeof ResizeObserver === 'function') {
+                    primaryObserver = new ResizeObserver(() => this.syncPrimaryWidth(this.actionMode));
+                    content.querySelectorAll('[data-inventory-action-label]').forEach(label => primaryObserver.observe(label));
+                }
+                this.syncPrimaryWidth(this.actionMode);
+            });
             const requested = new URLSearchParams(location.search).get('product');
             if (!requested || !/^\d+$/.test(requested)) return;
             this.$nextTick(() => {
@@ -64,6 +74,37 @@ export function trisInventory() {
             disposed = true;
             cancelMotions();
             window.removeEventListener('resize',resizeHandler);
+            primaryObserver?.disconnect();
+        },
+        get actionMode() {
+            if (this.screen === 'cart') return 'cart';
+            return this.catalogMuted ? 'product' : 'catalog';
+        },
+        syncPrimaryWidth(mode) {
+            this.$nextTick(() => {
+                if (disposed || mode !== this.actionMode) return;
+                const content = this.$refs.primaryContent;
+                const label = content?.querySelector('[data-inventory-action-label="'+mode+'"]');
+                const width = label?.offsetWidth;
+                if (width > 0) content.style.width = width+'px';
+            });
+        },
+        async primaryAction() {
+            if (disposed || this.busy) return;
+            if (this.actionMode === 'catalog') {
+                await this.move('cart');
+            } else if (this.actionMode === 'product') {
+                await this.add();
+            } else if (this.screen === 'cart') {
+                this.busy = true;
+                this.submitting = true;
+                try {
+                    await this.$wire.submit();
+                } finally {
+                    this.submitting = false;
+                    this.busy = false;
+                }
+            }
         },
         isOpen(id) { return this.openId !== null && this.openId === String(id); },
         get variants() { return this.product?.variants ?? []; },
