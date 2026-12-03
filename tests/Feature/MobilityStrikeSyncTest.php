@@ -838,3 +838,25 @@ it('recovers the December 3 and 4 strikes from ATM and RFI when MIT and Trenord 
     expect($builder->build('2026-12-03', 'como')['strikes'])->toHaveCount(1)
         ->and($builder->build('2026-12-04', 'navigli')['strikes'])->toHaveCount(2);
 });
+
+
+it('recognizes the transport modalities of the national general strike without including a transport exclusion', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-03 13:21:04', 'Europe/Rome'));
+    $general = [
+        'Inizio' => '04/12/2026', 'Fine' => '04/12/2026',
+        'Settore*' => 'Generale', 'Categoria' => 'SCIOPERO GENERALE CATEGORIE PUBBLICHE E PRIVATE',
+        'Modalità' => "INTERA GIORNATA; FERROVIARIO DALLE 21.00 DEL 3/12 ALLE 21.00 DEL 4/12; TPL: MODALITA' TERRITORIALI",
+        'Rilevanza' => 'Nazionale', 'Regione' => 'Italia', 'Provincia' => 'Tutte',
+        'Data proclamazione' => '27/09/2026',
+    ];
+    $excluded = array_replace($general, [
+        'ID' => 'fixture-excluded',
+        'Categoria' => 'SCIOPERO GENERALE CON ESCLUSIONE DEL SETTORE TRASPORTI',
+        'Modalità' => 'INTERA GIORNATA',
+    ]);
+    fakeMitHttp(['*' => Http::response(mitStrikeTable($general).mitStrikeTable($excluded))]);
+
+    expect(app(MobilityStrikeSyncService::class)->sync()['queued'])->toBe(1)
+        ->and(MobilityAlertMessage::sole()->text)->toContain('Возможны перебои с поездами и общественным транспортом')
+        ->and(app(MobilityStrikesSummaryBuilder::class)->build('2026-12-04', 'como')['strikes'])->toHaveCount(1);
+});
