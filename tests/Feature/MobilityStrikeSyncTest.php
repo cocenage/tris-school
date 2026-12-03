@@ -786,3 +786,55 @@ it('does not choose between conflicting ID-less rows by source ordering', functi
     expect(MobilityAlert::count())->toBe(0);
     Bus::assertNothingDispatched();
 });
+
+
+it('recovers the December 3 and 4 strikes from ATM and RFI when MIT and Trenord are unavailable', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-03 13:21:04', 'Europe/Rome'));
+    $atmList = 'https://www.atm.it/it/viaggiaconnoi/infotraffico/pagine/default2.aspx';
+    $atmNotice = 'https://www.atm.it/it/ViaggiaConNoi/InfoTraffico/Pagine/Sciopero4dic.aspx';
+    $rfiFeed = 'https://www.rfi.it/content/rfi/it/news-e-media/infomobilita.rss.notices.xml';
+    $rfiNotice = 'https://www.rfi.it/it/news-e-media/infomobilita/avvisi/2026/12/3/sciopero-nazionale-del-trasporto-ferroviario.html';
+    $listing = '<html><body>ATM<table><tr><th>Titolo</th><th>Data</th><th>Data scadenza</th></tr>'
+        .'<tr><td><a href="'.$atmNotice.'">Sciopero generale nazionale venerdì 4 dicembre</a></td>'
+        .'<td>01/12/2026</td><td>05/12/2026</td></tr></table></body></html>';
+    $feed = '<rss version="2.0"><channel><item><title>Sciopero nazionale del trasporto ferroviario</title>'
+        .'<link>'.$rfiNotice.'</link><pubDate>Thu, 03 Dec 2026 08:00:00 +0100</pubDate></item></channel></rss>';
+    $article = '<html><body><main><h1>Sciopero nazionale del trasporto ferroviario</h1>'
+        .'<p>In vigore: 3 DICEMBRE 2026 - 4 DICEMBRE 2026</p>'
+        .'<p>Impresa: Gruppo FS Italiane, Italo Nuovo Trasporto Viaggiatori, Trenord</p>'
+        .'<p>Dalle ore 21:00 di giovedì 3 dicembre alle ore 21:00 di venerdì 4 dicembre 2026 è stato indetto uno sciopero.</p>'
+        .'</main></body></html>';
+    Http::swap(new Factory);
+    Http::fake(function ($request) use ($atmList, $atmNotice, $rfiFeed, $rfiNotice, $listing, $feed, $article) {
+        return match ($request->url()) {
+            config('mobility.strike_source_url') => Http::response('', 503),
+            $atmList => Http::response($listing),
+            $atmNotice => Http::response('<main>Venerdì 4 dicembre è stato proclamato uno sciopero generale nazionale.</main>'),
+            $rfiFeed => Http::response($feed),
+            $rfiNotice => Http::response($article),
+            'https://www.trenord.it/news/', 'https://www.trenord.it/news/trenord-informa/avvisi/sciopero/',
+            'https://www.trenord.it/' => Http::response('', 403),
+            default => Http::response('<div class="tgme_channel_info">Metro status</div>'),
+        };
+    });
+
+    $service = app(MobilityAlertSyncService::class);
+    $service->sync(dryRun: true);
+    expect($service->sourcePreview['sources']['mit']['issue'])->toBe('http_503')
+        ->and($service->sourcePreview['sources']['atm']['status'])->toBe('events_found')
+        ->and($service->sourcePreview['sources']['rfi_trenord']['status'])->toBe('events_found')
+        ->and(MobilityAlert::count())->toBe(0);
+    Bus::assertNothingDispatched();
+
+    $service->sync();
+    $service->sync();
+
+    expect(MobilityAlert::query()->where('source', 'atm')->sole()->starts_at->toDateString())->toBe('2026-12-04')
+        ->and(MobilityAlert::query()->where('source', 'trenord')->sole()->starts_at->toDateString())->toBe('2026-12-03')
+        ->and(MobilityAlert::query()->where('source', 'trenord')->sole()->ends_at->toDateString())->toBe('2026-12-04')
+        ->and(MobilityAlert::count())->toBe(2);
+
+    $builder = app(MobilityStrikesSummaryBuilder::class);
+    expect($builder->build('2026-12-03', 'como')['strikes'])->toHaveCount(1)
+        ->and($builder->build('2026-12-04', 'navigli')['strikes'])->toHaveCount(2);
+});
