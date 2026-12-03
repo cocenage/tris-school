@@ -1066,8 +1066,10 @@ it('starts the new OKS shift with individual district answers and only sends con
     $save = route('oks.card.save', [$opening, 'como']);
 
     $this->actingAs($duty)->get(route('oks.card.show', [$opening, 'como']))->assertForbidden();
+    $this->get(route('oks.opening.today'))->assertForbidden();
     $this->postJson($save, ['answers' => ['opening' => ['choice' => 'yes', 'version' => 1]]])->assertUnprocessable();
-    $this->actingAs($admin)->get(route('oks.card.show', $opening))->assertOk()->assertSee('Como · Нет уборок');
+    $this->actingAs($admin)->get(route('oks.opening.today'))->assertRedirect(route('oks.card.show', $opening));
+    $this->get(route('oks.card.show', $opening))->assertOk()->assertSee('Como · Нет уборок');
     $this->get(route('oks.card.show', [$opening, 'como']))->assertOk()
         ->assertSee('name="answers[opening][version]" value="1"', false);
 
