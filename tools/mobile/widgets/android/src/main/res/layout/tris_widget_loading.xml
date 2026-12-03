@@ -1,6 +1,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@android:color/background_light">
+    android:id="@android:id/background"
+    android:background="@drawable/tris_widget_surface">
     <TextView android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center" android:text="@string/tris_widget_placeholder" android:textColor="#555555" />
 </FrameLayout>

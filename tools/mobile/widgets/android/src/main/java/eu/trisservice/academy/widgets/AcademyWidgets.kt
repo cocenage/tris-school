@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.layout.ContentScale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -22,6 +21,8 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -57,7 +58,11 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val layout = layoutFor(kind, size.height.value, width)
                 val design = remember(context, context.resources.configuration.uiMode) { SiteDesign(context) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
-                Column(modifier = GlanceModifier.fillMaxSize().background(Color(design.background)).padding(14.dp)) {
+                Column(modifier = GlanceModifier.fillMaxSize()
+                    .background(ImageProvider(R.drawable.tris_widget_surface))
+                    .appWidgetBackground()
+                    .cornerRadius(R.dimen.tris_widget_radius)
+                    .padding(14.dp)) {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
                             Label(when (kind) {
