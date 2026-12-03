@@ -20,7 +20,7 @@ function workspaceQualityControl(int $id, User $employee, string $date, string $
                 'answer_options_scored' => [['label' => 'Да', 'points' => 2], ['label' => 'Нет', 'points' => 0]],
             ]],
         ]],
-        'responses' => [[['selected' => $zone === 'green' ? '0' : '1', 'corrective' => ['repeats' => $repeat, 'recheck' => $recheck]]]],
+        'responses' => [[['selected' => $zone === 'green' ? 'option_0' : 'option_1', 'corrective' => ['repeats' => $repeat, 'recheck' => $recheck]]]],
     ]);
     $record->id = $id;
     $record->report_date = $date;
