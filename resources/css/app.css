@@ -456,7 +456,7 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 }
 
 /* Inventory card motion: one surface and unchanged typography, with the dock above it. */
-.tris-inventory .tris-inventory-card-title { margin:0; font-family:inherit; font-style:normal; font-size:16px; font-weight:600; line-height:22px; letter-spacing:normal; }
+
 .tris-inventory-product-details { width:100%; margin-top:20px; text-align:left; }
 
 
@@ -477,3 +477,38 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 main:has(.tris-inventory .tris-inventory-slot-active) { overflow-y:hidden; }
 .tris-inventory-cart-badge { display:inline-grid; place-items:center; min-width:25px; height:25px; border-radius:999px; padding:0 6px; background:#fff; color:#183c61; font-size:12px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; }
 @media(prefers-reduced-motion:reduce) { .tris-inventory [data-inventory-background], .tris-inventory [data-inventory-slot] { transition:none; } }
+
+/* One persistent action surface: only the label and its measured width change. */
+.tris-inventory-primary-content {
+    display:inline-grid;
+    grid-template-columns:minmax(0,1fr);
+    align-items:center;
+    width:max-content;
+    min-width:0;
+    max-width:100%;
+    overflow:hidden;
+    white-space:nowrap;
+    transition:width 400ms cubic-bezier(.22,.75,.22,1);
+}
+.tris-inventory-primary-label {
+    grid-area:1 / 1;
+    display:inline-flex;
+    width:max-content;
+    align-items:center;
+    justify-content:center;
+    justify-self:center;
+    gap:6px;
+    min-height:25px;
+    opacity:0;
+    transform:translateY(7px);
+    pointer-events:none;
+    transition:opacity 180ms ease,transform 260ms cubic-bezier(.22,.75,.22,1);
+}
+.tris-inventory-primary-label.is-current {
+    opacity:1;
+    transform:translateY(0);
+}
+.tris-inventory-primary:disabled .tris-inventory-cart-badge { color:#777; }
+@media(prefers-reduced-motion:reduce) {
+    .tris-inventory-primary-content, .tris-inventory-primary-label { transition:none; }
+}
