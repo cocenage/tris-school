@@ -622,10 +622,10 @@ new class extends Component
             :aria-disabled="busy || (actionMode !== 'product' && cartCount === 0) || (actionMode === 'product' && !currentVariant) ? 'true' : null"
             :aria-busy="submitting ? 'true' : null"
             :aria-label="actionMode === 'catalog' ? 'Корзина, позиций: ' + cartCount : (actionMode === 'product' ? 'В корзину, количество: ' + quantity : actionText)">
-            <span class="tris-inventory-primary-content" x-ref="primaryContent" x-effect="syncPrimaryWidth(actionText, actionCount)" aria-hidden="true">
-                <span x-ref="primaryLabel" class="tris-inventory-primary-label is-current">
+            <span class="tris-inventory-primary-content"  aria-hidden="true">
+                <span class="tris-inventory-primary-label">
                     <span x-text="actionText">Корзина</span>
-                    <span x-show="actionCount > 0" x-text="actionCount" class="tris-inventory-cart-badge" style="display:none"></span>
+                    <span x-show="actionCount > 0" x-text="actionCount" class="tris-inventory-action-count" style="display:none"></span>
                 </span>
             </span>
         </button>
