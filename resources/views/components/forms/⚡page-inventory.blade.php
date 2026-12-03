@@ -495,7 +495,7 @@ new class extends Component
 <div class="tris-inventory min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]"
     data-back-url="{{ route('page-applications') }}"
     x-data="trisInventory">
-    <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]">
+    <section :hidden="screen !== 'catalog'" data-inventory-panel="catalog" class="mx-auto max-w-[640px]" :inert="busy">
         @php
             $catalogPage = CollectionPagination::make($this->filteredCatalog, $this->getPage(), 12);
         @endphp
@@ -525,7 +525,7 @@ new class extends Component
                             <x-heroicon-o-archive-box class="size-12 text-[#B7B7B7]" />
                         @endif
                     </div>
-                    <div class="tris-inventory-card-title">{{ $product['name'] }}</div>
+                    <div class="tris-inventory-card-title" data-inventory-title>{{ $product['name'] }}</div>
                 </button>
             @empty
                 <div class="col-span-2">
@@ -536,19 +536,17 @@ new class extends Component
         <x-mobile.pagination :paginator="$catalogPage" class="mt-5" />
     </section>
 
-    <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">
+    <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]" :inert="busy">
         <template x-if="product">
-            <div>
-                <article :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-expanded-card rounded-[24px] bg-white text-[#171717]">
+            <article :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-expanded-card rounded-[24px] bg-white text-[#171717]">
                     <div class="tris-inventory-card-photo tris-inventory-hero-photo" data-inventory-photo>
                         <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
                         <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
                     </div>
-                    <div role="heading" aria-level="1" class="tris-inventory-card-title" x-text="product.name"></div>
-                    <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
-                </article>
-                <div data-inventory-details>
-                <div class="mt-5 space-y-4 rounded-[24px] bg-white p-4" x-show="groups.length > 0">
+                    <div role="heading" aria-level="1" class="tris-inventory-card-title" data-inventory-title x-text="product.name"></div>
+                <div data-inventory-details class="tris-inventory-product-details">
+                    <p x-show="product.description" class="whitespace-pre-line text-[14px] leading-5 text-[#777777]" x-text="product.description"></p>
+                <div class="mt-5 space-y-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
                         <div>
                             <div class="mb-2 text-[13px] font-medium leading-5 text-[#777777]" x-text="group.key"></div>
@@ -563,7 +561,7 @@ new class extends Component
                         </div>
                     </template>
                 </div>
-                <div class="mt-3 flex items-center justify-between rounded-[24px] bg-white p-4">
+                <div class="mt-5 flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-4">
                     <div><div class="text-[15px] font-semibold">Количество</div><div class="text-[13px] text-[#777777]" x-text="product.unit"></div></div>
                     <div class="flex items-center gap-2 rounded-full bg-[#EAEAEA] p-1">
                         <button type="button" aria-label="Уменьшить" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-white" @click="quantity=Math.max(1,quantity-1)">−</button>
@@ -572,11 +570,11 @@ new class extends Component
                     </div>
                 </div>
                 </div>
-            </div>
+            </article>
         </template>
     </section>
 
-    <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]">
+    <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]" :inert="busy">
         @php
             $cartCount = $this->totalSelectedLines;
             $cartSubtitle = $cartCount.' '.match(true) {
