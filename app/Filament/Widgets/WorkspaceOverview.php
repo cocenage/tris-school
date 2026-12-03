@@ -16,6 +16,7 @@ use App\Filament\Resources\ScheduleQuestions\ScheduleQuestionResource;
 use App\Filament\Resources\SupervisorEmployees\SupervisorEmployeeResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\VacationRequests\VacationRequestResource;
+use App\Filament\Support\SupervisorWorkspaceNavigation;
 use App\Models\ControlResponse;
 use App\Models\User;
 use App\Services\Authorization\SupervisorPanelAccess;
@@ -26,6 +27,7 @@ use App\Services\Telegram\TelegramDeliveryCenter;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Spatie\Activitylog\Models\Activity;
 
@@ -109,11 +111,16 @@ class WorkspaceOverview extends Widget
             }
             $links[] = self::link('Контроли', 'heroicon-o-clipboard-document-check', ControlResponseResource::getUrl());
         }
-        if (EmployeeWorkCalendarReport::canAccess()) {
+        $calendarReportUrl = EmployeeWorkCalendarReport::canAccess()
+            ? EmployeeWorkCalendarReport::getUrl()
+            : ($supervisor && Gate::allows('view-employee-calendars') && Route::has('page-profile.employee-calendars')
+                ? route('page-profile.employee-calendars')
+                : null);
+        if ($calendarReportUrl !== null) {
             try {
                 $report = app(EmployeeWorkCalendarStatisticsService::class)->forPeriod($today, $today);
                 $totals = $report['totals'];
-                $url = EmployeeWorkCalendarReport::getUrl();
+                $url = $calendarReportUrl;
                 $metrics[] = self::item('По плану работают', $totals['planned_workdays'], 'heroicon-o-calendar-days', $url, 'По рабочему графику');
                 $metrics[] = self::item('Одобренные отсутствия', $totals['approved_absence_days'], 'heroicon-o-calendar', $url);
                 if ($totals['unknown_schedule_days'] > 0) {
@@ -121,17 +128,19 @@ class WorkspaceOverview extends Widget
                 }
             } catch (\Throwable $exception) {
                 report($exception);
-                $attention[] = self::item('График недоступен', '—', 'heroicon-o-calendar-days', EmployeeWorkCalendarReport::getUrl(), 'Не удалось получить данные', true);
+                $attention[] = self::item('График недоступен', '—', 'heroicon-o-calendar-days', $calendarReportUrl, 'Не удалось получить данные', true);
             }
-            $links[] = self::link('Рабочий календарь', 'heroicon-o-calendar-days', EmployeeWorkCalendarReport::getUrl());
+            if (! $supervisor || EmployeeWorkCalendarReport::canAccess()) {
+                $links[] = self::link('Рабочий календарь', 'heroicon-o-calendar-days', $calendarReportUrl);
+            }
         }
         if (ApartmentResource::canViewAny()) {
             $links[] = self::link('Квартиры', 'heroicon-o-building-office-2', ApartmentResource::getUrl());
         }
-        if ($supervisor && Route::has('page-tasks')) {
-            $links[] = self::link('Задачи', 'heroicon-o-clipboard-document-list', route('page-tasks'));
+        if ($supervisor) {
+            $links = [...SupervisorWorkspaceNavigation::dashboardLinks(auth()->user()), ...$links];
         }
-        if (Route::has('page-home.instructions')) {
+        if (! $supervisor && Route::has('page-home.instructions')) {
             $links[] = self::link('Инструкции', 'heroicon-o-book-open', route('page-home.instructions'));
         }
         if (! $supervisor && Route::has('knowledge.roadmap')) {

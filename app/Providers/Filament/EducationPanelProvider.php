@@ -12,12 +12,11 @@ use App\Filament\Resources\SupervisorEmployees\SupervisorEmployeeResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\VacationRequests\VacationRequestResource;
 use App\Http\Middleware\EndRolePreviewOnFilamentAccess;
-use App\Services\Authorization\SupervisorPanelAccess;
+use App\Filament\Support\SupervisorWorkspaceNavigation;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationItem;
 use App\Filament\Support\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -55,19 +54,9 @@ class EducationPanelProvider extends PanelProvider
                 'Контроль качества',
                 'Объекты и ресурсы',
                 'База знаний',
+                'Аналитика',
             ])
-            ->navigationItems([
-                NavigationItem::make('Задачи')
-                    ->icon('heroicon-o-clipboard-document-list')
-                    ->group('Операционная работа')
-                    ->url(fn (): string => route('page-tasks'))
-                    ->visible(fn (): bool => app(SupervisorPanelAccess::class)->canUseSupervisorPanel(auth()->user())),
-                NavigationItem::make('Инструкции')
-                    ->icon('heroicon-o-book-open')
-                    ->group('База знаний')
-                    ->url(fn (): string => route('page-home.instructions'))
-                    ->visible(fn (): bool => app(SupervisorPanelAccess::class)->canUseSupervisorPanel(auth()->user())),
-            ])
+            ->navigationItems(SupervisorWorkspaceNavigation::navigationItems())
             ->resources([
                 UserResource::class,
                 SupervisorEmployeeResource::class,
