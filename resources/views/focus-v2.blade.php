@@ -9,7 +9,7 @@
     <x-ui.page-link-runtime />
     @vite(['resources/css/app.css', 'resources/js/focus-v2/main.js'])
 </head>
-<body class="bg-white">
+<body class="bg-[#EDF0F4]">
     <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
     <div
         id="focus-v2-app"
