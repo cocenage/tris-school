@@ -539,15 +539,15 @@ new class extends Component
     <section x-cloak :hidden="screen !== 'product'" hidden data-inventory-panel="product" class="mx-auto max-w-[640px]">
         <template x-if="product">
             <div>
-                <div :data-inventory-card="product.id" class="tris-inventory-hero">
+                <article :data-inventory-card="product.id" class="tris-inventory-card tris-inventory-expanded-card rounded-[24px] bg-white text-[#171717]">
                     <div class="tris-inventory-card-photo tris-inventory-hero-photo" data-inventory-photo>
                         <template x-if="product.photo"><img :src="product.photo" alt="" class="h-full w-full object-contain"></template>
                         <template x-if="!product.photo"><x-heroicon-o-archive-box class="size-20 text-[#B7B7B7]" /></template>
                     </div>
-                </div>
+                    <h1 class="tris-inventory-card-title" x-text="product.name"></h1>
+                    <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
+                </article>
                 <div data-inventory-details>
-                <h1 class="tris-inventory-hero-title" x-text="product.name"></h1>
-                <p x-show="product.description" class="mt-2 text-center whitespace-pre-line text-[15px] text-[#777777]" x-text="product.description"></p>
                 <div class="mt-5 space-y-4 rounded-[24px] bg-white p-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
                         <div>
@@ -577,7 +577,15 @@ new class extends Component
     </section>
 
     <section x-cloak :hidden="screen !== 'cart'" hidden data-inventory-panel="cart" class="mx-auto max-w-[640px]">
-        <x-mobile.page-header title="Корзина" :subtitle="$this->totalSelectedLines.' поз.'" class="mb-5"/>
+        @php
+            $cartCount = $this->totalSelectedLines;
+            $cartSubtitle = $cartCount.' '.match(true) {
+                $cartCount % 10 === 1 && $cartCount % 100 !== 11 => 'позиция',
+                in_array($cartCount % 10, [2,3,4], true) && !in_array($cartCount % 100, [12,13,14], true) => 'позиции',
+                default => 'позиций',
+            };
+        @endphp
+        <x-mobile.page-header title="Корзина" :subtitle="$cartSubtitle" class="mb-5"/>
         <div class="space-y-3">
             @forelse($this->selectedSummary as $line)
                 @php($item = collect($catalog)->firstWhere('id', $line['inventory_item_id']))
@@ -610,7 +618,7 @@ new class extends Component
     <x-mobile.page-action-bar class="tris-inventory-actions">
         <button type="button" @click="back()" class="tris-action-back tris-inventory-back" :disabled="busy" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5"/></button>
         <button x-show="screen === 'catalog'" type="button" @click="move('cart')" :disabled="busy" class="tris-action-primary" data-guide-target="inventory-submit">
-            <x-heroicon-o-shopping-bag class="size-5"/> Корзина · {{ $this->totalSelectedLines }}
+            Корзина · {{ $this->totalSelectedLines }}
         </button>
         <button x-cloak x-show="screen === 'product'" type="button" @click="add()" :disabled="busy || !currentVariant" class="tris-action-primary">
             В корзину <span x-text="'· ' + quantity"></span>
