@@ -1588,7 +1588,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-white text-[#2A1F1A]">
+    <div class="focus-control min-h-screen bg-white text-[#2A1F1A]">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1616,7 +1616,7 @@ onBeforeUnmount(() => {
                             class="min-h-12 rounded-2xl bg-slate-100 px-3 text-sm font-semibold text-slate-800 disabled:opacity-50"
                             @click="retakePhoto">Переснять</button>
                         <button type="button" :disabled="photoCapture.saving"
-                            class="min-h-12 rounded-2xl bg-blue-600 px-3 text-sm font-semibold text-white disabled:opacity-50"
+                            class="min-h-12 focus-primary rounded-full px-3 text-sm font-semibold disabled:opacity-50"
                             @click="confirmPhoto">{{ photoCapture.saving ? 'Сохраняем…' : photoCapture.kind === 'video' ? 'Оставить видео' : 'Оставить фото' }}</button>
                     </div>
                 </div>
@@ -1659,7 +1659,7 @@ onBeforeUnmount(() => {
                         <button type="button" :disabled="batchPreview.saving" class="min-h-12 rounded-xl bg-slate-100 px-2 text-sm font-semibold"
                             @click="dropBatchFile(batchPreviewActive?.id)">Убрать файл</button>
                         <button type="button" :disabled="batchPreview.saving || !batchPreview.items.length"
-                            class="min-h-12 rounded-xl bg-blue-600 px-2 text-sm font-semibold text-white disabled:opacity-50"
+                            class="min-h-12 focus-primary rounded-full px-2 text-sm font-semibold disabled:opacity-50"
                             @click="confirmBatch">{{ batchPreview.saving ? 'Сохраняем…' : 'Добавить ' + batchPreview.items.length }}</button>
                     </div>
                 </div>
@@ -1668,20 +1668,21 @@ onBeforeUnmount(() => {
         <FocusMediaViewer v-if="galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
             @close="galleryViewer = null" @remove="removeGalleryItem" />
-        <div class="mx-auto min-h-screen max-w-2xl px-4 pb-24 pt-4 sm:px-6">
-            <header class="mb-4 flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div class="mx-auto min-h-screen max-w-2xl px-5 pb-[max(5rem,env(safe-area-inset-bottom))] pt-5 sm:px-6">
+            <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h1 class="text-[30px] font-semibold tracking-[-0.045em]">Контроль качества</h1>
+                    <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">Контроль</h1>
+                    <p v-if="stage === 'questions'" class="mt-1 text-[14px] text-[#777]">{{ reviewApartmentName }} · {{ reviewCleanerName }}</p>
                 </div>
                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !run.schema_conflict && !loading && !loadError"
                     type="button" :disabled="resetting || busyUploads || submitting || recoveringPhotos || state === 'saving'"
-                    class="ml-auto rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                    class="ml-auto rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555] disabled:opacity-50"
                     @click="resetControl">{{ resetting ? 'Сброс…' : 'Сбросить контроль' }}</button>
                 <button v-if="testMode" type="button" :disabled="busyUploads || submitting || state === 'saving'"
                     class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
                     @click="exitTestMode">Выйти из теста</button>
-                <a v-else-if="stage !== 'done'" :href="classicUrl" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700" @click.prevent="openClassic">Старый Focus</a>
-                <a v-else-if="finalResult?.result_url" :href="finalResult.result_url" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700">Результат</a>
+                <a v-else-if="stage !== 'done'" :href="classicUrl" class="rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555]" @click.prevent="openClassic">Старый Focus</a>
+                <a v-else-if="finalResult?.result_url" :href="finalResult.result_url" class="rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555]">Результат</a>
             </header>
 
             <div v-if="loading" role="status" class="rounded-xl bg-white p-7 text-center text-sm">Загружаем вопросы…</div>
@@ -1728,6 +1729,20 @@ onBeforeUnmount(() => {
                                 @click="retryFailedFiles">Повторить</button>
                         </div>
                     </div>
+                    <section v-if="stage === 'questions'" class="pt-2 pb-1">
+                        <div class="mb-2 flex items-center justify-between gap-2">
+                            <strong class="text-sm">Заполнено {{ completedRequired }} из {{ totalRequired }}</strong>
+                            <span class="text-xs text-slate-500">{{ rooms.length }} комнат</span>
+                        </div>
+                        <div class="h-1 overflow-hidden rounded-full bg-[#EEEEEE]" role="progressbar" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
+                            <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
+                        </div>
+                        <nav class="mt-3 flex gap-1.5 overflow-x-auto pb-1" aria-label="Комнаты">
+                            <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
+                                {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
+                            </button>
+                        </nav>
+                    </section>
                 </div>
 
                 <div v-if="testMode" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
@@ -1789,19 +1804,12 @@ onBeforeUnmount(() => {
                 </div>
 
                 <template v-if="stage === 'setup'">
-                    <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+                    <section class="space-y-5 bg-white">
                         <div>
-                            <h2 class="text-xl font-bold">Данные проверки</h2>
+                            <h2 class="text-[20px] font-semibold tracking-[-0.025em]">Данные проверки</h2>
                             <p class="mt-1 text-sm text-slate-500">{{ control?.name }}</p>
                         </div>
-                        <label for="focus-inspection-comment" class="block rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm font-semibold text-slate-900">
-                            Комментарий к проверке
-                            <span class="mt-1 block text-xs font-normal text-slate-600">Общие замечания по всей проверке — сохраняются в черновике и итоговом результате.</span>
-                            <textarea id="focus-inspection-comment" v-model="setup.comment" rows="3" maxlength="2000"
-                                placeholder="Например: квартира передана позже, уборка не закончена…"
-                                :disabled="!canEdit" class="mt-2 w-full rounded-xl border border-blue-200 bg-white p-3 text-base font-normal disabled:opacity-50"
-                                @input="touch"></textarea>
-                        </label>
+
 
                         <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
                             label="Сотрудник" placeholder="Найти сотрудника по имени" :disabled="!canEdit"
@@ -1813,13 +1821,13 @@ onBeforeUnmount(() => {
 
                         <div class="grid grid-cols-2 gap-3">
                             <label class="text-sm font-semibold">Дата уборки
-                                <input v-model="setup.cleaning_date" type="date" :disabled="!canEdit" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-base" @change="touch">
+                                <input v-model="setup.cleaning_date" type="date" :disabled="!canEdit" class="mt-2 min-w-0 w-full rounded-2xl border-0 bg-[#F5F5F5] p-3 text-base focus:ring-1 focus:ring-[#A7C9E9]" @change="touch">
                             </label>
                             <label class="text-sm font-semibold">Дата проверки
-                                <input v-model="setup.inspection_date" type="date" :disabled="!canEdit" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-base" @change="touch">
+                                <input v-model="setup.inspection_date" type="date" :disabled="!canEdit" class="mt-2 min-w-0 w-full rounded-2xl border-0 bg-[#F5F5F5] p-3 text-base focus:ring-1 focus:ring-[#A7C9E9]" @change="touch">
                             </label>
                         </div>
-                        <label class="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-sm font-medium">
+                        <label class="flex min-h-12 items-center gap-3 rounded-2xl bg-[#F5F5F5] p-3 text-sm font-medium">
                             <input v-model="setup.is_assigned" type="checkbox" :disabled="!canEdit" @change="touch">
                             Назначенная уборка
                         </label>
@@ -1828,27 +1836,23 @@ onBeforeUnmount(() => {
                             placeholder="Найти по имени или оставить пустым"
                             :disabled="!canEdit" @select="choosePreviousCleaner" />
 
-                        <button type="button" :disabled="!canEdit" class="w-full rounded-xl bg-blue-600 p-4 text-base font-bold text-white disabled:opacity-50" @click="goRoom(0)">
+                        <label for="focus-inspection-comment" class="block rounded-[22px] bg-[#F5F5F5] p-4 text-[14px] font-medium text-[#555]">
+                            Комментарий к проверке
+                            <span class="mt-1 block text-xs font-normal text-slate-600">Общие замечания по всей проверке — сохраняются в черновике и итоговом результате.</span>
+                            <textarea id="focus-inspection-comment" v-model="setup.comment" rows="3" maxlength="2000"
+                                placeholder="Например: квартира передана позже, уборка не закончена…"
+                                :disabled="!canEdit" class="mt-3 w-full resize-y border-0 bg-transparent p-0 text-base font-normal text-[#2A1F1A] focus:ring-0 disabled:opacity-50"
+                                @input="touch"></textarea>
+                        </label>
+
+                        <button type="button" :disabled="!canEdit" class="w-full focus-primary rounded-full p-4 text-base font-semibold disabled:opacity-50" @click="goRoom(0)">
                             К вопросам
                         </button>
                     </section>
                 </template>
 
                 <template v-else-if="stage === 'questions'">
-                    <section class="mb-5 bg-white px-1">
-                        <div class="mb-2 flex items-center justify-between gap-2">
-                            <strong class="text-sm">Заполнено {{ completedRequired }} из {{ totalRequired }}</strong>
-                            <span class="text-xs text-slate-500">{{ rooms.length }} комнат</span>
-                        </div>
-                        <div class="h-1 overflow-hidden rounded-full bg-[#EEEEEE]" role="progressbar" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
-                            <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
-                        </div>
-                        <nav class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Комнаты">
-                            <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
-                                {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
-                            </button>
-                        </nav>
-                    </section>
+
 
                     <div class="mb-4 flex items-start justify-between gap-2 px-1">
                         <h2 class="text-xl font-semibold">{{ currentRoom.title }}</h2>
@@ -1857,22 +1861,22 @@ onBeforeUnmount(() => {
 
                     <div class="space-y-4">
                         <article v-for="(question, questionIndex) in currentRoom.items" :id="'focus-question-' + activeRoom + '-' + questionIndex"
-                            :key="activeRoom + '-' + questionIndex" class="scroll-mt-32 rounded-[24px] bg-[#F5F5F5] p-3"
+                            :key="activeRoom + '-' + questionIndex" class="scroll-mt-48 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
                             :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
-                            <div class="flex justify-between gap-3">
-                                <h3 class="min-w-0 flex-1 text-base font-medium leading-snug">{{ question.question || 'Вопрос' }}</h3>
-                                <span v-if="currentRoom.is_optional || question.is_optional" class="shrink-0 text-xs text-slate-500">Необязательно</span>
+                            <div class="space-y-1 px-1">
+                                <h3 class="text-[16px] font-semibold leading-[1.4] tracking-[-0.012em]">{{ question.question || 'Вопрос' }}</h3>
+                                <span v-if="currentRoom.is_optional || question.is_optional" class="block text-xs text-[#858585]">Необязательно</span>
                             </div>
                             <p v-if="blockedQuestion === questionIndex" class="mt-2 text-xs font-semibold text-red-600">Нужно ответить на этот вопрос.</p>
                             <img v-if="question.question_image_url" :src="question.question_image_url" alt="" class="mt-3 max-h-48 rounded-xl object-contain">
 
                             <div v-if="['options', 'both'].includes(question.answer_type ?? 'options')" class="mt-3 grid gap-1">
                                 <button v-for="(option, optionIndex) in question.answer_options_scored ?? []" :key="optionIndex" type="button" :disabled="!canEdit" :aria-pressed="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex)"
-                                    class="flex min-h-11 items-center gap-3 rounded-2xl px-2 py-3 text-left text-sm leading-snug disabled:opacity-50"
+                                    class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] leading-[1.4] disabled:opacity-50"
                                     :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? (isNegative(question, optionValue(option, optionIndex)) ? 'bg-[#F5E7CA]' : Number(option.points ?? 0) > 0 ? 'bg-[#DDEFE2]' : 'bg-[#E4E4E4]') : 'bg-transparent'"
                                     @click="changeAnswer(activeRoom, questionIndex, optionValue(option, optionIndex))">
                                     <span class="grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]" aria-hidden="true"
-                                        :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? 'border-[#666666] bg-[#666666] text-white' : 'border-[#C8C8C8]'">
+                                        :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? (isNegative(question, optionValue(option, optionIndex)) ? 'border-[#AA8347] bg-[#AA8347] text-white' : Number(option.points ?? 0) > 0 ? 'border-[#518061] bg-[#518061] text-white' : 'border-[#777] bg-[#777] text-white') : 'border-[#C8C8C8]'">
                                         <span v-if="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex)" class="text-xs">✓</span>
                                     </span>
                                     <span class="min-w-0 flex-1 break-words">{{ option.label ?? option.value }}</span>
@@ -1882,68 +1886,8 @@ onBeforeUnmount(() => {
 
 
 
-                            <div class="mt-3 border-t border-[#E4E4E4] pt-3">
-                                <div class="flex items-end justify-between gap-3">
-                                    <div v-if="!['text', 'both'].includes(question.answer_type ?? 'options')" class="min-w-0 flex-1 self-center text-sm text-[#858585]">Фото и видео<span v-if="mediaCountAt(activeRoom, questionIndex)"> · {{ mediaCountAt(activeRoom, questionIndex) }}/12</span></div>
-                                    <label v-if="['text', 'both'].includes(question.answer_type ?? 'options')" class="block min-w-0 flex-1 text-xs text-[#777777]">
-                                {{ question.answer_type === 'both' ? question.custom_answer_label || 'Комментарий' : 'Ответ' }}
-                                <textarea v-model="answers[activeRoom][questionIndex].custom" :disabled="!canEdit" rows="2" maxlength="2000" placeholder="Написать…" class="mt-1 w-full resize-y rounded-xl border-0 bg-transparent p-1 text-base text-[#2A1F1A] focus:ring-0" @input="touch"></textarea>
-                            </label>
-                                    <div class="relative shrink-0">
-                                        <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                            class="grid size-11 place-items-center rounded-full bg-white text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
-                                            :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
-                                            @click="togglePicker(activeRoom, questionIndex)">
-                                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 11.5-9.2 9.2a5 5 0 0 1-7.1-7.1L15.3 3a3.3 3.3 0 0 1 4.7 4.7L9.4 18.3a1.7 1.7 0 0 1-2.4-2.4l9.2-9.2"/>
-                                            </svg>
-                                        </button>
-                                        <!-- A bottom sheet stays reachable on a short Telegram WebView,
-                                             even when the last question is near the screen edge. -->
-                                        <div v-if="pickerFor === pickerKey(activeRoom, questionIndex)"
-                                            class="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"
-                                            role="dialog" aria-modal="true" aria-label="Добавить фото или видео"
-                                            @click.self="pickerFor = null" @keydown.esc="pickerFor = null">
-                                            <div class="w-full max-w-lg space-y-2 rounded-t-3xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
-                                                <div class="mb-3 flex items-center justify-between gap-3">
-                                                    <div>
-                                                        <h4 class="text-base font-bold">Добавить фото или видео</h4>
-                                                        <p class="mt-1 text-xs text-slate-500">Сначала проверим файл, затем сохраним на сервере</p>
-                                                    </div>
-                                                    <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-lg text-slate-600"
-                                                        aria-label="Закрыть выбор медиа" @click="pickerFor = null">✕</button>
-                                                </div>
-                                                <label :for="'focus-camera-' + activeRoom + '-' + questionIndex"
-                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-blue-50 px-4 py-3 font-semibold text-blue-900">
-                                                    <span aria-hidden="true">📷</span> Сделать фото
-                                                </label>
-                                                <label :for="'focus-video-' + activeRoom + '-' + questionIndex"
-                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 font-semibold text-slate-900">
-                                                    <span aria-hidden="true">🎬</span> Снять видео
-                                                </label>
-                                                <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 font-semibold text-slate-900">
-                                                    <span aria-hidden="true">▦</span> Выбрать из галереи
-                                                    <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only"
-                                                        :disabled="!canEdit" @change="addFiles($event, activeRoom, questionIndex)">
-                                                </label>
-                                                <p class="px-1 pt-2 text-xs text-slate-500">
-                                                    Если Telegram не открывает камеру, используйте галерею. Можно добавить несколько файлов за раз.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
-                                    <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
-                                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                                        capture="environment" class="sr-only" :disabled="!canEdit"
-                                        @change="takePhoto($event, activeRoom, questionIndex)">
-                                    <input :id="'focus-video-' + activeRoom + '-' + questionIndex" type="file"
-                                        accept="video/mp4,video/quicktime,video/webm"
-                                        capture="environment" class="sr-only" :disabled="!canEdit"
-                                        @change="takeVideo($event, activeRoom, questionIndex)">
-                                </div>
-
-                                <div v-if="visibleMediaAt(activeRoom, questionIndex).length" class="mt-3">
+                            <div class="mt-2 border-t border-[#E4E4E4] pt-2">
+                                <div v-if="visibleMediaAt(activeRoom, questionIndex).length" class="mb-2">
                                     <button v-if="visibleMediaAt(activeRoom, questionIndex).length > 4 && visibleMediaAt(activeRoom, questionIndex).every(item => item.kind === 'saved')" type="button"
                                         class="mb-2 flex w-full items-center justify-between px-1 py-1 text-xs text-[#777777]"
                                         :aria-expanded="!albumCollapsed(activeRoom, questionIndex)" @click="toggleAlbum(activeRoom, questionIndex)">
@@ -2010,6 +1954,66 @@ onBeforeUnmount(() => {
                                         :aria-label="'Показать все вложения: ' + visibleMediaAt(activeRoom, questionIndex).length" @click="toggleAlbum(activeRoom, questionIndex)">+{{ visibleMediaAt(activeRoom, questionIndex).length - 3 }}</button>
                                     </div>
                                 </div>
+                                <div class="flex items-end justify-between gap-2">
+                                    <div v-if="!['text', 'both'].includes(question.answer_type ?? 'options')" class="min-w-0 flex-1 self-center text-sm text-[#858585]">Фото и видео<span v-if="mediaCountAt(activeRoom, questionIndex)"> · {{ mediaCountAt(activeRoom, questionIndex) }}/12</span></div>
+                                    <label v-if="['text', 'both'].includes(question.answer_type ?? 'options')" class="block min-w-0 flex-1 text-xs text-[#777777]">
+                                {{ question.answer_type === 'both' ? question.custom_answer_label || 'Комментарий' : 'Ответ' }}
+                                <textarea v-model="answers[activeRoom][questionIndex].custom" :disabled="!canEdit" rows="1" maxlength="2000" placeholder="Написать…" class="mt-1 min-h-10 w-full resize-y rounded-xl border-0 bg-transparent p-1 text-base text-[#2A1F1A] focus:ring-0" style="field-sizing: content; max-height: 12rem" @input="touch"></textarea>
+                            </label>
+                                    <div class="relative shrink-0">
+                                        <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
+                                            class="grid size-11 place-items-center rounded-full bg-white text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
+                                            :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
+                                            @click="togglePicker(activeRoom, questionIndex)">
+                                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 11.5-9.2 9.2a5 5 0 0 1-7.1-7.1L15.3 3a3.3 3.3 0 0 1 4.7 4.7L9.4 18.3a1.7 1.7 0 0 1-2.4-2.4l9.2-9.2"/>
+                                            </svg>
+                                        </button>
+                                        <!-- A bottom sheet stays reachable on a short Telegram WebView,
+                                             even when the last question is near the screen edge. -->
+                                        <div v-if="pickerFor === pickerKey(activeRoom, questionIndex)"
+                                            class="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"
+                                            role="dialog" aria-modal="true" aria-label="Добавить фото или видео"
+                                            @click.self="pickerFor = null" @keydown.esc="pickerFor = null">
+                                            <div class="w-full max-w-lg space-y-2 rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]">
+                                                <div class="mb-3 flex items-center justify-between gap-3">
+                                                    <div>
+                                                        <h4 class="text-[20px] font-semibold tracking-tight">Вложения</h4>
+                                                        <p class="mt-1 text-xs text-[#777]">{{ mediaCountAt(activeRoom, questionIndex) }} из 12</p>
+                                                    </div>
+                                                    <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-lg text-slate-600"
+                                                        aria-label="Закрыть выбор медиа" @click="pickerFor = null">✕</button>
+                                                </div>
+                                                <label :for="'focus-camera-' + activeRoom + '-' + questionIndex"
+                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
+                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3"/></svg> Сделать фото
+                                                </label>
+                                                <label :for="'focus-video-' + activeRoom + '-' + questionIndex"
+                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
+                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg> Снять видео
+                                                </label>
+                                                <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
+                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg> Выбрать из галереи
+                                                    <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only"
+                                                        :disabled="!canEdit" @change="addFiles($event, activeRoom, questionIndex)">
+                                                </label>
+                                                <p class="px-1 pt-2 text-xs text-slate-500">
+                                                    Если Telegram не открывает камеру, используйте галерею. Можно добавить несколько файлов за раз.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
+                                    <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
+                                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                                        capture="environment" class="sr-only" :disabled="!canEdit"
+                                        @change="takePhoto($event, activeRoom, questionIndex)">
+                                    <input :id="'focus-video-' + activeRoom + '-' + questionIndex" type="file"
+                                        accept="video/mp4,video/quicktime,video/webm"
+                                        capture="environment" class="sr-only" :disabled="!canEdit"
+                                        @change="takeVideo($event, activeRoom, questionIndex)">
+                                </div>
+
                                 <p v-if="!testMode && visibleMediaAt(activeRoom, questionIndex).some(item => item.kind === 'upload')"
                                     class="mt-2 text-xs text-slate-500">
                                     Можно перейти к следующему вопросу. Отправка контроля станет доступна после сохранения файлов.
@@ -2022,7 +2026,7 @@ onBeforeUnmount(() => {
                         <button type="button" class="grid size-12 shrink-0 place-items-center rounded-full bg-[#F5F5F5]" aria-label="Назад" @click="activeRoom === 0 ? stage = 'setup' : goRoom(activeRoom - 1)">
                             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg>
                         </button>
-                        <button type="button" class="min-h-12 rounded-full px-8 text-sm font-semibold text-[#183C61]" style="background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%)" @click="nextRoom">
+                        <button type="button" class="focus-primary min-h-12 rounded-full px-8 text-sm font-semibold" @click="nextRoom">
                             {{ activeRoom === rooms.length - 1 ? 'К сводке' : 'Далее' }}
                         </button>
                         <span class="size-12 shrink-0" aria-hidden="true"></span>
@@ -2030,10 +2034,10 @@ onBeforeUnmount(() => {
                 </template>
 
                 <template v-else-if="stage === 'review'">
-                    <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+                    <section class="space-y-5 bg-white">
                         <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Перед отправкой</p>
                         <h2 class="text-xl font-semibold">Проверьте данные контроля</h2>
-                        <div class="space-y-2 rounded-2xl bg-slate-50 p-4 text-sm">
+                        <div class="space-y-3 rounded-[22px] bg-[#F5F5F5] p-4 text-sm">
                             <div class="flex items-start justify-between gap-3">
                                 <span class="text-slate-500">Квартира</span><strong class="max-w-[65%] text-right">{{ reviewApartmentName }}</strong>
                             </div>
@@ -2048,7 +2052,7 @@ onBeforeUnmount(() => {
                                 <strong class="text-right">{{ setup.cleaning_date || '—' }} / {{ setup.inspection_date || '—' }}</strong>
                             </div>
                         </div>
-                        <div class="rounded-2xl border border-slate-200 p-4">
+                        <div class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <div class="mb-2 flex items-center justify-between">
                                 <h3 class="text-sm font-bold">Комментарий к проверке</h3>
                                 <button type="button" class="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700" @click="stage = 'setup'">Изменить</button>
@@ -2056,9 +2060,9 @@ onBeforeUnmount(() => {
                             <p class="whitespace-pre-wrap break-words text-sm text-slate-700">{{ setup.comment?.trim() || 'Комментарий не указан' }}</p>
                         </div>
                         <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                            <div class="rounded-xl bg-blue-50 p-3"><strong class="block text-lg text-blue-800">{{ completedRequired }}/{{ totalRequired }}</strong>Ответы</div>
-                            <div class="rounded-xl bg-amber-50 p-3"><strong class="block text-lg text-amber-800">{{ reviewFindings.length }}</strong>Замечания</div>
-                            <div class="rounded-xl bg-slate-100 p-3"><strong class="block text-lg text-slate-800">{{ reviewMediaStats.total }}</strong>Медиа</div>
+                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ completedRequired }}/{{ totalRequired }}</strong>Ответы</div>
+                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ reviewFindings.length }}</strong>Замечания</div>
+                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ reviewMediaStats.total }}</strong>Медиа</div>
                         </div>
                         <p class="text-xs text-slate-500">
                             Фото: {{ reviewMediaStats.photos }} · Видео: {{ reviewMediaStats.videos }} ·
@@ -2067,7 +2071,7 @@ onBeforeUnmount(() => {
                         <div v-if="reviewFindings.length" class="space-y-2">
                             <h3 class="text-sm font-bold">Замечания — проверьте перед отправкой</h3>
                             <button v-for="finding in reviewFindings" :key="finding.key" type="button"
-                                class="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-left"
+                                class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-[#FFF2DC] p-3 text-left"
                                 :aria-label="'Открыть замечание ' + finding.title"
                                 @click="openReviewFinding(finding)">
                                 <span class="min-w-0">
@@ -2079,7 +2083,7 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
                         <p v-else class="text-sm text-emerald-700">По выбранным ответам замечаний нет.</p>
-                        <details class="rounded-2xl border border-slate-200 p-3">
+                        <details class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <summary class="cursor-pointer text-sm font-bold">Все комнаты · {{ rooms.length }}</summary>
                             <div v-for="(room, index) in rooms" :key="index"
                                 class="flex items-center justify-between border-b border-slate-100 py-3 last:border-b-0">
@@ -2096,17 +2100,17 @@ onBeforeUnmount(() => {
                         <div v-if="submitError" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
                             {{ submitError }}
                         </div>
-                        <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="w-full rounded-xl bg-blue-600 p-4 text-sm font-bold text-white disabled:opacity-50" @click="submitControl">
+                        <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="w-full focus-primary rounded-full p-4 text-sm font-semibold disabled:opacity-50" @click="submitControl">
                             {{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}
                         </button>
-                        <button type="button" :disabled="submitting || busyUploads" class="w-full rounded-xl bg-blue-50 p-3 text-sm font-bold text-blue-700 disabled:opacity-50" @click="openClassic">
+                        <button type="button" :disabled="submitting || busyUploads" class="w-full rounded-full bg-[#F5F5F5] p-3 text-sm font-medium text-[#2A1F1A] disabled:opacity-50" @click="openClassic">
                             Продолжить в старом Focus
                         </button>
-                        <button type="button" :disabled="submitting" class="w-full rounded-xl bg-slate-100 p-3 text-sm font-bold disabled:opacity-50" @click="goRoom(rooms.length - 1)">Вернуться к вопросам</button>
+                        <button type="button" :disabled="submitting" class="w-full rounded-full bg-[#F5F5F5] p-3 text-sm font-medium disabled:opacity-50" @click="goRoom(rooms.length - 1)">Вернуться к вопросам</button>
                     </section>
                 </template>
                 <template v-else-if="stage === 'done'">
-                    <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5" aria-live="polite">
+                    <section class="space-y-5 bg-white" aria-live="polite">
                         <div class="text-3xl" aria-hidden="true">✓</div>
                         <h2 class="text-xl font-semibold text-emerald-800">{{ testMode ? 'Тест завершён' : 'Контроль завершён' }}</h2>
                         <p v-if="testMode" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -2114,15 +2118,16 @@ onBeforeUnmount(() => {
                         </p>
                         <p v-else-if="finalResult?.media?.state === 'complete'" class="text-sm text-slate-600">Ответы и оценка сохранены. Фото и видео подтверждены сервером.</p>
                         <p v-else class="text-sm text-amber-900">Это ранее завершённый контроль. Материалы требуют восстановления.</p>
-                        <div class="rounded-xl bg-slate-50 p-4">
+                        <div class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <p class="text-sm text-slate-600">Оценка уборки</p>
-                            <p class="mt-1 text-2xl font-semibold">{{ finalResult?.total_points }} / {{ finalResult?.max_points }} · {{ finalResult?.score_percent }}%</p>
+                            <p class="mt-1 text-[40px] leading-tight font-semibold tracking-[-0.045em]">{{ finalResult?.score_percent }}%</p>
+                            <p class="mt-1 text-sm text-[#777]">{{ finalResult?.total_points }} / {{ finalResult?.max_points }} баллов</p>
                             <p class="mt-2 text-sm font-bold" :class="finalResult?.result_zone === 'green' ? 'text-emerald-700' : finalResult?.result_zone === 'red' ? 'text-red-700' : 'text-amber-700'">
                                 {{ finalResult?.result_zone === 'green' ? 'Зелёная зона' : finalResult?.result_zone === 'red' ? 'Красная зона' : 'Жёлтая зона' }}
                             </p>
                             <p v-if="finalResult?.result_zone_reason" class="mt-1 text-xs text-slate-500">{{ finalResult.result_zone_reason }}</p>
                         </div>
-                        <div v-if="!testMode" class="rounded-xl border border-slate-200 p-4">
+                        <div v-if="!testMode" class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <div class="flex items-center justify-between gap-3">
                                 <h3 class="text-base font-bold">Фото и видео</h3>
                                 <button type="button" class="rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700" @click="refreshMediaReview">Обновить</button>
@@ -2176,14 +2181,21 @@ onBeforeUnmount(() => {
                             </p>
                             <div v-if="submitError" role="alert" class="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{{ submitError }}</div>
                         </div>
-                        <a v-if="finalResult?.media_review_url" :href="finalResult.media_review_url" class="block rounded-xl bg-blue-50 p-3 text-center text-sm font-bold text-blue-700">Открыть проверку материалов позже</a>
-                        <a v-if="finalResult?.result_url" :href="finalResult.result_url" class="block w-full rounded-xl bg-blue-600 p-4 text-center text-sm font-bold text-white">Открыть результат</a>
-                        <button v-if="testMode" type="button" class="block w-full rounded-xl bg-blue-600 p-4 text-center text-sm font-bold text-white" @click="startNewSandboxTest">Начать новый тест</button>
-                        <button v-if="testMode" type="button" class="block w-full rounded-xl bg-slate-100 p-4 text-center text-sm font-bold text-slate-800" @click="exitTestMode">Вернуться к настоящим контролям</button>
-                        <a v-else href="/checks" class="block w-full rounded-xl bg-slate-100 p-3 text-center text-sm font-bold text-slate-700">Все контроли</a>
+                        <a v-if="finalResult?.media_review_url" :href="finalResult.media_review_url" class="block rounded-full bg-[#F5F5F5] p-3 text-center text-sm font-medium text-[#2A1F1A]">Открыть проверку материалов позже</a>
+                        <a v-if="finalResult?.result_url" :href="finalResult.result_url" class="block w-full focus-primary rounded-full p-4 text-center text-sm font-semibold">Открыть результат</a>
+                        <button v-if="testMode" type="button" class="block w-full focus-primary rounded-full p-4 text-center text-sm font-semibold" @click="startNewSandboxTest">Начать новый тест</button>
+                        <button v-if="testMode" type="button" class="block w-full rounded-full bg-[#F5F5F5] p-4 text-center text-sm font-medium text-[#2A1F1A]" @click="exitTestMode">Вернуться к настоящим контролям</button>
+                        <a v-else href="/checks" class="block w-full rounded-full bg-[#F5F5F5] p-3 text-center text-sm font-medium text-[#2A1F1A]">Все контроли</a>
                     </section>
                 </template>
             </template>
         </div>
     </div>
 </template>
+
+<style scoped>
+.focus-control { font-family: "Manrope", "Akt", sans-serif; -webkit-tap-highlight-color: transparent; }
+.focus-control :is(button,input,textarea) { font-family: inherit; }
+.focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
+.focus-primary:disabled { background: #eaeaea; color: #777; }
+</style>
