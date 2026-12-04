@@ -22,10 +22,11 @@ final class JournalController extends Controller
     public function index(Request $request, JournalService $journal)
     {
         $userId = $this->guard($request);
-        $data = $request->validate(['before' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validate(['before' => ['nullable', 'integer', 'min:1'], 'type' => ['nullable', 'in:academy']]);
         $query = $journal->visible($userId)->leftJoin('journal_reads', function ($join) use ($userId): void {
             $join->on('journal_reads.journal_event_id', '=', 'journal_events.id')->where('journal_reads.user_id', '=', $userId);
         });
+        $query->when(isset($data['type']), fn ($q) => $q->where('journal_events.type', $data['type']));
         $unread = (clone $query)->whereNull('journal_reads.read_at');
         $hasUnread = (clone $unread)->exists();
         $hasImportant = (clone $unread)->where('journal_events.important', true)->exists();
@@ -69,6 +70,7 @@ final class JournalController extends Controller
             'title' => ['required', 'string', 'max:160'],
             'body' => ['required', 'string', 'max:5000'],
             'important' => ['nullable', 'boolean'],
+            'destination' => ['nullable', 'in:'.implode(',', JournalService::UPDATE_DESTINATIONS)],
         ]);
         $journal->publish($data);
         return back()->with('journal_published', true);

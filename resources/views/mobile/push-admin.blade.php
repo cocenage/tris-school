@@ -13,9 +13,10 @@
     @if(session('journal_published'))<p role="status">Публикация добавлена в журнал.</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     <form method="post" action="{{ route('focus.journal.publish') }}">@csrf
-        <p><label>Тип <select name="type"><option value="news">Новости</option><option value="transport">Транспорт</option><option value="academy">Академия</option><option value="celebration">Праздник</option><option value="schedule">График</option></select></label></p>
+        <p><label>Тип <select name="type"><option value="news">Новости</option><option value="transport">Транспорт</option><option value="academy">Что нового в Академии</option><option value="celebration">Праздник</option><option value="schedule">График</option></select></label></p>
         <p><label>Заголовок <input name="title" maxlength="160" required value="{{ old('title') }}"></label></p>
         <p><label>Текст <textarea name="body" maxlength="5000" rows="5" required>{{ old('body') }}</textarea></label></p>
+        <p><label>Перейти к разделу (для обновлений Академии) <select name="destination"><option value="">Без ссылки</option>@foreach(['page-home'=>'Фокус','page-home.instructions'=>'База','page-menu'=>'Поиск','page-apartments'=>'Квартиры','page-applications'=>'Заявки','page-checks'=>'Контроли','page-profile'=>'Профиль'] as $name => $label)<option value="{{ $name }}" @selected(old('destination') === $name)>{{ $label }}</option>@endforeach</select></label></p>
         <p><label><input type="checkbox" name="important" value="1"> Важное событие</label></p>
         <p>Публикация появится в журнале всех сотрудников. Push на телефон не отправляется.</p>
         <button type="submit">Опубликовать</button>

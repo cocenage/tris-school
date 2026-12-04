@@ -51,3 +51,19 @@ it('paginates without duplicating journal entries and restricts publications to 
     expect($first['before'])->not->toBeNull();
     $this->getJson(route('focus.journal', ['before' => $first['before']]))->assertOk()->assertJsonCount(1, 'items')->assertJsonPath('before', null);
 });
+
+it('filters Academy updates independently of other events and restricts destinations to known sections', function () {
+    $employee = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $admin = User::factory()->create(['status' => 'approved', 'role' => 'admin', 'is_active' => true]);
+    $publication = ['type' => 'academy', 'title' => 'Быстрые действия', 'body' => 'Новые возможности'];
+    $this->actingAs($admin)->postJson(route('focus.journal.publish'), $publication + ['destination' => 'https://example.com'])->assertUnprocessable();
+    $this->from(route('mobile.push.admin'))->post(route('focus.journal.publish'), $publication + ['destination' => 'page-applications'])->assertRedirect(route('mobile.push.admin'));
+    app(JournalService::class)->publish(['type' => 'news', 'title' => 'Новости компании', 'body' => 'Текст']);
+    $url = route('focus.journal', ['type' => 'academy']);
+    $item = $this->actingAs($employee)->getJson($url)->assertOk()
+        ->assertJsonCount(1, 'items')->assertJsonPath('unread', true)
+        ->assertJsonPath('items.0.url', route('page-applications', [], false))->json('items.0');
+    $this->postJson(route('focus.journal.read', $item['id']))->assertOk();
+    $this->getJson($url)->assertJsonPath('unread', false);
+    $this->getJson(route('focus.journal'))->assertJsonPath('unread', true);
+});

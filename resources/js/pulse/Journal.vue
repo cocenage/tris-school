@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 
-const props = defineProps({ endpoint: { type: String, required: true }, iconTemplates: { type: Object, default: () => ({}) } });
+const props = defineProps({ endpoint: { type: String, required: true }, iconTemplates: { type: Object, default: () => ({}) }, updatesOnly: Boolean });
 const dialog = ref(null), scroll = ref(null), mascot = ref(null);
 const items = ref([]), before = ref(null), unread = ref(false), important = ref(false);
 const today = ref(''), yesterday = ref(''), opened = ref(false), squashed = ref(false);
@@ -36,6 +36,7 @@ async function load(append = false, summaryOnly = false) {
     try {
         const url = new URL(props.endpoint, location.origin);
         if (append) url.searchParams.set('before', before.value);
+        if (props.updatesOnly) url.searchParams.set('type', 'academy');
         const response = await fetch(url, { credentials:'same-origin', headers:{Accept:'application/json'}, cache:'no-store', signal:controller.signal, redirect:'error' });
         if (!response.ok) throw Error('Journal unavailable');
         const data = await response.json();
@@ -77,19 +78,22 @@ function safeUrl(url) {
 }
 async function activate(item) {
     const url = safeUrl(item.url);
-    if (!url) expanded.value = expanded.value === item.id ? null : item.id;
+    if (!url || props.updatesOnly) expanded.value = expanded.value === item.id ? null : item.id;
     if (!item.read) {
         try {
             const token = document.querySelector('meta[name="csrf-token"]')?.content;
             const response = await fetch(props.endpoint + '/' + item.id + '/read', { method:'POST', credentials:'same-origin', redirect:'error', headers:{Accept:'application/json','X-CSRF-TOKEN':token || ''} });
-            if (response.ok) { item.read = true; if (!url) load(false,true); }
+            if (response.ok) { item.read = true; if (!url || props.updatesOnly) load(false,true); }
         } catch { /* Leave unread until the server confirms the mark. */ }
     }
-    if (url && !disposed) {
-        dialog.value?.close();
-        if (window.Livewire?.navigate) window.Livewire.navigate(url);
-        else location.assign(url);
-    }
+    if (url && !props.updatesOnly && !disposed) navigateTo(url);
+}
+function navigateTo(url) {
+    const target = safeUrl(url);
+    if (!target || disposed) return;
+    dialog.value?.close();
+    if (window.Livewire?.navigate) window.Livewire.navigate(target);
+    else location.assign(target);
 }
 function refreshSummary() { if (!document.hidden && !opened.value) load(false,true); }
 onMounted(() => { load(); timer = setInterval(refreshSummary, 30000); document.addEventListener('visibilitychange', refreshSummary); window.addEventListener('online', refreshSummary); });
@@ -97,14 +101,19 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pres
 </script>
 
 <template>
-    <div class="tris-journal-root">
-        <button ref="mascot" type="button" class="tris-journal-mascot" :class="{squashed}" :aria-label="unread ? 'Журнал, есть непрочитанные события' : 'Открыть журнал'" :aria-expanded="opened" aria-haspopup="dialog" @click="open">
+    <div class="tris-journal-root" :class="{ 'tris-updates-root': updatesOnly }">
+        <button v-if="updatesOnly" ref="mascot" type="button" class="tris-updates-trigger" :aria-expanded="opened" aria-haspopup="dialog" @click="open">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Z" fill="#B5B5B5"/><path d="M12 5l1.7 5.3L19 12l-5.3 1.7L12 19l-1.7-5.3L5 12l5.3-1.7Z" fill="#222"/></svg>
+            <span class="tris-updates-label">Что нового</span><span v-if="unread" class="tris-journal-unread" aria-label="Есть непрочитанные обновления"></span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#999" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+        <button v-else ref="mascot" type="button" class="tris-journal-mascot" :class="{squashed}" :aria-label="unread ? 'Журнал, есть непрочитанные события' : 'Открыть журнал'" :aria-expanded="opened" aria-haspopup="dialog" @click="open">
             <img :src="important ? '/images/mascot/journal-alert.webp' : '/images/mascot/journal-calm.webp'" alt="" draggable="false">
             <span v-if="unread && !important" class="tris-journal-mascot-unread" aria-hidden="true"></span>
         </button>
-        <dialog ref="dialog" class="tris-mobile-bottom-sheet tris-journal-sheet" aria-label="Журнал" data-sheet-native-scroll @close="closed">
+        <dialog ref="dialog" class="tris-mobile-bottom-sheet tris-journal-sheet" :aria-label="updatesOnly ? 'Что нового' : 'Журнал'" data-sheet-native-scroll @close="closed">
             <div class="tris-journal-handle" data-sheet-handle aria-hidden="true"><span></span></div>
-            <header class="tris-journal-heading"><h2>Журнал</h2></header>
+            <header class="tris-journal-heading"><h2>{{ updatesOnly ? 'Что нового' : 'Журнал' }}</h2></header>
             <div ref="scroll" class="tris-journal-scroll" data-sheet-scroll @scroll.passive="more">
                 <p v-if="error && !items.length" class="tris-journal-status">Не удалось загрузить журнал. <button type="button" @click="load()">Повторить</button></p>
                 <p v-else-if="loading && !items.length" class="tris-journal-status" role="status">Загрузка…</p>
@@ -112,12 +121,13 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pres
                 <section v-for="group in groups" :key="group.date" class="tris-journal-day">
                     <h3>{{ group.label }}</h3>
                     <div v-for="item in group.entries" :key="item.id">
-                        <button type="button" class="tris-journal-row" :aria-expanded="item.url ? undefined : expanded === item.id" @click="activate(item)">
+                        <button type="button" class="tris-journal-row" :aria-expanded="item.url && !updatesOnly ? undefined : expanded === item.id" @click="activate(item)">
                             <span v-if="sharedIcon(item.type)" class="tris-journal-icon" aria-hidden="true" v-html="sharedIcon(item.type)"></span>
                             <svg v-else class="tris-journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="iconPaths[item.type] || iconPaths.news"/></svg>
                             <span class="tris-journal-text"><span class="tris-journal-title">{{ item.title }}</span><span class="tris-journal-body" :class="{expanded:expanded === item.id}">{{ item.body }}</span></span>
                             <span class="tris-journal-meta"><time>{{ item.time }}</time><span v-if="!item.read" class="tris-journal-unread" :class="{important:item.important}" aria-label="Непрочитанное"></span></span>
                         </button>
+                        <div v-if="updatesOnly && expanded === item.id && safeUrl(item.url)" class="tris-updates-action"><button type="button" class="tris-action-primary" @click="navigateTo(item.url)">Открыть раздел</button></div>
                     </div>
                 </section>
                 <button v-if="before" type="button" class="tris-journal-more" :disabled="loading" @click="load(true)">{{ loading ? 'Загрузка…' : 'Показать ещё' }}</button>
@@ -130,6 +140,10 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pres
 
 <style scoped>
 .tris-journal-root{flex:none;display:flex;align-items:center;pointer-events:auto}
+.tris-updates-root{width:100%}
+.tris-updates-trigger{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:16px 0;border:0;background:none;color:inherit;text-align:left;font:inherit;font-size:15px;cursor:pointer}
+.tris-updates-label{flex:1;min-width:0}
+.tris-updates-action{padding:0 0 12px 36px}
 .tris-journal-mascot{position:relative;display:grid;place-items:center;width:48px;height:48px;min-width:44px;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;transform-origin:center 85%;transition:transform 140ms cubic-bezier(.2,.8,.25,1.35)}
 .tris-journal-mascot-unread{position:absolute;right:2px;top:3px;width:5px;height:5px;border-radius:50%;background:#222}
 .tris-journal-mascot img{display:block;width:40px;height:40px;object-fit:contain;pointer-events:none}

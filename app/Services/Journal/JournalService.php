@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 final class JournalService
 {
     public const TYPES = ['news', 'transport', 'request', 'control', 'academy', 'celebration', 'schedule'];
+    public const UPDATE_DESTINATIONS = ['page-home', 'page-home.instructions', 'page-menu', 'page-apartments', 'page-applications', 'page-checks', 'page-profile'];
 
     public static function recordRequest(int $userId, string $kind, int $requestId, string $status, string $eventKey): void
     {
@@ -64,7 +65,7 @@ final class JournalService
             'type' => $data['type'],
             'title' => $data['title'],
             'body' => $data['body'],
-            'url' => null,
+            'url' => ($data['type'] === 'academy' && in_array($data['destination'] ?? null, self::UPDATE_DESTINATIONS, true)) ? route($data['destination'], [], false) : null,
             'important' => (bool) ($data['important'] ?? false),
             'published_at' => now(),
         ]);
