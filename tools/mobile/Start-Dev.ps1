@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -123,6 +123,9 @@ if ($NativeTelegram) {
 & (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android')
 if ($Widgets) {
     & (Join-Path $PSScriptRoot 'widgets\Install-DevWidgets.ps1') -AndroidRoot (Join-Path $mobile 'android') -Update
+}
+if ($NativeMediaPicker) {
+    & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
 }
 Run { npm.cmd ci }
 Run { npm.cmd run build }

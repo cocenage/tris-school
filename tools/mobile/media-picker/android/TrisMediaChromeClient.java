@@ -1,0 +1,394 @@
+package eu.trisservice.academy.dev;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.util.LruCache;
+import android.util.Size;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebView;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import com.getcapacitor.Bridge;
+import com.getcapacitor.BridgeWebChromeClient;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** An opt-in file chooser for the Academy control's marked media input. */
+public final class TrisMediaChromeClient extends BridgeWebChromeClient {
+    private static final String PREFIX = "application/x-tris-gallery-";
+    private static final String[] MIME = {
+        "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
+        "video/mp4", "video/quicktime", "video/webm"
+    };
+    private final Activity activity;
+    private final ActivityResultLauncher<String[]> permissionLauncher;
+    private Session pending;
+    private Session active;
+
+    public TrisMediaChromeClient(Bridge bridge) {
+        super(bridge);
+        activity = bridge.getActivity();
+        permissionLauncher = bridge.registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                Session session = pending;
+                pending = null;
+                if (session == null || session.finished) return;
+                if (canReadLibrary()) session.show();
+                else session.systemPicker();
+            });
+    }
+
+    @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                               FileChooserParams params) {
+        int limit = 0;
+        for (String value : params.getAcceptTypes()) {
+            for (String token : value.split(",")) {
+                String type = token.trim();
+                if (type.startsWith(PREFIX)) {
+                    try { limit = Math.max(1, Math.min(12, Integer.parseInt(type.substring(PREFIX.length())))); }
+                    catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        Uri page = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
+        boolean trusted = ("http".equals(page.getScheme()) && "127.0.0.1".equals(page.getHost()) && page.getPort() == 8765)
+            || ("https".equals(page.getScheme()) && "academy.trisservice.eu".equals(page.getHost()));
+        if (limit == 0 || !trusted || !"/checks/control/focus-v2".equals(page.getPath())
+            || params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE) {
+            return super.onShowFileChooser(view, callback, params);
+        }
+        if (active != null && !active.finished) active.finish(null);
+        Session session = new Session(view, callback, limit);
+        active = session;
+        if (canReadLibrary()) session.show();
+        else {
+            pending = session;
+            try { permissionLauncher.launch(libraryPermissions()); }
+            catch (RuntimeException error) { pending = null; session.systemPicker(); }
+        }
+        return true;
+    }
+
+    private boolean granted(String permission) {
+        return activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+    private boolean canReadLibrary() {
+        if (Build.VERSION.SDK_INT >= 34 && granted("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) return true;
+        if (Build.VERSION.SDK_INT >= 33) return granted("android.permission.READ_MEDIA_IMAGES") || granted("android.permission.READ_MEDIA_VIDEO");
+        return granted(Manifest.permission.READ_EXTERNAL_STORAGE);
+    }
+    private String[] libraryPermissions() {
+        if (Build.VERSION.SDK_INT >= 34) return new String[]{"android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"};
+        if (Build.VERSION.SDK_INT >= 33) return new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"};
+        return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+    }
+
+    private int dp(float value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable result = new GradientDrawable();
+        result.setColor(color);
+        result.setCornerRadius(dp(radius));
+        return result;
+    }
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(activity);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);
+        return view;
+    }
+    private static final int INK = 0xff2a1f1a;
+    private static final int GRAY = 0xff777777;
+    private static final int SURFACE = 0xfff5f5f5;
+    private static final int BLUE = 0xffb9dcfb;
+
+    private static final class Item {
+        final long id;
+        final Uri uri;
+        final boolean video;
+        Item(long id, Uri uri, boolean video) { this.id = id; this.uri = uri; this.video = video; }
+    }
+
+    private final class Session {
+        final WebView web;
+        final ValueCallback<Uri[]> callback;
+        final int limit;
+        final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
+        final List<Item> items = new ArrayList<>();
+        final ExecutorService executor = Executors.newFixedThreadPool(3);
+        final LruCache<Uri, Bitmap> thumbs = new LruCache<Uri, Bitmap>(8192) {
+            @Override protected int sizeOf(Uri key, Bitmap value) { return Math.max(1, value.getByteCount() / 1024); }
+        };
+        Dialog dialog;
+        GridView grid;
+        Button confirm;
+        TextView status;
+        BaseAdapter adapter;
+        volatile boolean finished;
+        boolean external;
+        int cell;
+
+        Session(WebView web, ValueCallback<Uri[]> callback, int limit) {
+            this.web = web; this.callback = callback; this.limit = limit;
+        }
+
+        void show() {
+            if (finished || activity.isFinishing() || activity.isDestroyed()) { finish(null); return; }
+            dialog = new Dialog(activity);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout sheet = new LinearLayout(activity);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPadding(dp(12), dp(10), dp(12), dp(12));
+            sheet.setBackground(shape(Color.WHITE, 24));
+            TextView grip = text("", 1, GRAY);
+            grip.setBackground(shape(0xffdadada, 4));
+            LinearLayout.LayoutParams gripParams = new LinearLayout.LayoutParams(dp(36), dp(4));
+            gripParams.gravity = Gravity.CENTER_HORIZONTAL;
+            sheet.addView(grip, gripParams);
+
+            LinearLayout header = new LinearLayout(activity);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = text("Фото и видео", 22, INK);
+            title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
+            TextView other = text("Другие фото", 13, GRAY);
+            other.setPadding(dp(8),0,dp(8),0);
+            other.setOnClickListener(v -> systemPicker());
+            header.addView(other, new LinearLayout.LayoutParams(-2, dp(48)));
+            TextView close = text("×", 28, INK);
+            close.setContentDescription("Закрыть");
+            close.setOnClickListener(v -> finish(null));
+            header.addView(close, new LinearLayout.LayoutParams(dp(44), dp(48)));
+            sheet.addView(header);
+
+            grid = new GridView(activity);
+            grid.setNumColumns(3);
+            grid.setHorizontalSpacing(dp(2));
+            grid.setVerticalSpacing(dp(2));
+            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            cell = Math.max(dp(72), (activity.getResources().getDisplayMetrics().widthPixels - dp(28)) / 3);
+            adapter = new BaseAdapter() {
+                @Override public int getCount() { return items.size() + 1; }
+                @Override public Object getItem(int position) { return position == 0 ? null : items.get(position - 1); }
+                @Override public long getItemId(int position) { return position; }
+                @Override public View getView(int position, View recycled, ViewGroup parent) {
+                    if (position == 0) return cameraTile();
+                    Item item = items.get(position - 1);
+                    FrameLayout tile = new FrameLayout(activity);
+                    tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, cell));
+                    tile.setBackgroundColor(SURFACE);
+                    ImageView image = new ImageView(activity);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    image.setContentDescription(item.video ? "Видео" : "Фото");
+                    tile.addView(image, new FrameLayout.LayoutParams(-1,-1));
+                    Bitmap cached = thumbs.get(item.uri);
+                    if (cached != null) image.setImageBitmap(cached);
+                    else if (!finished) executor.execute(() -> {
+                        Bitmap bitmap = thumbnail(item);
+                        if (bitmap == null) return;
+                        thumbs.put(item.uri, bitmap);
+                        activity.runOnUiThread(() -> { if (!finished) image.setImageBitmap(bitmap); });
+                    });
+                    if (item.video) {
+                        TextView video = text("▶", 17, Color.WHITE);
+                        video.setBackground(shape(0x88000000, 8));
+                        FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(dp(28),dp(25),Gravity.BOTTOM|Gravity.START);
+                        vp.setMargins(dp(4),0,0,dp(4)); tile.addView(video,vp);
+                    }
+                    int number = new ArrayList<>(selected).indexOf(item.uri) + 1;
+                    TextView mark = text(number > 0 ? String.valueOf(number) : "", 14, number > 0 ? INK : Color.WHITE);
+                    GradientDrawable circle = shape(number > 0 ? BLUE : 0x33000000, 20);
+                    circle.setStroke(dp(1.5f),Color.WHITE);
+                    mark.setBackground(circle);
+                    FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.TOP|Gravity.END);
+                    mp.setMargins(0,dp(5),dp(5),0); tile.addView(mark,mp);
+                    tile.setContentDescription((item.video ? "Видео" : "Фото") + (number > 0 ? ", выбрано " + number : ""));
+                    tile.setOnClickListener(v -> {
+                        if (selected.contains(item.uri)) selected.remove(item.uri);
+                        else if (selected.size() < limit) selected.add(item.uri);
+                        else { Toast.makeText(activity,"Можно добавить ещё не более " + limit,Toast.LENGTH_SHORT).show(); return; }
+                        updateSelection();
+                    });
+                    return tile;
+                }
+            };
+            grid.setAdapter(adapter);
+            sheet.addView(grid, new LinearLayout.LayoutParams(-1,0,1));
+            status = text("Загрузка галереи…", 12, GRAY);
+            sheet.addView(status, new LinearLayout.LayoutParams(-1,dp(30)));
+            confirm = new Button(activity);
+            confirm.setAllCaps(false);
+            confirm.setTextColor(INK);
+            confirm.setOnClickListener(v -> finish(selected.toArray(new Uri[0])));
+            sheet.addView(confirm,new LinearLayout.LayoutParams(-1,dp(48)));
+            updateSelection();
+
+            dialog.setContentView(sheet);
+            dialog.setOnDismissListener(d -> { if (!finished && !external) finish(null); });
+            dialog.setOnCancelListener(d -> finish(null));
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setDimAmount(.3f);
+                window.setGravity(Gravity.BOTTOM);
+                window.setLayout(-1, (int)(activity.getResources().getDisplayMetrics().heightPixels * .76f));
+            }
+            executor.execute(this::loadLibrary);
+        }
+
+        View cameraTile() {
+            LinearLayout tile = new LinearLayout(activity);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER);
+            tile.setBackgroundColor(SURFACE);
+            tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,cell));
+            LinearLayout camera = new LinearLayout(activity);
+            camera.setOrientation(LinearLayout.VERTICAL);
+            camera.setGravity(Gravity.CENTER);
+            ImageView icon = new ImageView(activity);
+            icon.setImageResource(android.R.drawable.ic_menu_camera);
+            icon.setColorFilter(INK);
+            camera.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
+            camera.addView(text("Камера", 13, INK));
+            camera.setContentDescription("Сделать фото");
+            camera.setOnClickListener(v -> capture(false));
+            tile.addView(camera,new LinearLayout.LayoutParams(-1,0,1));
+            TextView video = text("Снять видео", 12, GRAY);
+            video.setOnClickListener(v -> capture(true));
+            tile.addView(video,new LinearLayout.LayoutParams(-1,dp(30)));
+            return tile;
+        }
+
+        Bitmap thumbnail(Item item) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) return activity.getContentResolver().loadThumbnail(item.uri, new Size(cell,cell), null);
+                if (item.video) return MediaStore.Video.Thumbnails.getThumbnail(activity.getContentResolver(),item.id,MediaStore.Video.Thumbnails.MINI_KIND,null);
+                return MediaStore.Images.Thumbnails.getThumbnail(activity.getContentResolver(),item.id,MediaStore.Images.Thumbnails.MINI_KIND,null);
+            } catch (Exception ignored) { return null; }
+        }
+        void loadLibrary() {
+            List<Item> result = new ArrayList<>();
+            String type = MediaStore.Files.FileColumns.MEDIA_TYPE;
+            String mime = MediaStore.MediaColumns.MIME_TYPE;
+            String id = MediaStore.MediaColumns._ID;
+            String date = MediaStore.MediaColumns.DATE_ADDED;
+            String where = "(" + type + "=1 OR " + type + "=3) AND " + mime + " IN (?,?,?,?,?,?,?,?)";
+            boolean failed = false;
+            try (Cursor cursor = activity.getContentResolver().query(MediaStore.Files.getContentUri("external"),
+                new String[]{id,type},where,MIME,date+" DESC, "+id+" DESC")) {
+                if (cursor != null) while (!Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
+                    long key = cursor.getLong(0); boolean video = cursor.getInt(1) == 3;
+                    Uri uri = ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI,key);
+                    result.add(new Item(key,uri,video));
+                }
+            } catch (RuntimeException error) { failed = true; }
+            final boolean loadFailed = failed;
+            activity.runOnUiThread(() -> {
+                if (finished) return;
+                items.clear(); items.addAll(result);
+                adapter.notifyDataSetChanged();
+                status.setText(loadFailed ? "Галерея недоступна · Другие фото" : items.isEmpty() ? "Нет доступных файлов · Другие фото" : "Можно выбрать до " + limit);
+            });
+        }
+        void updateSelection() {
+            if (adapter != null) adapter.notifyDataSetChanged();
+            if (confirm != null) {
+                confirm.setText(selected.isEmpty() ? "Добавить" : "Добавить · " + selected.size());
+                confirm.setEnabled(!selected.isEmpty());
+                confirm.setBackground(shape(selected.isEmpty() ? 0xffe4e4e4 : BLUE,24));
+            }
+        }
+        void capture(boolean video) {
+            if (selected.size() >= limit) { Toast.makeText(activity,"Лимит вложений",Toast.LENGTH_SHORT).show(); return; }
+            launchExternal(new PickerParams(true,video));
+        }
+        void systemPicker() { launchExternal(new PickerParams(false,false)); }
+        void launchExternal(FileChooserParams params) {
+            if (finished || external) return;
+            external = true;
+            if (dialog != null) dialog.hide();
+            try {
+                TrisMediaChromeClient.super.onShowFileChooser(web, result -> {
+                    external = false;
+                    if (finished) return;
+                    if (result == null || result.length == 0) {
+                        if (dialog != null) dialog.show(); else finish(null);
+                        return;
+                    }
+                    boolean truncated = false;
+                    for (Uri uri : result) {
+                        if (uri == null || selected.contains(uri)) continue;
+                        if (selected.size() >= limit) { truncated = true; continue; }
+                        selected.add(uri);
+                    }
+                    if (truncated) Toast.makeText(activity,"Добавлены только доступные " + limit + " файлов",Toast.LENGTH_SHORT).show();
+                    finish(selected.toArray(new Uri[0]));
+                }, params);
+            } catch (RuntimeException error) {
+                external = false;
+                if (dialog != null) dialog.show(); else finish(null);
+            }
+        }
+        void finish(Uri[] result) {
+            if (finished) return;
+            finished = true;
+            if (pending == this) pending = null;
+            if (active == this) active = null;
+            if (dialog != null) dialog.dismiss();
+            executor.shutdownNow();
+            thumbs.evictAll();
+            callback.onReceiveValue(result);
+        }
+    }
+
+    private static final class PickerParams extends FileChooserParams {
+        final boolean capture;
+        final boolean video;
+        PickerParams(boolean capture, boolean video) { this.capture=capture; this.video=video; }
+        @Override public int getMode() { return capture ? MODE_OPEN : MODE_OPEN_MULTIPLE; }
+        @Override public String[] getAcceptTypes() { return capture ? new String[]{video ? "video/*" : "image/*"} : Arrays.copyOf(MIME,MIME.length); }
+        @Override public boolean isCaptureEnabled() { return capture; }
+        @Override public CharSequence getTitle() { return null; }
+        @Override public String getFilenameHint() { return null; }
+        @Override public Intent createIntent() {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(capture ? (video ? "video/*" : "image/*") : "*/*");
+            if (!capture) intent.putExtra(Intent.EXTRA_MIME_TYPES,MIME);
+            return intent;
+        }
+    }
+}

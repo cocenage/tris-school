@@ -43,6 +43,9 @@ const viewerRole = ref('');
 const viewerId = ref(null);
 const testMode = ref(false);
 const pickerFor = ref(null);
+// Only the rebuilt Android DEV shell advertises this native picker.
+// Browsers, Telegram and older APKs keep the working web attachment sheet.
+const nativeMediaPicker = Boolean(window.Capacitor?.isNativePlatform?.() && window.Capacitor?.isPluginAvailable?.('TrisMediaPicker'));
 const expandedAlbums = ref({});
 const mediaError = ref('');
 const photoCapture = ref(null);
@@ -1594,6 +1597,11 @@ function toggleAlbum(room, question) {
 }
 function togglePicker(room, question) {
     const key = pickerKey(room, question);
+    if (nativeMediaPicker) {
+        const input = document.getElementById('focus-native-gallery-' + room + '-' + question);
+        if (input && !input.disabled) input.click();
+        return;
+    }
     if (pickerFor.value === key) {
         pickerFor.value = null;
         return;
@@ -2060,6 +2068,11 @@ onBeforeUnmount(() => {
                                             </div>
                                         </Teleport>
                                     </div>
+                                    <input v-if="nativeMediaPicker" :id="'focus-native-gallery-' + activeRoom + '-' + questionIndex"
+                                        type="file" multiple
+                                        :accept="'application/x-tris-gallery-' + Math.max(1, 12 - mediaCountAt(activeRoom, questionIndex)) + ',image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm'"
+                                        class="sr-only" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
+                                        @change="addFiles($event, activeRoom, questionIndex)">
                                     <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
                                     <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
                                         accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
