@@ -96,7 +96,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         boolean control = "/checks/control/focus-v2".equals(page.getPath());
         if (limit == 0 || !trusted || (!photoOnly && !control)
             || (control && params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE)
-            || (photoOnly && params.getMode() != FileChooserParams.MODE_OPEN)) {
+            || (photoOnly && params.getMode() != FileChooserParams.MODE_OPEN && params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE)) {
             return super.onShowFileChooser(view, callback, params);
         }
         if (active != null && !active.finished) active.finish(null);
