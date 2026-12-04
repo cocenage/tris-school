@@ -9,6 +9,7 @@ export function installDockQuickActions(root = document) {
     function navigate(link) {
         const href = link?.href;
         if (!href) return;
+        if (link.matches('[data-dock-reading-resume]')) root.dispatchEvent(new CustomEvent('tris-dock-resume-reading'));
         if (window.Livewire?.navigate) window.Livewire.navigate(href);
         else window.location.assign(href);
     }
@@ -60,7 +61,7 @@ export function installDockQuickActions(root = document) {
         anchor.setAttribute('aria-expanded', 'true');
         place();
         if (!keyboard) { trisHaptics.light(); trisHaptics.selectionStart(); }
-        if (keyboard) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+        if (keyboard) menu.querySelector('[role="menuitem"]:not([hidden])')?.focus({ preventScroll: true });
         return true;
     }
     function hit(x, y) {
@@ -162,7 +163,7 @@ export function installDockQuickActions(root = document) {
         if (event.key === 'Escape') { event.preventDefault(); close(true); return; }
         if (event.key === 'Tab') { close(); return; }
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-        const items = [...menu.querySelectorAll('[role="menuitem"]')];
+        const items = [...menu.querySelectorAll('[role="menuitem"]:not([hidden])')];
         if (!items.length) return;
         event.preventDefault();
         const index = items.indexOf(document.activeElement);
