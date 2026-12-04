@@ -17,6 +17,7 @@ new class extends Component
 
     #[\Livewire\Attributes\Locked]
     public array $catalog = [];
+    #[\Livewire\Attributes\Locked]
     public array $selected = [];
     public string $search = '';
     public string $tab = 'all';
@@ -64,6 +65,7 @@ new class extends Component
     protected function persistDraft(): void
     {
         session()->put($this->draftKey(), [
+            'version' => 2,
             'selected' => $this->selected,
             'search' => $this->search,
         ]);
@@ -77,8 +79,26 @@ new class extends Component
             return;
         }
 
-        $this->selected = is_array($draft['selected'] ?? null) ? $draft['selected'] : [];
+        $saved = is_array($draft['selected'] ?? null) ? $draft['selected'] : [];
         $this->search = (string) ($draft['search'] ?? '');
+        $this->selected = [];
+
+        foreach ($this->catalog as $product) {
+            foreach ($product['variants'] as $variant) {
+                $key = $variant['key'];
+                $entry = $saved[$key] ?? null;
+                // Old positional keys cannot be safely restored after a catalog reorder.
+                $qty = min(999, max(0, (int) ($entry['requested_qty'] ?? 0)));
+                if ($qty > 0) {
+                    $this->selected[$key] = ['requested_qty' => $qty];
+                }
+            }
+        }
+
+        if (count($saved) !== count($this->selected)) {
+            $this->toast('warning', 'Корзина обновилась', 'Проверьте позиции: некоторые прежние варианты больше не удалось определить.');
+        }
+        $this->persistDraft();
     }
 
     protected function clearDraft(): void
@@ -148,7 +168,7 @@ new class extends Component
 
                 $variants = collect($main['variants'] ?? [])
                     ->filter(fn ($variant) => is_array($variant))
-                    ->map(function (array $variant, int $index) use ($item, $productName) {
+                    ->map(function (array $variant) use ($item, $productName) {
                         $type = filled($variant['type'] ?? null)
                             ? trim((string) $variant['type'])
                             : (filled($variant['type_name'] ?? null) ? trim((string) $variant['type_name']) : null);
@@ -170,9 +190,11 @@ new class extends Component
                         }
 
                         $parts = array_values($attributes);
+                        $identity = $attributes;
+                        ksort($identity, SORT_STRING);
 
                         return [
-                            'key' => $item->id . '_' . $index,
+                            'key' => $item->id . '_v_' . hash('sha256', json_encode([$type, $size, $identity], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)),
                             'inventory_item_id' => $item->id,
                             'item_name' => $productName,
                             'type_name' => $type,
@@ -181,6 +203,7 @@ new class extends Component
                             'variant_label' => ! empty($parts) ? implode(' • ', $parts) : 'Стандартный вариант',
                         ];
                     })
+                    ->unique('key')
                     ->values()
                     ->all();
 
@@ -210,79 +233,56 @@ new class extends Component
             ->all();
     }
 
-    public function addToCart(string $key, int $quantity): int
+    protected function cartVariantExists(string $key): bool
     {
-        $variant = collect($this->catalog)->pluck('variants')->flatten(1)
-            ->first(fn (array $variant): bool => $variant['key'] === $key);
-        if (! $variant || $quantity < 1 || $quantity > 999) {
-            return $this->totalSelectedLines;
+        return collect($this->catalog)->pluck('variants')->flatten(1)->contains('key', $key);
+    }
+
+    public function addToCart(string $key, int $quantity): bool
+    {
+        if (! $this->cartVariantExists($key) || $quantity < 1 || $quantity > 999) {
+            return false;
         }
 
-        // Cart lines are identified by the exact variant, not the parent product.
-        $variantKey = $variant['key'];
-        $this->selected[$variantKey] = [
-            'requested_qty' => min(999, (int) ($this->selected[$variantKey]['requested_qty'] ?? 0) + $quantity),
-        ];
-        $this->persistDraft();
+        $this->setQuantity($key, (int) ($this->selected[$key]['requested_qty'] ?? 0) + $quantity);
 
-        return $this->totalSelectedLines;
+        return true;
     }
 
     public function selectOne(string $key): void
     {
-        $this->selected[$key]['requested_qty'] = 1;
+        $this->setQuantity($key, 1);
+    }
+
+    public function setQuantity(string $key, mixed $quantity): void
+    {
+        if (! $this->cartVariantExists($key) || ! is_numeric($quantity)) {
+            return;
+        }
+
+        $qty = min(999, max(0, (int) $quantity));
+        if ($qty === 0) {
+            unset($this->selected[$key]);
+        } else {
+            $this->selected[$key] = ['requested_qty' => $qty];
+        }
+
         $this->persistDraft();
     }
 
     public function increment(string $key): void
     {
-        $current = (int) ($this->selected[$key]['requested_qty'] ?? 0);
-        $this->selected[$key]['requested_qty'] = min(999, $current + 1);
-        $this->persistDraft();
+        $this->setQuantity($key, (int) ($this->selected[$key]['requested_qty'] ?? 0) + 1);
     }
 
     public function decrement(string $key): void
     {
-        $current = (int) ($this->selected[$key]['requested_qty'] ?? 0);
-        $next = max($current - 1, 0);
-
-        if ($next <= 0) {
-            unset($this->selected[$key]);
-            $this->persistDraft();
-            return;
-        }
-
-        $this->selected[$key]['requested_qty'] = $next;
-        $this->persistDraft();
+        $this->setQuantity($key, (int) ($this->selected[$key]['requested_qty'] ?? 0) - 1);
     }
 
     public function removeSelected(string $key): void
     {
-        unset($this->selected[$key]);
-        $this->persistDraft();
-    }
-
-    public function updatedSelected($value, string $name): void
-    {
-        if (! str_ends_with($name, '.requested_qty')) {
-            return;
-        }
-
-        $key = explode('.', $name)[0] ?? null;
-
-        if (! $key) {
-            return;
-        }
-
-        $qty = min(999, max(0, (int) $value));
-
-        if ($qty <= 0) {
-            unset($this->selected[$key]);
-        } else {
-            $this->selected[$key]['requested_qty'] = $qty;
-        }
-
-        $this->persistDraft();
+        $this->setQuantity($key, 0);
     }
 
     protected function selectedLines(): array
@@ -591,6 +591,7 @@ new class extends Component
                 in_array($cartCount % 10, [2,3,4], true) && !in_array($cartCount % 100, [12,13,14], true) => 'позиции',
                 default => 'позиций',
             };
+            $cartSubtitle .= ' · '.$this->totalSelectedQty.' шт.';
         @endphp
         <x-mobile.page-header title="Корзина" :subtitle="$cartSubtitle" class="mb-5"/>
         <div class="space-y-3">
@@ -608,7 +609,7 @@ new class extends Component
                         @if($line['variant_label'] !== 'Стандартный вариант')<p class="mt-1 text-[13px] text-[#777777]">{{ $line['variant_label'] }}</p>@endif
                         <div class="mt-3 flex items-center gap-1">
                             <button type="button" aria-label="Уменьшить" wire:click="decrement('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">−</button>
-                            <input type="number" min="1" max="999" aria-label="Количество" wire:model.change="selected.{{ $line['key'] }}.requested_qty" class="w-12 rounded-full border-0 bg-[#F5F5F5] p-2 text-center text-sm tabular-nums">
+                            <input type="number" min="1" max="999" aria-label="Количество" wire:key="inventory-qty-{{ $line['key'] }}-{{ $line['requested_qty'] }}" value="{{ $line['requested_qty'] }}" wire:change="setQuantity('{{ $line['key'] }}', $event.target.value)" class="w-12 rounded-full border-0 bg-[#F5F5F5] p-2 text-center text-sm tabular-nums">
                             <button type="button" aria-label="Увеличить" wire:click="increment('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">+</button>
                             <span class="ml-1 text-xs text-[#777777]">{{ $item['unit'] ?? 'шт.' }}</span>
                         </div>
