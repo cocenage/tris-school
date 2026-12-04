@@ -5,6 +5,7 @@ const props = defineProps({
     label: { type: String, required: true },
     modelValue: { type: String, default: '' },
     error: { type: String, default: '' },
+    maxDate: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
 });
 const emit = defineEmits(['update:modelValue', 'change']);
@@ -41,6 +42,7 @@ function open() {
 }
 function close() { dialog.value?.close(); }
 function choose(value) {
+    if (props.maxDate && value > props.maxDate) return;
     emit('update:modelValue', value);
     emit('change');
     close();
@@ -53,7 +55,7 @@ function restore() { void nextTick(() => trigger.value?.focus({preventScroll:tru
     <div class="min-w-0">
         <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined" :aria-label="'Дата ' + (label === 'Уборка' ? 'уборки' : 'проверки')" aria-haspopup="dialog"
             class="focus-date-trigger flex min-h-[72px] w-full min-w-0 flex-col items-start justify-center gap-1 rounded-[16px] px-3 py-3 text-left disabled:opacity-50" :class="error ? 'focus-date-invalid' : ''" @click="open">
-            <span class="text-[12px] leading-5" :class="error ? 'text-[#C53B32]' : 'text-[#777]'">{{ error ? (modelValue ? 'Раньше уборки' : 'Укажите дату') : label }}</span>
+            <span class="text-[12px] leading-5" :class="error ? 'text-[#C53B32]' : 'text-[#777]'">{{ error ? (modelValue ? (maxDate ? 'Проверьте дату' : 'Раньше уборки') : 'Укажите дату') : label }}</span>
             <span class="flex w-full min-w-0 items-center justify-between gap-1">
                 <span class="text-[15px] font-medium tabular-nums" :class="error ? 'text-[#C53B32]' : modelValue ? 'text-[#2A1F1A]' : 'text-[#777]'">{{ display }}</span>
                 <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="19" height="16" rx="2.5" fill="#B5B5B5"/><path d="M2.5 8a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v2h-19V8Z" fill="#222"/><path d="M7 3v3m10-3v3" stroke="#222" stroke-width="2" stroke-linecap="round"/></svg>
@@ -72,7 +74,7 @@ function restore() { void nextTick(() => trigger.value?.focus({preventScroll:tru
                 </div>
                 <div class="mb-2 grid grid-cols-7"><span v-for="day in weekdays" :key="day" class="text-center text-[12px] font-medium text-[#777]">{{ day }}</span></div>
                 <div class="grid grid-cols-7 gap-1">
-                    <button v-for="day in days" :key="day.key" type="button" :disabled="!day.current" :aria-label="day.key" :aria-pressed="day.key === modelValue" class="grid h-[clamp(38px,10vw,44px)] place-items-center rounded-[8px] text-[15px]" :class="day.key === modelValue ? 'bg-[#2A1F1A] text-white font-semibold' : day.current ? 'bg-[#F1F1F1]' : 'bg-[#F1F1F1] opacity-40'" @click="choose(day.key)">{{ day.day }}</button>
+                    <button v-for="day in days" :key="day.key" type="button" :disabled="!day.current || Boolean(maxDate && day.key > maxDate)" :aria-label="day.key" :aria-pressed="day.key === modelValue" class="grid h-[clamp(38px,10vw,44px)] place-items-center rounded-[8px] text-[15px]" :class="day.key === modelValue ? 'bg-[#2A1F1A] text-white font-semibold' : day.current && (!maxDate || day.key <= maxDate) ? 'bg-[#F1F1F1]' : 'bg-[#F1F1F1] opacity-40'" @click="choose(day.key)">{{ day.day }}</button>
                 </div>
                 <button type="button" class="mt-4 min-h-11 w-full rounded-full bg-[#F5F5F5] text-[15px] font-medium" @click="today">Сегодня</button>
             </dialog>
