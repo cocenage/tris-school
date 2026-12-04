@@ -37,6 +37,9 @@
             Загрузка Focus Control…
         </div>
     </div>
+    <div id="focus-shared-media-viewer" x-data="controlMediaGallery" x-on:tris-focus-media-open="openItems($event.detail)">
+        <x-mobile.media-viewer label="Галерея фото и видео" :download="false" :replace="true" />
+    </div>
     @if($trisMobileShell)
             </main>
             <div class="tris-bottom-fade" aria-hidden="true"></div>

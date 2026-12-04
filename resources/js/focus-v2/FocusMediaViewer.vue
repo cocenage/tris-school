@@ -6,7 +6,7 @@ const props = defineProps({
     initialIndex: { type: Number, default: 0 },
     canRemove: { type: Boolean, default: false },
 });
-const emit = defineEmits(['close', 'remove']);
+const emit = defineEmits(['close', 'remove', 'replace']);
 const index = ref(Math.max(0, props.initialIndex));
 const container = ref(null);
 const imageFailed = ref(false);
@@ -98,9 +98,9 @@ onMounted(() => { void nextTick(() => container.value?.focus()); });
                 aria-label="Следующее вложение" @click="move(1)">›</button>
         </div>
         <footer class="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-center text-xs text-white/65">
-            <p v-if="item?.kind === 'saved'">✓ Сохранено на сервере</p>
-            <p v-else-if="item?.status === 'error'">Ошибка передачи. Вернитесь к вопросу, чтобы повторить.</p>
-            <p v-else>Загрузка ещё не завершена — не закрывайте Telegram</p>
+            <label v-if="canDelete && item?.kind === 'saved'" class="relative inline-flex min-h-11 cursor-pointer items-center rounded-full bg-white/10 px-4 text-sm">Заменить<input type="file" aria-label="Заменить" accept="image/*,video/*" class="absolute inset-0 size-full opacity-0" @change="emit('replace', { detail: { key: item.key, event: $event } })"></label>
+            <p v-if="item?.status === 'error'">Ошибка передачи. Вернитесь к вопросу, чтобы повторить.</p>
+            <p v-else-if="item?.kind !== 'saved'">Загрузка ещё не завершена</p>
             <p v-if="count > 1" class="mt-1">Листайте свайпом или стрелками</p>
         </footer>
     </div>

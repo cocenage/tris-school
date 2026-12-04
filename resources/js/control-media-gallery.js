@@ -27,13 +27,33 @@ export function controlMediaGallery() {
             const buttons = [...group.querySelectorAll('[data-control-media]')];
             if (!buttons.length) return;
 
-            this.items = buttons.map(button => ({ ...button.dataset }));
-            this.index = Math.max(0, buttons.indexOf(trigger));
-            this.title = group.dataset.mediaTitle;
+            this.openItems({ items: buttons.map(button => ({ ...button.dataset })), index: Math.max(0, buttons.indexOf(trigger)), title: group.dataset.mediaTitle, trigger });
+        },
+
+        openItems({ items, index = 0, title = '', trigger = null }) {
+            if (!items?.length) return;
+            this.items = items;
+            this.index = Math.min(Math.max(0, index), items.length - 1);
+            this.title = title;
             this.trigger = trigger;
             this.failed = false;
             this.$refs.viewer.showModal();
             this.$nextTick(() => this.$refs.viewer.querySelector('[autofocus]')?.focus());
+        },
+
+        imageError(event) {
+            const fallback = this.current?.fallback_url;
+            if (fallback && event.target.getAttribute('src') !== fallback) {
+                this.current.url = fallback;
+            } else {
+                this.failed = true;
+            }
+        },
+
+        replaceCurrent(event) {
+            if (!this.current?.replaceable || !event.target.files?.length) return;
+            window.dispatchEvent(new CustomEvent('tris-focus-media-replace', { detail: { key: this.current.key, event } }));
+            this.close();
         },
 
         close() {
@@ -46,7 +66,7 @@ export function controlMediaGallery() {
             this.title = '';
             this.failed = false;
             this.cancelSwipe();
-            this.trigger?.focus();
+            this.trigger?.focus({ preventScroll: true });
             this.trigger = null;
         },
 

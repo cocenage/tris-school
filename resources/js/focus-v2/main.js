@@ -1,4 +1,16 @@
 import { createApp } from 'vue';
+import Alpine from 'alpinejs';
+import { controlMediaGallery } from '../control-media-gallery';
+
+if (document.getElementById('focus-shared-media-viewer')) {
+    if (!window.Alpine) {
+        window.Alpine = Alpine;
+        Alpine.data('controlMediaGallery', controlMediaGallery);
+        Alpine.start();
+    } else {
+        window.Alpine.data('controlMediaGallery', controlMediaGallery);
+    }
+}
 import FocusV2App from './FocusV2App.vue';
 
 const root = document.getElementById('focus-v2-app');

@@ -549,7 +549,30 @@ function openGallery(room, question, selected) {
     const entries = galleryEntries(room, question);
     const index = entries.findIndex(entry => entry.key === selected.key);
     if (index < 0) return;
+    const host = document.getElementById('focus-shared-media-viewer');
     galleryViewer.value = { room, question, index };
+    if (host) {
+        host.dispatchEvent(new CustomEvent('tris-focus-media-open', { detail: {
+            items: entries.map(entry => ({
+                key: entry.key, kind: mediaIsVideo(entry) ? 'video' : 'image',
+                url: entry.source?.preview_url || entry.source?.url || entry.url,
+                fallback_url: entry.source?.thumbnail_url || '',
+                caption: entry.name || '',
+                replaceable: canEdit.value && entry.kind === 'saved' && Boolean(entry.source?.upload_id) && mediaCountAt(room, question) < 12,
+            })),
+            index, title: rooms.value[room]?.title || 'Фото и видео',
+            trigger: document.activeElement,
+        }}));
+    }
+}
+const usesSharedViewer = Boolean(document.getElementById('focus-shared-media-viewer'));
+function replaceFromGallery(event) {
+    const current = galleryViewer.value;
+    if (!current) return;
+    const entry = galleryEntries(current.room, current.question).find(item => item.key === event.detail?.key);
+    if (!entry || entry.kind !== 'saved') return;
+    beginSavedReplacement(event.detail.event, current.room, current.question, entry.source);
+    galleryViewer.value = null;
 }
 const galleryItems = computed(() => galleryViewer.value
     ? galleryEntries(galleryViewer.value.room, galleryViewer.value.question) : []);
@@ -1672,6 +1695,7 @@ onMounted(() => {
     window.addEventListener('beforeunload', warnBeforeUnload);
     window.addEventListener('online', handleNetworkUpdate);
     window.addEventListener('offline', handleNetworkUpdate);
+    window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     void initialize();
 });
 onBeforeUnmount(() => {
@@ -1685,6 +1709,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnBeforeUnload);
     window.removeEventListener('online', handleNetworkUpdate);
     window.removeEventListener('offline', handleNetworkUpdate);
+    window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
 });
 </script>
 
@@ -1766,9 +1791,9 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </div>
-        <FocusMediaViewer v-if="galleryViewer && galleryItems.length" :items="galleryItems"
+        <FocusMediaViewer v-if="!usesSharedViewer && galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
-            @close="galleryViewer = null" @remove="removeGalleryItem" />
+            @close="galleryViewer = null" @remove="removeGalleryItem" @replace="replaceFromGallery" />
         <div class="mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -1802,11 +1827,8 @@ onBeforeUnmount(() => {
                     <span class="text-[13px] font-medium text-[#777]">Заполнено {{ completedRequired }} из {{ totalRequired }}</span>
                     <span class="text-[13px] text-[#777]">{{ totalRequired ? Math.round(completedRequired / totalRequired * 100) : 100 }}%</span>
                 </div>
-                <section v-if="stage === 'questions'" data-focus-room-header class="sticky top-0 z-20 -mx-5 mb-4 bg-white pt-4 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
-                    <div class="mx-5 h-1 overflow-hidden rounded-full bg-[#EEEEEE] sm:mx-6" role="progressbar" aria-label="Прогресс контроля" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
-                        <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
-                    </div>
-                    <nav ref="roomTabs" class="focus-room-tabs mt-4 flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
+                <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pt-4 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
+                    <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
                             {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
                         </button>
@@ -1921,7 +1943,7 @@ onBeforeUnmount(() => {
 
 
                     <div class="mb-4 flex items-start justify-between gap-2 px-1">
-                        <h2 class="text-xl font-semibold">{{ currentRoom.title }}</h2>
+                        <h2 class="focus-room-title">{{ currentRoom.title }}</h2>
                     </div>
 
                     <div class="space-y-4">
@@ -1929,7 +1951,7 @@ onBeforeUnmount(() => {
                             :key="activeRoom + '-' + questionIndex" class="scroll-mt-24 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
                             :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
                             <div class="space-y-1 px-1">
-                                <h3 class="text-[16px] font-semibold leading-[1.4] tracking-[-0.012em]">{{ question.question || 'Вопрос' }}</h3>
+                                <h3 class="focus-question-title">{{ question.question || 'Вопрос' }}</h3>
                                 <span v-if="currentRoom.is_optional || question.is_optional" class="block text-xs text-[#858585]">Необязательно</span>
                             </div>
                             <p v-if="blockedQuestion === questionIndex" class="mt-2 text-xs font-semibold text-red-600">Нужно ответить на этот вопрос.</p>
@@ -1937,7 +1959,7 @@ onBeforeUnmount(() => {
 
                             <div v-if="['options', 'both'].includes(question.answer_type ?? 'options')" class="mt-3 grid gap-1">
                                 <button v-for="(option, optionIndex) in question.answer_options_scored ?? []" :key="optionIndex" type="button" :disabled="!canEdit" :aria-pressed="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex)"
-                                    class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] leading-[1.4] disabled:opacity-50"
+                                    class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] disabled:opacity-50"
                                     :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? (isNegative(question, optionValue(option, optionIndex)) ? 'bg-[#F5E7CA]' : Number(option.points ?? 0) > 0 ? 'bg-[#DDEFE2]' : 'bg-[#E4E4E4]') : 'bg-transparent'"
                                     @click="changeAnswer(activeRoom, questionIndex, optionValue(option, optionIndex))">
                                     <span class="min-w-0 flex-1 break-words">{{ option.label ?? option.value }}</span>
@@ -1950,17 +1972,11 @@ onBeforeUnmount(() => {
 
                             <div class="mt-2 border-t border-[#E4E4E4] pt-2">
                                 <div v-if="visibleMediaAt(activeRoom, questionIndex).length" class="mb-2">
-                                    <button v-if="visibleMediaAt(activeRoom, questionIndex).length > 4 && visibleMediaAt(activeRoom, questionIndex).every(item => item.kind === 'saved')" type="button"
-                                        class="mb-2 flex w-full items-center justify-between px-1 py-1 text-xs text-[#777777]"
-                                        :aria-expanded="!albumCollapsed(activeRoom, questionIndex)" @click="toggleAlbum(activeRoom, questionIndex)">
-                                        <span>{{ mediaCountAt(activeRoom, questionIndex) }} из 12</span><span>{{ albumCollapsed(activeRoom, questionIndex) ? 'Показать все' : 'Свернуть' }}</span>
-                                    </button>
-                                    <div class="grid gap-1 overflow-hidden rounded-[16px]" :class="albumCollapsed(activeRoom, questionIndex) ? 'grid-cols-4' : visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'grid-cols-1' : visibleMediaAt(activeRoom, questionIndex).length === 2 ? 'grid-cols-2' : 'grid-cols-3'">
+                                    <div class="grid grid-cols-3 gap-1.5" data-focus-media-grid>
                                     <div v-for="(item, mediaIndex) in visibleMediaAt(activeRoom, questionIndex)" :key="item.key"
-                                        v-show="!albumCollapsed(activeRoom, questionIndex) || mediaIndex < 3"
                                         class="relative min-w-0 overflow-hidden rounded-[12px] bg-[#EAEAEA]" :data-media-status="item.status">
                                         <button v-if="item.url && !mediaIsVideo(item)" type="button"
-                                            class="relative block w-full overflow-hidden bg-[#EAEAEA]" :class="visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'aspect-[4/3] max-h-[220px]' : 'aspect-square'"
+                                            class="relative block aspect-square w-full overflow-hidden bg-[#EAEAEA]"
                                             :aria-label="'Открыть фото ' + (item.name || '')" @click="openGallery(activeRoom, questionIndex, item)">
                                             <img v-if="!item.source.previewFailed" :src="item.url" :alt="item.name || 'Фото'"
                                                 class="size-full object-cover" loading="lazy" @error="item.source.previewFailed = true">
@@ -1969,7 +1985,7 @@ onBeforeUnmount(() => {
                                             </span>
                                         </button>
                                         <button v-else-if="item.url && mediaIsVideo(item)"
-                                            type="button" class="relative flex w-full items-center justify-center overflow-hidden bg-[#222]" :class="visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'aspect-[4/3] max-h-[220px]' : 'aspect-square'"
+                                            type="button" class="relative flex aspect-square w-full items-center justify-center overflow-hidden bg-[#222]"
                                             :aria-label="'Просмотреть видео ' + (item.name || '')"
                                             @click="openGallery(activeRoom, questionIndex, item)">
                                             <FocusVideoThumb :src="item.url" :name="item.name || 'Видео'" />
@@ -1991,15 +2007,7 @@ onBeforeUnmount(() => {
                                             class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Убрать" @click="cancelFile(item.source)">
                                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
                                         </button>
-                                        <template v-if="item.kind === 'saved' && !albumCollapsed(activeRoom, questionIndex)">
-                                            <label v-if="item.source.upload_id && canEdit && mediaCountAt(activeRoom, questionIndex) < 12"
-                                                class="absolute left-1.5 top-1.5 grid size-8 cursor-pointer place-items-center rounded-full bg-black/45 text-white">
-                                                <span class="sr-only">Заменить</span>
-                                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M21 3l-6 6M8 21H3v-5M3 21l6-6"/></svg>
-                                                <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm"
-                                                    class="absolute inset-0 size-full cursor-pointer opacity-0" :disabled="!canEdit" aria-label="Заменить"
-                                                    @change="beginSavedReplacement($event, activeRoom, questionIndex, item.source)">
-                                            </label>
+                                        <template v-if="item.kind === 'saved'">
                                             <button v-if="(testMode || item.source.upload_id) && canEdit" type="button"
                                                 class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить"
                                                 @click="removeSavedMedia(activeRoom, questionIndex, item.source)">
@@ -2007,8 +2015,6 @@ onBeforeUnmount(() => {
                                             </button>
                                         </template>
                                     </div>
-                                    <button v-if="albumCollapsed(activeRoom, questionIndex)" type="button" class="grid aspect-square place-items-center rounded-xl bg-[#777D79] text-xl font-semibold text-white"
-                                        :aria-label="'Показать все вложения: ' + visibleMediaAt(activeRoom, questionIndex).length" @click="toggleAlbum(activeRoom, questionIndex)">+{{ visibleMediaAt(activeRoom, questionIndex).length - 3 }}</button>
                                     </div>
                                 </div>
                                 <div class="flex items-end justify-between gap-2">
@@ -2252,6 +2258,9 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
+.focus-room-header { background: transparent; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.focus-control .focus-room-title { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+.focus-control .focus-question-title { font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: -.02em; }
 .focus-room-tabs { scrollbar-width: none; }
 .focus-room-tabs::-webkit-scrollbar { display: none; }
 .focus-control textarea.focus-comment,
