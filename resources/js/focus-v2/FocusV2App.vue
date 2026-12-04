@@ -897,6 +897,14 @@ function scrollFocusTop(behavior = 'instant') {
 }
 
 const setupAttempted = ref(false);
+const setupSwitching = ref(false);
+async function selectSetupPerson(id) {
+    if (setupSwitching.value) return;
+    if (id !== '__test__') { await choosePerson(id); return; }
+    setupSwitching.value = true;
+    try { await choosePerson(id); }
+    finally { setupSwitching.value = false; }
+}
 const setupProblems = computed(() => {
     const errors = {};
     if (!setup.value.cleaner_id) errors.cleaner = 'Выберите сотрудника';
@@ -907,7 +915,7 @@ const setupProblems = computed(() => {
     return errors;
 });
 function startQuestions() {
-    if (!canEdit.value) return;
+    if (!canEdit.value || setupSwitching.value) return;
     setupAttempted.value = true;
     if (Object.keys(setupProblems.value).length) {
         void nextTick(() => document.querySelector('[data-focus-setup-error]')?.scrollIntoView({ block: 'center' }));
@@ -1716,7 +1724,12 @@ onBeforeUnmount(() => {
                 <a v-else-if="finalResult?.result_url" :href="finalResult.result_url" class="rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555]">Результат</a>
             </header>
 
-            <div v-if="loading" role="status" class="rounded-xl bg-white p-7 text-center text-sm">Загружаем вопросы…</div>
+            <div v-if="loading" role="status" class="space-y-4" aria-label="Загружаем контроль">
+                <span class="sr-only">Загружаем контроль…</span>
+                <div class="h-[168px] animate-pulse rounded-[24px] bg-[#F5F5F5]" aria-hidden="true"></div>
+                <div class="grid grid-cols-2 gap-2" aria-hidden="true"><div class="h-[72px] animate-pulse rounded-[20px] bg-[#F5F5F5]"></div><div class="h-[72px] animate-pulse rounded-[20px] bg-[#F5F5F5]"></div></div>
+                <div class="h-[126px] animate-pulse rounded-[24px] bg-[#F5F5F5]" aria-hidden="true"></div>
+            </div>
             <div v-else-if="loadError" role="alert" class="rounded-xl bg-white p-5">
                 <p class="font-bold text-red-700">{{ loadError }}</p>
                 <button type="button" class="mt-3 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white" @click="initialize">Повторить</button>
@@ -1826,41 +1839,49 @@ onBeforeUnmount(() => {
                 </div>
 
                 <template v-if="stage === 'setup'">
-                    <section class="space-y-4 bg-white" aria-label="Данные контроля">
-                        <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
-                            label="Сотрудник" placeholder="Найти сотрудника по имени" :disabled="!canEdit"
-                            @select="choosePerson" />
-                        <p v-if="setupAttempted && setupProblems.cleaner" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.cleaner }}</p>
-                        <FocusSearchSelect id="focus-apartment" :items="apartments" :model-value="setup.apartment_id"
-                            label="Квартира" placeholder="Найти квартиру по названию" :disabled="!canEdit"
-                            @select="chooseApartment" />
-                        <p v-if="setupAttempted && setupProblems.apartment" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.apartment }}</p>
- 
-
-                        <div class="grid grid-cols-2 gap-3">
-                            <label class="text-sm font-semibold">Дата уборки
-                                <input v-model="setup.cleaning_date" type="date" :disabled="!canEdit" class="mt-2 min-w-0 w-full rounded-2xl border-0 bg-[#F5F5F5] p-3 text-base focus:ring-1 focus:ring-[#A7C9E9]" @change="touch">
-                            </label>
-                            <label class="text-sm font-semibold">Дата проверки
-                                <input v-model="setup.inspection_date" type="date" :disabled="!canEdit" class="mt-2 min-w-0 w-full rounded-2xl border-0 bg-[#F5F5F5] p-3 text-base focus:ring-1 focus:ring-[#A7C9E9]" @change="touch">
-                            </label>
+                    <section class="space-y-6 bg-white" aria-label="Данные контроля">
+                        <div class="overflow-hidden rounded-[24px] bg-[#F5F5F5] p-1">
+                            <FocusSearchSelect id="focus-apartment" :items="apartments" :model-value="setup.apartment_id"
+                                label="Квартира" placeholder="Выбрать квартиру" kind="apartment" :disabled="!canEdit || setupSwitching" @select="chooseApartment" />
+                            <p v-if="setupAttempted && setupProblems.apartment" data-focus-setup-error class="px-4 pb-2 text-xs text-[#C53B32]">{{ setupProblems.apartment }}</p>
+                            <div class="mx-3 h-px bg-[#E5E5E5]" aria-hidden="true"></div>
+                            <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
+                                label="Сотрудник" placeholder="Выбрать сотрудника" :disabled="!canEdit || setupSwitching" @select="selectSetupPerson" />
+                            <p v-if="setupAttempted && setupProblems.cleaner" data-focus-setup-error class="px-4 pb-2 text-xs text-[#C53B32]">{{ setupProblems.cleaner }}</p>
                         </div>
-                        <p v-if="setupAttempted && (setupProblems.cleaning || setupProblems.inspection)" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.cleaning || setupProblems.inspection }}</p>
-                        <label class="flex min-h-12 items-center gap-3 rounded-2xl bg-[#F5F5F5] p-3 text-sm font-medium">
-                            <input v-model="setup.is_assigned" type="checkbox" :disabled="!canEdit" @change="touch">
-                            Назначенная уборка
-                        </label>
-                        <FocusSearchSelect id="focus-previous-cleaner" :items="previousPeopleOptions"
-                            :model-value="setup.previous_cleaner" label="Предыдущий сотрудник"
-                            placeholder="Найти по имени или оставить пустым"
-                            :disabled="!canEdit" @select="choosePreviousCleaner" />
-
+                        <div class="space-y-2">
+                            <h2 class="px-1 text-[13px] font-medium text-[#777]">Даты</h2>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="relative min-w-0 rounded-[20px] bg-[#F5F5F5] px-3 py-3">
+                                    <span class="block text-[12px] text-[#777]">Уборка</span>
+                                    <input v-model="setup.cleaning_date" aria-label="Дата уборки" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
+                                </label>
+                                <label class="relative min-w-0 rounded-[20px] bg-[#F5F5F5] px-3 py-3">
+                                    <span class="block text-[12px] text-[#777]">Проверка</span>
+                                    <input v-model="setup.inspection_date" aria-label="Дата проверки" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
+                                </label>
+                            </div>
+                            <p v-if="setupAttempted && (setupProblems.cleaning || setupProblems.inspection)" data-focus-setup-error class="px-1 text-xs text-[#C53B32]">{{ setupProblems.cleaning || setupProblems.inspection }}</p>
+                        </div>
+                        <div class="overflow-hidden rounded-[24px] bg-[#F5F5F5] p-1">
+                            <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2">
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">Назначенная уборка</span>
+                                <span class="relative shrink-0">
+                                    <input v-model="setup.is_assigned" type="checkbox" role="switch" :disabled="!canEdit || setupSwitching" class="peer sr-only" @change="touch">
+                                    <span aria-hidden="true" class="block h-7 w-12 rounded-full bg-[#DADADA] transition-colors peer-checked:bg-[#2A1F1A] peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-disabled:opacity-40"></span>
+                                    <span aria-hidden="true" class="pointer-events-none absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform peer-checked:translate-x-5"></span>
+                                </span>
+                            </label>
+                            <div class="mx-3 h-px bg-[#E5E5E5]" aria-hidden="true"></div>
+                            <FocusSearchSelect id="focus-previous-cleaner" :items="previousPeopleOptions" :model-value="setup.previous_cleaner" label="Предыдущий сотрудник"
+                                placeholder="Не указан" compact :disabled="!canEdit || setupSwitching" @select="choosePreviousCleaner" />
+                        </div>
                     </section>
                     <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                         <div class="tris-page-actions-inner">
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <div class="tris-page-actions-content">
-                                <button type="button" :disabled="!canEdit" class="tris-action-primary focus-primary" @click="startQuestions">Далее</button>
+                                <button type="button" :disabled="!canEdit || setupSwitching" class="tris-action-primary focus-primary" @click="startQuestions">{{ setupSwitching ? 'Открываем…' : 'Далее' }}</button>
                             </div>
                         </div>
                     </div>
@@ -2212,4 +2233,8 @@ onBeforeUnmount(() => {
 .focus-action-row .tris-page-actions-content { margin-left: auto; display: flex; align-items: center; pointer-events: auto; }
 .focus-action-row :is(.tris-action-back,.tris-action-primary) { display: inline-flex; min-height: var(--tris-nav-height, 44px); align-items: center; justify-content: center; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; pointer-events: auto; }
 .focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: var(--tris-nav-cell,44px); }
+/* Native date picker, no secondary frame or overflow on narrow phones. */
+.focus-date { min-height: 28px; }
+.focus-date::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+.focus-date::-webkit-calendar-picker-indicator { opacity: .6; margin: 0; padding: 0; }
 </style>
