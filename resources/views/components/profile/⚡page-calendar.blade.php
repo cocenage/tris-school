@@ -223,9 +223,9 @@ new class extends Component
         return match ($state) {
             'no_work', 'future_unassigned' => 'bg-[#E6E8EB] text-[#59616B]',
             'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
-            'planned_work' => 'bg-[#E7F6EC] text-[#27683C]',
-            'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
-            'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
+            'planned_work' => 'bg-[#E3F0E5] text-[#417850]',
+            'regular_day_off' => 'bg-[#F0F0F0] text-[#777]',
+            'approved_absence' => 'bg-[#EBE2F3] text-[#796098]',
             'not_employed' => 'bg-white text-black/35',
             default => 'bg-[#F1F2F4] text-[#666B73]',
         };
@@ -302,9 +302,9 @@ new class extends Component
             <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Пока не назначено</div>
         @endif
         <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#BCE8C7]"></span>Рабочий день завершён по графику</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E7F6EC]"></span>Плановый рабочий день</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E88D8D]"></span>Регулярный выходной</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#F2CD63]"></span>Одобренное отсутствие</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E3F0E5]"></span>Плановый рабочий день</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#F0F0F0] border border-black/10"></span>Регулярный выходной</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#EBE2F3]"></span>Одобренное отсутствие</div>
         @if($this->calendar['days']->contains('actual_state', 'unknown_schedule'))
             <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#B9BDC4]"></span>График не зафиксирован</div>
         @endif
