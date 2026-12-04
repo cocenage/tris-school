@@ -178,13 +178,15 @@ const canViewTeam = computed(() => !!snapshot.value?.focus?.can_view_team);
 const selectedWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(selected.value)));
 const selectedLabel = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(parseDay(selected.value)));
 const selectedMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'}).format(parseDay(selected.value)));
+const calendarCache = ref({});
+const calendarCacheKey = (kind,id,date) => kind+':'+(id??'')+':'+date.slice(0,7);
 const calendarProjection = computed(()=>{
     const plan=snapshot.value?.planner;
     const matches=plan?.scope===scope.value && plan?.date?.slice(0,7)===selected.value.slice(0,7)
         && (scope.value!=='employee'||plan.employee?.id===employee.value);
     if(matches) return plan;
     if(scope.value==='mine' && todayKey.value.slice(0,7)===selected.value.slice(0,7)) return snapshot.value?.focus;
-    return null;
+    return calendarCache.value[calendarCacheKey(scope.value,employee.value,selected.value)] ?? null;
 });
 const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
 const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
@@ -473,6 +475,7 @@ async function refresh() {
         if (disposed) return;
         if (response.status === 401 || response.status === 403) {
             snapshot.value = null;
+            calendarCache.value={};
             changed.value = new Set();
             phase.value = 'unavailable';
             return;
@@ -488,6 +491,10 @@ async function refresh() {
         if (!previous || previous.version !== next.version) {
             const old = new Map(previous?.segments.map(s => [s.id, JSON.stringify(s)]) ?? []);
             changed.value = new Set(previous ? next.segments.filter(s => old.get(s.id) !== JSON.stringify(s)).map(s => s.id) : []);
+        }
+        if (next.planner?.calendar && next.planner.date) {
+            const key=calendarCacheKey(next.planner.scope,next.planner.employee?.id,next.planner.date);
+            calendarCache.value={...calendarCache.value,[key]:next.planner};
         }
         snapshot.value = next;
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
@@ -639,6 +646,14 @@ const icons = {
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
+            <a v-if="scope==='team' && snapshot?.focus?.employee_calendars_url" class="tris-focus-all-calendars" :href="snapshot.focus.employee_calendars_url" @click="go($event,snapshot.focus.employee_calendars_url)">
+                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
+                        <span>Календари сотрудников</span>
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </a>
+            <Transition name="calendar-ready" mode="out-in">
+            <div v-if="!calendarProjection" key="waiting" class="tris-focus-calendar-wait" role="status"><span>{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</span></div>
+            <div v-else key="calendar">
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
             <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
@@ -660,6 +675,7 @@ const icons = {
             </div>
             </div>
             </div>
+            </div></Transition>
         </div>
         <div ref="plannerContent" class="tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
@@ -695,26 +711,19 @@ const icons = {
                         </div>
                         </div>
                     </div>
-                    <a v-if="scope==='team' && snapshot?.focus?.employee_calendars_url" class="tris-focus-all-calendars" :href="snapshot.focus.employee_calendars_url" @click="go($event,snapshot.focus.employee_calendars_url)">
-                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
-                        <span>Календари сотрудников</span>
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </a>
+
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
                     <a v-if="scope==='employee' && currentPlanner.calendar_url" class="tris-focus-all-calendars" :href="currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected" @click="go($event,currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected)">
                         <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>График сотрудника</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </a>
-                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(scope==='team'?0:(currentPlanner.regular_days_off?.length??0)) }}</small></div>
+                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
                     <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
                         <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
                         <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
                         <time v-if="event.time">{{ event.time }}</time>
                     </component>
-                    <template v-if="scope!=='team' && currentPlanner.regular_days_off?.length">
-                        <button type="button" class="tris-focus-regular" :aria-expanded="showRegular" @click="showRegular=!showRegular"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Выходные по графику</span><small>{{ currentPlanner.regular_days_off.length }} {{ showRegular?'⌃':'⌄' }}</small></button>
-                        <div v-if="showRegular" class="tris-focus-regular-list"><div v-for="person in currentPlanner.regular_days_off" :key="person.id">{{ person.name }}</div></div>
-                    </template>
-                    <p v-if="!currentPlanner.events?.length && (scope==='team' || !currentPlanner.regular_days_off?.length)" class="tris-focus-empty">Нет событий на этот день.</p>
+
+                    <p v-if="!currentPlanner.events?.length" class="tris-focus-empty">Нет событий на этот день.</p>
                 </template>
             </template>
             <template v-else>
@@ -1112,4 +1121,9 @@ const icons = {
 .tris-focus-task-action-reveal:not(.is-visible) .tris-focus-create-task{pointer-events:none}
 @media(prefers-reduced-motion:reduce){.planner-row-move,.planner-row-enter-active,.planner-row-leave-active,.tris-focus-task-swipe .tris-focus-task,.tris-focus-task-copy,.tris-focus-task-details,.tris-focus-task-action-reveal{transition:none}}
 .tris-focus-all-calendars>.tris-focus-shared-icon{width:20px;height:20px;flex:0 0 20px;min-width:0}
+.tris-focus-calendar-wait{min-height:220px;display:grid;place-items:center;color:#888;font-size:13px}
+.calendar-ready-enter-active,.calendar-ready-leave-active{transition:opacity 150ms ease}
+.calendar-ready-enter-from,.calendar-ready-leave-to{opacity:0}
+.tris-focus-planner-calendar>.tris-focus-all-calendars{margin-bottom:12px}
+@media(prefers-reduced-motion:reduce){.calendar-ready-enter-active,.calendar-ready-leave-active{transition:none}}
 </style>
