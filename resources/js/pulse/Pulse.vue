@@ -1108,4 +1108,5 @@ const icons = {
 .tris-focus-task-action-reveal.is-visible>.tris-focus-task-actions{padding-bottom:max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)))}
 .tris-focus-task-action-reveal:not(.is-visible) .tris-focus-create-task{pointer-events:none}
 @media(prefers-reduced-motion:reduce){.planner-row-move,.planner-row-enter-active,.planner-row-leave-active,.tris-focus-task-swipe .tris-focus-task,.tris-focus-task-copy,.tris-focus-task-details,.tris-focus-task-action-reveal{transition:none}}
+.tris-focus-all-calendars>.tris-focus-shared-icon{width:20px;height:20px;flex:0 0 20px;min-width:0}
 </style>
