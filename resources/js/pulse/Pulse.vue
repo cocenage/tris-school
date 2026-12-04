@@ -47,6 +47,50 @@ const selectedDate = ref('');
 const monthOpen = ref(false);
 const peopleSearch = ref('');
 const showPeople = ref(false);
+const calendarPicker = ref(null);
+const dayEditor = ref(null);
+const dayReason = ref('');
+const dayState = ref('');
+const dayError = ref('');
+const daySaving = ref(false);
+const calendarPeople = computed(()=>snapshot.value?.focus?.calendar_people??[]);
+const calendarPerson = computed(()=>calendarPeople.value.find(p=>p.id===employee.value));
+const pickerPeople = computed(()=>calendarPeople.value.filter(p=>p.name.toLocaleLowerCase().includes(peopleSearch.value.trim().toLocaleLowerCase())));
+function chooseCalendar(){
+    peopleSearch.value='';
+    calendarPicker.value?.showModal();
+}
+function pickCalendar(id){
+    calendarPicker.value?.close();
+    openCalendar(id===null?'mine':'employee',id);
+}
+function openPersonalCalendar(){
+    if(snapshot.value?.focus?.calendar) openCalendar('mine');
+    else if(calendarPeople.value.length) openCalendar('employee',calendarPeople.value[0].id);
+    else { expanded.value=true;monthOpen.value=true;setScope('employee'); }
+}
+const canEditSelectedDay = computed(()=>scope.value==='employee' && !!currentPlanner.value?.change_day_url && selected.value>=todayKey.value
+    && ['planned_work','regular_day_off','no_work'].includes(selectedDay.value?.state) && !selectedDay.value?.pending);
+function editDay(){
+    if(!canEditSelectedDay.value)return;
+    dayState.value=selectedDay.value.state==='planned_work'?'regular_day_off':'planned_work';
+    dayReason.value='';dayError.value='';dayEditor.value?.showModal();
+}
+async function saveDay(){
+    if(daySaving.value||!canEditSelectedDay.value||!dayReason.value.trim())return;
+    daySaving.value=true;dayError.value='';
+    try{
+        const token=document.querySelector('meta[name="csrf-token"]')?.content;
+        const url=destination({action:{type:'navigate',url:currentPlanner.value.change_day_url}});
+        if(!token||!url)throw new Error('Не удалось сохранить день.');
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({date:selected.value,state:dayState.value,reason:dayReason.value.trim()})});
+        if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(Object.values(data.errors??{}).flat()[0]||'Не удалось сохранить день.');}
+        calendarCache.value={};
+        if(snapshot.value)snapshot.value={...snapshot.value,planner:null};
+        dayEditor.value?.close();
+        if(controller){refreshPending=true;controller.abort();}else await refresh();
+    }catch(error){dayError.value=error.message||'Не удалось сохранить день.';}finally{daySaving.value=false;}
+}
 const showRegular = ref(false);
 const expandedWeeks = ref({});
 const swipeOffset=ref(0);
@@ -74,12 +118,13 @@ function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
     if(value!=='mine'&&!canViewTeam.value)return;
+    if(value==='employee'&&id===null)return;
     expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
 }
 function monthTap(){
     if(monthOpen.value)return;
     if(snapshot.value?.focus?.calendar)openCalendar('mine');
-    else if(canViewTeam.value)openCalendar('team');
+    else if(canViewTeam.value)openPersonalCalendar();
 }
 function changeMonth(direction){
     const value=parseDay(selected.value);
@@ -640,21 +685,20 @@ const icons = {
         <div class="tris-focus-panel-header">
             <div class="tris-focus-tab-reveal" :inert="!expanded" :aria-hidden="!expanded"><div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
-                <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Календарь</button>
-                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Команда</button>
+                <button v-if="snapshot?.focus?.calendar || canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='team'}" :aria-pressed="expanded && monthOpen && scope!=='team'" @click="openPersonalCalendar">Календарь</button>
+                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope==='team'}" :aria-pressed="expanded && monthOpen && scope==='team'" @click="openCalendar('team')">Команда</button>
             </div></div>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
-            <a v-if="scope==='team' && snapshot?.focus?.employee_calendars_url" class="tris-focus-all-calendars" :href="snapshot.focus.employee_calendars_url" @click="go($event,snapshot.focus.employee_calendars_url)">
-                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
-                        <span>Пользователи</span>
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </a>
+            <button v-if="canViewTeam && scope!=='team'" type="button" class="tris-focus-calendar-picker" @click="chooseCalendar">
+                <span>{{ scope==='mine'?'Мой график':calendarPerson?.name || 'Выбрать сотрудника' }}</span>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <Transition name="calendar-ready" mode="out-in">
             <div v-if="!calendarProjection" key="waiting" class="tris-focus-calendar-wait" role="status"><span>{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</span></div>
             <div v-else key="calendar">
-            <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
+
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
             <div :style="{transform:'translateX('+swipeOffset+'px)'}" class="tris-focus-month-grid" :class="{'is-swiping':swipeOffset!==0}">
             <div :key="selected.slice(0,7)" class="tris-focus-month-content" :class="'month-'+monthMotion">
@@ -713,9 +757,9 @@ const icons = {
                     </div>
 
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
-                    <a v-if="scope==='employee' && currentPlanner.calendar_url" class="tris-focus-all-calendars" :href="currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected" @click="go($event,currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected)">
-                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>График сотрудника</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </a>
+                    <button v-if="canEditSelectedDay" type="button" class="tris-focus-all-calendars" style="width:100%;text-align:left" @click="editDay">
+                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Изменить день</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
                     <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
                     <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
                         <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
@@ -763,6 +807,29 @@ const icons = {
         </div></div>
     </section>
     </div>
+    <Teleport to="body">
+        <dialog ref="calendarPicker" class="tris-focus-sheet" @click.self="calendarPicker?.close()">
+            <div class="tris-focus-sheet-content">
+                <div class="tris-focus-sheet-heading"><strong>Рабочий график</strong><button type="button" aria-label="Закрыть" @click="calendarPicker?.close()">×</button></div>
+                <input v-model="peopleSearch" type="search" placeholder="Поиск сотрудников" aria-label="Поиск сотрудников" />
+                <button v-if="snapshot?.focus?.calendar" type="button" class="tris-focus-picker-person" @click="pickCalendar(null)"><span>Мой график</span><small v-if="scope==='mine'">✓</small></button>
+                <button v-for="person in pickerPeople" :key="person.id" type="button" class="tris-focus-picker-person" @click="pickCalendar(person.id)"><span>{{ person.name }}<small>{{ person.role==='cleaner'?'Клинер':'Супервайзер' }}</small></span><small v-if="scope==='employee'&&employee===person.id">✓</small></button>
+                <p v-if="!pickerPeople.length" class="tris-focus-empty">Сотрудники не найдены</p>
+            </div>
+        </dialog>
+        <dialog ref="dayEditor" class="tris-focus-sheet" @cancel.prevent="!daySaving&&dayEditor?.close()" @click.self="!daySaving&&dayEditor?.close()">
+            <form class="tris-focus-sheet-content" @submit.prevent="saveDay">
+                <div class="tris-focus-sheet-heading"><strong>{{ selectedLabel }} · {{ calendarPerson?.name }}</strong><button type="button" :disabled="daySaving" aria-label="Закрыть" @click="dayEditor?.close()">×</button></div>
+                <div class="tris-focus-edit-options">
+                    <button type="button" :class="{chosen:dayState==='planned_work'}" :disabled="daySaving" @click="dayState='planned_work'">Рабочий день</button>
+                    <button type="button" :class="{chosen:dayState==='regular_day_off'}" :disabled="daySaving" @click="dayState='regular_day_off'">Выходной</button>
+                </div>
+                <textarea v-model="dayReason" rows="3" maxlength="500" required placeholder="Причина изменения" aria-label="Причина изменения" :disabled="daySaving"></textarea>
+                <p v-if="dayError" role="alert">{{ dayError }}</p>
+                <button type="submit" class="tris-action-primary" :disabled="daySaving||!dayReason.trim()">{{ daySaving?'Сохраняем…':'Сохранить' }}</button>
+            </form>
+        </dialog>
+    </Teleport>
 </template>
 
 <style scoped>
@@ -1126,4 +1193,17 @@ const icons = {
 .calendar-ready-enter-from,.calendar-ready-leave-to{opacity:0}
 .tris-focus-planner-calendar>.tris-focus-all-calendars{margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){.calendar-ready-enter-active,.calendar-ready-leave-active{transition:none}}
+.tris-focus-calendar-picker{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-bottom:12px;padding:8px 0;border-bottom:1px solid #E6E6E6;color:#222;text-align:left;font-size:15px;font-weight:600}
+.tris-focus-calendar-picker svg{width:18px;height:18px;color:#777;flex:none}
+.tris-focus-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:640px;max-height:85dvh;border:0;border-radius:28px 28px 0 0;background:white;color:#222;padding:0;overflow:auto;overscroll-behavior:contain}
+.tris-focus-sheet::backdrop{background:#0005}
+.tris-focus-sheet-content{padding:20px 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.tris-focus-sheet-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:18px}
+.tris-focus-sheet-heading button{font-size:26px;color:#777;width:40px;height:40px}
+.tris-focus-sheet input,.tris-focus-sheet textarea{width:100%;border:0;border-radius:16px;background:#F5F5F5;padding:12px;font:inherit}
+.tris-focus-picker-person{display:flex;align-items:center;justify-content:space-between;text-align:left;min-height:48px;padding:8px 0;border-bottom:1px solid #EEE;font-size:15px}
+.tris-focus-picker-person small{display:block;color:#777;font-size:12px}
+.tris-focus-edit-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tris-focus-edit-options button{background:#F0F0F0;border-radius:12px;min-height:44px;border:1px solid transparent}
+.tris-focus-edit-options button.chosen{border-color:#222;background:#E3F0E5}
 </style>

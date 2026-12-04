@@ -149,6 +149,8 @@ Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::
 
 Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
     ->middleware(['auth', 'throttle:60,1'])->name('focus.pulse');
+Route::post('/focus/employees/{employee}/day', [\App\Http\Controllers\PulseController::class, 'changeDay'])
+    ->whereNumber('employee')->middleware(['auth', 'throttle:60,1'])->name('focus.employee.day');
 Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
     ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 

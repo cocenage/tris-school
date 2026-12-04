@@ -180,7 +180,9 @@ final class FocusDayService
                 'calendar' => $projection->get($employee->id)->values()->map(fn (array $day) => [
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
                 ])->all(), 'tasks' => [],
-                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false)]
+                'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false),
+                'change_day_url' => app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay($viewer, $employee)
+                    ? route('focus.employee.day', ['employee' => $employee->id], false) : null]
                 + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection);
         }
 

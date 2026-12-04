@@ -23,6 +23,11 @@ final class PulseController extends Controller
         if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
             $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
+            $snapshot['focus']['calendar_people'] = $snapshot['focus']['can_view_team']
+                ? \App\Models\User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
+                    ->where('id', '!=', $request->user()->id)->orderBy('name')->orderBy('id')->get()
+                    ->map(fn ($person) => ['id' => $person->id, 'name' => $person->name, 'role' => $person->role])->values()->all()
+                : [];
             $snapshot['focus']['task_create_url'] = $request->user()->canManageTasks()
                 ? route('page-tasks', ['create' => 1], false) : null;
             $snapshot['focus']['employee_calendars_url'] = $snapshot['focus']['can_view_team']
@@ -44,6 +49,21 @@ final class PulseController extends Controller
         return response()->json($snapshot)
             ->header('Cache-Control', 'private, no-store');
     }
+    public function changeDay(Request $request, int $employee, RolePreviewContext $preview, \App\Services\Calendar\EmployeeWorkCalendarManagementService $management): JsonResponse
+    {
+        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        $preview->assertWritable();
+        \Illuminate\Support\Facades\Gate::authorize('view-employee-calendars');
+        $person = \App\Models\User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->findOrFail($employee);
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:2100-12-31'],
+            'state' => ['required', 'in:planned_work,regular_day_off'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $management->changeOperationalDay($person, $data['date'], $data['state'], $request->user(), $data['reason']);
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    }
+
     public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
         abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
