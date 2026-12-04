@@ -36,8 +36,28 @@ let questionScrollUntil = 0;
 let questionScrollFrame = 0;
 let questionScrollSurface = null;
 const lastQuestion = computed(() => Math.max(0, (currentRoom.value.items ?? []).length - 1));
-const nextQuestionLabel = computed(() => activeQuestion.value < lastQuestion.value ? 'Далее'
-    : activeRoom.value < rooms.value.length - 1 ? 'Следующая комната' : 'К сводке');
+// The main action follows unfinished required work, not the physical end of the list.
+const nextQuestionTarget = computed(() => {
+    const current = activeRoom.value;
+    const pending = roomIndex => {
+        const room = rooms.value[roomIndex];
+        if (!room || room.is_optional) return [];
+        return (room.items ?? []).flatMap((q, i) => !q.is_optional && !filled(roomIndex, i) ? [i] : []);
+    };
+    const here = pending(current);
+    if (here.length) {
+        const next = here.find(i => i > activeQuestion.value) ?? here.find(i => i < activeQuestion.value) ?? here[0];
+        return { room: current, question: next };
+    }
+    for (let offset = 1; offset < rooms.value.length; offset++) {
+        const room = (current + offset) % rooms.value.length;
+        const remaining = pending(room);
+        if (remaining.length) return { room, question: remaining[0] };
+    }
+    return null;
+});
+const nextQuestionLabel = computed(() => !nextQuestionTarget.value ? 'К сводке'
+    : nextQuestionTarget.value.room !== activeRoom.value ? 'Следующая комната' : 'Далее');
 const roomTabs = ref(null);
 watch(stage, value => {
     const shell = document.querySelector('.tris-focus-shell');
@@ -780,6 +800,10 @@ function isNegative(question, selected) {
     return maximum > 0 && points < maximum;
 }
 
+function reviewDate(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''));
+    return match ? match[3] + '.' + match[2] + '.' + match[1] : value || '—';
+}
 const reviewCleanerName = computed(() => testMode.value || setup.value.cleaner_id === '__test__'
     ? 'Тестовый сотрудник'
     : people.value.find(person => String(person.id) === String(setup.value.cleaner_id))?.name || 'Не выбран');
@@ -1039,16 +1063,15 @@ function goRoom(index) {
 }
 
 function nextQuestion() {
-    if (activeQuestion.value < lastQuestion.value) {
-        focusQuestion(activeRoom.value, activeQuestion.value + 1);
-        return;
+    const target = nextQuestionTarget.value;
+    if (!target) { openReview(); return; }
+    if (target.room !== activeRoom.value) goRoom(target.room);
+    if (target.question === activeQuestion.value && !filled(target.room, target.question)) {
+        blockedQuestion.value = target.question;
+    } else {
+        blockedQuestion.value = null;
     }
-    if (activeRoom.value + 1 < rooms.value.length) {
-        goRoom(activeRoom.value + 1);
-        focusQuestion(activeRoom.value, 0);
-        return;
-    }
-    openReview();
+    focusQuestion(target.room, target.question);
 }
 
 function openReview() {
@@ -1766,7 +1789,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
+    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' || stage === 'review' ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1875,7 +1898,7 @@ onBeforeUnmount(() => {
 
             <template v-else>
                 <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
-                <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pt-7 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
+                <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
                     <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
                             {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
@@ -2146,69 +2169,67 @@ onBeforeUnmount(() => {
                 </template>
 
                 <template v-else-if="stage === 'review'">
-                    <section class="space-y-5 bg-white">
-                        <h2 class="focus-room-title">Проверьте данные контроля</h2>
-                        <div class="space-y-3 rounded-[22px] bg-[#F5F5F5] p-4 text-sm">
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-slate-500">Квартира</span><strong class="max-w-[65%] text-right">{{ reviewApartmentName }}</strong>
-                            </div>
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-slate-500">Сотрудник</span><strong class="max-w-[65%] text-right">{{ reviewCleanerName }}</strong>
-                            </div>
-                            <div v-if="setup.previous_cleaner" class="flex items-start justify-between gap-3">
-                                <span class="text-slate-500">Предыдущий сотрудник</span><strong class="max-w-[65%] text-right">{{ setup.previous_cleaner }}</strong>
-                            </div>
-                            <div class="flex items-start justify-between gap-3">
-                                <span class="text-slate-500">Уборка / проверка</span>
-                                <strong class="text-right">{{ setup.cleaning_date || '—' }} / {{ setup.inspection_date || '—' }}</strong>
+                    <section class="space-y-6" aria-label="Сводка контроля">
+                        <div class="rounded-[24px] bg-white px-4 py-4">
+                            <h2 class="focus-room-title">Проверьте данные контроля</h2>
+                            <div class="mt-4 divide-y divide-[#EEEEEE]">
+                                <div class="py-3 first:pt-0"><span class="block text-[13px] text-[#777]">Квартира</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewApartmentName }}</strong></div>
+                                <div class="py-3"><span class="block text-[13px] text-[#777]">Сотрудник</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewCleanerName }}</strong></div>
+                                <div v-if="setup.previous_cleaner" class="py-3"><span class="block text-[13px] text-[#777]">Предыдущий сотрудник</span><strong class="mt-1 block break-words text-[15px] font-medium">{{ setup.previous_cleaner }}</strong></div>
+                                <div class="grid grid-cols-2 gap-3 pt-3">
+                                    <div><span class="block text-[13px] text-[#777]">Уборка</span><strong class="mt-1 block text-[15px] font-medium">{{ reviewDate(setup.cleaning_date) }}</strong></div>
+                                    <div><span class="block text-[13px] text-[#777]">Проверка</span><strong class="mt-1 block text-[15px] font-medium">{{ reviewDate(setup.inspection_date) }}</strong></div>
+                                </div>
                             </div>
                         </div>
-                        <div v-if="setup.comment?.trim()" class="rounded-[22px] bg-[#F5F5F5] p-4">
-                            <h3 class="mb-2 text-sm font-bold">Комментарий к проверке</h3>
-                            <p class="whitespace-pre-wrap break-words text-sm text-slate-700">{{ setup.comment }}</p>
+                        <div class="rounded-[24px] bg-white px-4 py-5">
+                            <div class="grid grid-cols-3 divide-x divide-[#EEEEEE]">
+                                <div class="min-w-0 pr-2"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ completedRequired }}<span class="text-[16px] text-[#777]">/{{ totalRequired }}</span></strong><span class="mt-2 block text-[12px] text-[#777]">Ответы</span></div>
+                                <div class="min-w-0 px-3"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ reviewFindings.length }}</strong><span class="mt-2 block text-[12px] text-[#777]">Замечания</span></div>
+                                <div class="min-w-0 pl-3"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ reviewMediaStats.total }}</strong><span class="mt-2 block text-[12px] text-[#777]">Вложения</span></div>
+                            </div>
+                            <div v-if="reviewMediaStats.total" class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] text-[#777]">
+                                <span v-if="reviewMediaStats.photos">Фото: {{ reviewMediaStats.photos }}</span><span v-if="reviewMediaStats.videos">Видео: {{ reviewMediaStats.videos }}</span>
+                                <span v-if="!canSubmitMedia" class="text-[#A46F32]">Ожидают загрузки: {{ outstandingMedia }}</span>
+                            </div>
                         </div>
-                        <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ completedRequired }}/{{ totalRequired }}</strong>Ответы</div>
-                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ reviewFindings.length }}</strong>Замечания</div>
-                            <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ reviewMediaStats.total }}</strong>Медиа</div>
+                        <div v-if="setup.comment?.trim()" class="rounded-[24px] bg-white p-4">
+                            <h3 class="focus-question-title">Комментарий к проверке</h3>
+                            <div class="mt-2 whitespace-pre-wrap break-words text-[15px]">{{ setup.comment }}</div>
                         </div>
-                        <p class="text-xs text-slate-500">
-                            Фото: {{ reviewMediaStats.photos }} · Видео: {{ reviewMediaStats.videos }} ·
-                            {{ canSubmitMedia ? 'Все вложения подтверждены сервером' : 'Ожидается сохранение: ' + reviewMediaStats.waiting }}
-                        </p>
-                        <div v-if="reviewFindings.length" class="space-y-2">
-                            <h3 class="text-sm font-bold">Замечания — проверьте перед отправкой</h3>
-                            <button v-for="finding in reviewFindings" :key="finding.key" type="button"
-                                class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-[#F5F5F5] p-3 text-left"
-                                :aria-label="'Открыть замечание ' + finding.title"
-                                @click="openReviewFinding(finding)">
-                                <span class="min-w-0">
-                                    <span class="block text-xs text-amber-800">{{ finding.roomTitle }} · {{ finding.answer }}</span>
-                                    <strong class="mt-1 block text-sm text-slate-900">{{ finding.title }}</strong>
-                                    <span v-if="finding.comment" class="mt-1 block whitespace-pre-wrap break-words text-[14px] text-[#2A1F1A]">{{ finding.comment }}</span>
-                                    <span v-if="finding.mediaCount" class="mt-1 block text-xs text-[#777]">Вложений: {{ finding.mediaCount }}</span>
-                                </span>
-                                <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                            </button>
-                        </div>
-                        <p v-else class="text-sm text-emerald-700">По выбранным ответам замечаний нет.</p>
-                        <section aria-label="Все комнаты" class="rounded-[24px] bg-[#F5F5F5] px-4 py-2">
-                            <h3 class="py-2 text-[16px] font-semibold">Комнаты</h3>
-                            <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-12 w-full items-center gap-3 border-b border-[#E4E4E4] py-3 text-left last:border-b-0" @click="goRoom(index)">
-                                <span class="min-w-0 flex-1 text-[15px] font-medium">{{ room.title }}</span>
-                                <span class="text-[13px] text-[#777]">{{ roomCompleted(index) }}/{{ roomRequired(index) }}</span>
-                                <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                            </button>
+                        <section aria-label="Замечания" class="space-y-3">
+                            <h2 class="focus-room-title px-1">Замечания <span v-if="reviewFindings.length" class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
+                            <span v-if="reviewFindings.length" class="sr-only">Замечания — проверьте перед отправкой</span>
+                            <div v-if="reviewFindings.length" class="overflow-hidden rounded-[24px] bg-white px-4">
+                                <button v-for="finding in reviewFindings" :key="finding.key" type="button" class="flex w-full items-center gap-3 border-b border-[#EEEEEE] py-4 text-left last:border-b-0" :aria-label="'Открыть замечание ' + finding.title" @click="openReviewFinding(finding)">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-[13px] text-[#777]">{{ finding.roomTitle }}</span>
+                                        <strong class="mt-1 block text-[16px] font-semibold leading-snug">{{ finding.title }}</strong>
+                                        <span class="mt-2 inline-flex rounded-full bg-[#F5E7CA] px-2.5 py-1 text-[13px] font-medium">{{ finding.answer }}</span>
+                                        <span v-if="finding.comment" class="mt-2 block whitespace-pre-wrap break-words text-[14px]">{{ finding.comment }}</span>
+                                        <span v-if="finding.mediaCount" class="mt-2 flex items-center gap-1.5 text-[13px] text-[#777]"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 6-6 5 5 3-3 4 4"/><circle cx="16" cy="8" r="1.5"/></svg>{{ finding.mediaCount }} влож.</span>
+                                    </span>
+                                    <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                                </button>
+                            </div>
+                            <div v-else class="rounded-[24px] bg-white p-4 text-[15px] text-[#777]">По выбранным ответам замечаний нет.</div>
                         </section>
-                        <div v-if="!canSubmitMedia" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-900" role="alert">
-                            Остались файлы без подтверждения · {{ outstandingMedia }}. Дождитесь завершения загрузки, повторите ошибочные файлы или восстановите их после закрытия Telegram. До этого отправка недоступна.
+                        <section aria-label="Все комнаты" class="space-y-3">
+                            <h2 class="focus-room-title px-1">Комнаты <span class="text-[15px] font-medium text-[#777]">{{ rooms.length }}</span></h2>
+                            <div class="rounded-[24px] bg-white px-4">
+                                <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-14 w-full items-center gap-3 border-b border-[#EEEEEE] py-3 text-left last:border-b-0" @click="goRoom(index)">
+                                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">{{ room.title || 'Комната ' + (index + 1) }}</span><span v-if="reviewFindings.some(f => f.roomIndex === index)" class="mt-1 block text-[12px] text-[#777]">Замечания: {{ reviewFindings.filter(f => f.roomIndex === index).length }}</span></span>
+                                    <span class="text-[13px] text-[#777]">{{ roomRequired(index) ? roomCompleted(index) + '/' + roomRequired(index) : 'Необязательно' }}</span>
+                                    <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                                </button>
+                            </div>
+                        </section>
+                        <div v-if="!canSubmitMedia" class="rounded-[24px] bg-white p-4 text-[14px]" role="alert">
+                            <strong class="block font-semibold">Вложения ещё загружаются</strong>
+                            <span class="mt-1 block text-[#777]">Осталось: {{ outstandingMedia }}. Отправка станет доступна после подтверждения файлов.</span>
                         </div>
-                        <p v-else-if="testMode" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-                            Тест проходит настоящий серверный цикл, но не попадает в рабочие результаты, статистику, награды и Telegram.
-                        </p>
-                        <div v-if="submitError" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
-                            {{ submitError }}
-                        </div>
+                        <div v-else-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
+                        <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                             <div class="tris-page-actions-inner">
                                 <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
@@ -2310,7 +2331,7 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
-.focus-room-header { background: transparent; isolation: isolate; }
+.focus-room-header { background: transparent; isolation: isolate; padding-top: max(48px, calc(env(safe-area-inset-top, 0px) + 16px)); }
 /* Mirrored Academy dock fade: soft tint and progressively masked blur, no flat panel. */
 .focus-room-header::before,
 .focus-room-header::after { content: ""; position: absolute; inset: 0 0 -12px; pointer-events: none; z-index: -1; }

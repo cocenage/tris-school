@@ -443,7 +443,7 @@ async function main() {
             assert.equal(await page.getByRole('heading', { name: 'Сводка', exact: true }).count(), 0);
             await page.locator('#focus-question-0-1').getByRole('button', { name: 'Да', exact: true }).click();
             await page.getByRole('button', { name: 'Далее', exact: true }).click();
-            await page.getByRole('button', { name: 'К сводке', exact: true }).click();
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
             await page.locator('#focus-question-0-2').getByText('Нужно ответить на этот вопрос.').waitFor();
             await page.locator('#focus-question-0-2').getByRole('button', { name: 'Да', exact: true }).click();
             await page.getByRole('button', { name: 'К сводке', exact: true }).click();
@@ -462,6 +462,7 @@ async function main() {
             const header = page.locator('[data-focus-room-header]');
             await header.waitFor();
             assert.equal(await header.evaluate(el => getComputedStyle(el).position), 'sticky');
+            assert.ok(await header.evaluate(el => parseFloat(getComputedStyle(el).paddingTop) >= 48));
             assert.equal(await header.getByRole('progressbar', { name: 'Прогресс контроля' }).count(), 0);
             const tabs = header.getByRole('navigation', { name: 'Комнаты' });
             assert.equal(await tabs.evaluate(el => getComputedStyle(el).overflowX), 'auto');
