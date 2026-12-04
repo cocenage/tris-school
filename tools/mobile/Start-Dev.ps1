@@ -127,6 +127,10 @@ if ($Widgets -or $PersonalMonitor) {
 if ($NativeMediaPicker) {
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
 }
+Push-Location $mobile
+try {
+    Run { npm.cmd install @capacitor/haptics@8 --save-exact }
+} finally { Pop-Location }
 Run { npm.cmd ci }
 Run { npm.cmd run build }
 Run { php tools/mobile/bootstrap-dev.php }
