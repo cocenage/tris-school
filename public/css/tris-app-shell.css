@@ -341,7 +341,7 @@
 
 /* Match the lower clearance of inventory cards to the actual second-level dock. */
 .tris-app-shell:not([data-keyboard-open="true"]) .tris-inventory {padding-bottom:calc(var(--tris-dock-bottom) + var(--tris-dock-lift,60px) + var(--tris-nav-height,50px) + 18px);}
-.tris-app-shell .tris-inventory-actions .tris-inventory-primary {min-width:156px;transition:background 180ms ease,color 180ms ease,transform 180ms ease;}
+.tris-app-shell .tris-inventory-actions .tris-inventory-primary {flex:0 0 auto;width:max-content;min-width:0;max-width:100%;margin-left:auto;transition:background 180ms ease,color 180ms ease,transform 180ms ease;}
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-inventory-actions .tris-inventory-primary{transition:none}}
 
 
