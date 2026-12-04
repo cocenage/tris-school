@@ -597,7 +597,12 @@ new class extends Component
                 in_array($cartCount % 10, [2,3,4], true) && !in_array($cartCount % 100, [12,13,14], true) => 'позиции',
                 default => 'позиций',
             };
-            $cartSubtitle .= ' · '.$this->totalSelectedQty.' ед.';
+            $cartQty = $this->totalSelectedQty;
+            $cartSubtitle .= ' · '.$cartQty.' '.match(true) {
+                $cartQty % 10 === 1 && $cartQty % 100 !== 11 => 'единица',
+                in_array($cartQty % 10, [2,3,4], true) && !in_array($cartQty % 100, [12,13,14], true) => 'единицы',
+                default => 'единиц',
+            };
         @endphp
         <x-mobile.page-header title="Корзина" :subtitle="$cartSubtitle" class="mb-5"/>
         <div class="space-y-3">
