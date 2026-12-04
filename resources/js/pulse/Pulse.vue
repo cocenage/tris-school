@@ -255,111 +255,49 @@ function go(event, url) {
     event.preventDefault();
     window.Livewire.navigate(url);
 }
+const taskSwipe = ref(null);
+// One gesture owner for the entire planner. Touch and mouse share the same
+// axis lock; native scrolling remains available in the expanded list.
 function beginDrag(event) {
-    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value) return;
-    if (event.currentTarget === plannerScroll.value && (expanded.value || event.pointerType === 'touch')) return;
-    if (event.target.closest("input,textarea,select") || (event.currentTarget !== plannerScroll.value && event.target.closest("button,a") && !event.target.closest(".tris-focus-handle"))) return;
-    skipClickUntil = 0;
-    gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
+    if (!event.isPrimary || event.button!==0 || !frame.value || !panel.value || gesture) return;
+    if (event.target.closest('input,textarea,select,.tris-focus-month-swipe')) return;
+    const row=event.target.closest('[data-planner-task]');
+    const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
+    const header=!!event.target.closest('.tris-focus-panel-header');
+    const scroll=plannerScroll.value;
+    gesture={id:event.pointerId,x:event.clientX,y:event.clientY,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,header,atTop:!scroll||scroll.scrollTop<=1,task,axis:null,mode:null};
+    skipClickUntil=0;
 }
 function moveDrag(event) {
-    if (!gesture || gesture.id !== event.pointerId) return;
-    const dy = event.clientY-gesture.y;
-    if (!gesture.moved && (Math.abs(dy)<8 || Math.abs(dy)<Math.abs(event.clientX-gesture.x))) return;
-    if (!gesture.moved) {
-        gesture.moved=true;
-        if (event.currentTarget.hasPointerCapture?.(event.pointerId) !== true) event.currentTarget.setPointerCapture?.(event.pointerId);
-    }
-    dragTop.value = Math.max(topLimit(), Math.min(restingPosition.value,gesture.top+dy));
-}
-function finishDrag(event, cancelled=false) {
-    if (!gesture || gesture.id !== event.pointerId) return;
-    if (gesture.moved) {
-        skipClickUntil = performance.now()+350;
-        if (!cancelled) {
-            const dy = event.clientY-gesture.y;
-            const shouldExpand = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+restingPosition.value)/2;
-            if (shouldExpand) expanded.value=true;
-            else { closePlanner(); skipClickUntil = performance.now()+350; }
-        }
-    }
-    dragTop.value=null;
-    gesture=null;
-}
-// Touch gestures on the list are handled separately from native scrolling.
-let listTouch = null;
-function listTouchStart(event) {
-    listTouch = null;
-    if (event.touches.length !== 1 || !frame.value || !panel.value) return;
-    if (expanded.value && (monthOpen.value || plannerScroll.value.scrollTop > 1)) return;
-    const touch = event.touches[0];
-    skipClickUntil = 0;
-    listTouch = {id:touch.identifier,x:touch.clientX,y:touch.clientY,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,moved:false};
-}
-function listTouchMove(event) {
-    if (taskGesture?.active) { listTouch=null; return; }
-    if (!listTouch) return;
-    const touch = Array.from(event.touches).find(t=>t.identifier===listTouch.id);
-    if (!touch || event.touches.length !== 1) { listTouchCancel(); return; }
-    const dy = touch.clientY-listTouch.y, dx = touch.clientX-listTouch.x;
-    if (!listTouch.moved) {
-        if (Math.abs(dx)>10 && Math.abs(dx)>Math.abs(dy)) { listTouch=null; return; }
-        if (Math.abs(dy)<8) return;
-        if ((listTouch.open && dy<0) || (!listTouch.open && dy>0)) { listTouch=null; return; }
-        if (!event.cancelable) { listTouch=null; return; }
-        listTouch.moved=true;
-    }
-    if (event.cancelable) event.preventDefault();
-    dragTop.value=Math.max(0,Math.min(restingPosition.value,listTouch.top+dy));
-}
-function listTouchEnd(event) {
-    if (!listTouch) return;
-    const touch=Array.from(event.changedTouches).find(t=>t.identifier===listTouch.id);
-    if (!touch) return;
-    const state=listTouch;
-    listTouch=null;
-    if (!state.moved) return;
-    if (event.cancelable) event.preventDefault();
-    const dy=touch.clientY-state.y;
-    if (dy < -24 || (state.open && dy <= 24)) expanded.value=true;
-    else if (dy > 24) closePlanner();
-    dragTop.value=null;
-    skipClickUntil=performance.now()+350;
-}
-function listTouchCancel() {
-    listTouch=null;
-    dragTop.value=null;
-}
-const taskSwipe = ref(null);
-let taskGesture = null;
-function taskSwipeStart(event, task) {
-    if (!event.isPrimary || event.button!==0 || !task.editable || task.done || task.kind==='shift_plan' || pendingTask.value!==null || phase.value!=='ready') return;
-    taskGesture={id:event.pointerId,task,x:event.clientX,y:event.clientY,active:false};
-}
-function taskSwipeMove(event) {
-    const g=taskGesture;
+    const g=gesture;
     if (!g || g.id!==event.pointerId) return;
     const dx=event.clientX-g.x,dy=event.clientY-g.y;
-    if (!g.active) {
-        if (Math.abs(dy)>8 && Math.abs(dy)>=Math.abs(dx)) {taskGesture=null;return;}
-        if (Math.abs(dx)<10 || Math.abs(dx)<Math.abs(dy)*1.3) return;
-        g.active=true;
-        gesture=null;
-        listTouch=null;
+    if (!g.axis) {
+        if (Math.max(Math.abs(dx),Math.abs(dy))<10) return;
+        g.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':Math.abs(dy)>Math.abs(dx)*1.2?'y':null;
+        if (!g.axis) return;
+        if (g.axis==='x' && g.task?.editable && !g.task.done && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') g.mode='task';
+        else if (g.axis==='y' && (g.header || (!g.open && dy<0))) g.mode='panel';
+        else {gesture=null;return;}
         event.currentTarget.setPointerCapture?.(event.pointerId);
     }
-    event.stopPropagation();
-    taskSwipe.value={id:g.task.id,offset:Math.max(-120,Math.min(120,dx))};
+    if (g.mode==='task') taskSwipe.value={id:g.task.id,offset:Math.max(-120,Math.min(120,dx))};
+    else if (g.mode==='panel') dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
 }
-function taskSwipeEnd(event, cancelled=false) {
-    const g=taskGesture;
+function finishDrag(event, cancelled=false) {
+    const g=gesture;
     if (!g || g.id!==event.pointerId) return;
-    taskGesture=null;
+    gesture=null;
+    const dx=event.clientX-g.x,dy=event.clientY-g.y;
+    const mode=g.mode;
     taskSwipe.value=null;
-    if (!g.active) return;
-    event.stopPropagation();
-    skipClickUntil=performance.now()+350;
-    if (!cancelled && Math.abs(event.clientX-g.x)>=72) void mark(g.task);
+    if (!cancelled && mode==='panel') {
+        if (!g.open && dy<=-36) expanded.value=true;
+        else if (g.open && dy>=36) closePlanner();
+    }
+    dragTop.value=null;
+    if (mode) skipClickUntil=performance.now()+350;
+    if (!cancelled && mode==='task' && Math.abs(dx)>=72) void mark(g.task);
 }
 function suppressPlannerClick(event) {
     if (performance.now() < skipClickUntil) { event.preventDefault(); event.stopPropagation(); }
@@ -628,15 +566,15 @@ const icons = {
         </div>
         </div>
     </section>
-    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
-        <div class="tris-focus-panel-header" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+        <div class="tris-focus-panel-header">
             <div v-if="expanded" class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
                 <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Календарь</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Команда</button>
             </div>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade" @touchstart.passive="listTouchStart" @touchmove="listTouchMove" @touchend="listTouchEnd" @touchcancel="listTouchCancel" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @click.capture="suppressPlannerClick">
+        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
@@ -721,7 +659,7 @@ const icons = {
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
-                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" @pointerdown="taskSwipeStart($event,task)" @pointermove="taskSwipeMove" @pointerup="taskSwipeEnd($event)" @pointercancel="taskSwipeEnd($event,true)" @lostpointercapture="taskSwipeEnd($event,true)">
+                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
                         <div v-if="taskSwipe?.id===task.id" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72}" aria-hidden="true"><span>✓</span><span>✓</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
@@ -1068,4 +1006,7 @@ const icons = {
 .tris-focus-swipe-feedback{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 24px;color:#417850;background:#e7f6ec;font-size:21px;opacity:.65}
 .tris-focus-swipe-feedback.ready{opacity:1}
 @media(prefers-reduced-motion:reduce){.tris-focus-task-swipe .tris-focus-task{transition:none}}
+.tris-focus-panel-header{touch-action:none}
+.tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none}
+.tris-focus-panel.is-expanded .tris-focus-scroll{touch-action:pan-y}
 </style>
