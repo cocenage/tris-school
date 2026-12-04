@@ -569,11 +569,7 @@ new class extends Component
                 </div>
                 <div class="mt-5 flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-4">
                     <div><div class="text-[15px] font-semibold">Количество</div><div class="text-[13px] text-[#777777]" x-text="product.unit"></div></div>
-                    <div class="flex items-center gap-2 rounded-full bg-[#EAEAEA] p-1">
-                        <button type="button" aria-label="Уменьшить" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-white" @click="quantity=Math.max(1,quantity-1)">−</button>
-                        <span class="min-w-8 text-center text-[15px] tabular-nums" x-text="quantity"></span>
-                        <button type="button" aria-label="Увеличить" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-white" @click="quantity=Math.min(999,quantity+1)">+</button>
-                    </div>
+                    <x-mobile.inventory-quantity />
                 </div>
                 </div>
 
@@ -619,9 +615,7 @@ new class extends Component
                         </div>
                         @if($line['variant_label'] !== 'Стандартный вариант')<p class="mt-1 text-[13px] text-[#777777]">{{ $line['variant_label'] }}</p>@endif
                         <div class="mt-3 flex items-center gap-1">
-                            <button type="button" aria-label="Уменьшить" wire:click="decrement('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">−</button>
-                            <input type="number" min="1" max="999" aria-label="Количество" wire:key="inventory-qty-{{ $line['key'] }}-{{ $line['requested_qty'] }}" value="{{ $line['requested_qty'] }}" wire:change="setQuantity('{{ $line['key'] }}', $event.target.value)" class="w-12 rounded-full border-0 bg-[#F5F5F5] p-2 text-center text-sm tabular-nums">
-                            <button type="button" aria-label="Увеличить" wire:click="increment('{{ $line['key'] }}')" class="tris-mobile-press grid size-9 place-items-center rounded-full bg-[#EAEAEA]">+</button>
+                            <x-mobile.inventory-quantity :variant-key="$line['key']" :quantity="$line['requested_qty']" />
                             <span class="ml-1 text-xs text-[#777777]">{{ $item['unit'] ?? 'шт.' }}</span>
                         </div>
                     </div>
