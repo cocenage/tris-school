@@ -250,11 +250,12 @@ export function trisInventory() {
             try {
                 const count = await this.$wire.addToCart(variantKey,requestedQuantity);
                 if (Number.isInteger(count)) this.cartCount = count;
+                else this.syncCartCount();
             }
             catch (error) {
                 console.warn('TRIS inventory add failed',error);
                 return;
-            } finally { this.busy = false; this.syncCartCount(); }
+            } finally { this.busy = false; }
             await this.closeProduct();
         },
         back() {
