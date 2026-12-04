@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import { focusErrorMessage, focusResponseError } from './errors.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
 import FocusVideoThumb from './FocusVideoThumb.vue';
 import { allowedFocusFile, canRetryFocusFile, focusFileMime, focusMediaRequest, isTransientFocusUploadError, transferFocusFile } from './media-upload';
@@ -116,7 +117,9 @@ function restoreLocalVersion() {
     if (run.value.draft_id == null) {
         run.value = { ...run.value, id: saved.run_id };
     }
-    setup.value = JSON.parse(JSON.stringify(saved.setup));
+    // Older recovery records may lack optional setup keys required by the API.
+    // Preserve all saved values, fill only missing keys from bootstrap.
+    setup.value = { ...setup.value, ...JSON.parse(JSON.stringify(saved.setup)) };
     answers.value = JSON.parse(JSON.stringify(saved.answers));
     recoveryRecord.value = null;
     recoveryMode.value = '';
@@ -238,15 +241,10 @@ async function fetchJson(url, options = {}) {
         clearTimeout(timeout);
         options.signal?.removeEventListener('abort', abort);
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        const firstError = Object.values(data.errors ?? {}).flat().find(message => typeof message === 'string');
-        const exception = new Error(firstError || data.message || (response.status === 419
-            ? 'Сессия истекла. Войдите снова.' : 'Сервер не ответил.'));
-        exception.status = response.status;
-        exception.code = data.error;
-        exception.fields = data.errors ?? {};
-        throw exception;
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw focusResponseError(response.status, data ?? {});
+    if (!data || typeof data !== 'object') {
+        throw focusResponseError(response.redirected ? 401 : 502, {});
     }
     return data;
 }
@@ -333,7 +331,7 @@ async function initialize() {
             await restoreCachedPhotos();
         }
     } catch (error) {
-        loadError.value = error.message || 'Не удалось загрузить контроль.';
+        loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
     } finally {
         loading.value = false;
     }
@@ -475,7 +473,7 @@ async function confirmBatch() {
             preview.saving = false;
         }
     } catch (error) {
-        mediaError.value = error.message || 'Не удалось добавить выбранные файлы.';
+        mediaError.value = focusErrorMessage(error, 'Не удалось добавить выбранные файлы.');
         preview.saving = false;
     }
 }
@@ -591,7 +589,7 @@ async function choosePerson(id) {
                 if (!data.run?.draft_id) touch();
             }
         } catch (error) {
-            syncError.value = error.message || 'Не удалось открыть серверный тестовый режим.';
+            syncError.value = focusErrorMessage(error, 'Не удалось открыть серверный тестовый режим.');
         }
         return;
     }
@@ -698,7 +696,7 @@ async function attachReadyDraft(record) {
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
         if (recoveryKey) void forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
-        mediaError.value = error.message || 'Не удалось прикрепить готовый файл.';
+        mediaError.value = focusErrorMessage(error, 'Не удалось прикрепить готовый файл.');
     } finally {
         attachInFlight = false;
     }
@@ -812,9 +810,17 @@ function takeSnapshot() {
         control_id: control.value.id,
         run_id: run.value.id,
         schema_version: control.value.schema_version,
-        draft_id: run.value.draft_id,
-        expected_revision: run.value.revision,
-        setup: JSON.parse(JSON.stringify(setup.value)),
+        draft_id: run.value.draft_id ?? null,
+        expected_revision: run.value.revision ?? 0,
+        setup: {
+            cleaner_id: setup.value.cleaner_id ?? null,
+            apartment_id: setup.value.apartment_id ?? null,
+            is_assigned: Boolean(setup.value.is_assigned),
+            previous_cleaner: setup.value.previous_cleaner ?? '',
+            cleaning_date: setup.value.cleaning_date ?? null,
+            inspection_date: setup.value.inspection_date ?? null,
+            comment: setup.value.comment ?? '',
+        },
         answers: JSON.parse(JSON.stringify(answers.value)),
         test_mode: testMode.value,
     };
@@ -858,7 +864,7 @@ async function flush() {
             // detects a lost acknowledgement and returns the original revision.
             uncertainSnapshot = error.status === 422 ? null : { body, serial };
             state.value = error.status === 409 ? 'conflict' : 'error';
-            syncError.value = error.message || 'Не удалось сохранить изменения.';
+            syncError.value = focusErrorMessage(error, 'Не удалось сохранить изменения.');
             return false;
         } finally {
             inFlight = null;
@@ -907,8 +913,8 @@ async function selectSetupPerson(id) {
 }
 const setupProblems = computed(() => {
     const errors = {};
-    if (!setup.value.cleaner_id) errors.cleaner = 'Выберите сотрудника';
-    if (!setup.value.apartment_id) errors.apartment = 'Выберите квартиру';
+    if (!setup.value.cleaner_id || !peopleOptions.value.some(person => String(person.id) === String(setup.value.cleaner_id))) errors.cleaner = 'Выберите сотрудника';
+    if (!setup.value.apartment_id || !apartments.value.some(apartment => String(apartment.id) === String(setup.value.apartment_id))) errors.apartment = 'Выберите квартиру';
     if (!setup.value.cleaning_date) errors.cleaning = 'Укажите дату уборки';
     if (!setup.value.inspection_date) errors.inspection = 'Укажите дату проверки';
     else if (setup.value.cleaning_date && setup.value.inspection_date < setup.value.cleaning_date) errors.inspection = 'Дата проверки не может быть раньше уборки';
@@ -968,7 +974,7 @@ async function refreshMediaReview() {
         finalResult.value = { ...finalResult.value, ...latest };
         submitError.value = '';
     } catch (error) {
-        submitError.value = error.message || 'Не удалось обновить статус материалов.';
+        submitError.value = focusErrorMessage(error, 'Не удалось обновить статус материалов.');
     }
 }
 
@@ -1013,7 +1019,7 @@ async function attachReadyEvidence(record) {
         }, csrf);
         await refreshMediaReview();
     } catch (error) {
-        submitError.value = error.message || 'Файл пока не удалось прикрепить.';
+        submitError.value = focusErrorMessage(error, 'Файл пока не удалось прикрепить.');
     }
 }
 
@@ -1117,7 +1123,7 @@ async function submitControl() {
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
     } catch (error) {
-        submitError.value = error.message || 'Не удалось завершить контроль. Повторите отправку.';
+        submitError.value = focusErrorMessage(error, 'Не удалось завершить контроль. Повторите отправку.');
         const field = Object.keys(error.fields ?? {}).find(key => /^answers\.\d+\.\d+$/.test(key));
         if (field && error.status === 422) {
             const [, room, question] = field.split('.').map(Number);
@@ -1170,7 +1176,7 @@ async function resetControl() {
         await initialize();
         scrollFocusTop('smooth');
     } catch (error) {
-        syncError.value = error.message || 'Не удалось сбросить контроль.';
+        syncError.value = focusErrorMessage(error, 'Не удалось сбросить контроль.');
     } finally {
         resetting.value = false;
     }
@@ -1426,7 +1432,7 @@ async function sendOne(item) {
         }
         item.status = 'error';
         item.retryable = isTransientFocusUploadError(error);
-        item.error = error.message || 'Не удалось загрузить файл.';
+        item.error = focusErrorMessage(error, 'Не удалось загрузить файл.');
         if (error.status === 409 && item.progress === 100) {
             syncError.value = 'Не удалось прикрепить файл из-за изменения черновика. Проверьте ответы перед повтором.';
         }
@@ -1486,7 +1492,7 @@ async function cancelFile(item) {
             await focusMediaRequest(item.info.urls.cancel, 'DELETE', undefined, csrf);
         } catch (error) {
             item.status = 'error';
-            item.error = error.message || 'Не удалось отменить файл на сервере. Повторите отмену после восстановления связи.';
+            item.error = focusErrorMessage(error, 'Не удалось отменить файл на сервере. Повторите отмену после восстановления связи.');
             return;
         }
     }
@@ -1534,7 +1540,7 @@ async function removeSavedMedia(room, question, file) {
         media.value[room][question] = media.value[room][question].filter(item => item !== file);
         if (recoveryKey) void forgetCachedFocusPhoto(recoveryKey, file.upload_id).catch(() => {});
     } catch (error) {
-        mediaError.value = error.message || 'Не удалось удалить фото. Повторите попытку.';
+        mediaError.value = focusErrorMessage(error, 'Не удалось удалить фото. Повторите попытку.');
     }
 }
 
@@ -1865,7 +1871,7 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="overflow-hidden rounded-[24px] bg-[#F5F5F5] p-1">
                             <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2">
-                                <span class="min-w-0 flex-1 text-[15px] font-medium">Назначенная уборка</span>
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">Закреплён за квартирой</span>
                                 <span class="relative shrink-0">
                                     <input v-model="setup.is_assigned" type="checkbox" role="switch" :disabled="!canEdit || setupSwitching" class="peer sr-only" @change="touch">
                                     <span aria-hidden="true" class="block h-7 w-12 rounded-full bg-[#DADADA] transition-colors peer-checked:bg-[#2A1F1A] peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-disabled:opacity-40"></span>

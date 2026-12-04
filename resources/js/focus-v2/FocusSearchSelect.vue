@@ -34,7 +34,16 @@ function startSearch() {
     activeIndex.value = 0;
     measure();
     open.value = true;
-    // Open the list without forcing the software keyboard; search is optional.
+    const input = search.value;
+    if (input) {
+        const panel = input.closest('[data-focus-selection]');
+        if (panel) panel.style.display = '';
+        input.focus({ preventScroll: true });
+    }
+    void nextTick(() => {
+        if (open.value && document.activeElement !== search.value) search.value?.focus({ preventScroll: true });
+        measure();
+    });
 }
 function close(restoreFocus = true) {
     search.value?.blur();
@@ -89,18 +98,12 @@ onBeforeUnmount(() => {
             <svg class="size-[18px] shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
         <Teleport to="body">
-            <div v-if="open" role="dialog" aria-modal="true" :aria-label="label" :style="viewportStyle"
+            <div v-show="open" data-focus-selection role="dialog" aria-modal="true" :aria-label="label" :style="viewportStyle"
                 class="focus-selection fixed inset-x-0 z-[1000] mx-auto flex w-full max-w-[768px] flex-col overflow-hidden bg-white text-[#2A1F1A]" @keydown.esc.prevent.stop="close()">
                 <header class="shrink-0 px-5 pb-3 pt-[max(16px,env(safe-area-inset-top))]">
-                    <div class="mb-4 flex items-center gap-3">
-                        <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full bg-[#F5F5F5]" aria-label="Назад к контролю" @click="close()">
-                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg>
-                        </button>
-                        <h2 class="min-w-0 flex-1 text-[24px] font-semibold tracking-tight">{{ label }}</h2>
-                    </div>
                     <div class="flex min-h-12 items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
                         <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
-                        <input :id="id + '-search'" ref="search" v-model="query" type="search" autocomplete="off" placeholder="Поиск" role="combobox"
+                        <input :id="id + '-search'" ref="search" v-model="query" type="search" autocomplete="off" enterkeyhint="search" placeholder="Поиск" :aria-label="'Поиск: ' + label" role="combobox"
                             aria-autocomplete="list" aria-expanded="true" :aria-controls="id + '-options'" :aria-activedescendant="filtered.length ? id + '-option-' + activeIndex : undefined"
                             class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base outline-none focus:ring-0" @input="activeIndex = 0" @keydown="keydown">
                         <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @click="query = ''; activeIndex = 0; search?.focus()">✕</button>
@@ -120,6 +123,9 @@ onBeforeUnmount(() => {
                         <p class="text-[15px] font-medium">Ничего не найдено</p>
                         <p class="mt-1 text-sm text-[#777]">Попробуйте изменить запрос.</p>
                     </div>
+                </div>
+                <div class="flex shrink-0 justify-center bg-white px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+                    <button type="button" class="inline-flex min-h-[50px] items-center justify-center rounded-full bg-[#F5F5F5] px-7 text-sm font-semibold text-[#2A1F1A]" @click="close()">Закрыть</button>
                 </div>
             </div>
         </Teleport>

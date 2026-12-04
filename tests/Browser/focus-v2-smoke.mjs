@@ -350,6 +350,10 @@ async function main() {
             await page.getByText('Выберите сотрудника', { exact: true }).waitFor();
             await page.locator('#focus-cleaner').click();
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor();
+            await page.waitForFunction(() => document.activeElement?.id === 'focus-cleaner-search');
+            await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+            await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor({ state: 'hidden' });
+            await page.locator('#focus-cleaner').click();
             await page.locator('#focus-cleaner-search').fill('Настоящий');
             await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor({ state: 'hidden' });

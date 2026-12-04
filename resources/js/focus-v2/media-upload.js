@@ -2,6 +2,8 @@
  * Small, resumable binary chunks. No Livewire state and no 100 MiB multipart POST.
  * The server verifies the entire file before accepting an attachment.
  */
+import { focusResponseError } from './errors.js';
+
 export const FOCUS_CHUNK_BYTES = 1024 * 1024; // New sessions: 100 MiB => 100 requests, not 200.
 
 export function focusFileMime(file) {
@@ -54,9 +56,7 @@ export async function focusMediaRequest(url, method, body, csrf, signal) {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-        const error = new Error(result.message || 'Загрузка не удалась. Повторите попытку.');
-        error.status = response.status;
-        throw error;
+        throw focusResponseError(response.status, result, 'Загрузка не удалась. Повторите попытку.');
     }
     return result;
 }
@@ -88,9 +88,7 @@ async function sendChunk(url, bytes, csrf, signal) {
         });
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            const error = new Error(data.message || 'Часть файла не загрузилась.');
-            error.status = response.status;
-            throw error;
+            throw focusResponseError(response.status, data, 'Часть файла не загрузилась.');
         }
     } catch (error) {
         if (timedOut && !signal?.aborted) {
