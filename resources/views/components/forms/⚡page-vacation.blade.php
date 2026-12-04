@@ -602,8 +602,10 @@ public function getFormButtonTextProperty(): string
         <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
 
             <button type="submit" class="tris-action-primary" data-guide-target="vacation-submit"
+                wire:key="vacation-submit-{{ $this->formReady ? 'ready' : 'incomplete' }}"
+                data-form-ready="{{ $this->formReady ? 'true' : 'false' }}"
                 @disabled(! $this->formReady)
-                wire:loading.attr="disabled" wire:target="submit">
+                @if($this->formReady) wire:loading.attr="disabled" wire:target="submit" @endif>
                 <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
