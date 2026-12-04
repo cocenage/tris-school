@@ -25,7 +25,7 @@ let lastViewport = '';
 const selected = computed(() => props.items.find(item => String(item.id) === String(props.modelValue)));
 const filtered = computed(() => {
     const term = query.value.trim().toLocaleLowerCase('ru');
-    const items = props.items.filter(item => !term || String(item.name ?? '').toLocaleLowerCase('ru').includes(term));
+    const items = props.items.filter(item => !term || `${item.name ?? ''} ${item.searchText ?? ''}`.toLocaleLowerCase('ru').includes(term));
     return !term && selected.value ? [selected.value, ...items.filter(item => item !== selected.value)] : items;
 });
 function measure() {
