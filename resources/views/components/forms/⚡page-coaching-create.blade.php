@@ -163,7 +163,7 @@ new class extends Component
             $controls[] = ['id' => $source->id, 'name' => ($source->apartment?->name ?? 'Контроль').' · '.($source->inspection_date ?? $source->created_at)?->format('d.m.Y')];
         }
     @endphp
-    <form wire:submit="save" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
+    <form wire:submit="save" x-data="{ get ready() { return Boolean($wire.cleanerId && $wire.sourceControlId && $wire.conductedDate && $wire.conductedDate <= @js(today()->toDateString()) && ($wire.description || '').trim()); } }" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
         <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Коучинг</h1>
         <section class="rounded-[24px] bg-white p-1" aria-label="Данные коучинга">
             <div wire:key="coach-focus-cleaner" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectCleaner"
@@ -195,7 +195,7 @@ new class extends Component
             </div>
         </section>
         <x-mobile.page-action-bar class="tris-shift-actions" :back="$fromControl && $source ? route('page-profile.checks.result', $source) : route('page-checks')">
-            <button type="submit" wire:loading.attr="disabled" wire:target="save" class="tris-action-primary">
+            <button type="submit" x-bind:disabled="!ready" disabled wire:loading.attr="disabled" wire:target="save,selectCleaner,selectControl" class="tris-action-primary">
                 <span wire:loading.remove wire:target="save">Отправить</span>
                 <span wire:loading wire:target="save">Отправляем…</span>
             </button>
