@@ -39,15 +39,21 @@
         @endforeach
     </div>
     @endif
-    <div class="mt-2 flex min-h-11 items-center gap-3">
-        <button type="button" class="tris-mobile-press grid size-11 shrink-0 place-items-center rounded-full bg-[#F0F0F0] text-[#2A1F1A]"
-            aria-label="Прикрепить фото или видео" wire:loading.attr="disabled" wire:target="attachments,submit"
-            x-on:click="if (!$refs.composerUpload.disabled) $refs.composerUpload.click()">
-            <span wire:loading.remove wire:target="attachments"><x-mobile.request-icon type="attachment" class="size-6" /></span>
-            <span wire:loading wire:target="attachments" role="status"><x-heroicon-o-arrow-path class="size-5 animate-spin" /><span class="sr-only">Загрузка…</span></span>
-        </button>
-        <input type="file" x-ref="composerUpload" wire:model="attachments" wire:loading.attr="disabled" wire:target="attachments,submit"
-            multiple accept="image/*,video/*" hidden tabindex="-1" aria-hidden="true" />
+    <div class="mt-2 flex min-h-11 items-center gap-3"
+        x-data="{ uploading: false }"
+        x-on:livewire-upload-start="uploading = true"
+        x-on:livewire-upload-finish="uploading = false"
+        x-on:livewire-upload-error="uploading = false"
+        x-on:livewire-upload-cancel="uploading = false">
+        <label class="tris-mobile-press relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[#F0F0F0] text-[#2A1F1A] focus-within:ring-2 focus-within:ring-[#2A1F1A]"
+            x-bind:aria-busy="uploading ? 'true' : 'false'">
+            <span x-show="!uploading" aria-hidden="true"><x-mobile.request-icon type="attachment" class="size-6" /></span>
+            <span x-cloak x-show="uploading" role="status"><x-heroicon-o-arrow-path class="size-5 animate-spin" /><span class="sr-only">Загрузка…</span></span>
+            <input type="file" wire:key="request-composer-upload" wire:model="attachments"
+                x-bind:disabled="uploading" multiple accept="image/*,video/*"
+                aria-label="Прикрепить фото или видео"
+                class="absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-wait" />
+        </label>
     </div>
     <x-mobile.media-viewer label="Вложения заявки" :download="false" />
 </div>
