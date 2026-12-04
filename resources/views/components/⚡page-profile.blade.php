@@ -373,8 +373,20 @@ protected function isProfileComplete(): bool
             </div>
             </section>
         @endif
+        @unless($preview)
+            <section class="flex flex-col gap-2.5">
+                <h2 class="px-1 text-[13px] font-medium text-[#777777]">Интерфейс</h2>
+                <div class="rounded-[24px] bg-white px-4 py-1" x-data="{ enabled: window.TrisHaptics?.enabled ?? true }">
+                    <button type="button" role="switch" :aria-checked="String(enabled)" aria-label="Тактильная отдача" @click="if(window.TrisHaptics) { enabled = window.TrisHaptics.setEnabled(!enabled); if(enabled) window.TrisHaptics.light(); }" class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+                        <svg viewBox="0 0 24 24" class="size-6 shrink-0" fill="none" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="3" fill="#B5B5B5"/><path d="M10 19h4M3 8l-1 2 1 2-1 2 1 2m18-8 1 2-1 2 1 2-1 2" stroke="#222" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Тактильная отдача</span><span class="mt-1 block text-[12px] text-[#777777]">Вибрация при действиях</span></span>
+                        <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" :class="enabled ? 'bg-[#A7CEF5]' : 'bg-[#E4E4E4]'"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" :class="enabled ? 'translate-x-[20px]' : 'translate-x-0'"></span></span>
+                    </button>
+                </div>
+            </section>
+        @endunless
         @if($user->isAdmin())
-            <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Интерфейс</h2>
+            <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Режим просмотра</h2>
             <div class="rounded-[24px] bg-white px-4 py-1">
                 <button type="button" data-sheet-open="tris-sheet-profileRole" onclick="document.getElementById('tris-sheet-profileRole').showModal()" aria-haspopup="dialog" aria-controls="tris-sheet-profileRole" class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
                     <x-mobile.profile-data-icon name="eye" />
