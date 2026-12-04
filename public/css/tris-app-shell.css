@@ -343,3 +343,38 @@
 .tris-app-shell:not([data-keyboard-open="true"]) .tris-inventory {padding-bottom:calc(var(--tris-dock-bottom) + var(--tris-dock-lift,60px) + var(--tris-nav-height,50px) + 18px);}
 .tris-app-shell .tris-inventory-actions .tris-inventory-primary {min-width:156px;transition:background 180ms ease,color 180ms ease,transform 180ms ease;}
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-inventory-actions .tris-inventory-primary{transition:none}}
+
+
+/* Request composer: retain the original secondary action bar when IME is open.
+   The gap is zero on adjustResize WebViews and positive only for an overlay IME. */
+.tris-app-shell[data-keyboard-open="true"]:has(>main .tris-request-form .tris-composer-actions)>main {
+    padding-bottom:0;
+    scroll-padding-bottom:calc(var(--tris-nav-height,50px) + 32px + var(--tris-request-ime-gap,0px));
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form:has(.tris-composer-actions) {
+    padding-bottom:calc(var(--tris-nav-height,50px) + 32px + var(--tris-request-ime-gap,0px));
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions {
+    bottom:calc(8px + var(--tris-request-ime-gap,0px));
+    visibility:visible;
+    opacity:1;
+    pointer-events:none;
+    transition:none;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions .tris-page-actions-content,
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions :is(.tris-action-back,.tris-action-primary) {
+    pointer-events:auto;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions::before {
+    content:"";
+    position:absolute;
+    inset:-16px -16px -10px;
+    z-index:-1;
+    pointer-events:none;
+    background:linear-gradient(to bottom,transparent,#F5F5F5 36%);
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions .tris-preview-exit-button {display:none}
+.tris-app-shell[data-keyboard-open="true"] .tris-request-form [data-tris-request-editor] {
+    min-height:104px;
+    height:clamp(104px,24dvh,144px);
+}
