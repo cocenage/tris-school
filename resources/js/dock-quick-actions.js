@@ -23,7 +23,7 @@ export function installDockQuickActions(root = document) {
             cancel();
             if (open(candidate.link)) {
                 suppressed = candidate;
-                until = Infinity;
+                until = performance.now() + 1800;
             }
         }, HOLD);
     }, { capture: true, passive: true });
