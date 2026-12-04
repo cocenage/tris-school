@@ -50,7 +50,7 @@ export function installDockQuickActions(root = document) {
     }
     function open(link, keyboard = false) {
         const target = root.getElementById(link.dataset.dockQuick);
-        if (!link.isConnected || !target || root.querySelector('dialog[open]')) return false;
+        if (!link.isConnected || !target || !target.querySelector('[role="menuitem"]:not([hidden])') || root.querySelector('dialog[open]')) return false;
         close();
         menu = target; anchor = link;
         backdrop = document.createElement('div');
@@ -133,7 +133,8 @@ export function installDockQuickActions(root = document) {
         clearPress();
     }, true);
     root.addEventListener('click', event => {
-        if (event.isTrusted && event.detail !== 0 && performance.now() <= suppressUntil) {
+        if (event.isTrusted && event.detail !== 0 && performance.now() <= suppressUntil &&
+            (event.target === backdrop || event.target.closest?.('[data-dock-quick], [data-dock-quick-menu]'))) {
             event.preventDefault();
             event.stopImmediatePropagation();
             return;
