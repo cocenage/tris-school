@@ -194,7 +194,11 @@
  * Keep one real input in the Livewire/Alpine component in both IME states. */
 .tris-app-shell:has([data-tris-global-search]) {
     --tris-search-row: calc(var(--tris-nav-height, 50px) + 10px);
-    --tris-fade-height: calc(var(--tris-dock-bottom) + var(--tris-search-row) + 68px);
+    --tris-search-tabs-height: 0px;
+    --tris-fade-height: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-search-tabs-height) + 68px);
+}
+.tris-app-shell:has([data-global-search-tabs-visible="true"]) {
+    --tris-search-tabs-height: 48px;
 }
 /* Keep the input outside the scrollable results: IME focus must not scroll
  * the entire page down to the dock. The results occupy only the usable area. */
@@ -227,8 +231,8 @@
 .tris-app-shell:has([data-tris-global-search]) > main {
     overflow: hidden;
     overflow-anchor: none;
-    padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
-    scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-nav-height, 50px) + 12px);
+    padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-search-tabs-height) + var(--tris-nav-height, 50px) + 12px);
+    scroll-padding-bottom: calc(var(--tris-dock-bottom) + var(--tris-search-row) + var(--tris-search-tabs-height) + var(--tris-nav-height, 50px) + 12px);
 }
 .tris-app-shell .tris-global-search-actions {
     bottom: calc(var(--tris-dock-bottom) + var(--tris-dock-lift));
@@ -243,13 +247,14 @@
     min-width: 0;
     flex-wrap: nowrap;
 }
-.tris-app-shell .tris-global-search-actions .tris-global-search-field { flex: 1 1 0; min-width: 0; }
+.tris-app-shell .tris-global-search-actions .tris-global-search-field { flex: 0 0 auto; min-width: 0; }
+.tris-app-shell .tris-global-search-actions:has([data-global-search-tabs-visible="true"]) .tris-page-actions-content { align-items: flex-end; }
 
 /* Android adjustResize already moves the viewport; only compensate for a
  * remaining visual viewport gap (overlay keyboard), not keyboard height twice. */
 .tris-app-shell[data-keyboard-open="true"]:has([data-tris-global-search]) > main {
-    padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
-    scroll-padding-bottom: calc(66px + var(--tris-search-ime-gap, 0px));
+    padding-bottom: calc(66px + var(--tris-search-tabs-height) + var(--tris-search-ime-gap, 0px));
+    scroll-padding-bottom: calc(66px + var(--tris-search-tabs-height) + var(--tris-search-ime-gap, 0px));
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions {
     bottom: calc(8px + var(--tris-search-ime-gap, 0px));

@@ -65,17 +65,30 @@ new class extends Component {
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
         <h1 class="sr-only">Поиск по Академии</h1>
+        @php($groups = mb_strlen(trim($search)) >= 2 ? $this->searchResponse['groups'] : [])
         <x-mobile.page-action-bar class="tris-global-search-actions">
-            <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
-                <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
-                    x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
-                    x-on:keydown.enter.prevent="enter()"
-                    placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
-                    aria-label="Глобальный поиск по Академии"
-                    >
-                <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
-                    <x-heroicon-o-x-mark class="size-4"/>
-                </button>
+            <div class="flex w-full min-w-0 flex-1 flex-col gap-2">
+                @if(mb_strlen(trim($search)) >= 2 && (count($groups) > 1 || $expandedGroup !== ''))
+                    <div wire:key="global-search-category-tabs" x-cloak x-show="query.trim().length >= 2 && !error && (!pending || query.trim() === @js(trim($search)))" :data-global-search-tabs-visible="(query.trim().length >= 2 && !error && (!pending || query.trim() === @js(trim($search)))) ? 'true' : null" class="tris-scroll-tabs flex min-w-0 w-full flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
+                        <button type="button" x-on:click="runSearch()" aria-pressed="{{ $expandedGroup === '' ? 'true' : 'false' }}"
+                            @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === '', 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== ''])>Все</button>
+                        @foreach($groups as $categoryKey => $categoryGroup)
+                            <button type="button" x-on:click="runSearch(@js($categoryKey))" aria-pressed="{{ $expandedGroup === $categoryKey ? 'true' : 'false' }}"
+                                @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === $categoryKey, 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== $categoryKey])>{{ $categoryGroup['label'] }}</button>
+                        @endforeach
+                    </div>
+                @endif
+                <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
+                    <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
+                        x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
+                        x-on:keydown.enter.prevent="enter()"
+                        placeholder="Найти в Академии" x-bind:placeholder="focused ? 'Найти в Академии' : hint"
+                        aria-label="Глобальный поиск по Академии"
+                        >
+                    <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
+                        <x-heroicon-o-x-mark class="size-4"/>
+                    </button>
+                </div>
             </div>
         </x-mobile.page-action-bar>
 
@@ -189,7 +202,6 @@ new class extends Component {
         <div x-cloak x-show="query.trim().length >= 2 && !pending && !error" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
                 @php
-                    $groups = $this->searchResponse['groups'];
                     $best = $expandedGroup === '' ? AcademySearch::bestMatch($groups, $search) : null;
                     $visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]);
                     if ($best) {
@@ -203,16 +215,6 @@ new class extends Component {
                         $visibleGroups = array_filter($visibleGroups, fn ($resultGroup) => $resultGroup['items'] !== []);
                     }
                 @endphp
-                @if(count($groups) > 1 || $expandedGroup !== '')
-                    <div class="tris-scroll-tabs tris-edge-tabs flex min-w-0 flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
-                        <button type="button" x-on:click="runSearch()" aria-pressed="{{ $expandedGroup === '' ? 'true' : 'false' }}"
-                            @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === '', 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== ''])>Все</button>
-                        @foreach($groups as $categoryKey => $categoryGroup)
-                            <button type="button" x-on:click="runSearch(@js($categoryKey))" aria-pressed="{{ $expandedGroup === $categoryKey ? 'true' : 'false' }}"
-                                @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === $categoryKey, 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== $categoryKey])>{{ $categoryGroup['label'] }}</button>
-                        @endforeach
-                    </div>
-                @endif
                 @if($groups && filled(reset($groups)['matched_query'] ?? null))
                     <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
                 @elseif($groups && (reset($groups)['approximate'] ?? false))
