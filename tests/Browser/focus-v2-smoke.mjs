@@ -346,8 +346,16 @@ async function main() {
             backend.setup.apartment_id = null;
             const context = await browser.newContext({ viewport: { width: 390, height: 600 }, hasTouch: true });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            const next = page.getByRole('button', { name: 'Далее', exact: true });
+            const setupForm = page.getByRole('region', { name: 'Данные контроля' });
+            const initialHeight = await setupForm.evaluate(element => element.getBoundingClientRect().height);
+            assert.equal(await next.isEnabled(), true);
+            assert.match(await next.getAttribute('class'), /focus-primary--pending/);
+            await next.click();
             await page.getByText('Выберите сотрудника', { exact: true }).waitFor();
+            assert.equal(await page.locator('#focus-apartment').getAttribute('aria-invalid'), 'true');
+            assert.equal(await page.locator('#focus-cleaner').getAttribute('aria-invalid'), 'true');
+            assert.equal(await setupForm.evaluate(element => element.getBoundingClientRect().height), initialHeight);
             await page.locator('#focus-cleaner').click();
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor();
             await page.waitForFunction(() => document.activeElement?.id === 'focus-cleaner-search');
@@ -359,7 +367,9 @@ async function main() {
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor({ state: 'hidden' });
             await page.locator('#focus-apartment').click();
             await page.getByRole('option', { name: 'Квартира 10' }).click();
-            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.waitForFunction(() => document.querySelector('#focus-apartment')?.getAttribute('aria-invalid') === 'false' && document.querySelector('#focus-cleaner')?.getAttribute('aria-invalid') === 'false');
+            assert.doesNotMatch(await next.getAttribute('class'), /focus-primary--pending/);
+            await next.click();
             await page.getByRole('button', { name: 'Нет', exact: true }).waitFor();
             assert.deepEqual(errors, []);
             await context.close();

@@ -10,6 +10,7 @@ const props = defineProps({
     id: { type: String, required: true },
     kind: { type: String, default: 'person' },
     compact: { type: Boolean, default: false },
+    error: { type: String, default: '' },
 });
 const emit = defineEmits(['select']);
 const trigger = ref(null);
@@ -81,10 +82,10 @@ onBeforeUnmount(() => {
 
 <template>
     <div>
-        <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-expanded="open" aria-haspopup="dialog"
-            class="flex w-full items-center gap-3 text-left disabled:opacity-50"
-            :class="compact ? 'min-h-[64px] px-3 py-2' : 'min-h-[80px] px-3 py-3'" @click="startSearch">
-            <div class="grid shrink-0 place-items-center overflow-hidden bg-white text-[#777]"
+        <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-expanded="open" aria-haspopup="dialog" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined"
+            class="flex w-full items-center gap-3 rounded-[18px] text-left disabled:opacity-50"
+            :class="[compact ? 'min-h-[64px] px-3 py-2' : 'min-h-[80px] px-3 py-3', error ? 'focus-select-invalid' : '']" @click="startSearch">
+            <div class="grid shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]"
                 :class="[compact ? 'size-9' : 'size-12', kind === 'apartment' ? 'rounded-[16px]' : 'rounded-full']">
                 <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
                 <span v-else-if="selected && selected.id !== '' && kind === 'person'" class="text-[17px] font-medium">{{ selected.name.slice(0, 1) }}</span>
@@ -93,7 +94,7 @@ onBeforeUnmount(() => {
             </div>
             <span class="min-w-0 flex-1">
                 <span class="block text-[12px] leading-5 text-[#777]">{{ label }}</span>
-                <span class="block break-words text-[15px] leading-snug font-medium" :class="selected && selected.id !== '' ? 'text-[#2A1F1A]' : 'text-[#777]'">{{ selected?.name || placeholder }}</span>
+                <span class="block break-words text-[15px] leading-snug font-medium" :class="error ? 'text-[#C53B32]' : selected && selected.id !== '' ? 'text-[#2A1F1A]' : 'text-[#777]'">{{ error || selected?.name || placeholder }}</span>
             </span>
             <svg class="size-[18px] shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -117,15 +118,15 @@ onBeforeUnmount(() => {
                         <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 object-cover" :class="kind === 'apartment' ? 'rounded-xl' : 'rounded-full'">
                         <span v-else-if="item.id !== ''" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-sm font-medium text-[#777]">{{ item.name.slice(0, 1) }}</span>
                         <span class="min-w-0 flex-1 break-words text-[15px] font-medium">{{ item.name }}</span>
-                        <span v-if="String(item.id) === String(modelValue)" class="text-[#518061]" aria-hidden="true">✓</span>
+                        <svg v-if="String(item.id) === String(modelValue)" class="size-5 shrink-0 text-[#2A1F1A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.75 6 6 9-13.5"/></svg>
                     </button>
                     <div v-if="!filtered.length" class="py-12 text-center">
                         <p class="text-[15px] font-medium">Ничего не найдено</p>
                         <p class="mt-1 text-sm text-[#777]">Попробуйте изменить запрос.</p>
                     </div>
                 </div>
-                <div class="flex shrink-0 justify-center bg-white px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
-                    <button type="button" class="inline-flex min-h-[50px] items-center justify-center rounded-full bg-[#F5F5F5] px-7 text-sm font-semibold text-[#2A1F1A]" @click="close()">Закрыть</button>
+                <div class="flex shrink-0 justify-center px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+                    <button type="button" class="grid size-[50px] place-items-center rounded-full bg-transparent text-[#2A1F1A]" aria-label="Закрыть" @click="close()"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                 </div>
             </div>
         </Teleport>
@@ -133,4 +134,5 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .focus-selection { font-family: "Manrope", "Akt", sans-serif; }
+.focus-select-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
 </style>

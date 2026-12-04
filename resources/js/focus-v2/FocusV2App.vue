@@ -924,7 +924,7 @@ function startQuestions() {
     if (!canEdit.value || setupSwitching.value) return;
     setupAttempted.value = true;
     if (Object.keys(setupProblems.value).length) {
-        void nextTick(() => document.querySelector('[data-focus-setup-error]')?.scrollIntoView({ block: 'center' }));
+        void nextTick(() => document.querySelector('[data-focus-setup-error]')?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }));
         return;
     }
     if (!rooms.value.length) {
@@ -1634,7 +1634,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-full bg-white text-[#2A1F1A]">
+    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1722,7 +1722,7 @@ onBeforeUnmount(() => {
                 </div>
                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !run.schema_conflict && !loading && !loadError"
                     type="button" :disabled="resetting || busyUploads || submitting || recoveringPhotos || state === 'saving'"
-                    class="ml-auto rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555] disabled:opacity-50"
+                    class="ml-auto rounded-full px-3 py-2 text-xs font-medium text-[#555] disabled:opacity-50" :class="stage === 'setup' ? 'bg-white' : 'bg-[#F5F5F5]'"
                     @click="resetControl">{{ resetting ? 'Сброс…' : 'Сбросить контроль' }}</button>
                 <button v-if="testMode" type="button" :disabled="busyUploads || submitting || state === 'saving'"
                     class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
@@ -1845,31 +1845,26 @@ onBeforeUnmount(() => {
                 </div>
 
                 <template v-if="stage === 'setup'">
-                    <section class="space-y-6 bg-white" aria-label="Данные контроля">
-                        <div class="overflow-hidden rounded-[24px] bg-[#F5F5F5] p-1">
-                            <FocusSearchSelect id="focus-apartment" :items="apartments" :model-value="setup.apartment_id"
-                                label="Квартира" placeholder="Выбрать квартиру" kind="apartment" :disabled="!canEdit || setupSwitching" @select="chooseApartment" />
-                            <p v-if="setupAttempted && setupProblems.apartment" data-focus-setup-error class="px-4 pb-2 text-xs text-[#C53B32]">{{ setupProblems.apartment }}</p>
-                            <div class="mx-3 h-px bg-[#E5E5E5]" aria-hidden="true"></div>
-                            <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
-                                label="Сотрудник" placeholder="Выбрать сотрудника" :disabled="!canEdit || setupSwitching" @select="selectSetupPerson" />
-                            <p v-if="setupAttempted && setupProblems.cleaner" data-focus-setup-error class="px-4 pb-2 text-xs text-[#C53B32]">{{ setupProblems.cleaner }}</p>
+                    <section class="rounded-[24px] bg-white px-1 py-1" aria-label="Данные контроля">
+                        <FocusSearchSelect id="focus-apartment" :items="apartments" :model-value="setup.apartment_id"
+                            label="Квартира" placeholder="Выбрать квартиру" kind="apartment" :error="setupAttempted ? setupProblems.apartment : ''" :disabled="!canEdit || setupSwitching" @select="chooseApartment" />
+                        <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
+                        <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
+                            label="Сотрудник" placeholder="Выбрать сотрудника" :error="setupAttempted ? setupProblems.cleaner : ''" :disabled="!canEdit || setupSwitching" @select="selectSetupPerson" />
+                        <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
+                        <div class="grid grid-cols-2 divide-x divide-[#EEEEEE]">
+                            <label class="relative min-w-0 rounded-[16px] px-3 py-3" :class="{ 'focus-setup-invalid': setupAttempted && setupProblems.cleaning }" :data-focus-setup-error="setupAttempted && setupProblems.cleaning ? '' : undefined">
+                                <span class="block text-[12px] leading-5" :class="setupAttempted && setupProblems.cleaning ? 'text-[#C53B32]' : 'text-[#777]'">{{ setupAttempted && setupProblems.cleaning ? 'Укажите дату' : 'Уборка' }}</span>
+                                <input v-model="setup.cleaning_date" aria-label="Дата уборки" :aria-invalid="Boolean(setupAttempted && setupProblems.cleaning)" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
+                            </label>
+                            <label class="relative min-w-0 rounded-[16px] px-3 py-3" :class="{ 'focus-setup-invalid': setupAttempted && setupProblems.inspection }" :data-focus-setup-error="setupAttempted && setupProblems.inspection ? '' : undefined">
+                                <span class="block text-[12px] leading-5" :class="setupAttempted && setupProblems.inspection ? 'text-[#C53B32]' : 'text-[#777]'">{{ setupAttempted && setupProblems.inspection ? (setup.inspection_date ? 'Раньше уборки' : 'Укажите дату') : 'Проверка' }}</span>
+                                <input v-model="setup.inspection_date" aria-label="Дата проверки" :aria-invalid="Boolean(setupAttempted && setupProblems.inspection)" :aria-describedby="setupAttempted && setupProblems.inspection ? 'focus-inspection-error' : undefined" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
+                                <span v-if="setupAttempted && setupProblems.inspection" id="focus-inspection-error" class="sr-only">{{ setupProblems.inspection }}</span>
+                            </label>
                         </div>
-                        <div class="space-y-2">
-                            <h2 class="px-1 text-[13px] font-medium text-[#777]">Даты</h2>
-                            <div class="grid grid-cols-2 gap-2">
-                                <label class="relative min-w-0 rounded-[20px] bg-[#F5F5F5] px-3 py-3">
-                                    <span class="block text-[12px] text-[#777]">Уборка</span>
-                                    <input v-model="setup.cleaning_date" aria-label="Дата уборки" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
-                                </label>
-                                <label class="relative min-w-0 rounded-[20px] bg-[#F5F5F5] px-3 py-3">
-                                    <span class="block text-[12px] text-[#777]">Проверка</span>
-                                    <input v-model="setup.inspection_date" aria-label="Дата проверки" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
-                                </label>
-                            </div>
-                            <p v-if="setupAttempted && (setupProblems.cleaning || setupProblems.inspection)" data-focus-setup-error class="px-1 text-xs text-[#C53B32]">{{ setupProblems.cleaning || setupProblems.inspection }}</p>
-                        </div>
-                        <div class="overflow-hidden rounded-[24px] bg-[#F5F5F5] p-1">
+                        <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
+                        <div>
                             <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2">
                                 <span class="min-w-0 flex-1 text-[15px] font-medium">Закреплён за квартирой</span>
                                 <span class="relative shrink-0">
@@ -1878,7 +1873,7 @@ onBeforeUnmount(() => {
                                     <span aria-hidden="true" class="pointer-events-none absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform peer-checked:translate-x-5"></span>
                                 </span>
                             </label>
-                            <div class="mx-3 h-px bg-[#E5E5E5]" aria-hidden="true"></div>
+                            <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                             <FocusSearchSelect id="focus-previous-cleaner" :items="previousPeopleOptions" :model-value="setup.previous_cleaner" label="Предыдущий сотрудник"
                                 placeholder="Не указан" compact :disabled="!canEdit || setupSwitching" @select="choosePreviousCleaner" />
                         </div>
@@ -1887,7 +1882,7 @@ onBeforeUnmount(() => {
                         <div class="tris-page-actions-inner">
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <div class="tris-page-actions-content">
-                                <button type="button" :disabled="!canEdit || setupSwitching" class="tris-action-primary focus-primary" @click="startQuestions">{{ setupSwitching ? 'Открываем…' : 'Далее' }}</button>
+                                <button type="button" :disabled="!canEdit || setupSwitching" class="tris-action-primary focus-primary" :class="{ 'focus-primary--pending': Object.keys(setupProblems).length > 0 }" @click="startQuestions">{{ setupSwitching ? 'Открываем…' : 'Далее' }}</button>
                             </div>
                         </div>
                     </div>
@@ -2233,6 +2228,11 @@ onBeforeUnmount(() => {
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }
+.focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
+.focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
+:global(.tris-focus-shell[data-bottom-fade]:has(.focus-control--setup)) { --tris-fade-color: #F5F5F5; background: #F5F5F5; }
+:global(.tris-focus-shell:has(.focus-control--setup) > main) { background: #F5F5F5; }
+:global(body:not(:has(.tris-focus-shell)):has(.focus-control--setup)) { background: #F5F5F5; }
 /* Use the dock's real dimensions, with a fixed fallback for the standalone browser. */
 .focus-action-row { position: fixed; z-index: 34; bottom: calc(var(--tris-dock-bottom, 12px) + var(--tris-dock-lift, 0px)); left: 50%; width: min(100%, 768px); transform: translateX(-50%); pointer-events: none; }
 .focus-action-row .tris-page-actions-inner { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px; }
