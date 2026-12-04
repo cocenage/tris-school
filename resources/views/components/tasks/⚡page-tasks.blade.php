@@ -263,11 +263,14 @@ public function getMembersProperty()
         $this->createTaskOpen = true;
     }
 
-    public function addTaskAssignee(int $userId): void
+    public function selectTaskAssignees(array $ids): void
     {
         abort_unless($this->canCreateTasks && $this->createTaskOpen, 403);
-        abort_unless($this->members->contains('id', $userId), 422);
-        $this->assigneeIds = array_values(array_unique([...array_map('intval', $this->assigneeIds), $userId]));
+        $validated = validator(['ids' => $ids], ['ids' => ['present', 'array'], 'ids.*' => ['required', 'integer', 'distinct']])->validate();
+        $selected = array_map('intval', $validated['ids']);
+        $allowed = $this->members->pluck('id')->map(fn ($id) => (int) $id)->all();
+        abort_unless(array_diff($selected, $allowed) === [], 422);
+        $this->assigneeIds = array_values($selected);
         $this->resetValidation('assigneeIds');
     }
 
@@ -401,7 +404,7 @@ public function getMembersProperty()
         $this->assigneeIds = [];
         $this->createTaskOpen = false;
 
-        $this->redirectRoute('page-tasks.show', $task, navigate: true);
+        $this->redirectRoute('page-home', navigate: true);
     }
 
     protected function baseActiveTasksQuery()
@@ -605,19 +608,18 @@ public function getMembersProperty()
 <div
     x-data
     x-on:open-create-task.window="$wire.call('openCreateTask')"
-    @class(['flex h-full min-h-0 flex-col', 'bg-[#F5F5F5]' => $createTaskOpen && $this->canCreateTasks, 'bg-white' => !$createTaskOpen || !$this->canCreateTasks])
+    @class(['tris-request-form min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]' => $createTaskOpen && $this->canCreateTasks, 'flex h-full min-h-0 flex-col bg-white' => !$createTaskOpen || !$this->canCreateTasks])
 >
     @if($createTaskOpen && $this->canCreateTasks)
-    <div wire:key="task-create-page" class="tris-request-form min-h-0 flex-1 overflow-y-auto bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
+    <div wire:key="task-create-page">
         @php
             $members = $this->members;
-            $chosenPeople = $members->whereIn('id', $assigneeIds);
-            $peopleOptions = $members->whereNotIn('id', $assigneeIds)->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
+            $peopleOptions = $members->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
             $apartmentOptions = app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($apartment) => ['id' => $apartment->id, 'name' => (string) $apartment->name])->values()->all();
             array_unshift($apartmentOptions, ['id' => '', 'name' => 'Без квартиры']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-2xl px-5 pt-[42px] pb-[calc(112px+env(safe-area-inset-bottom))] sm:px-6">
+        <form wire:submit="createTask" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
             <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Новая задача</h1>
             @if($errors->any())
                 <div role="alert" class="mb-3 space-y-1 rounded-[20px] bg-[#FFF1F0] p-3 text-[13px] text-[#C53B32]">
@@ -631,17 +633,10 @@ public function getMembersProperty()
                     <x-heroicon-o-chevron-right class="size-[18px] shrink-0 text-[#999]" />
                 </button>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="addTaskAssignee"
-                    data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнитель','placeholder'=>$chosenPeople->isEmpty()?'Выбрать сотрудника':'Добавить сотрудника','kind'=>'person','items'=>$peopleOptions,'modelValue'=>null,'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
+                    data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнители','placeholder'=>'Выбрать сотрудников','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                     <div wire:ignore data-focus-field-mount></div>
                 </div>
-                @if($chosenPeople->isNotEmpty())
-                    <div class="flex flex-wrap gap-1.5 px-3 pb-3">
-                        @foreach($chosenPeople as $person)
-                            <button wire:key="task-selected-{{ $person->id }}" type="button" wire:click="removeTaskAssignee({{ $person->id }})" aria-label="Убрать {{ $person->name }}" class="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#F5F5F5] px-3 text-[13px]"><span>{{ $person->name }}</span><x-heroicon-o-x-mark class="size-4" /></button>
-                        @endforeach
-                    </div>
-                @endif
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
                 <div wire:key="task-focus-apartment" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskApartment"
                     data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
@@ -681,8 +676,7 @@ public function getMembersProperty()
                     </div>
                 </details>
             </section>
-            <x-mobile.page-action-bar class="tris-shift-actions">
-                <button type="button" wire:click="closeCreateTask" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></button>
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
                 <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать</span><span wire:loading wire:target="createTask">Создаём…</span></button>
             </x-mobile.page-action-bar>
         </form>
