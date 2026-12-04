@@ -389,12 +389,18 @@ new class extends Component
     $lines = $this->selectedLines();
     $this->catalog = $this->buildCatalog();
     $freshLines = $this->selectedLines();
-    if ($freshLines !== $lines) {
-        $this->catalog = $this->buildCatalog();
-        $this->resetForm();
-        $this->toast('warning', 'Каталог обновился', 'Пожалуйста, выберите позиции заново.');
+    $before = collect($lines)->keyBy('key')->sortKeys()->all();
+    $after = collect($freshLines)->keyBy('key')->sortKeys()->all();
+
+    if ($before !== $after) {
+        // Preserve valid variants and require review instead of resetting the whole cart.
+        $this->selected = array_intersect_key($this->selected, $after);
+        $this->persistDraft();
+        $this->toast('warning', 'Каталог обновился', 'Проверьте оставшиеся позиции перед отправкой.');
         return;
     }
+
+    $lines = $freshLines;
 
     if (empty($lines)) {
         $this->toast(
@@ -591,7 +597,7 @@ new class extends Component
                 in_array($cartCount % 10, [2,3,4], true) && !in_array($cartCount % 100, [12,13,14], true) => 'позиции',
                 default => 'позиций',
             };
-            $cartSubtitle .= ' · '.$this->totalSelectedQty.' шт.';
+            $cartSubtitle .= ' · '.$this->totalSelectedQty.' ед.';
         @endphp
         <x-mobile.page-header title="Корзина" :subtitle="$cartSubtitle" class="mb-5"/>
         <div class="space-y-3">
