@@ -615,12 +615,14 @@ public function getFormButtonTextProperty(): string
         <x-mobile.request-composer title="Заявка на отпуск">
             <x-mobile.request-calendar :month="$month" :days="$this->calendarDays()" mode="vacation" data-guide-target="vacation-period" />
             @if($draftStartDate)
-                <div class="flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-3">
-                    <div class="min-w-0">
-                        <p class="text-[14px] font-semibold">{{ \Carbon\Carbon::parse($draftStartDate)->format('d.m') }} — {{ $draftEndDate ? \Carbon\Carbon::parse($draftEndDate)->format('d.m') : '…' }}</p>
-                        <p class="text-[12px] text-[#777777]">{{ $draftEndDate ? $this->selectedDaysLabel() : 'Выберите окончание' }}</p>
+                <div class="space-y-2 border-t border-[#EEEEEE] pt-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[14px] font-medium">{{ $draftEndDate ? $this->selectedDaysLabel() : 'Выберите окончание' }}</span>
+                        <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press text-[13px] text-[#777777]">Сбросить</button>
                     </div>
-                    <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press shrink-0 text-[13px] text-[#777777]">Сбросить</button>
+                    <div class="flex flex-wrap gap-[5px]">
+                        <x-mobile.request-date-chip :label="\Carbon\Carbon::parse($draftStartDate)->locale('ru')->translatedFormat('j M').($draftEndDate ? ' – '.\Carbon\Carbon::parse($draftEndDate)->locale('ru')->translatedFormat('j M') : ' – …')" action="clearSelectedDates" />
+                    </div>
                 </div>
             @endif
             @error('draftStartDate')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
