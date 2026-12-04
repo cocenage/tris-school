@@ -10,7 +10,7 @@
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
         request()->routeIs('page-checks') => 'checks',
-        request()->routeIs('page-profile.checks.result', 'page-coachings.show', 'antigoccia.show') => 'requests',
+        request()->routeIs('page-profile.checks.result', 'page-coachings.show', 'antigoccia.show', 'page-coachings.create', 'antigoccia.index') => 'requests',
         request()->routeIs('page-profile.checks', 'page-profile.all-checks') => 'check-history',
         default => null,
     };
@@ -102,8 +102,6 @@
             </x-mobile.page-action-bar>
         @elseif($trisMobileShell && request()->routeIs('page-users.show', 'page-profile') && auth()->user()?->canViewAllStaffActivity() && ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))))
             <x-mobile.page-action-bar :back="route('page-apartments.show', ['apartment' => $returnApartment, 'view' => 'staff'])" class="tris-article-actions" />
-        @elseif($trisMobileShell && request()->routeIs('antigoccia.index') && ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))))
-            <x-mobile.page-action-bar :back="route('page-apartments.show', $returnApartment)" class="tris-article-actions" />
         @elseif($trisMobileShell && request()->routeIs('page-apartments.show'))
             @php
                 $apartmentBack = request()->has('section') || in_array(request()->query('view'), ['files', 'staff', 'journal'], true)
