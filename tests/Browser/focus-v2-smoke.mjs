@@ -423,6 +423,36 @@ async function main() {
             await context.close();
         }
 
+        // The primary action advances one question at a time; missing
+        // required answers are still revisitable before submission.
+        {
+            const backend = new FakeFocusBackend();
+            backend.answers = [Array.from({ length: 3 }, () => initialAnswers()[0][0])];
+            backend.media = [[[], [], []]];
+            const bootstrap = backend.bootstrap.bind(backend);
+            backend.bootstrap = (...args) => ({
+                ...bootstrap(...args),
+                rooms: [{ ...rooms[0], items: ['Первый вопрос', 'Второй вопрос', 'Третий вопрос'].map(question => ({ ...rooms[0].items[0], question })) }],
+            });
+            const context = await browser.newContext({ viewport: { width: 390, height: 600 }, reducedMotion: 'reduce' });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            assert.equal(await page.getByText('Заполнено', { exact: false }).count(), 0);
+            await page.locator('#focus-question-0-0').getByRole('button', { name: 'Да', exact: true }).click();
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            assert.equal(await page.getByRole('heading', { name: 'Сводка', exact: true }).count(), 0);
+            await page.locator('#focus-question-0-1').getByRole('button', { name: 'Да', exact: true }).click();
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.getByRole('button', { name: 'К сводке', exact: true }).click();
+            await page.locator('#focus-question-0-2').getByText('Нужно ответить на этот вопрос.').waitFor();
+            await page.locator('#focus-question-0-2').getByRole('button', { name: 'Да', exact: true }).click();
+            await page.getByRole('button', { name: 'К сводке', exact: true }).click();
+            await page.getByRole('heading', { name: 'Сводка', exact: true }).waitFor();
+            assert.equal(await page.getByRole('button', { name: 'Отправить контроль', exact: true }).count(), 1);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Room navigation remains compact and horizontally scrollable.
         {
             const backend = new FakeFocusBackend();

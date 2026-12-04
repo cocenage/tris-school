@@ -31,6 +31,13 @@ const answers = ref([]);
 const media = ref([]);
 const stage = ref('setup');
 const activeRoom = ref(0);
+const activeQuestion = ref(0);
+let questionScrollUntil = 0;
+let questionScrollFrame = 0;
+let questionScrollSurface = null;
+const lastQuestion = computed(() => Math.max(0, (currentRoom.value.items ?? []).length - 1));
+const nextQuestionLabel = computed(() => activeQuestion.value < lastQuestion.value ? 'Далее'
+    : activeRoom.value < rooms.value.length - 1 ? 'Следующая комната' : 'К сводке');
 const roomTabs = ref(null);
 watch(stage, value => {
     const shell = document.querySelector('.tris-focus-shell');
@@ -792,6 +799,7 @@ const reviewFindings = computed(() => {
                 roomTitle: room.title || 'Комната ' + (roomIndex + 1),
                 title: question.question || 'Вопрос ' + (questionIndex + 1),
                 answer: selectedOption?.label || answer?.selected || 'Замечание',
+                comment: String(answer?.custom ?? '').trim(),
                 mediaCount: mediaCountAt(roomIndex, questionIndex),
             });
         });
@@ -813,9 +821,7 @@ const reviewMediaStats = computed(() => {
 async function openReviewFinding(finding) {
     goRoom(finding.roomIndex);
     highlightedReviewQuestion.value = finding.questionIndex;
-    await nextTick();
-    document.getElementById('focus-question-' + finding.roomIndex + '-' + finding.questionIndex)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    focusQuestion(finding.roomIndex, finding.questionIndex);
 }
 
 function optionValue(option, index) {
@@ -954,6 +960,39 @@ function scrollFocusTop(behavior = 'instant') {
     else window.scrollTo({ top: 0, behavior });
 }
 
+function trackQuestionScroll() {
+    if (questionScrollFrame || stage.value !== 'questions' || Date.now() < questionScrollUntil) return;
+    questionScrollFrame = requestAnimationFrame(() => {
+        questionScrollFrame = 0;
+        if (stage.value !== 'questions' || Date.now() < questionScrollUntil) return;
+        const anchor = (document.querySelector('[data-focus-room-header]')?.getBoundingClientRect().bottom ?? 0) + 32;
+        let index = 0;
+        for (let i = 0; i <= lastQuestion.value; i++) {
+            const card = document.getElementById('focus-question-' + activeRoom.value + '-' + i);
+            if (card && card.getBoundingClientRect().top <= anchor) index = i;
+        }
+        activeQuestion.value = index;
+    });
+}
+function focusQuestion(room, question) {
+    activeQuestion.value = question;
+    questionScrollUntil = Date.now() + 1000;
+    void nextTick(() => {
+        if (stage.value !== 'questions' || activeRoom.value !== room) return;
+        const card = document.getElementById('focus-question-' + room + '-' + question);
+        if (!card) return;
+        const header = document.querySelector('[data-focus-room-header]');
+        const scroll = document.querySelector('[data-focus-scroll]');
+        const target = Math.max(0, (scroll?.scrollTop ?? window.scrollY) + card.getBoundingClientRect().top - (scroll?.getBoundingClientRect().top ?? 0) - (header?.getBoundingClientRect().height ?? 0) - 12);
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        if (scroll) scroll.scrollTo({ top: target, behavior });
+        else window.scrollTo({ top: target, behavior });
+    });
+}
+function selectQuestion(index) {
+    activeQuestion.value = index;
+    questionScrollUntil = Date.now() + 350;
+}
 const setupAttempted = ref(false);
 const setupSwitching = ref(false);
 async function selectSetupPerson(id) {
@@ -990,6 +1029,8 @@ function startQuestions() {
 function goRoom(index) {
     if (index >= 0 && index < rooms.value.length) {
         activeRoom.value = index;
+        activeQuestion.value = 0;
+        questionScrollUntil = Date.now() + 500;
         blockedQuestion.value = null;
         highlightedReviewQuestion.value = null;
         stage.value = 'questions';
@@ -997,9 +1038,14 @@ function goRoom(index) {
     }
 }
 
-function nextRoom() {
+function nextQuestion() {
+    if (activeQuestion.value < lastQuestion.value) {
+        focusQuestion(activeRoom.value, activeQuestion.value + 1);
+        return;
+    }
     if (activeRoom.value + 1 < rooms.value.length) {
         goRoom(activeRoom.value + 1);
+        focusQuestion(activeRoom.value, 0);
         return;
     }
     openReview();
@@ -1010,6 +1056,7 @@ function openReview() {
     if (missing) {
         goRoom(missing.roomIndex);
         blockedQuestion.value = missing.questionIndex;
+        focusQuestion(missing.roomIndex, missing.questionIndex);
         return;
     }
     stage.value = 'review';
@@ -1134,6 +1181,7 @@ async function submitControl() {
     if (missing) {
         goRoom(missing.roomIndex);
         blockedQuestion.value = missing.questionIndex;
+        focusQuestion(missing.roomIndex, missing.questionIndex);
         return;
     }
     submitting.value = true;
@@ -1692,6 +1740,8 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
+    questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
+    questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
     window.addEventListener('beforeunload', warnBeforeUnload);
     window.addEventListener('online', handleNetworkUpdate);
     window.addEventListener('offline', handleNetworkUpdate);
@@ -1706,6 +1756,8 @@ onBeforeUnmount(() => {
     galleryViewer.value = null;
     cleanupPreviews();
     clearTimeout(timer);
+    questionScrollSurface?.removeEventListener('scroll', trackQuestionScroll);
+    if (questionScrollFrame) cancelAnimationFrame(questionScrollFrame);
     window.removeEventListener('beforeunload', warnBeforeUnload);
     window.removeEventListener('online', handleNetworkUpdate);
     window.removeEventListener('offline', handleNetworkUpdate);
@@ -1797,7 +1849,7 @@ onBeforeUnmount(() => {
         <div class="mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">Контроль</h1>
+                    <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">{{ stage === 'review' ? 'Сводка' : 'Контроль' }}</h1>
                     <p v-if="stage === 'questions'" class="mt-1 text-[14px] text-[#777]">{{ reviewApartmentName }} · {{ reviewCleanerName }}</p>
                 </div>
                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
@@ -1823,10 +1875,6 @@ onBeforeUnmount(() => {
 
             <template v-else>
                 <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
-                <div v-if="stage === 'questions'" class="mb-2 flex items-center justify-between gap-2 px-1">
-                    <span class="text-[13px] font-medium text-[#777]">Заполнено {{ completedRequired }} из {{ totalRequired }}</span>
-                    <span class="text-[13px] text-[#777]">{{ totalRequired ? Math.round(completedRequired / totalRequired * 100) : 100 }}%</span>
-                </div>
                 <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pt-7 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
                     <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
@@ -1948,7 +1996,7 @@ onBeforeUnmount(() => {
 
                     <div class="space-y-4">
                         <article v-for="(question, questionIndex) in currentRoom.items" :id="'focus-question-' + activeRoom + '-' + questionIndex"
-                            :key="activeRoom + '-' + questionIndex" class="scroll-mt-24 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
+                            :key="activeRoom + '-' + questionIndex" @pointerdown="selectQuestion(questionIndex)" @focusin="selectQuestion(questionIndex)" class="scroll-mt-24 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
                             :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
                             <div class="space-y-1 px-1">
                                 <h3 class="focus-question-title">{{ question.question || 'Вопрос' }}</h3>
@@ -2091,7 +2139,7 @@ onBeforeUnmount(() => {
                         <div class="tris-page-actions-inner">
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                             <div class="tris-page-actions-content">
-                                <button type="button" class="tris-action-primary focus-primary" @click="nextRoom">{{ activeRoom === rooms.length - 1 ? 'К сводке' : 'Далее' }}</button>
+                                <button type="button" class="tris-action-primary focus-primary" @click="nextQuestion">{{ nextQuestionLabel }}</button>
                             </div>
                         </div>
                     </div>
@@ -2099,8 +2147,7 @@ onBeforeUnmount(() => {
 
                 <template v-else-if="stage === 'review'">
                     <section class="space-y-5 bg-white">
-                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Перед отправкой</p>
-                        <h2 class="text-xl font-semibold">Проверьте данные контроля</h2>
+                        <h2 class="focus-room-title">Проверьте данные контроля</h2>
                         <div class="space-y-3 rounded-[22px] bg-[#F5F5F5] p-4 text-sm">
                             <div class="flex items-start justify-between gap-3">
                                 <span class="text-slate-500">Квартира</span><strong class="max-w-[65%] text-right">{{ reviewApartmentName }}</strong>
@@ -2132,26 +2179,27 @@ onBeforeUnmount(() => {
                         <div v-if="reviewFindings.length" class="space-y-2">
                             <h3 class="text-sm font-bold">Замечания — проверьте перед отправкой</h3>
                             <button v-for="finding in reviewFindings" :key="finding.key" type="button"
-                                class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-[#FFF2DC] p-3 text-left"
+                                class="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-[#F5F5F5] p-3 text-left"
                                 :aria-label="'Открыть замечание ' + finding.title"
                                 @click="openReviewFinding(finding)">
                                 <span class="min-w-0">
                                     <span class="block text-xs text-amber-800">{{ finding.roomTitle }} · {{ finding.answer }}</span>
                                     <strong class="mt-1 block text-sm text-slate-900">{{ finding.title }}</strong>
-                                    <span class="text-xs text-slate-600">Вложений: {{ finding.mediaCount }}</span>
+                                    <span v-if="finding.comment" class="mt-1 block whitespace-pre-wrap break-words text-[14px] text-[#2A1F1A]">{{ finding.comment }}</span>
+                                    <span v-if="finding.mediaCount" class="mt-1 block text-xs text-[#777]">Вложений: {{ finding.mediaCount }}</span>
                                 </span>
-                                <span class="shrink-0 text-lg text-blue-700" aria-hidden="true">›</span>
+                                <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                             </button>
                         </div>
                         <p v-else class="text-sm text-emerald-700">По выбранным ответам замечаний нет.</p>
-                        <details class="rounded-[22px] bg-[#F5F5F5] p-4">
-                            <summary class="cursor-pointer text-sm font-bold">Все комнаты · {{ rooms.length }}</summary>
-                            <div v-for="(room, index) in rooms" :key="index"
-                                class="flex items-center justify-between border-b border-slate-100 py-3 last:border-b-0">
-                                <span class="text-sm font-semibold">{{ room.title }}</span>
-                                <span class="text-sm font-bold text-blue-700">{{ roomCompleted(index) }}/{{ roomRequired(index) }}</span>
-                            </div>
-                        </details>
+                        <section aria-label="Все комнаты" class="rounded-[24px] bg-[#F5F5F5] px-4 py-2">
+                            <h3 class="py-2 text-[16px] font-semibold">Комнаты</h3>
+                            <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-12 w-full items-center gap-3 border-b border-[#E4E4E4] py-3 text-left last:border-b-0" @click="goRoom(index)">
+                                <span class="min-w-0 flex-1 text-[15px] font-medium">{{ room.title }}</span>
+                                <span class="text-[13px] text-[#777]">{{ roomCompleted(index) }}/{{ roomRequired(index) }}</span>
+                                <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                            </button>
+                        </section>
                         <div v-if="!canSubmitMedia" class="rounded-xl bg-amber-50 p-4 text-sm text-amber-900" role="alert">
                             Остались файлы без подтверждения · {{ outstandingMedia }}. Дождитесь завершения загрузки, повторите ошибочные файлы или восстановите их после закрытия Telegram. До этого отправка недоступна.
                         </div>
@@ -2161,10 +2209,14 @@ onBeforeUnmount(() => {
                         <div v-if="submitError" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
                             {{ submitError }}
                         </div>
-                        <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="w-full focus-primary rounded-full p-4 text-sm font-semibold disabled:opacity-50" @click="submitControl">
-                            {{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}
-                        </button>
-                        <button type="button" :disabled="submitting" class="w-full rounded-full bg-[#F5F5F5] p-3 text-sm font-medium disabled:opacity-50" @click="goRoom(rooms.length - 1)">Вернуться к вопросам</button>
+                        <div class="tris-page-actions focus-action-row" data-tris-page-actions>
+                            <div class="tris-page-actions-inner">
+                                <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
+                                <div class="tris-page-actions-content">
+                                    <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="tris-action-primary focus-primary" @click="submitControl">{{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}</button>
+                                </div>
+                            </div>
+                        </div>
                     </section>
                 </template>
                 <template v-else-if="stage === 'done'">
