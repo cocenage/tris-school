@@ -23,11 +23,11 @@
             <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" wire:navigate aria-label="Трис" data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" wire:navigate aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" @unless($quickRequests) wire:navigate @endunless aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
                 <x-mobile.dock-icon name="clipboard" /><span class="tris-dock-label"><span>Заявки</span></span>
                 @if($badge)<span class="tris-dock-badge" aria-label="Непрочитанные заявки: {{ $badge }}">{{ $badge }}</span>@endif
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" wire:navigate aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" @unless($quickChecks) wire:navigate @endunless aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
                 <x-mobile.dock-icon name="approved" /><span class="tris-dock-label"><span>Контроли</span></span>
             </a>
         </div>
@@ -45,7 +45,7 @@
                 ['inventory', 'page-applications.inventory', 'Запрос инвентаря'],
                 ['feedback', 'page-applications.feedback', 'Обратная связь'],
             ] as [$type, $route, $label])
-                <a href="{{ route($route) }}" wire:navigate role="menuitem" class="tris-dock-quick-item">
+                <a href="{{ route($route) }}" role="menuitem" class="tris-dock-quick-item">
                     <span class="tris-dock-quick-icon"><x-mobile.request-icon :type="$type" /></span>
                     <span>{{ $label }}</span>
                 </a>
@@ -64,7 +64,7 @@
                 $quickControlItems[] = ['anti', 'antigoccia.index', 'Антикапля'];
             @endphp
             @foreach($quickControlItems as [$kind, $route, $label])
-                <a href="{{ route($route) }}" wire:navigate role="menuitem" class="tris-dock-quick-item">
+                <a href="{{ route($route) }}" role="menuitem" class="tris-dock-quick-item">
                     <x-controls.history-icon :type="$kind" />
                     <span>{{ $label }}</span>
                 </a>
