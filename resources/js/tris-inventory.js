@@ -10,7 +10,7 @@ const artSize = rect => ({width:rect.width,height:rect.height});
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function trisInventory() {
-    let root, main, disposed = false, resizeHandler, cartObserver;
+    let root, main, disposed = false, resizeHandler;
     const motions = new Set();
     const cancelMotions = () => {
         for (const motion of motions) motion.cancel();
@@ -53,16 +53,14 @@ export function trisInventory() {
         return motion;
     };
     return {
-        screen:'catalog', product:null, choice:null, quantity:1, busy:false, submitting:false, scrollPosition:0, cartCount:0,
+        screen:'catalog', product:null, choice:null, quantity:1, busy:false, submitting:false, scrollPosition:0,
         openId:null, catalogMuted:false, detailsVisible:false, cardStyle:{}, artStyle:{}, slotStyle:{},
         init() {
             root = this.$el;
             main = root.closest('main');
-            this.syncCartCount();
-            if (typeof MutationObserver === 'function') {
-                cartObserver = new MutationObserver(() => this.syncCartCount());
-                cartObserver.observe(root,{attributes:true,attributeFilter:['data-inventory-cart-count']});
-            }
+            this.$watch('cartCount', count => {
+                if (count === 0 && this.screen === 'cart' && !this.busy) this.move('catalog');
+            });
             resizeHandler = () => {
                 if (disposed || this.busy || this.openId === null || !catalog()) return;
                 const card = cardById(this.openId);
@@ -86,14 +84,10 @@ export function trisInventory() {
             disposed = true;
             cancelMotions();
             window.removeEventListener('resize',resizeHandler);
-            cartObserver?.disconnect();
         },
-        syncCartCount() {
-            if (disposed || !root) return;
-            this.cartCount = Math.max(0,Number(root.dataset.inventoryCartCount) || 0);
-            if (this.cartCount === 0 && this.screen === 'cart' && !this.busy) {
-                this.move('catalog');
-            }
+        get cartCount() {
+            // Livewire owns the cart. Alpine only reads its reactive state.
+            return Object.values(this.$wire.selected || {}).filter(line => Number(line?.requested_qty) > 0).length;
         },
         get actionMode() {
             if (this.screen === 'cart' && this.cartCount > 0) return 'cart';
@@ -110,7 +104,6 @@ export function trisInventory() {
         },
         async primaryAction() {
             if (disposed || this.busy) return;
-            this.syncCartCount();
             if (this.actionMode === 'catalog') {
                 if (this.cartCount > 0) await this.move('cart');
             } else if (this.actionMode === 'product') {
@@ -123,7 +116,7 @@ export function trisInventory() {
                 } finally {
                     this.submitting = false;
                     this.busy = false;
-                    this.syncCartCount();
+                    if (!this.cartCount && this.screen === 'cart') await this.move('catalog');
                 }
             }
         },
@@ -236,7 +229,7 @@ export function trisInventory() {
                 return;
             }
             if (next !== 'catalog' && next !== 'cart') return;
-            if (next === 'cart' && Math.max(0,Number(root.dataset.inventoryCartCount) || 0) === 0) return;
+            if (next === 'cart' && this.cartCount === 0) return;
             if (this.screen === 'catalog') this.scrollPosition = main?.scrollTop ?? 0;
             this.screen = next;
             await this.$nextTick();
@@ -248,9 +241,8 @@ export function trisInventory() {
             const variantKey = this.currentVariant.key;
             const requestedQuantity = this.quantity;
             try {
-                const count = await this.$wire.addToCart(variantKey,requestedQuantity);
-                if (Number.isInteger(count)) this.cartCount = count;
-                else this.syncCartCount();
+                const added = await this.$wire.addToCart(variantKey,requestedQuantity);
+                if (added !== true) return;
             }
             catch (error) {
                 console.warn('TRIS inventory add failed',error);
