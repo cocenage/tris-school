@@ -701,6 +701,9 @@ const icons = {
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </a>
                     <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
+                    <a v-if="scope==='employee' && currentPlanner.calendar_url" class="tris-focus-all-calendars" :href="currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected" @click="go($event,currentPlanner.calendar_url+'?month='+selected.slice(0,7)+'&day='+selected)">
+                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>График сотрудника</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </a>
                     <div class="tris-focus-events-heading"><span>События дня</span><small>{{ (currentPlanner.events?.length??0)+(scope==='team'?0:(currentPlanner.regular_days_off?.length??0)) }}</small></div>
                     <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
                         <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>

@@ -241,6 +241,48 @@ class EmployeeWorkCalendarManagementService
         });
     }
 
+    public function canChangeOperationalDay(User $actor, User $employee): bool
+    {
+        return $actor->isApproved() && $actor->is_active
+            && $employee->isApproved() && $employee->is_active
+            && ! app(\App\Services\RolePreviewContext::class)->isActive()
+            && (($actor->role === 'admin' && in_array($employee->role, ['cleaner', 'supervisor'], true))
+                || ($actor->role === 'supervisor' && $employee->role === 'cleaner'));
+    }
+
+    public function changeOperationalDay(User $employee, string $date, string $state, User $actor, string $reason): EmployeeCalendarAdjustment
+    {
+        abort_unless($this->canChangeOperationalDay($actor, $employee), 403);
+        $date = $this->validateDate($date, 'date');
+        $reason = $this->requiredReason($reason);
+        $today = now('Europe/Rome')->toDateString();
+        if ($date < $today || ! in_array($state, ['planned_work', 'regular_day_off'], true)) {
+            throw ValidationException::withMessages(['dayState' => 'Изменить можно только сегодняшний или будущий день.']);
+        }
+
+        return DB::transaction(function () use ($employee, $date, $state, $actor, $reason): EmployeeCalendarAdjustment {
+            $locked = User::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->canChangeOperationalDay($actor, $locked), 403);
+            $day = CarbonImmutable::parse($date, 'Europe/Rome');
+            $current = app(EmployeeWorkCalendarService::class)->forEmployee($locked, $day, $day)->first();
+            if (! in_array($current['state'] ?? null, ['planned_work', 'regular_day_off', 'no_work'], true)
+                || ($current['pending'] ?? false)
+                || collect($current['sources'] ?? [])->contains(fn ($source) => in_array($source['type'] ?? null, ['vacation', 'day_off'], true)
+                    && ($source['status'] ?? null) === 'approved' && ! ($source['superseded'] ?? false))) {
+                throw ValidationException::withMessages(['dayState' => 'Этот день связан с заявкой или не подтверждён. Измените его через соответствующий раздел.']);
+            }
+            if ($current['state'] === $state) {
+                throw ValidationException::withMessages(['dayState' => 'День уже имеет этот статус.']);
+            }
+            return $locked->calendarAdjustments()->create([
+                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => 'other',
+                'previous_state' => ['state' => $current['state'], 'schedule_known' => $current['schedule_known'], 'pending' => $current['pending']],
+                'new_state' => ['state' => $state], 'actor_id' => $actor->id,
+                'actor_name_snapshot' => $actor->name, 'reason' => $reason,
+            ]);
+        });
+    }
+
     public function markNoWorkToday(User $employee, User $actor): EmployeeCalendarAdjustment
     {
         abort_unless($actor->isApproved() && $actor->is_active

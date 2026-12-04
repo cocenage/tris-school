@@ -15,6 +15,10 @@ new class extends Component
 
     public string $selectedDate = '';
 
+    public bool $editingDay = false;
+    public string $dayState = '';
+    public string $dayReason = '';
+
     #[Locked]
     public ?int $employeeId = null;
 
@@ -27,7 +31,7 @@ new class extends Component
         $this->selectedDate = $today->toDateString();
 
         $requestedMonth = request()->query('month');
-        if ($employee === null && is_string($requestedMonth)) {
+        if (is_string($requestedMonth)) {
             $this->month = $requestedMonth;
             $month = $this->validMonth();
             $this->selectedDate = $month->isSameMonth($today) ? $today->toDateString() : $month->toDateString();
@@ -55,6 +59,7 @@ new class extends Component
         $current = $this->validMonth();
         $next = $current->copy()->addMonthsNoOverflow($direction);
         $this->month = $next->format('Y-m');
+        $this->cancelDayEdit();
 
         if (! $this->calendar['days']->contains(fn (array $day) => $day['date'] === $this->selectedDate)) {
             $this->selectedDate = $next->toDateString();
@@ -70,6 +75,43 @@ new class extends Component
         abort_unless(collect($calendar['days'])->contains(fn (array $day) => $day['date'] === $selected->toDateString()), 403);
 
         $this->selectedDate = $selected->toDateString();
+        $this->cancelDayEdit();
+    }
+
+    #[Computed]
+    public function canChangeDay(): bool
+    {
+        $day = $this->selectedDay;
+        return $this->employeeId !== null && $day
+            && $day['date'] >= now('Europe/Rome')->toDateString()
+            && in_array($day['actual_state'], ['planned_work', 'regular_day_off', 'no_work'], true)
+            && ! $day['pending']
+            && app(EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay(auth()->user(), $this->employee);
+    }
+
+    public function beginDayEdit(): void
+    {
+        abort_unless($this->canChangeDay, 403);
+        $this->dayState = $this->selectedDay['actual_state'] === 'planned_work' ? 'regular_day_off' : 'planned_work';
+        $this->dayReason = '';
+        $this->editingDay = true;
+    }
+
+    public function cancelDayEdit(): void
+    {
+        $this->editingDay = false;
+        $this->dayState = '';
+        $this->dayReason = '';
+        $this->resetValidation(['dayState', 'dayReason', 'reason']);
+    }
+
+    public function saveDayEdit(): void
+    {
+        abort_unless($this->canChangeDay && $this->editingDay, 403);
+        $this->validate(['dayState' => ['required', 'in:planned_work,regular_day_off'], 'dayReason' => ['required', 'string', 'max:500']]);
+        app(EmployeeWorkCalendarManagementService::class)->changeOperationalDay($this->employee, $this->selectedDate, $this->dayState, auth()->user(), $this->dayReason);
+        unset($this->calendar, $this->canChangeDay);
+        $this->cancelDayEdit();
     }
 
     public function markTodayNoWork(): void
@@ -201,7 +243,7 @@ new class extends Component
 
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
     <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
-    <section aria-label="Календарь сотрудника" class="rounded-[28px] bg-[#F8F7F5] p-3 sm:p-4">
+    <section aria-label="Календарь сотрудника" class="py-2">
         <div class="mb-4 flex items-center justify-between gap-3">
             <button type="button" wire:click="previousMonth" aria-label="Предыдущий месяц" class="flex size-10 items-center justify-center rounded-full bg-white text-[#213259]">
                 <x-heroicon-o-chevron-left class="size-5" />
@@ -270,13 +312,38 @@ new class extends Component
     </section>
 
     @if ($this->selectedDay)
-        <section aria-live="polite" class="mt-5 rounded-[24px] border border-black/5 bg-white p-4 shadow-sm">
+        <section aria-live="polite" class="mt-5 border-t border-black/10 bg-white py-4">
             <h2 class="text-[16px] font-semibold text-[#111]">{{ \Carbon\Carbon::parse($this->selectedDay['date'])->translatedFormat('j F Y') }}</h2>
             <p class="mt-1 text-[14px] {{ str_contains($this->stateClass($this->selectedDay['state']), 'text-[#A72B2B]') ? 'text-[#A72B2B]' : 'text-black/65' }}">
                 {{ $this->stateLabel($this->selectedDay['state']) }}
             </p>
             @if ($this->selectedDay['pending'])
                 <p class="mt-2 text-[13px] text-[#2D6494]">Есть заявка, ожидающая решения. Текущий статус дня сохранён.</p>
+            @endif
+
+            @if ($this->canChangeDay)
+                @if ($editingDay)
+                    <div class="mt-4 space-y-3">
+                        <div class="grid grid-cols-2 gap-2">
+                            @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной'] as $value => $label)
+                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#222] text-white' => $dayState === $value, 'bg-[#F1F2F4] text-[#222]' => $dayState !== $value])>{{ $label }}</button>
+                            @endforeach
+                        </div>
+                        <textarea wire:model="dayReason" rows="2" placeholder="Причина изменения" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
+                        @error('dayState')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        @error('dayReason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        @error('reason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        <div class="flex items-center gap-3">
+                            <button type="button" wire:click="cancelDayEdit" class="min-h-12 flex-1 text-sm text-black/60">Отмена</button>
+                            <button type="button" wire:click="saveDayEdit" wire:loading.attr="disabled" class="tris-action-primary min-h-12 flex-1 rounded-full px-4 text-sm font-semibold">Сохранить</button>
+                        </div>
+                    </div>
+                @else
+                    <button type="button" wire:click="beginDayEdit" class="mt-3 flex min-h-12 w-full items-center gap-3 border-b border-black/5 text-left text-sm font-medium">
+                        <x-heroicon-o-pencil-square class="size-5 shrink-0 text-black/60" /> Изменить день
+                        <x-heroicon-o-chevron-right class="ml-auto size-4 text-black/40" />
+                    </button>
+                @endif
             @endif
 
             @if ($employeeId !== null
