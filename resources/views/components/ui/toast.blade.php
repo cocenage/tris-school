@@ -27,7 +27,7 @@
                 x-transition:leave="transition ease-in duration-200"
                 x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                 x-transition:leave-end="opacity-0 -translate-y-2 scale-[0.98]"
-                data-tris-toast-item class="pointer-events-auto relative overflow-hidden rounded-[26px] border px-[18px] py-[16px] shadow-[0_18px_45px_rgba(15,23,42,0.12)] backdrop-blur-xl"
+                data-tris-toast-item :data-toast-type="toast.type" class="pointer-events-auto relative overflow-hidden rounded-[26px] border px-[18px] py-[16px] shadow-[0_18px_45px_rgba(15,23,42,0.12)] backdrop-blur-xl"
                 :class="toast.theme.wrapper"
             >
                 <div class="flex items-center gap-[16px]">
