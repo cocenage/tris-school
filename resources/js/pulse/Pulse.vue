@@ -278,7 +278,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
     if (!g.mode) {
         if (Math.max(Math.abs(dx),Math.abs(dy))<6) return false;
         if (Math.abs(dx)>Math.abs(dy)*1.25) {
-            if (g.task && ((g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') || g.task.url)) g.mode='task';
+            if (g.task && ((g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') || g.task.apartment_chat_url)) g.mode='task';
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
             if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || (g.atTop && !monthOpen.value)))) g.mode='panel';
@@ -290,7 +290,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
     if (g.mode==='task') {
         const canComplete=g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready';
         const limit=frame.value.clientWidth;
-        const offset=dx>0 ? (canComplete?Math.min(limit,dx):0) : (g.task.url?Math.max(-limit,dx):0);
+        const offset=dx>0 ? (canComplete?Math.min(limit,dx):0) : (g.task.apartment_chat_url?Math.max(-limit,dx):0);
         taskSwipe.value={id:g.task.id,offset};
     }
     else dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
@@ -310,12 +310,8 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     if (g.mode) skipClickUntil=performance.now()+350;
     if (!cancelled && g.mode==='task') {
         if (dx>=72 && g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') void mark(g.task);
-        else if (dx<=-72 && g.task.url) {
-            const url=destination({action:{type:'navigate',url:g.task.url}});
-            if (url) {
-                if (window.Livewire?.navigate) window.Livewire.navigate(url);
-                else window.location.assign(url);
-            }
+        else if (dx<=-72 && /^https:\/\/t\.me\/c\/\d+\/\d+$/.test(g.task.apartment_chat_url || '')) {
+            window.location.assign(g.task.apartment_chat_url);
         }
     }
     return !!g.mode;
@@ -725,7 +721,7 @@ const icons = {
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
-                        <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Открыть' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
+                        <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>

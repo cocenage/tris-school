@@ -23,6 +23,7 @@ class Task extends Model
 
     protected $fillable = [
         'type',
+        'apartment_id',
         'task_room_id',
         'task_board_id',
         'task_board_column_id',
@@ -54,6 +55,11 @@ class Task extends Model
     public function typeLabel(): string
     {
         return self::TYPES[$this->taskType()];
+    }
+
+    public function apartment(): BelongsTo
+    {
+        return $this->belongsTo(Apartment::class);
     }
 
     public function room(): BelongsTo

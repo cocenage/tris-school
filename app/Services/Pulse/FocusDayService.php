@@ -3,6 +3,10 @@
 namespace App\Services\Pulse;
 
 use App\Models\Task;
+use App\Models\TelegramTopic;
+use App\Services\Apartments\ApartmentAccessService;
+use App\Services\Telegram\TelegramTopicPresenter;
+use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
 use App\Services\Calendar\CalendarEventsService;
@@ -64,7 +68,28 @@ final class FocusDayService
         $tasks = $this->today($user, $selected, $isToday)->with('room')->get();
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday): array {
+        $chatUrls = [];
+        $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
+        if ($apartmentIds->isNotEmpty()) {
+            try {
+                $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
+                    $presenter = app(TelegramTopicPresenter::class);
+                    $query = TelegramTopic::query()->whereIn('apartment_id', $allowedIds)
+                        ->where('is_enabled', true)->whereHas('chat', fn ($query) => $query->where('is_enabled', true))->with('chat');
+                    $presenter->scopeApartmentTopics($query);
+                    foreach ($query->get()->groupBy('apartment_id') as $id => $topics) {
+                        if ($topics->count() === 1) {
+                            $chatUrls[$id] = $presenter->telegramUrl($topics->first());
+                        }
+                    }
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+                // Telegram analytics must not prevent the planner from loading.
+            }
+        }
+        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
@@ -72,6 +97,7 @@ final class FocusDayService
             return [
                 'id' => $task->id,
                 'kind' => $task->taskType(),
+                'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->typeLabel(),
                 'title' => $task->title,
                 'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),

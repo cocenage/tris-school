@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Task;
+use App\Services\Apartments\ApartmentAccessService;
 use App\Models\TaskBoard;
 use App\Models\TaskBoardColumn;
 use App\Models\User;
@@ -30,6 +31,7 @@ new class extends Component {
     public ?string $title = '';
     public ?string $description = '';
     public string $type = 'general';
+    public ?int $apartmentId = null;
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
 
@@ -270,6 +272,7 @@ public function getMembersProperty()
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
+        $this->apartmentId = null;
         $this->assigneeIds = [];
 
         $this->resetValidation();
@@ -289,6 +292,7 @@ public function getMembersProperty()
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
+            'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
@@ -296,6 +300,10 @@ public function getMembersProperty()
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
         ]);
+
+        if ($this->apartmentId !== null) {
+            abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->whereKey($this->apartmentId)->exists(), 403);
+        }
 
         if ($this->boardId) {
             $board = TaskBoard::query()
@@ -344,6 +352,7 @@ public function getMembersProperty()
                 : null,
             'status' => $column->slug ?: 'new',
             'type' => $this->type,
+            'apartment_id' => $this->apartmentId,
             'priority' => $this->priority,
             'deadline_at' => $this->deadlineAt ?: null,
             'sort_order' => Task::query()
@@ -362,6 +371,7 @@ public function getMembersProperty()
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
+        $this->apartmentId = null;
         $this->assigneeIds = [];
         $this->createTaskOpen = false;
 
@@ -757,6 +767,17 @@ public function getMembersProperty()
                     @endforeach
                 </div>
                 @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
+            </div>
+
+            <div class="space-y-2">
+                <label for="task-apartment" class="text-[13px] font-medium text-[#777777]">Квартира (необязательно)</label>
+                <select id="task-apartment" wire:model="apartmentId" class="h-[54px] w-full rounded-[24px] bg-[#F6F6F6] px-[15px] text-[16px]">
+                    <option value="">Без квартиры</option>
+                    @foreach(app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name']) as $apartment)
+                        <option value="{{ $apartment->id }}">{{ $apartment->name }}</option>
+                    @endforeach
+                </select>
+                @error('apartmentId')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
             </div>
 
             {{-- Что сделать --}}
