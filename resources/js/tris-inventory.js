@@ -240,6 +240,7 @@ export function trisInventory() {
             this.busy = true;
             const variantKey = this.currentVariant.key;
             const requestedQuantity = this.quantity;
+            const hasChoice = this.variants.length > 1;
             try {
                 const added = await this.$wire.addToCart(variantKey,requestedQuantity);
                 if (added !== true) return;
@@ -248,6 +249,12 @@ export function trisInventory() {
                 console.warn('TRIS inventory add failed',error);
                 return;
             } finally { this.busy = false; }
+
+            if (hasChoice) {
+                this.quantity = 1;
+                return;
+            }
+
             await this.closeProduct();
         },
         back() {
