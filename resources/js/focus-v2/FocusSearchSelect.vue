@@ -79,6 +79,11 @@ function choose(item, restoreFocus = true) {
     close(restoreFocus);
     emit('select', item.id);
 }
+function clearSearch() {
+    query.value = '';
+    activeIndex.value = 0;
+    if (document.activeElement !== search.value) search.value?.focus({ preventScroll: true });
+}
 function keydown(event) {
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -138,7 +143,7 @@ onBeforeUnmount(() => {
                         <input :id="id + '-search'" ref="search" v-model="query" type="search" autocomplete="off" enterkeyhint="search" placeholder="Поиск" :aria-label="'Поиск: ' + label" role="combobox"
                             aria-autocomplete="list" aria-expanded="true" :aria-controls="id + '-options'" :aria-activedescendant="filtered.length ? id + '-option-' + activeIndex : undefined"
                             class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base outline-none focus:ring-0" @input="activeIndex = 0" @keydown="keydown">
-                        <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @mousedown.prevent @click="query = ''; activeIndex = 0; if (document.activeElement !== search) search?.focus({ preventScroll: true })">✕</button>
+                        <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @mousedown.prevent @click="clearSearch">✕</button>
                     </div>
                 </header>
                 <div :id="id + '-options'" ref="optionsList" role="listbox" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(72px+env(safe-area-inset-bottom))]">

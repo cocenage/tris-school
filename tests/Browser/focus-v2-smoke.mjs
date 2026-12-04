@@ -423,6 +423,29 @@ async function main() {
             await context.close();
         }
 
+        // Option questions also support a supplementary text answer.
+        {
+            const backend = new FakeFocusBackend();
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.getByRole('button', { name: 'Нет', exact: true }).click();
+            await page.getByRole('textbox', { name: 'Комментарий к ответу' }).fill('Остались разводы');
+            for (let i = 0; backend.answers[0][0].custom !== 'Остались разводы' && i < 80; i++) await delay(100);
+            assert.equal(backend.answers[0][0].selected, 'no');
+            assert.equal(backend.answers[0][0].custom, 'Остались разводы');
+            await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+            const sheet = page.getByRole('dialog', { name: 'Добавить фото или видео' });
+            await sheet.waitFor();
+            assert.equal(await sheet.getByText('Сделать фото', { exact: true }).isVisible(), true);
+            assert.equal(await sheet.getByText('Снять видео', { exact: true }).isVisible(), true);
+            assert.equal(await sheet.getByText('Выбрать из галереи', { exact: true }).isVisible(), true);
+            await sheet.getByRole('button', { name: 'Закрыть выбор медиа' }).click();
+            await sheet.waitFor({ state: 'hidden' });
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Multi-file gallery: preview and removing one photo must happen
         // before any server reservation, then fullscreen swipe/arrows work.
         {

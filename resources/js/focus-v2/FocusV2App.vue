@@ -1594,7 +1594,13 @@ function toggleAlbum(room, question) {
 }
 function togglePicker(room, question) {
     const key = pickerKey(room, question);
-    pickerFor.value = pickerFor.value === key ? null : key;
+    if (pickerFor.value === key) {
+        pickerFor.value = null;
+        return;
+    }
+    const focused = document.activeElement;
+    if (focused?.matches('textarea, input:not([type=file])')) focused.blur();
+    pickerFor.value = key;
 }
 function mediaIsVideo(file) { return String(file.mime || focusFileMime(file.file || {})).startsWith('video/'); }
 function mediaPreview(file) {
@@ -2004,53 +2010,55 @@ onBeforeUnmount(() => {
                                     </div>
                                 </div>
                                 <div class="flex items-end justify-between gap-2">
-                                    <div v-if="!['text', 'both'].includes(question.answer_type ?? 'options')" class="min-w-0 flex-1 self-center text-sm text-[#858585]">Фото и видео<span v-if="mediaCountAt(activeRoom, questionIndex)"> · {{ mediaCountAt(activeRoom, questionIndex) }}/12</span></div>
-                                    <label v-if="['text', 'both'].includes(question.answer_type ?? 'options')" class="block min-w-0 flex-1 text-xs text-[#777777]">
-                                {{ question.answer_type === 'both' ? question.custom_answer_label || 'Комментарий' : 'Ответ' }}
-                                <textarea v-model="answers[activeRoom][questionIndex].custom" :disabled="!canEdit" rows="1" maxlength="2000" placeholder="Написать…" class="mt-1 min-h-10 w-full resize-y rounded-xl border-0 bg-transparent p-1 text-base text-[#2A1F1A] focus:ring-0" style="field-sizing: content; max-height: 12rem" @input="touch"></textarea>
-                            </label>
+                                    <label class="block min-w-0 flex-1 text-xs text-[#777777]">
+                                        <span class="sr-only">{{ question.answer_type === 'text' ? 'Ответ' : question.custom_answer_label || 'Комментарий к ответу' }}</span>
+                                        <textarea v-model="answers[activeRoom][questionIndex].custom" :disabled="!canEdit" rows="1" maxlength="2000"
+                                            :placeholder="question.answer_type === 'text' ? 'Написать ответ…' : question.custom_answer_label || 'Комментарий к ответу…'"
+                                            class="block min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] placeholder:text-[#858585] focus:ring-0" style="field-sizing: content; max-height: 12rem" @input="touch"></textarea>
+                                    </label>
                                     <div class="relative shrink-0">
                                         <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
                                             class="grid size-11 place-items-center rounded-full bg-white text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
                                             :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
                                             @click="togglePicker(activeRoom, questionIndex)">
-                                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 11.5-9.2 9.2a5 5 0 0 1-7.1-7.1L15.3 3a3.3 3.3 0 0 1 4.7 4.7L9.4 18.3a1.7 1.7 0 0 1-2.4-2.4l9.2-9.2"/>
+                                            <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                <rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/>
+                                                <circle cx="15.7" cy="8.5" r="2" fill="#222"/>
+                                                <path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/>
                                             </svg>
                                         </button>
-                                        <!-- A bottom sheet stays reachable on a short Telegram WebView,
-                                             even when the last question is near the screen edge. -->
-                                        <div v-if="pickerFor === pickerKey(activeRoom, questionIndex)"
-                                            class="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"
-                                            role="dialog" aria-modal="true" aria-label="Добавить фото или видео"
-                                            @click.self="pickerFor = null" @keydown.esc="pickerFor = null">
-                                            <div class="w-full max-w-lg space-y-2 rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]">
-                                                <div class="mb-3 flex items-center justify-between gap-3">
-                                                    <div>
-                                                        <h4 class="text-[20px] font-semibold tracking-tight">Вложения</h4>
-                                                        <p class="mt-1 text-xs text-[#777]">{{ mediaCountAt(activeRoom, questionIndex) }} из 12</p>
+                                        <Teleport to="body">
+                                            <div v-if="pickerFor === pickerKey(activeRoom, questionIndex)"
+                                                class="focus-media-sheet fixed inset-0 z-[1000] flex items-end justify-center bg-black/30"
+                                                role="dialog" aria-modal="true" aria-label="Добавить фото или видео"
+                                                @click.self="pickerFor = null" @keydown.esc="pickerFor = null">
+                                                <div class="w-full max-w-[768px] overflow-y-auto rounded-t-[24px] bg-white px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]" style="max-height: 90dvh">
+                                                    <div class="mx-auto mb-3 h-1 w-9 rounded-full bg-[#DADADA]" aria-hidden="true"></div>
+                                                    <div class="mb-2 flex items-center justify-between gap-3">
+                                                        <h4 class="text-[20px] font-semibold tracking-tight text-[#2A1F1A]">Фото и видео <span class="ml-1 text-[13px] font-medium text-[#777]">{{ mediaCountAt(activeRoom, questionIndex) }}/12</span></h4>
+                                                        <button type="button" class="grid size-10 shrink-0 place-items-center bg-transparent text-[#2A1F1A]" aria-label="Закрыть выбор медиа" @click="pickerFor = null">
+                                                            <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                                        </button>
                                                     </div>
-                                                    <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-lg text-slate-600"
-                                                        aria-label="Закрыть выбор медиа" @click="pickerFor = null">✕</button>
+                                                    <div class="divide-y divide-[#EEEEEE]">
+                                                        <label :for="'focus-camera-' + activeRoom + '-' + questionIndex" class="flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
+                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h2l1.5-2h5L16 5h2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#B5B5B5"/><circle cx="12" cy="13" r="4" fill="#222"/></svg>
+                                                            Сделать фото
+                                                        </label>
+                                                        <label :for="'focus-video-' + activeRoom + '-' + questionIndex" class="flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
+                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="13.5" height="14" rx="3" fill="#B5B5B5"/><path d="m16 10 5-3v10l-5-3z" fill="#222"/></svg>
+                                                            Снять видео
+                                                        </label>
+                                                        <label class="relative flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
+                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/><circle cx="15.7" cy="8.5" r="2" fill="#222"/><path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/></svg>
+                                                            Выбрать из галереи
+                                                            <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" aria-label="Выбрать из галереи" class="absolute inset-0 size-full cursor-pointer opacity-0"
+                                                                :disabled="!canEdit" @change="addFiles($event, activeRoom, questionIndex)">
+                                                        </label>
+                                                    </div>
                                                 </div>
-                                                <label :for="'focus-camera-' + activeRoom + '-' + questionIndex"
-                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
-                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3"/></svg> Сделать фото
-                                                </label>
-                                                <label :for="'focus-video-' + activeRoom + '-' + questionIndex"
-                                                    class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
-                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg> Снять видео
-                                                </label>
-                                                <label class="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl bg-[#F5F5F5] px-4 py-3 font-medium text-[#2A1F1A]">
-                                                    <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg> Выбрать из галереи
-                                                    <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only"
-                                                        :disabled="!canEdit" @change="addFiles($event, activeRoom, questionIndex)">
-                                                </label>
-                                                <p class="px-1 pt-2 text-xs text-slate-500">
-                                                    Если Telegram не открывает камеру, используйте галерею. Можно добавить несколько файлов за раз.
-                                                </p>
                                             </div>
-                                        </div>
+                                        </Teleport>
                                     </div>
                                     <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
                                     <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
@@ -2236,7 +2244,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.focus-control { font-family: "Manrope", "Akt", sans-serif; -webkit-tap-highlight-color: transparent; }
+.focus-control, .focus-media-sheet { font-family: "Manrope", "Akt", sans-serif; -webkit-tap-highlight-color: transparent; }
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }
