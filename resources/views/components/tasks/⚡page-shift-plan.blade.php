@@ -317,9 +317,12 @@ new class extends Component {
             <p class="text-[15px] leading-5 text-[#777]">Завтра, {{ CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F · l') }}</p>
         </header>
 
-        @if($errors->except('person'))
+        @php
+            $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
+        @endphp
+        @if($pageErrors)
             <div role="alert" class="space-y-1 rounded-[24px] bg-[#FFF1F0] p-4 text-[14px] text-[#C53B32]">
-                @foreach($errors->except('person') as $error)<p>{{ $error }}</p>@endforeach
+                @foreach($pageErrors as $error)<p>{{ $error }}</p>@endforeach
             </div>
         @endif
 
