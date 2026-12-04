@@ -51,9 +51,9 @@
                         <a href="{{ $paginator->url($page) }}" class="{{ $classes }} tris-mobile-press" aria-label="{{ $label }}">
                     @endif
                         @if($kind === 'previous')
-                            <x-heroicon-o-chevron-left class="size-[22px]" aria-hidden="true"/>
+                            <x-heroicon-o-chevron-left class="size-[19px]" aria-hidden="true"/>
                         @elseif($kind === 'next')
-                            <x-heroicon-o-chevron-right class="size-[22px]" aria-hidden="true"/>
+                            <x-heroicon-o-chevron-right class="size-[19px]" aria-hidden="true"/>
                         @else
                             {{ $page }}
                         @endif
