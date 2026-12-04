@@ -345,14 +345,22 @@
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-inventory-actions .tris-inventory-primary{transition:none}}
 
 
-/* Request composer: retain the original secondary action bar when IME is open.
-   The gap is zero on adjustResize WebViews and positive only for an overlay IME. */
+/* Request composer: keep the scroll geometry stable while Android resizes
+   for the IME. Only an overlay keyboard needs additional clearance. */
+.tris-app-shell:has(>main .tris-request-form .tris-composer-actions) {
+    --tris-composer-clearance:calc(112px + var(--tris-dock-bottom) + var(--tris-request-ime-gap,0px));
+}
+.tris-app-shell:has(>main .tris-request-form .tris-composer-actions)>main,
 .tris-app-shell[data-keyboard-open="true"]:has(>main .tris-request-form .tris-composer-actions)>main {
     padding-bottom:0;
-    scroll-padding-bottom:calc(var(--tris-nav-height,50px) + 32px + var(--tris-request-ime-gap,0px));
+    scroll-padding-bottom:var(--tris-composer-clearance);
 }
+.tris-app-shell .tris-request-form:has(.tris-composer-actions),
 .tris-app-shell[data-keyboard-open="true"] .tris-request-form:has(.tris-composer-actions) {
-    padding-bottom:calc(var(--tris-nav-height,50px) + 32px + var(--tris-request-ime-gap,0px));
+    padding-bottom:var(--tris-composer-clearance);
+}
+.tris-app-shell .tris-request-form .tris-composer-actions {
+    transition:none;
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions {
     bottom:calc(8px + var(--tris-request-ime-gap,0px));
