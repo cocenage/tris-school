@@ -878,11 +878,18 @@ async function flush() {
 }
 
 async function ensureSynced() {
-    clearTimeout(timer);
-    for (let attempt = 0; attempt < 5; attempt++) {
+    const deadline = Date.now() + 35_000;
+    while (Date.now() < deadline) {
+        if (!canEdit.value || !connectionOnline.value) return false;
+        // An attachment temporarily owns the draft revision, not a save error.
+        if (attachInFlight) {
+            await new Promise(resolve => setTimeout(resolve, 80));
+            continue;
+        }
+        clearTimeout(timer);
         const ok = await flush();
         if (!ok) return false;
-        if (changeSerial === acknowledgedSerial && !inFlight) return true;
+        if (changeSerial === acknowledgedSerial && !inFlight && !attachInFlight) return true;
     }
     return false;
 }
@@ -1238,10 +1245,14 @@ function mediaCountAt(room, question) {
     return ids.size;
 }
 
-async function addFiles(event, room, question) {
+async function addFiles(event, room, question, confirmed = false) {
     const selected = Array.from(event.target.files ?? []);
     event.target.value = '';
     pickerFor.value = null;
+    if (confirmed) {
+        await queueSelectedFiles(selected, room, question);
+        return;
+    }
     if (selected.length === 1) {
         const mime = focusFileMime(selected[0]);
         if (mime.startsWith('image/') || mime.startsWith('video/')) {
@@ -1259,13 +1270,7 @@ async function addFiles(event, room, question) {
 async function queueSelectedFiles(selected, room, question, options = {}) {
     if (!canEdit.value) return false;
     mediaError.value = '';
-    if (selected.length && !run.value?.draft_id) {
-        touch();
-        if (!(await ensureSynced()) || !run.value?.draft_id) {
-            mediaError.value = 'Нет связи с сервером. Сначала сохраните черновик, затем добавьте файл.';
-            return false;
-        }
-    }
+    // Queue first, create the owned server draft automatically in sendOne.
     let accepted = 0;
     let reserved = mediaCountAt(room, question);
     for (const original of selected) {
@@ -1340,8 +1345,13 @@ async function sendOne(item) {
         // Before completion, the draft must be saved. Afterwards, transfers
         // resume against their original registered upload ID and result.
         if (!finalResult.value) {
-            if (!run.value?.draft_id) touch();
-            if (!(await ensureSynced())) throw new Error('Сначала сохраните ответы. Затем повторите загрузку.');
+            if (!run.value?.draft_id) {
+                if (!inFlight && changeSerial === acknowledgedSerial) touch();
+                if (!(await ensureSynced()) || !run.value?.draft_id) {
+                    throw new Error(syncError.value || 'Не удалось создать черновик. Файл остаётся в очереди для повтора.');
+                }
+            }
+            // Transfer bytes independently; synchronize only before attachment.
         }
         const context = item.record
             ? {
@@ -1382,7 +1392,7 @@ async function sendOne(item) {
 
         const task = attachQueue.catch(() => {}).then(async () => {
             if (!finalResult.value && !(await ensureSynced())) {
-                throw new Error('Ответы не сохранены. Повторите прикрепление.');
+                throw new Error(syncError.value || 'Не удалось прикрепить файл. Повторите загрузку.');
             }
             attachInFlight = true;
             try {
@@ -1769,34 +1779,11 @@ onBeforeUnmount(() => {
 
             <template v-else>
                 <div v-if="stage === 'questions' || outstandingMedia > 0 || state !== 'idle'" class="sticky top-0 z-20 space-y-2 bg-white"
-                    :class="stage === 'questions' || outstandingMedia > 0 ? 'mb-3 px-1 py-2' : 'h-0'">
+                    :class="stage === 'questions' || failedMediaTransfers.length ? 'mb-3 px-1 py-2' : 'h-0'">
                     <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
-                    <div v-if="outstandingMedia > 0" class="space-y-2" role="status" aria-live="polite">
-                        <div class="flex items-start justify-between gap-2 text-xs">
-                            <span class="font-semibold" :class="failedMediaTransfers.length ? 'text-red-800' : 'text-blue-800'">
-                                {{ failedMediaTransfers.length
-                                    ? 'Ошибка: ' + failedMediaTransfers.length + ' ' + fileCountLabel(failedMediaTransfers.length)
-                                    : currentMediaTransfers.length
-                                        ? 'Сохраняем фото и видео · ' + currentMediaTransfers.length + ' ' + fileCountLabel(currentMediaTransfers.length)
-                                        : 'Требуется восстановить материалы' }}
-                            </span>
-                            <span v-if="currentMediaTransfers.length" class="shrink-0 tabular-nums font-bold text-blue-800">{{ mediaTransferProgress }}%</span>
-                        </div>
-                        <div v-if="currentMediaTransfers.length" class="h-1.5 overflow-hidden rounded-full bg-blue-100"
-                            role="progressbar" aria-label="Передача фото и видео" :aria-valuenow="mediaTransferProgress" aria-valuemin="0" aria-valuemax="100">
-                            <div class="h-full rounded-full bg-blue-600 transition-[width] duration-200" :style="{ width: mediaTransferProgress + '%' }"></div>
-                        </div>
-                        <div class="flex items-center justify-between gap-2">
-                            <p class="text-[11px] leading-tight text-slate-600">
-                                {{ failedMediaTransfers.length
-                                    ? 'Повторите ошибочные файлы или удалите их из очереди. Ответы сохранены отдельно.'
-                                    : currentMediaTransfers.length
-                                        ? 'Можете отвечать дальше. Не закрывайте Telegram до подтверждения загрузки.'
-                                        : 'Откройте восстановление файлов ниже. Отправка пока недоступна.' }}
-                            </p>
-                            <button v-if="failedMediaTransfers.length" type="button" class="shrink-0 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white"
-                                @click="retryFailedFiles">Повторить</button>
-                        </div>
+                    <div v-if="failedMediaTransfers.length" class="flex items-center justify-between gap-2 text-xs" role="status">
+                        <span class="text-[#C53B32]">Не удалось загрузить: {{ failedMediaTransfers.length }}</span>
+                        <button type="button" class="shrink-0 rounded-full bg-[#F5F5F5] px-3 py-2 font-semibold" @click="retryFailedFiles">Повторить</button>
                     </div>
                     <section v-if="stage === 'questions'" class="pt-2 pb-1">
                         <div class="mb-2 flex items-center justify-between gap-2">
@@ -2072,7 +2059,7 @@ onBeforeUnmount(() => {
                                         type="file" multiple
                                         :accept="'application/x-tris-gallery-' + Math.max(1, 12 - mediaCountAt(activeRoom, questionIndex)) + ',image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm'"
                                         class="sr-only" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                        @change="addFiles($event, activeRoom, questionIndex)">
+                                        @change="addFiles($event, activeRoom, questionIndex, true)">
                                     <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
                                     <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
                                         accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
@@ -2083,11 +2070,6 @@ onBeforeUnmount(() => {
                                         capture="environment" class="sr-only" :disabled="!canEdit"
                                         @change="takeVideo($event, activeRoom, questionIndex)">
                                 </div>
-
-                                <p v-if="!testMode && visibleMediaAt(activeRoom, questionIndex).some(item => item.kind === 'upload')"
-                                    class="mt-2 text-xs text-slate-500">
-                                    Можно перейти к следующему вопросу. Отправка контроля станет доступна после сохранения файлов.
-                                </p>
                             </div>
                         </article>
                     </div>

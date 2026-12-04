@@ -26,6 +26,7 @@ $ns = 'http://schemas.android.com/apk/res/android'
 $manager = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
 $manager.AddNamespace('android',$ns)
 $permissions = @(
+    @{ name = 'android.permission.CAMERA' },
     @{ name = 'android.permission.READ_EXTERNAL_STORAGE'; max = '32' },
     @{ name = 'android.permission.READ_MEDIA_IMAGES' },
     @{ name = 'android.permission.READ_MEDIA_VIDEO' },

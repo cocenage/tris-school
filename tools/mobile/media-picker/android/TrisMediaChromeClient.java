@@ -9,6 +9,10 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Bitmap;
+import android.graphics.SurfaceTexture;
+import android.hardware.Camera;
+import android.view.TextureView;
+import android.view.Surface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -53,6 +57,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
     private final ActivityResultLauncher<String[]> permissionLauncher;
     private Session pending;
     private Session active;
+    private boolean cameraPermissionAsked;
 
     public TrisMediaChromeClient(Bridge bridge) {
         super(bridge);
@@ -89,10 +94,17 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         if (active != null && !active.finished) active.finish(null);
         Session session = new Session(view, callback, limit);
         active = session;
-        if (canReadLibrary()) session.show();
+        boolean askCamera = !granted(Manifest.permission.CAMERA) && !cameraPermissionAsked;
+        if (canReadLibrary() && !askCamera) session.show();
         else {
             pending = session;
-            try { permissionLauncher.launch(libraryPermissions()); }
+            List<String> permissions = new ArrayList<>();
+            if (!canReadLibrary()) permissions.addAll(Arrays.asList(libraryPermissions()));
+            if (askCamera) {
+                cameraPermissionAsked = true;
+                permissions.add(Manifest.permission.CAMERA);
+            }
+            try { permissionLauncher.launch(permissions.toArray(new String[0])); }
             catch (RuntimeException error) { pending = null; session.systemPicker(); }
         }
         return true;
@@ -158,6 +170,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         volatile boolean finished;
         boolean external;
         int cell;
+        Camera liveCamera;
+        TextureView cameraPreview;
 
         Session(WebView web, ValueCallback<Uri[]> callback, int limit) {
             this.web = web; this.callback = callback; this.limit = limit;
@@ -271,26 +285,71 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         }
 
         View cameraTile() {
-            LinearLayout tile = new LinearLayout(activity);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER);
-            tile.setBackgroundColor(SURFACE);
+            releaseCamera();
+            FrameLayout tile = new FrameLayout(activity);
+            tile.setBackgroundColor(0xff333333);
             tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,cell));
+            TextureView preview = new TextureView(activity);
+            cameraPreview = preview;
+            tile.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+            preview.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture surface,int width,int height) {
+                    if (cameraPreview == preview) startCameraPreview();
+                }
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface,int width,int height) {}
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                    if (cameraPreview == preview) releaseCamera();
+                    return true;
+                }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+            });
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.VERTICAL);
+            tile.addView(actions,new FrameLayout.LayoutParams(-1,-1));
             LinearLayout camera = new LinearLayout(activity);
-            camera.setOrientation(LinearLayout.VERTICAL);
             camera.setGravity(Gravity.CENTER);
             ImageView icon = new ImageView(activity);
             icon.setImageResource(android.R.drawable.ic_menu_camera);
-            icon.setColorFilter(INK);
-            camera.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
-            camera.addView(text("Камера", 13, INK));
+            icon.setColorFilter(Color.WHITE);
+            icon.setBackground(shape(0x66000000,24));
+            camera.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
             camera.setContentDescription("Сделать фото");
             camera.setOnClickListener(v -> capture(false));
-            tile.addView(camera,new LinearLayout.LayoutParams(-1,0,1));
-            TextView video = text("Снять видео", 12, GRAY);
+            actions.addView(camera,new LinearLayout.LayoutParams(-1,0,1));
+            TextView video = text("Снять видео", 12, Color.WHITE);
+            video.setBackgroundColor(0x66000000);
             video.setOnClickListener(v -> capture(true));
-            tile.addView(video,new LinearLayout.LayoutParams(-1,dp(30)));
+            actions.addView(video,new LinearLayout.LayoutParams(-1,dp(30)));
             return tile;
+        }
+
+        // Preview frames stay on the device. Never keep the camera open
+        // while the sheet is dismissed or an external capture is active.
+        void startCameraPreview() {
+            if (finished || external || liveCamera != null || cameraPreview == null
+                || !cameraPreview.isAvailable() || !granted(Manifest.permission.CAMERA)) return;
+            try {
+                int id = -1;
+                Camera.CameraInfo info = new Camera.CameraInfo();
+                for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
+                    Camera.getCameraInfo(i,info);
+                    if (info.facing == Camera.CameraInfo.CAMERA_FACING_BACK) { id = i; break; }
+                }
+                if (id < 0) return;
+                liveCamera = Camera.open(id);
+                int rotation = activity.getWindowManager().getDefaultDisplay().getRotation();
+                int degrees = rotation == Surface.ROTATION_90 ? 90 : rotation == Surface.ROTATION_180 ? 180 : rotation == Surface.ROTATION_270 ? 270 : 0;
+                liveCamera.setDisplayOrientation((info.orientation - degrees + 360) % 360);
+                liveCamera.setPreviewTexture(cameraPreview.getSurfaceTexture());
+                liveCamera.startPreview();
+            } catch (Exception ignored) { releaseCamera(); }
+        }
+        void releaseCamera() {
+            Camera camera = liveCamera;
+            liveCamera = null;
+            if (camera == null) return;
+            try { camera.stopPreview(); } catch (RuntimeException ignored) {}
+            try { camera.release(); } catch (RuntimeException ignored) {}
         }
 
         Bitmap thumbnail(Item item) {
@@ -340,13 +399,14 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         void launchExternal(FileChooserParams params) {
             if (finished || external) return;
             external = true;
+            releaseCamera();
             if (dialog != null) dialog.hide();
             try {
                 TrisMediaChromeClient.super.onShowFileChooser(web, result -> {
                     external = false;
                     if (finished) return;
                     if (result == null || result.length == 0) {
-                        if (dialog != null) dialog.show(); else finish(null);
+                        if (dialog != null) { dialog.show(); startCameraPreview(); } else finish(null);
                         return;
                     }
                     boolean truncated = false;
@@ -360,12 +420,13 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 }, params);
             } catch (RuntimeException error) {
                 external = false;
-                if (dialog != null) dialog.show(); else finish(null);
+                if (dialog != null) { dialog.show(); startCameraPreview(); } else finish(null);
             }
         }
         void finish(Uri[] result) {
             if (finished) return;
             finished = true;
+            releaseCamera();
             if (pending == this) pending = null;
             if (active == this) active = null;
             if (dialog != null) dialog.dismiss();
