@@ -241,6 +241,23 @@ const mediaTransferProgress = computed(() => {
     return Math.min(100, Math.round(pending.reduce((sum, item) =>
         sum + (item.file?.size || 0) * (item.progress || 0) / 100, 0) * 100 / totalBytes));
 });
+// Observe the existing transfer queue. No second upload pipeline or simulated progress.
+function syncDockTransfers() {
+    const indicator = document.querySelector('[data-dock-upload]');
+    if (!indicator) return;
+    const pending = currentMediaTransfers.value.length;
+    const failed = failedMediaTransfers.value.length;
+    const count = pending + failed;
+    const progress = pending ? Math.min(99, mediaTransferProgress.value) : 0;
+    indicator.hidden = count === 0;
+    indicator.toggleAttribute('data-offline', !connectionOnline.value);
+    indicator.toggleAttribute('data-failed', failed > 0);
+    indicator.querySelector('[data-dock-upload-count]').textContent = count > 9 ? '9+' : String(count);
+    indicator.querySelector('[data-dock-upload-progress]').setAttribute('stroke-dasharray', progress + ' 100');
+    indicator.setAttribute('aria-label', failed ? 'Ошибки загрузки: ' + failed :
+        !connectionOnline.value ? 'Ожидают соединения: ' + pending :
+        'Осталось файлов: ' + pending + ', передача оставшихся файлов: ' + progress + '%');
+}
 function fileCountLabel(n) {
     const rem100 = n % 100, rem10 = n % 10;
     return rem100 >= 11 && rem100 <= 14 ? 'файлов'
@@ -1778,6 +1795,7 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
+    watch([currentMediaTransfers, failedMediaTransfers, mediaTransferProgress, connectionOnline], syncDockTransfers, {immediate:true, flush:'post'});
     questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
     questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
     window.addEventListener('beforeunload', warnBeforeUnload);
