@@ -79,7 +79,7 @@ new class extends Component {
                 $query->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%'])
                     ->orWhereRaw("LOWER(COALESCE(address, '')) LIKE ?", ['%'.$search.'%']);
             }))
-            ->orderBy('name')->limit(20)->get(['id', 'name', 'address']);
+            ->orderBy('name')->get(['id', 'name', 'address']);
     }
 
     public function setDirt(string $surface, int $score): void
@@ -422,10 +422,12 @@ new class extends Component {
     }
 };
 ?>
-<div x-data="{ picker: false, openPicker() { this.picker = true; this.$nextTick(() => this.$refs.apartmentSearch?.focus()); } }"
-    x-on:antigoccia-scroll-top.window="$el.scrollTo({top: 0, behavior: 'instant'}); window.scrollTo({top: 0, behavior: 'instant'})"
-    x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.focus({preventScroll: true}); } }))" class="h-full min-h-0 w-full overflow-y-auto bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
-    <main class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pb-[calc(112px+env(safe-area-inset-bottom))] pt-[42px] sm:px-6">
+<x-slot:header><div class="hidden"></div></x-slot:header>
+
+<div x-data="{}"
+    x-on:antigoccia-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'}); window.scrollTo({top: 0, behavior: 'instant'})"
+    x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); (el.querySelector('button') || el).focus({preventScroll: true}); } }))" class="tris-request-form min-h-full w-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
+    <div class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pb-8 pt-[42px] sm:px-6">
         <header>
             <h1 class="text-[32px] font-semibold leading-tight tracking-[-0.045em]">{{ $stage === 'review' && ! $saved ? 'Сводка' : 'Антикапля' }}</h1>
             @if($stage !== 'setup' && ! $saved)<p class="mt-1 text-[14px] text-[#777]">{{ $this->apartment?->name }}</p>@endif
@@ -445,23 +447,20 @@ new class extends Component {
         @endif
 
         <section x-show="$wire.stage === 'setup' && ! $wire.saved" class="rounded-[24px] bg-white p-1" aria-label="Данные уборки">
-            <button type="button" @click="openPicker()" tabindex="0" data-antigoccia-field="apartmentId" class="flex min-h-[80px] w-full items-center gap-3 rounded-[18px] px-3 py-3 text-left @error('apartmentId') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
-                <span class="grid size-12 shrink-0 place-items-center rounded-[16px] bg-[#F5F5F5] text-[#777]"><x-heroicon-o-home class="size-6" /></span>
-                <span class="min-w-0 flex-1"><span class="block text-[12px] leading-5 text-[#777]">Квартира</span><span class="block break-words text-[15px] font-medium {{ $this->apartment ? 'text-[#2A1F1A]' : 'text-[#777]' }}">{{ $this->apartment?->name ?? 'Выбрать квартиру' }}</span>
-                    @error('apartmentId')<span role="alert" class="block text-xs text-[#C53B32]">{{ $message }}</span>@enderror
-                </span>
-                <x-heroicon-o-chevron-right class="size-[18px] text-[#999]" />
-            </button>
+            @php($apartments = $this->apartmentMatches->map(fn ($apartment) => ['id'=>$apartment->id, 'name'=>$apartment->name, 'searchText'=>$apartment->address])->values()->all())
+            <div wire:key="anti-focus-apartment" x-data="trisFocusField" data-antigoccia-field="apartmentId" data-focus-field="search" data-focus-action="selectApartment"
+                data-focus-props="{{ json_encode(['id'=>'antigoccia-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartments,'modelValue'=>$apartmentId,'error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                <div wire:ignore data-focus-field-mount></div>
+            </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             <div class="grid grid-cols-2 divide-x divide-[#EEEEEE]">
-                <div class="min-w-0 px-3 py-3">
-                    <span class="block text-[12px] leading-5 text-[#777]">Обработка</span>
-                    <span class="block text-[15px] font-medium">{{ $this->application?->applied_on?->format('d.m.Y') ?? 'Не зарегистрирована' }}</span>
+                <div class="flex min-h-[72px] min-w-0 flex-col justify-center gap-1 px-3 py-3">
+                    <span class="text-[12px] leading-5 text-[#777]">Обработка</span>
+                    <span class="break-words text-[15px] font-medium tabular-nums">{{ $this->application?->applied_on?->format('d.m.Y') ?? 'Нет данных' }}</span>
                 </div>
-                <div class="min-w-0 rounded-[18px] px-3 py-3 @error('cleaningDate') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
-                    <label for="antigoccia-date" class="block text-[12px] leading-5 text-[#777]">Уборка</label>
-                    <input id="antigoccia-date" data-antigoccia-field="cleaningDate" type="date" wire:model.live="cleaningDate" max="{{ now('Europe/Rome')->toDateString() }}" class="min-h-8 w-full min-w-0 border-0 bg-transparent p-0 text-[15px] font-medium focus:ring-0">
-                    @error('cleaningDate')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                <div wire:key="anti-focus-date" x-data="trisFocusField" data-antigoccia-field="cleaningDate" data-focus-field="date" data-focus-action="cleaningDate"
+                    data-focus-props="{{ json_encode(['id'=>'antigoccia-date','label'=>'Уборка','modelValue'=>$cleaningDate,'maxDate'=>now('Europe/Rome')->toDateString(),'error'=>$errors->first('cleaningDate')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                    <div wire:ignore data-focus-field-mount></div>
                 </div>
             </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
@@ -470,32 +469,6 @@ new class extends Component {
                 <span class="block text-[15px] font-medium">{{ $this->previousCleaningDays === null ? 'Нет данных' : $this->previousCleaningDays.' дн.' }}</span>
             </div>
         </section>
-
-        <template x-teleport="body">
-            <div x-cloak x-show="picker" @keydown.escape.window="picker = false" role="dialog" aria-modal="true" aria-label="Выбор квартиры" class="fixed inset-0 z-[1000] mx-auto flex max-w-[768px] flex-col bg-white text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
-                <div class="px-5 pb-3 pt-[max(42px,calc(env(safe-area-inset-top)+10px))]">
-                    <div class="flex min-h-12 items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
-                        <x-heroicon-o-magnifying-glass class="size-5 text-[#777]" />
-                        <input x-ref="apartmentSearch" id="antigoccia-apartment-search" type="search" wire:model.live.debounce.250ms="apartmentSearch" placeholder="Поиск" autocomplete="off" class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base focus:ring-0">
-                        <button type="button" @click="$wire.set('apartmentSearch', ''); $refs.apartmentSearch.focus()" class="grid size-8 place-items-center rounded-full bg-[#E4E4E4] text-[#777]" aria-label="Очистить"><x-heroicon-o-x-mark class="size-4" /></button>
-                    </div>
-                </div>
-                <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-24" role="listbox">
-                    @forelse($this->apartmentMatches as $option)
-                        <button type="button" role="option" aria-selected="{{ (int) $apartmentId === (int) $option->id ? 'true' : 'false' }}" wire:key="antigoccia-apartment-option-{{ $option->id }}" @click="picker = false; $wire.selectApartment({{ $option->id }})" class="flex min-h-16 w-full items-center gap-3 rounded-[18px] px-3 py-2 text-left">
-                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F5F5F5] text-[#777]"><x-heroicon-o-home class="size-5" /></span>
-                            <span class="min-w-0 flex-1 text-[15px] font-medium">{{ $option->name }}@if($option->address)<span class="block text-xs text-[#777]">{{ $option->address }}</span>@endif</span>
-                            @if((int) $apartmentId === (int) $option->id)<x-heroicon-o-check class="size-5" />@endif
-                        </button>
-                    @empty
-                        <p class="py-12 text-center text-sm text-[#777]">Ничего не найдено</p>
-                    @endforelse
-                </div>
-                <div class="absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] flex justify-center">
-                    <button type="button" @click="picker = false" class="grid h-[50px] w-[56px] place-items-center rounded-full bg-[#F5F5F5]" aria-label="Закрыть"><x-heroicon-o-x-mark class="size-6" /></button>
-                </div>
-            </div>
-        </template>
 
         @unless($saved)
             @php
@@ -526,95 +499,75 @@ new class extends Component {
                     <section wire:key="antigoccia-{{ $surface }}" x-show="$wire.stage === 'questions' && $wire.activeSurface === '{{ $surface }}'" class="space-y-3">
                         <h2 class="text-[20px] font-semibold leading-tight tracking-[-0.02em]">{{ Str::ucfirst(mb_strtolower($label)) }}</h2>
                         <span class="sr-only" role="status">{{ $state['label'] }}</span>
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.dirt" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.dirt') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Загрязнение до уборки</legend>
-                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
-                                    @foreach([
-                                        0 => ['name' => 'Не видно', 'hint' => 'Чисто', 'tone' => 'border-emerald-300 bg-emerald-50 text-emerald-900'],
-                                        1 => ['name' => 'Лёгкое', 'hint' => 'Немного', 'tone' => 'border-amber-300 bg-amber-50 text-amber-900'],
-                                        2 => ['name' => 'Сильное', 'hint' => 'Заметно', 'tone' => 'border-red-300 bg-red-50 text-red-900'],
-                                    ] as $score => $option)
+                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-3.5 py-1">
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.dirt" class="min-w-0 scroll-mt-24 py-3 focus:outline-none">
+                                <legend class="float-left w-full px-1 text-[16px] font-semibold leading-[1.4]">Загрязнение до уборки</legend>
+                                <div class="clear-both grid gap-1 pt-3">
+                                    @foreach([0 => ['Не видно', 'bg-[#DDEFE2]'], 1 => ['Лёгкое', 'bg-[#F5E7CA]'], 2 => ['Сильное', 'bg-[#F5E7CA]']] as $score => [$answerLabel, $tone])
                                         @php($chosen = (string) $dirt === (string) $score)
-                                        <button type="button" wire:click="setDirt('{{ $surface }}', {{ $score }})"
-                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[48px] min-w-[84px] flex-1 shrink-0 rounded-xl border px-2 py-3 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? $option['tone'].' ' : 'border-transparent bg-[#F5F5F5] text-[#506079] hover:border-[#BFCFDF]' }}">
-                                            <span class="block text-[12px] font-bold leading-4">{{ $option['name'] }}</span>
+                                        <button type="button" wire:click="setDirt('{{ $surface }}', {{ $score }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
+                                            class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $chosen ? $tone : 'bg-transparent' }}">
+                                            <span class="min-w-0 flex-1 break-words">{{ $answerLabel }}</span>
+                                            @if($chosen)<x-heroicon-o-check class="size-5 shrink-0" />@endif
                                         </button>
                                     @endforeach
                                 </div>
-                                @error('answers.'.$surface.'.dirt') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
+                                @error('answers.'.$surface.'.dirt')<p role="alert" class="mt-2 px-1 text-[13px] font-medium text-[#C53B32]">{{ $message }}</p>@enderror
                             </fieldset>
 
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.removal" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.removal') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Удаление загрязнений</legend>
-                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
-                                    @foreach(\App\Services\Antigoccia\AntigocciaAssessment::REMOVAL_OPTIONS as $value => $option)
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.removal" class="min-w-0 scroll-mt-24 py-3 focus:outline-none">
+                                <legend class="float-left w-full px-1 text-[16px] font-semibold leading-[1.4]">Удаление загрязнений</legend>
+                                <div class="clear-both grid gap-1 pt-3">
+                                    @foreach(AntigocciaAssessment::REMOVAL_OPTIONS as $value => $option)
                                         @php($chosen = $removal === $value)
-                                        <button type="button" wire:click="setRemoval('{{ $surface }}', '{{ $value }}')"
-                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[64px] min-w-[116px] flex-1 shrink-0 rounded-xl border p-3 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? 'border-[#3181BB] bg-[#EDF4FC] ' : 'border-transparent bg-[#F5F5F5] hover:border-[#C3D2E3]' }}">
-                                            <span class="flex items-start justify-between gap-2">
-                                                <span class="text-[14px] font-bold leading-5 text-[#273A57]">{{ $option['label'] }}</span>
-                                                @if($chosen)<x-heroicon-s-check-circle class="size-5 shrink-0 text-[#3181BB]" />@endif
-                                            </span>
-                                            <span class="mt-1 block text-[11px] leading-4 text-[#63728A]">{{ $option['description'] }}</span>
+                                        <button type="button" wire:click="setRemoval('{{ $surface }}', '{{ $value }}')" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
+                                            class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $chosen ? (in_array($value, ['medium','hard'], true) ? 'bg-[#F5E7CA]' : ($value === 'easy' ? 'bg-[#DDEFE2]' : 'bg-[#E4E4E4]')) : 'bg-transparent' }}">
+                                            <span class="min-w-0 flex-1 break-words">{{ $option['label'] }}<span class="mt-1 block text-[12px] font-normal text-[#777]">{{ $option['description'] }}</span></span>
+                                            @if($chosen)<x-heroicon-o-check class="size-5 shrink-0" />@endif
                                         </button>
                                     @endforeach
                                 </div>
-                                @error('answers.'.$surface.'.removal') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
+                                @error('answers.'.$surface.'.removal')<p role="alert" class="mt-2 px-1 text-[13px] font-medium text-[#C53B32]">{{ $message }}</p>@enderror
                             </fieldset>
 
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.remaining" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.remaining') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Остались загрязнения?</legend>
-                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
-                                    <label class="relative flex min-h-11 min-w-[110px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'no' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-transparent bg-[#F5F5F5] text-[#5D6D84]' }}">
-                                        <input type="radio" wire:model.live="answers.{{ $surface }}.remaining" name="remaining-{{ $surface }}" value="no" class="sr-only">
-                                        <x-heroicon-o-check-circle class="size-5" />
-                                        Нет, чисто
-                                    </label>
-                                    <label class="relative flex min-h-11 min-w-[110px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'yes' ? 'border-red-300 bg-red-50 text-red-900' : 'border-transparent bg-[#F5F5F5] text-[#5D6D84]' }}">
-                                        <input type="radio" wire:model.live="answers.{{ $surface }}.remaining" name="remaining-{{ $surface }}" value="yes" class="sr-only">
-                                        <x-heroicon-o-exclamation-circle class="size-5" />
-                                        Да, остались
-                                    </label>
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.remaining" class="min-w-0 scroll-mt-24 py-3 focus:outline-none">
+                                <legend class="float-left w-full px-1 text-[16px] font-semibold leading-[1.4]">Остались загрязнения?</legend>
+                                <div class="clear-both grid gap-1 pt-3">
+                                    @foreach(['no' => ['Нет, чисто','bg-[#DDEFE2]'], 'yes' => ['Да, остались','bg-[#F5E7CA]']] as $value => [$answerLabel, $tone])
+                                        <label class="relative flex min-h-12 cursor-pointer items-center gap-3 rounded-[15px] px-2.5 py-3 text-[15px] font-medium leading-[1.4] {{ $remaining === $value ? $tone : 'bg-transparent' }}">
+                                            <input type="radio" wire:model.live="answers.{{ $surface }}.remaining" name="remaining-{{ $surface }}" value="{{ $value }}" class="sr-only">
+                                            <span class="min-w-0 flex-1">{{ $answerLabel }}</span>
+                                            @if($remaining === $value)<x-heroicon-o-check class="size-5 shrink-0" />@endif
+                                        </label>
+                                    @endforeach
                                 </div>
-                                @error('answers.'.$surface.'.remaining') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
+                                @error('answers.'.$surface.'.remaining')<p role="alert" class="mt-2 px-1 text-[13px] font-medium text-[#C53B32]">{{ $message }}</p>@enderror
                             </fieldset>
 
-                            <div tabindex="-1" data-antigoccia-field="photos.{{ $surface }}" class="scroll-mt-20 rounded-[22px] border focus:outline-none {{ $state['needs_photo'] && ! $state['has_photo'] ? 'border-red-200 bg-[#FFF7F6]' : 'border-transparent bg-white' }} p-4">
-                                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                    <div class="flex items-center gap-2">
-                                        <x-heroicon-o-camera class="size-5 {{ $state['needs_photo'] ? 'text-red-600' : 'text-[#607B9C]' }}" />
-                                        <span class="text-[13px] font-bold text-[#30435E]">Фото поверхности</span>
-                                    </div>
-                                    <span class="text-[11px] font-semibold {{ $state['needs_photo'] ? 'text-red-700' : 'text-[#75869B]' }}">
-                                        {{ $state['needs_photo'] ? 'Обязательно' : 'Необязательно' }}
-                                    </span>
-                                </div>
-                                @if($state['needs_photo'] && ! $state['has_photo'])
-                                    <p class="mb-3 text-[12px] leading-5 text-red-700">Добавьте фото загрязнений.</p>
-                                @endif
-
+                            <div tabindex="-1" data-antigoccia-field="photos.{{ $surface }}" class="scroll-mt-24 py-3 focus:outline-none">
                                 @if($state['has_photo'])
-                                    <div class="mb-3 flex items-center gap-3 rounded-[15px] border border-[#DEE9F2] bg-white p-2.5">
-                                        <img src="{{ $photos[$surface]->temporaryUrl() }}" alt="Загруженное фото поверхности {{ $label }}" class="size-20 shrink-0 rounded-[11px] bg-[#EEF2F6] object-cover">
-                                        <div class="min-w-0 flex-1">
-                                            <p class="text-[13px] font-bold text-[#2B5F51]">Фото добавлено</p>
+                                    <div class="mb-2 grid grid-cols-3 gap-1.5">
+                                        <div class="relative aspect-square overflow-hidden rounded-[12px] bg-[#EAEAEA]">
+                                            <img src="{{ $photos[$surface]->temporaryUrl() }}" alt="Фото поверхности {{ $label }}" class="size-full object-cover">
+                                            <button type="button" wire:click="removePhoto('{{ $surface }}')" aria-label="Удалить фото" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white"><x-heroicon-o-x-mark class="size-4" /></button>
                                         </div>
-                                        <button type="button" wire:click="removePhoto('{{ $surface }}')" aria-label="Удалить фото {{ $label }}" class="flex size-10 shrink-0 items-center justify-center rounded-[12px] text-red-700 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600">
-                                            <x-heroicon-o-trash class="size-5" />
-                                        </button>
                                     </div>
                                 @endif
-
-                                <label for="photo-{{ $surface }}" class="relative flex min-h-[54px] cursor-pointer items-center justify-center gap-2 rounded-[15px] border border-dashed border-[#9FB7D1] bg-white px-3 text-[13px] font-bold text-[#285A91] transition-colors hover:bg-[#EDF4FB] focus-within:ring-2 focus-within:ring-[#3181BB]">
-                                    <x-heroicon-o-photo class="size-5" />
-                                    {{ $state['has_photo'] ? 'Заменить фотографию' : 'Добавить фотографию' }}
-                                    <input id="photo-{{ $surface }}" type="file" accept="image/jpeg,image/png,image/webp"
-                                        wire:key="antigoccia-photo-input-{{ $surface }}-{{ $state['has_photo'] ? 'present' : 'empty' }}"
-                                        wire:model="photos.{{ $surface }}" aria-label="Фото поверхности {{ $label }}" class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-                                </label>
-                                <p wire:loading wire:target="photos.{{ $surface }}" role="status" class="mt-2 text-[12px] font-semibold text-[#2865A3]">Загружаем фотографию…</p>
-                                @error('photos.'.$surface) <p role="alert" class="mt-2 text-[12px] font-medium text-red-700">{{ $message }}</p> @enderror
+                                <div class="flex items-center justify-between gap-2 px-1">
+                                    <div>
+                                        <p class="text-[15px] font-medium">Фото поверхности</p>
+                                        <p class="text-[12px] {{ $state['needs_photo'] && !$state['has_photo'] ? 'text-[#C53B32]' : 'text-[#777]' }}">{{ $state['needs_photo'] ? 'Обязательно' : 'Необязательно' }}</p>
+                                    </div>
+                                    <label for="photo-{{ $surface }}" class="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full" aria-label="{{ $state['has_photo'] ? 'Заменить фотографию' : 'Добавить фотографию' }}">
+                                        <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/><circle cx="15.7" cy="8.5" r="2" fill="#222"/><path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/></svg>
+                                        <input id="photo-{{ $surface }}" type="file" accept="image/jpeg,image/png,image/webp" wire:key="antigoccia-photo-input-{{ $surface }}-{{ $state['has_photo'] ? 'present' : 'empty' }}"
+                                            wire:model="photos.{{ $surface }}" aria-label="Фото поверхности {{ $label }}" class="absolute inset-0 size-full cursor-pointer opacity-0">
+                                    </label>
+                                </div>
+                                <p wire:loading wire:target="photos.{{ $surface }}" role="status" class="mt-2 px-1 text-[12px] text-[#777]">Загрузка: фото 1</p>
+                                @error('photos.'.$surface)<p role="alert" class="mt-2 px-1 text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
                             </div>
+                        </div>
                     </section>
                 @endforeach
 
@@ -635,7 +588,7 @@ new class extends Component {
                     </div>
                 </section>
             </form>
-            <div class="tris-page-actions" data-tris-page-actions>
+            <div class="tris-page-actions tris-form-actions" data-tris-page-actions>
                 <div class="tris-page-actions-inner">
                     @if($stage === 'setup')
                         <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></a>
@@ -657,60 +610,5 @@ new class extends Component {
             </div>
         @endunless
 
-        <section x-show="$wire.stage === 'setup' || $wire.saved" class="overflow-hidden rounded-[24px] bg-white">
-            <button type="button" wire:click="$toggle('showMyReports')"
-                aria-expanded="{{ $showMyReports ? 'true' : 'false' }}" class="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3181BB]">
-                <span class="flex items-center gap-3">
-                    <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#F0F4FA] text-[#315E93]">
-                        <x-heroicon-o-clock class="size-5" />
-                    </span>
-                    <span>
-                        <span class="block text-[16px] font-bold text-[#243550]">Мои ответы</span>
-                    </span>
-                </span>
-                <span class="flex items-center gap-1.5 text-[12px] font-semibold text-[#37699C]">
-                    {{ $showMyReports ? 'Скрыть' : 'Открыть' }}
-                    <x-heroicon-o-chevron-down class="size-4 transition-transform {{ $showMyReports ? 'rotate-180' : '' }}" />
-                </span>
-            </button>
-            @if($showMyReports)
-                <div class="space-y-2 border-t border-[#EEF1F5] px-4 py-4">
-                    @forelse($this->myReports as $report)
-                        <article wire:key="antigoccia-own-report-{{ $report->id }}" class="rounded-xl border border-[#E8EDF2] bg-[#F8FAFC] p-3.5">
-                            <div class="flex flex-wrap items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="truncate text-[13px] font-bold text-[#283B56]">{{ $report->apartment?->name ?? 'Квартира' }}</p>
-                                    <p class="mt-1 text-[11px] text-[#8795A8]">{{ $report->cleaning_date->format('d.m.Y') }}</p>
-                                    <span class="mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold {{ $report->remaining ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800' }}">
-                                        {{ $report->remaining ? 'Есть остатки' : 'Без остатков' }}
-                                    </span>
-                                </div>
-                                <button type="button" wire:click="requestDelete({{ $report->id }})" class="min-h-10 shrink-0 rounded-full border border-[#E6EAF0] bg-white px-3.5 text-[12px] font-bold text-[#B44747] hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600">
-                                    Удалить
-                                </button>
-                            </div>
-                            @if($deleteCandidateId === $report->id)
-                                <div class="mt-3 rounded-[15px] border border-red-200 bg-red-50 p-3.5">
-                                    <p class="text-[13px] font-bold text-red-900">Удалить эту анкету?</p>
-                                    <p class="mt-1 text-[12px] leading-5 text-red-800">Ответ и прикреплённые фотографии будут удалены.</p>
-                                    <div class="mt-3 flex flex-wrap gap-2">
-                                        <button type="button" wire:click="deleteMyReport" wire:loading.attr="disabled" wire:target="deleteMyReport" class="min-h-11 rounded-[13px] bg-red-700 px-4 text-[13px] font-bold text-white disabled:opacity-50">Да, удалить</button>
-                                        <button type="button" wire:click="cancelDelete" class="min-h-11 rounded-[13px] bg-white px-4 text-[13px] font-semibold text-[#344460]">Отмена</button>
-                                    </div>
-                                </div>
-                            @endif
-                        </article>
-                    @empty
-                        <div class="py-8 text-center">
-                            <x-heroicon-o-clipboard-document-check class="mx-auto size-9 text-[#A8B5C5]" />
-                            <p class="mt-3 text-[13px] font-semibold text-[#677790]">Анкет пока нет</p>
-                        </div>
-                    @endforelse
-                    @if($this->myReports->hasPages())
-                        <div class="pt-3">{{ $this->myReports->links() }}</div>
-                    @endif
-                </div>
-            @endif
-        </section>
-    </main>
+    </div>
 </div>
