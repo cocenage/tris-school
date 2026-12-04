@@ -66,7 +66,7 @@ public function getFormProgressProperty(): int
         $done++;
     }
 
-    if (mb_strlen(trim($this->comment)) >= 5) {
+    if (mb_strlen(trim($this->comment)) >= 5 && mb_strlen(trim($this->comment)) <= 500) {
         $done++;
     }
 
@@ -114,7 +114,7 @@ public function getFormButtonTextProperty(): string
         $this->comment = (string) ($draft['comment'] ?? '');
         if (! empty($draft['month'])) {
             try {
-                $this->month = Carbon::parse($draft['month'])->startOfMonth();
+                $this->month = Carbon::parse($draft['month'])->startOfMonth()->max(now()->startOfMonth());
             } catch (\Throwable $e) {
                 $this->month = now()->startOfMonth();
             }
@@ -133,6 +133,9 @@ public function getFormButtonTextProperty(): string
 
     public function prevMonth(): void
     {
+        if ($this->month->lte(now()->startOfMonth())) {
+            return;
+        }
         $this->month = $this->month->copy()->subMonth()->startOfMonth();
         $this->persistDraft();
     }
@@ -365,6 +368,24 @@ public function getFormButtonTextProperty(): string
         return 'Ответ ожидайте сегодня с 10:00 до 18:00';
     }
 
+    public function clearSelectedDates(): void
+    {
+        $this->draftStartDate = null;
+        $this->draftEndDate = null;
+        $this->resetErrorBag(['draftStartDate', 'draftEndDate', 'dates']);
+        $this->persistDraft();
+    }
+
+    protected function selectedDaysLabel(): string
+    {
+        $count = $this->selectedDaysCount();
+        return $count.' '.match (true) {
+            $count % 10 === 1 && $count % 100 !== 11 => 'день',
+            in_array($count % 10, [2, 3, 4], true) && ! in_array($count % 100, [12, 13, 14], true) => 'дня',
+            default => 'дней',
+        };
+    }
+
     protected function selectedDaysCount(): int
     {
         if (! $this->draftStartDate) {
@@ -589,12 +610,20 @@ public function getFormButtonTextProperty(): string
 <div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]" x-data="{}">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
         <x-mobile.request-composer title="Заявка на отпуск">
-            <x-mobile.request-composer-field label="Начало" :value="$draftStartDate ? \Carbon\Carbon::parse($draftStartDate)->format('d.m.Y') : ''" placeholder="Выберите дату" sheet="vacationDates" data-guide-target="vacation-period" />
-            <x-mobile.request-composer-field label="Окончание" :value="$draftEndDate ? \Carbon\Carbon::parse($draftEndDate)->format('d.m.Y') : ''" placeholder="Выберите дату" sheet="vacationDates" />
+            <x-mobile.request-calendar :month="$month" :days="$this->calendarDays()" mode="vacation" data-guide-target="vacation-period" />
+            @if($draftStartDate)
+                <div class="flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-3">
+                    <div class="min-w-0">
+                        <p class="text-[14px] font-semibold">{{ \Carbon\Carbon::parse($draftStartDate)->format('d.m') }} — {{ $draftEndDate ? \Carbon\Carbon::parse($draftEndDate)->format('d.m') : '…' }}</p>
+                        <p class="text-[12px] text-[#777777]">{{ $draftEndDate ? $this->selectedDaysLabel() : 'Выберите окончание' }}</p>
+                    </div>
+                    <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press shrink-0 text-[13px] text-[#777777]">Сбросить</button>
+                </div>
+            @endif
             @error('draftStartDate')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             @error('draftEndDate')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             @error('dates')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            <div class="pt-4" data-guide-target="vacation-reason">
+            <div class="mt-3 border-t border-[#EEEEEE] pt-4" data-guide-target="vacation-reason">
                 <x-mobile.request-editor :comment="$comment" :limit="500" :rows="7" :debounce="300" label="Причина" placeholder="Укажите причину отпуска…" embedded />
             </div>
         </x-mobile.request-composer>
@@ -613,101 +642,7 @@ public function getFormButtonTextProperty(): string
 
     </form>
 
-    <x-mobile.bottom-sheet title="Период отпуска" ref="vacationDates" compact-typography wire:ignore.self data-sheet-native-scroll
-        x-data="{ calendarNotice: '' }" x-on:toast.window="if ($el.open && $event.detail?.type === 'warning') calendarNotice = $event.detail.message || $event.detail.title || ''" x-on:click="if ($event.target.closest('button')) calendarNotice = ''" >
-        <p x-cloak x-show="calendarNotice" x-text="calendarNotice" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-[13px] text-[#2A1F1A]"></p>
-                        <div class="rounded-[24px] bg-white">
-                            <div class="mb-4 flex items-center justify-between">
-                                <button
-                                    type="button"
-                                    wire:click="prevMonth" aria-label="Предыдущий месяц"
-                                    class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
-                                >
-                                    <x-heroicon-o-chevron-left class="size-[18px]" />
-                                </button>
 
-                                <div class="text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A] capitalize">
-                                    {{ $month->translatedFormat('F Y') }}
-                                </div>
-
-                                <button
-                                    type="button"
-                                    wire:click="nextMonth" aria-label="Следующий месяц"
-                                    class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
-                                >
-                                    <x-heroicon-o-chevron-right class="size-[18px]" />
-                                </button>
-                            </div>
-
-                            <div class="mb-[12px] grid grid-cols-7">
-                                @foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $weekday)
-                                    <div class="text-center text-[12px] font-medium text-[#777777]">
-                                        {{ $weekday }}
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            <div class="grid grid-cols-7 gap-y-1">
-                                @foreach ($this->calendarDays() as $day)
-                                    @php
-                                        $style = 'opacity:' . ($day['current'] ? '1' : '.28') . ';';
-                                        $class = 'relative mx-auto flex aspect-square w-full max-w-[42px] items-center justify-center rounded-full text-[15px] transition duration-150';
-
-                                        if ($day['past']) {
-                                            $style .= 'color:#B7B7B7;';
-                                            $class .= ' cursor-not-allowed';
-                                        } elseif (!empty($day['start']) && !empty($day['end'])) {
-                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
-                                            $class .= ' font-semibold';
-                                        } elseif (!empty($day['start']) || !empty($day['end'])) {
-                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
-                                            $class .= ' font-semibold';
-                                        } elseif (!empty($day['inside'])) {
-                                            $style .= 'background:#EAEAEA;color:#2A1F1A;';
-                                        } elseif (!empty($day['approved'])) {
-                                            $style .= 'background:#ECFDF3;color:#027A48;';
-                                        } elseif (!empty($day['requested'])) {
-                                            $style .= 'background:#F6EFE4;color:#8A5A2B;';
-                                        } elseif (!empty($day['rejected'])) {
-                                            $style .= 'background:#FDECEC;color:#C74A4A;';
-                                        } else {
-                                            $style .= 'color:#2A1F1A;';
-                                            $class .= ' hover:bg-[#F5F5F5] active:scale-[0.96]';
-                                        }
-                                    @endphp
-
-                                    <button
-                                        type="button"
-                                        wire:click="selectDate('{{ $day['date'] }}')"
-                                        class="{{ $class }}"
-                                        style="{{ $style }}"
-                                        @disabled(!$day['current'] || $day['past'])
-                                    >
-                                        {{ $day['day'] }}
-                                    </button>
-                                @endforeach
-                            </div>
-                        </div>
-                @error('draftStartDate')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        @error('draftEndDate')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        @error('dates')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        <div class="mt-5 mb-4 flex flex-wrap gap-x-3 gap-y-2 text-[12px] text-[#777777]">
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#2A1F1A]"></span>Выбрано</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#EAF7EF] border border-[#1F7A45]"></span>Одобрено</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FFF4E5] border border-[#B76A16]"></span>На рассмотрении</span>
-            
-        </div>
-        @if($draftStartDate)
-            <div class="mt-4 grid grid-cols-2 gap-2 border-t border-[#EEEEEE] pt-3">
-                <div><p class="text-[12px] text-[#777777]">Начало</p><p class="mt-1 text-[15px] font-semibold">{{ \Carbon\Carbon::parse($draftStartDate)->format('d.m.Y') }}</p></div>
-                <div><p class="text-[12px] text-[#777777]">Окончание</p><p class="mt-1 text-[15px] font-semibold">{{ $draftEndDate ? \Carbon\Carbon::parse($draftEndDate)->format('d.m.Y') : 'Выберите дату' }}</p></div>
-            </div>
-        @endif
-
-        <x-slot:footer>
-            <button type="button" data-sheet-close class="tris-mobile-press min-h-12 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
-        </x-slot:footer>
-    </x-mobile.bottom-sheet>
 
 
 
