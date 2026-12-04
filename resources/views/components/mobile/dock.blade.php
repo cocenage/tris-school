@@ -4,7 +4,7 @@
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
     $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');
-    $home = request()->routeIs('page-home');
+    $home = request()->routeIs('page-home') || (request()->routeIs('page-tasks') && request()->boolean('create'));
     $menu = ! ($base || $checks || $requests || $home);
     $quickUser = auth()->user();
     $quickEnabled = $quickUser?->isApproved() && $quickUser->is_active && !app(\App\Services\RolePreviewContext::class)->isActive();
