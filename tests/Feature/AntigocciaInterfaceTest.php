@@ -8,11 +8,9 @@ it('links the Antigoccia form from the Controls page without replacing other con
     expect($checks)
         ->toContain("route('antigoccia.index')")
         ->toContain('Антикапля')
-        ->toContain('Контроль покрытия')
-        ->toContain('focus-visible:outline')
         ->not->toContain('wire:click="submitAntigoccia"')
-        ->toContain("route('page-checks.control')")
-        ->toContain("route('page-coachings')");
+        ->toContain('page-checks.control.focus-v2')
+        ->toContain('page-coachings.create');
 });
 
 it('provides progress, severity, photo and saved states without changing independent answers', function (): void {
@@ -41,10 +39,11 @@ it('provides progress, severity, photo and saved states without changing indepen
         ->toContain('wire:loading.attr="disabled" wire:target="submit,photos.*"')
         ->toContain('Анкета сохранена')
         ->toContain('wire:click="newForm"')
-        ->toContain('wire:click="requestDelete(')
-        ->toContain('wire:click="deleteMyReport"')
-        ->toContain('wire:click="cancelDelete"')
-        ->toContain('Ничего не найдено')
+        ->toContain('data-focus-field="date"')
+        ->toContain('data-focus-field="search"')
+        ->toContain('divide-y divide-[#EEEEEE] rounded-[24px] bg-white')
+        ->not->toContain('Мои ответы')
+        ->not->toContain('wire:click="requestDelete(')
         ->not->toContain('wire:click="setRemaining(');
 });
 
