@@ -305,16 +305,26 @@ body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-b
     background-color: #2A1F1A;
     color: #FFFFFF;
 }
-.tris-media-viewer[open] { animation: tris-media-in 180ms ease both; }
-@keyframes tris-media-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
+.tris-media-viewer[open] { animation: tris-media-in 220ms ease both; }
+.tris-media-viewer[open]::backdrop { animation: tris-media-in 220ms ease both; }
+.tris-media-viewer[open] .tris-media-viewer-asset { animation: tris-media-asset-in 260ms cubic-bezier(.22,.61,.36,1) both; }
+.tris-media-viewer[open][data-state="closing"] { animation: tris-media-out 180ms ease both; }
+.tris-media-viewer[open][data-state="closing"]::backdrop { animation: tris-media-out 180ms ease both; }
+.tris-media-viewer[open][data-state="closing"] .tris-media-viewer-asset { animation: tris-media-asset-out 180ms ease both; }
+@keyframes tris-media-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tris-media-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tris-media-asset-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes tris-media-asset-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.96); } }
 @media (prefers-reduced-motion: reduce) {
     .tris-mobile-bottom-sheet,
     .tris-mobile-bottom-sheet::backdrop { transition: none; animation: none; }
     .tris-mobile-bottom-sheet[open]:not([data-state]), .tris-mobile-bottom-sheet[open]::backdrop { animation: none; }
-    .tris-media-viewer[open] { animation: none; }
+    .tris-media-viewer[open],
+    .tris-media-viewer[open]::backdrop,
+    .tris-media-viewer[open] .tris-media-viewer-asset,
+    .tris-media-viewer[open][data-state="closing"],
+    .tris-media-viewer[open][data-state="closing"]::backdrop,
+    .tris-media-viewer[open][data-state="closing"] .tris-media-viewer-asset { animation: none; }
 }
 
 
