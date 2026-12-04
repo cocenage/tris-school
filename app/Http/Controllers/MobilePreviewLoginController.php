@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\MobilePreview;
+use App\Services\PageLinkDestination;
 use Illuminate\Http\Request;
 
 final class MobilePreviewLoginController extends Controller
@@ -14,8 +15,11 @@ final class MobilePreviewLoginController extends Controller
         if ($user = $request->user()) {
             abort_unless(MobilePreview::allowed($user), 403);
             $request->session()->put(MobilePreview::SESSION_KEY, $user->getKey());
-            return redirect()->route('page-home');
+            PageLinkDestination::remember($request->query('next'));
+
+            return redirect()->to(PageLinkDestination::afterLogin($user));
         }
+        PageLinkDestination::remember($request->query('next'));
         $request->session()->put('tris_mobile_preview_pending', true);
         return response()->view('auth.preview-login')
             ->header('Cache-Control', 'private, no-store');

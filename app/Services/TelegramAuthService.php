@@ -58,6 +58,6 @@ class TelegramAuthService
 
     public function redirectRouteFor(User $user): string
     {
-        return route($user->accessRouteName());
+        return PageLinkDestination::afterLogin($user);
     }
 }

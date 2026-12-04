@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\MobilePreview;
 use App\Services\NativeTelegramTokenVerifier;
+use App\Services\PageLinkDestination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -95,7 +96,7 @@ final class PreviewTelegramLoginController extends Controller
         $request->session()->forget('tris_mobile_preview_pending');
         $request->session()->put(MobilePreview::SESSION_KEY, $user->getKey());
 
-        return response()->json(['ok' => true, 'redirect' => route('page-home', [], false)])
+        return response()->json(['ok' => true, 'redirect' => PageLinkDestination::afterLogin($user, false)])
             ->header('Cache-Control', 'private, no-store');
     }
 }

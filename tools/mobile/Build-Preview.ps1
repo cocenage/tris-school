@@ -40,6 +40,12 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $build 'capacitor.config.json'), ($config | ConvertTo-Json -Depth 10), $utf8)
     [IO.File]::WriteAllText((Join-Path $build 'www\index.html'), '<!doctype html><meta charset="utf-8"><title>TRIS Academy</title><p>Connection required.</p>', $utf8)
+    # App Links use the Capacitor App plugin matching the installed major.
+    $appPackage = Join-Path $root 'mobile\node_modules\@capacitor\app\package.json'
+    $appMajor = ($version.core -split '\.')[0]
+    $appVersion = if (Test-Path $appPackage) { (Get-Content $appPackage -Raw | ConvertFrom-Json).version } else { $appMajor }
+    if (($appVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor App major must match Core.' }
+    Run { npm.cmd install --save-exact "@capacitor/app@$appVersion" }
     Run { npx.cmd cap add android }
     $android = Join-Path $build 'android'
     $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
@@ -64,6 +70,45 @@ try {
 </intent-filter>
 '@
     [void]$activity.AppendChild($fragment)
+    # Keep the Telegram OAuth callback separate from ordinary Academy links.
+    $academyLinks = $xml.CreateDocumentFragment()
+    $academyLinks.InnerXml = @'
+<intent-filter xmlns:android="http://schemas.android.com/apk/res/android" android:autoVerify="true">
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="https" android:host="academy.trisservice.eu" />
+    <data android:path="/home" />
+    <data android:pathPrefix="/home/" />
+    <data android:path="/menu" />
+    <data android:pathPrefix="/menu/" />
+    <data android:path="/shift-plan" />
+    <data android:pathPrefix="/shift-plan/" />
+    <data android:path="/analytics" />
+    <data android:pathPrefix="/analytics/" />
+    <data android:path="/knowledge" />
+    <data android:pathPrefix="/knowledge/" />
+    <data android:path="/checks" />
+    <data android:pathPrefix="/checks/" />
+    <data android:path="/coachings" />
+    <data android:pathPrefix="/coachings/" />
+    <data android:path="/applications" />
+    <data android:pathPrefix="/applications/" />
+    <data android:path="/profile" />
+    <data android:pathPrefix="/profile/" />
+    <data android:path="/quality-department" />
+    <data android:pathPrefix="/quality-department/" />
+    <data android:path="/users" />
+    <data android:pathPrefix="/users/" />
+    <data android:path="/apartments" />
+    <data android:pathPrefix="/apartments/" />
+    <data android:path="/antigoccia" />
+    <data android:pathPrefix="/antigoccia/" />
+    <data android:path="/tasks" />
+    <data android:pathPrefix="/tasks/" />
+</intent-filter>
+'@
+    [void]$activity.AppendChild($academyLinks)
     $xml.Save($manifest)
     $devRes = Join-Path $root 'mobile\android\app\src\main\res'
     $releaseRes = Join-Path $android 'app\src\main\res'

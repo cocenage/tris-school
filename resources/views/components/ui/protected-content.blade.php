@@ -1,5 +1,16 @@
 @props(['message' => 'Контент скрыт', 'description' => ''])
 
+@php
+    $trisCaptureUser = auth()->user();
+    $trisAdminContent = ($trisCaptureUser?->isAdmin() && $trisCaptureUser->isApproved())
+        || app(\App\Services\RolePreviewContext::class)->interactiveRole() !== null;
+@endphp
+
+@if($trisAdminContent)
+    <div class="relative">
+        <div class="protected-content-area">{{ $slot }}</div>
+    </div>
+@else
 {{-- Native Android capture protection is applied by the activity. Browser
      selection/copy restrictions are scoped to this content and never obscure it. --}}
 <div class="relative" data-tris-protected-content
@@ -14,16 +25,16 @@
     @copy="block($event)" @cut="block($event)" @contextmenu="block($event)"
     @selectstart="block($event)" @dragstart="block($event)" @keydown="keys($event)">
     <style>
-        .protected-content-area, .protected-content-area * {
+        [data-tris-protected-content] .protected-content-area, [data-tris-protected-content] .protected-content-area * {
             user-select: none !important;
             -webkit-user-select: none !important;
             -webkit-touch-callout: none !important;
         }
-        .protected-content-area :is(input,textarea,[contenteditable=true]) {
+        [data-tris-protected-content] .protected-content-area :is(input,textarea,[contenteditable=true]) {
             user-select: text !important;
             -webkit-user-select: text !important;
         }
-        .protected-content-area img, .protected-content-area video {
+        [data-tris-protected-content] .protected-content-area img, [data-tris-protected-content] .protected-content-area video {
             pointer-events: none !important;
             -webkit-user-drag: none !important;
         }
@@ -40,3 +51,5 @@
     </style>
     <div class="protected-content-area">{{ $slot }}</div>
 </div>
+
+@endif

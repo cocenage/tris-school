@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}"><title>TRIS Academy</title>
+<x-ui.page-link-runtime />
 @vite(['resources/css/app.css'])
 <link rel="stylesheet" href="{{ asset('css/tris-auth-scene.css').'?v='.filemtime(public_path('css/tris-auth-scene.css')) }}">
 </head>

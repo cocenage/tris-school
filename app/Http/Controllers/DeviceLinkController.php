@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DeviceLinkRequest;
 use App\Models\User;
+use App\Services\PageLinkDestination;
 use App\Services\RolePreviewContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -119,7 +120,7 @@ class DeviceLinkController extends Controller
             $request->session()->put(\App\Services\MobilePreview::SESSION_KEY, $user->getKey());
         }
 
-        return redirect()->route('page-home');
+        return redirect()->to(PageLinkDestination::afterLogin($user));
     }
 
     private function sessionLink(Request $request, bool $lock = false): ?DeviceLinkRequest

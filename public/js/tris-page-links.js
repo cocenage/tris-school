@@ -165,6 +165,52 @@
     window.addEventListener('blur', cancelHold);
     window.addEventListener('resize', cancelHold, {passive:true});
 
+    // Ordinary shared screens, not OAuth callbacks, media, signed URLs or APIs.
+    function pageTarget(raw) {
+        try {
+            const url = new URL(raw, location.origin);
+            if (url.origin !== location.origin || url.protocol !== 'https:' || url.username || url.password) return null;
+            const path = url.pathname;
+            const pages = [
+                /^\/(?:home|menu|shift-plan|analytics|quality-department)\/?$/,
+                /^\/home\/instructions(?:\/(?:[^/]+|category\/[^/]+|collections\/favorites))?\/?$/,
+                /^\/home\/learning(?:\/[^/]+(?:\/lessons\/[^/]+)?)?\/?$/,
+                /^\/knowledge(?:\/entities(?:\/[^/]+)?)?\/?$/,
+                /^\/checks(?:\/control(?:\/(?:focus|focus-v2(?:\/review\/\d+)?))?)?\/?$/,
+                /^\/coachings(?:\/(?:history|create|\d+))?\/?$/,
+                /^\/applications(?:\/(?:weekend|vacation|inventory|salary|schedule|feedback))?\/?$/,
+                /^\/profile(?:\/(?:checks(?:\/\d+)?|all-checks|applications|calendar|employee-calendars|employees\/(?:history|\d+\/(?:history|calendar))))?\/?$/,
+                /^\/users(?:\/\d+)?\/?$/,
+                /^\/apartments(?:\/[^/]+)?\/?$/,
+                /^\/antigoccia(?:\/result\/\d+)?\/?$/,
+                /^\/tasks(?:\/(?:calendar|\d+|rooms(?:\/[^/]+)?|boards\/[^/]+))?\/?$/,
+            ];
+            if (!pages.some(pattern => pattern.test(path)) || /%(?:2f|5c)/i.test(path)) return null;
+            return url.origin + path;
+        } catch { return null; }
+    }
+
+    // Some Telegram/in-app browsers do not hand verified links to Android.
+    // Offer a user-initiated retry; never force a redirect away from the website.
+    function syncOpenInAcademy() {
+        document.getElementById('tris-open-in-academy')?.remove();
+        if (window.Capacitor?.isNativePlatform?.() || !/Android/i.test(navigator.userAgent)) return;
+        if (!/Telegram|; wv\)/i.test(navigator.userAgent) && !window.Telegram?.WebApp?.initData) return;
+        const packageName = document.querySelector('meta[name="tris-app-link-package"]')?.content;
+        if (!packageName || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) return;
+        const target = pageTarget(location.href) ?? (location.pathname === '/login' || location.pathname === '/' ? pageTarget(document.querySelector('meta[name="tris-app-link-target"]')?.content) : null);
+        if (!target || !document.body) return;
+        const url = new URL(target);
+        const link = document.createElement('a');
+        link.id = 'tris-open-in-academy';
+        link.href = 'intent://' + url.host + url.pathname + '#Intent;scheme=https;package=' + packageName + ';S.browser_fallback_url=' + encodeURIComponent(target) + ';end';
+        link.textContent = 'Открыть в Академии';
+        link.style.cssText = 'display:block;width:max-content;max-width:calc(100% - 24px);margin:8px auto;padding:8px 14px;border-radius:20px;background:#213259;color:white;font:inherit;font-size:13px;text-decoration:none;text-align:center';
+        document.body.prepend(link);
+    }
+    syncOpenInAcademy();
+    document.addEventListener('livewire:navigated', syncOpenInAcademy);
+
     // Capacitor App handles verified HTTPS links delivered by Android.
     const cap = window.Capacitor;
     if (!cap?.isNativePlatform?.()) return;
@@ -175,10 +221,8 @@
 
     function targetOf(raw) {
         try {
-            const url = new URL(raw);
-            if (url.origin !== location.origin || url.protocol !== 'https:' || url.username || url.password) return null;
-            // Only accept same-origin HTTPS links; Telegram login callback is a separate host.
-            return url.href;
+            if (typeof raw !== 'string' || !raw.startsWith('https://')) return null;
+            return pageTarget(raw);
         } catch { return null; }
     }
 
@@ -191,6 +235,14 @@
                 if (sessionStorage.getItem(key) === target) return;
                 sessionStorage.setItem(key, target);
             } catch { /* storage unavailable */ }
+        }
+        // The signed pilot starts on its own login screen. Keep that screen
+        // (and its OAuth/PKCE flow) until the server admits the account.
+        if (location.pathname === '/mobile-preview/login') {
+            const login = new URL(location.href);
+            login.searchParams.set('next', new URL(target).pathname);
+            if (login.href !== location.href) location.replace(login.href);
+            return;
         }
         if (target === location.href) return;
         if (cold) location.replace(target);

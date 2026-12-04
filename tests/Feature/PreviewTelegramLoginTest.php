@@ -42,8 +42,11 @@ it('exchanges the code using the original server PKCE verifier and admits only t
     $start = $this->postJson(route('telegram.preview.start'))->assertOk()->json();
     parse_str(parse_url($start['authorization_url'], PHP_URL_QUERY), $params);
     expect($params['state'])->toBe($start['state'])->and($params['code_challenge_method'])->toBe('S256');
-    $this->postJson(route('telegram.preview.complete'), ['state' => $start['state'], 'code' => 'provider-code'])
-        ->assertOk()->assertSessionHas(MobilePreview::SESSION_KEY, $user->id);
+    $this->withSession(['tris_page_link_destination' => '/apartments/42'])
+        ->postJson(route('telegram.preview.complete'), ['state' => $start['state'], 'code' => 'provider-code'])
+        ->assertOk()->assertJsonPath('redirect', '/apartments/42')
+        ->assertSessionHas(MobilePreview::SESSION_KEY, $user->id)
+        ->assertSessionMissing('tris_page_link_destination');
     Http::assertSent(fn ($request) => $request->url() === 'https://oauth.telegram.org/token'
         && $request['code'] === 'provider-code'
         && rtrim(strtr(base64_encode(hash('sha256', $request['code_verifier'], true)), '+/', '-_'), '=') === $params['code_challenge']);

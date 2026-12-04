@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\NativeTelegramTokenVerifier;
+use App\Services\PageLinkDestination;
 use App\Services\TelegramAuthService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +74,7 @@ class NativeTelegramLoginController extends Controller
 
         return response()->json([
             'ok' => true,
-            'redirect' => route($user->accessRouteName(), [], false),
+            'redirect' => PageLinkDestination::afterLogin($user, false),
         ])->header('Cache-Control', 'no-store');
     }
 }
