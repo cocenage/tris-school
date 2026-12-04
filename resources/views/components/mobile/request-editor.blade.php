@@ -3,7 +3,7 @@
     <label for="tris-request-comment" @class(['sr-only' => $embedded, 'mb-3 block text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A]' => !$embedded])>{{ $label }}</label>
     <div @class(['min-w-0' => $embedded, 'rounded-[24px] bg-white px-4 pb-3 pt-4 focus-within:ring-1 focus-within:ring-[#D0CBC8]' => !$embedded])>
         @if($embedded)
-            <textarea id="tris-request-comment" x-ref="reasonInput" wire:model.live.debounce.300ms="comment"
+            <textarea id="tris-request-comment" data-tris-request-editor x-ref="reasonInput" wire:model.live.debounce.300ms="comment"
                 rows="{{ $rows }}" maxlength="{{ $limit }}" placeholder="{{ $placeholder }}"
                 class="block min-h-[180px] w-full resize-none rounded-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0"
                 style="font-family:inherit;box-shadow:none"></textarea>
