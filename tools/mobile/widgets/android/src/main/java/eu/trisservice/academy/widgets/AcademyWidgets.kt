@@ -23,6 +23,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -65,11 +66,9 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                     .padding(14.dp)) {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
-                            Label(when (kind) {
-                                WidgetKind.FOCUS -> "Фокус"
-                                WidgetKind.PLANNER -> "Планер"
-                                WidgetKind.COMBINED -> "Фокус + Планер"
-                            })
+                            if (kind != WidgetKind.PLANNER) {
+                                Label(if (kind == WidgetKind.FOCUS) "Фокус" else "Фокус + Планер")
+                            }
                             Text("Откройте Academy для обновления", style = muted(14), maxLines = 2)
                         }
                     } else {
@@ -85,7 +84,11 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                                 contentScale = ContentScale.Fit)
                         }
                         if (layout.focus && layout.planner) Spacer(GlanceModifier.height(6.dp))
-                        if (layout.planner) Planner(context, snapshot, layout.plannerRows, width, design)
+                        if (kind == WidgetKind.PLANNER) {
+                            StandalonePlanner(context, snapshot, width, design)
+                        } else if (layout.planner) {
+                            Planner(context, snapshot, layout.plannerRows, width, design)
+                        }
                     }
                 }
             }
@@ -123,9 +126,29 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
         return
     }
     for (item in items.take(capacity)) {
-        Image(ImageProvider(design.row(item,width,50)),
-            listOfNotNull(item.typeLabel,item.title,item.time,if(item.done==true) "Выполнено" else null).joinToString(", "),
-            modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, item.url ?: WidgetDestination.PLANNER),
-            contentScale = ContentScale.Fit)
+        PlannerItem(context, item, width, design)
     }
+}
+
+/** Standalone Planner: no Focus header, no duplicated title, no height-based truncation. */
+@Composable private fun StandalonePlanner(context: Context, snapshot: WidgetSnapshot, width: Int, design: SiteDesign) {
+    val entries = snapshot.tasks + snapshot.events
+    if (entries.isEmpty()) {
+        Text("Нет запланированных событий",
+            modifier = GlanceModifier.fillMaxWidth().open(context, WidgetDestination.PLANNER),
+            style = muted(13), maxLines = 2)
+        return
+    }
+    LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+        items(entries.size) { index ->
+            PlannerItem(context, entries[index], width, design)
+        }
+    }
+}
+
+@Composable private fun PlannerItem(context: Context, item: WidgetItem, width: Int, design: SiteDesign) {
+    Image(ImageProvider(design.row(item,width,50)),
+        listOfNotNull(item.typeLabel,item.title,item.time,if(item.done==true) "Выполнено" else null).joinToString(", "),
+        modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, item.url ?: WidgetDestination.PLANNER),
+        contentScale = ContentScale.Fit)
 }

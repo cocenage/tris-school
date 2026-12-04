@@ -9,7 +9,7 @@ internal fun layoutFor(kind: WidgetKind, heightDp: Float, width: Int = 320): Wid
     val planner = kind != WidgetKind.FOCUS
     val dateHeight = if (focus) 82 else 0
     val lineHeight = ((width * .072f).coerceIn(26f,36f) * 1.25f).toInt() + 2
-    val remaining = (heightDp.toInt() - 28 - dateHeight - if (planner) 28 else 0).coerceAtLeast(0)
+    val remaining = (heightDp.toInt() - 28 - dateHeight - if (kind == WidgetKind.COMBINED) 28 else 0).coerceAtLeast(0)
     val pulseLines = when (kind) {
         WidgetKind.PLANNER -> 0
         WidgetKind.FOCUS -> (remaining / lineHeight).coerceIn(0, 10)
