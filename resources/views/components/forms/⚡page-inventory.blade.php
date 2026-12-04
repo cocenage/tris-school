@@ -604,7 +604,10 @@ new class extends Component
                 default => 'единиц',
             };
         @endphp
-        <x-mobile.page-header title="Корзина" :subtitle="$cartSubtitle" class="mb-5"/>
+        <div class="mb-5 flex flex-nowrap items-baseline justify-between gap-2">
+            <h1 class="shrink-0 text-[32px] max-[360px]:text-[28px] font-semibold leading-[1.2] tracking-[-0.045em] text-[#2A1F1A]">Корзина</h1>
+            <span class="whitespace-nowrap text-[14px] max-[360px]:text-[12px] font-medium text-[#777777]">{{ $cartSubtitle }}</span>
+        </div>
         <div class="space-y-3">
             @forelse($this->selectedSummary as $line)
                 @php($item = collect($catalog)->firstWhere('id', $line['inventory_item_id']))
