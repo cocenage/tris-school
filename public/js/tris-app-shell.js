@@ -439,7 +439,7 @@
             if (!frame) frame = requestAnimationFrame(tick);
         }, {...opts,capture:true});
         const viewport = window.visualViewport;
-        let keyboardFrame = 0;
+        let keyboardFrame = 0, requestEditorFrame = 0;
         function keyboard() {
             if (controller.signal.aborted) return;
             const input = document.activeElement;
@@ -459,15 +459,39 @@
             if (!open && !typing && unzoomed) keyboardState.height = Math.max(keyboardState.height, height);
             keyboardState.open = open;
             shell.dataset.keyboardOpen = String(open);
-            // The search capsule is the only secondary control retained above IME.
-            // Avoid adding the keyboard height when Android has already resized.
+            // Compensate only for an overlay IME. adjustResize already shrinks innerHeight.
+            const gap = open && unzoomed && viewport
+                ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
+                : 0;
             if (main.querySelector('[data-tris-global-search]')) {
-                const gap = open && unzoomed && viewport
-                    ? Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
-                    : 0;
                 shell.style.setProperty('--tris-search-ime-gap', Math.round(gap) + 'px');
             } else {
                 shell.style.removeProperty('--tris-search-ime-gap');
+            }
+            const requestForm = main.querySelector('.tris-request-form:has(.tris-composer-actions)');
+            if (requestForm) {
+                shell.style.setProperty('--tris-request-ime-gap', Math.round(gap) + 'px');
+                if (requestEditorFrame) cancelAnimationFrame(requestEditorFrame);
+                if (open && input?.matches?.('[data-tris-request-editor]') && requestForm.contains(input)) {
+                    requestEditorFrame = requestAnimationFrame(() => {
+                        requestEditorFrame = 0;
+                        if (controller.signal.aborted || document.activeElement !== input || shell.dataset.keyboardOpen !== 'true') return;
+                        const action = requestForm.querySelector('.tris-composer-actions');
+                        if (!action) return;
+                        const editor = input.getBoundingClientRect();
+                        const top = Math.max(main.getBoundingClientRect().top, viewport?.offsetTop || 0) + 12;
+                        const bottom = action.getBoundingClientRect().top - 12;
+                        if (bottom <= top) return;
+                        // Reveal the compact editor without fighting the user's caret or scroll.
+                        if (editor.height > bottom - top || editor.top < top) {
+                            main.scrollTop += editor.top - top;
+                        } else if (editor.bottom > bottom) {
+                            main.scrollTop += editor.bottom - bottom;
+                        }
+                    });
+                }
+            } else {
+                shell.style.removeProperty('--tris-request-ime-gap');
             }
             if (wasOpen && !open) {
                 show();
@@ -551,7 +575,7 @@
         document.fonts?.ready?.then(refresh).catch(()=>{});
         previousSection = section;
         show(); keyboard();
-        dispose = () => {gridObserver?.disconnect();controller.abort(); if(frame)cancelAnimationFrame(frame); if(keyboardFrame)cancelAnimationFrame(keyboardFrame); animations.forEach(animation=>animation.cancel());};
+        dispose = () => {gridObserver?.disconnect();controller.abort(); if(frame)cancelAnimationFrame(frame); if(keyboardFrame)cancelAnimationFrame(keyboardFrame); if(requestEditorFrame)cancelAnimationFrame(requestEditorFrame); animations.forEach(animation=>animation.cancel());};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
     document.addEventListener('livewire:navigating',()=>{
