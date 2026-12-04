@@ -250,6 +250,29 @@
 .tris-app-shell .tris-global-search-actions .tris-global-search-field { flex: 0 0 auto; min-width: 0; }
 .tris-app-shell .tris-global-search-actions:has([data-global-search-tabs-visible="true"]) .tris-page-actions-content { align-items: flex-end; }
 
+/* The chip rail scrolls to the shell edges, independently of the dock width.
+ * Keep the search field aligned with the dock and reserve the existing tab height. */
+.tris-app-shell .tris-global-search-actions {
+    --tris-search-actions-center: var(--tris-nav-track-center, 50vw);
+}
+.tris-app-shell .tris-global-search-actions:has([data-global-search-tabs-visible="true"]) {
+    padding-top: var(--tris-search-tabs-height);
+}
+.tris-app-shell .tris-global-search-actions .tris-scroll-tabs {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 50vw - var(--tris-search-actions-center));
+    transform: translateX(-50%);
+    width: min(100vw, 768px);
+    max-width: none;
+    box-sizing: border-box;
+    padding-inline: 20px;
+    pointer-events: auto;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions {
+    --tris-search-actions-center: 50vw;
+}
+
 /* Android adjustResize already moves the viewport; only compensate for a
  * remaining visual viewport gap (overlay keyboard), not keyboard height twice. */
 .tris-app-shell[data-keyboard-open="true"]:has([data-tris-global-search]) > main {
