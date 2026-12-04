@@ -28,8 +28,10 @@ new class extends Component {
     public string $comment = '';
     public ?string $successMessage = null;
 
+    #[\Livewire\Attributes\Locked]
     public array $requestStatuses = [];
 
+    #[\Livewire\Attributes\Locked]
     public string $adminChatUrl = '';
 
     public function mount(): void
@@ -517,6 +519,7 @@ public function getFormButtonTextProperty(): string
 
     public function submit(): void
     {
+        $this->requestStatuses = $this->requestStatusesByDate();
         $this->policyModalDate = null;
 
         if (empty($this->ranges)) {
@@ -728,7 +731,10 @@ public function getFormButtonTextProperty(): string
             <x-mobile.request-calendar :month="$month" :days="$this->calendarDays()" mode="weekend" data-guide-target="calendar" />
             @if($this->selectedDaysCount() > 0)
                 <div class="flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-3">
-                    <span class="text-[14px] font-semibold">{{ $this->selectedDaysLabel() }}</span>
+                    <div class="min-w-0">
+                        <p class="text-[14px] font-semibold">{{ $this->selectedDaysLabel() }}</p>
+                        <p class="text-[12px] text-[#777777]">{{ collect($ranges)->sortBy('start')->map(fn ($range) => \Carbon\Carbon::parse($range['start'])->format('d.m').($range['end'] !== $range['start'] ? '–'.\Carbon\Carbon::parse($range['end'])->format('d.m') : ''))->implode(', ') }}</p>
+                    </div>
                     <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press text-[13px] text-[#777777]">Сбросить</button>
                 </div>
             @endif
@@ -752,11 +758,6 @@ public function getFormButtonTextProperty(): string
         </x-mobile.page-action-bar>
 
     </form>
-
-
-
-
-
 
     <div x-data="{ modalOpen: @entangle('policyModalOpen').live }">
         <x-ui.modal x-model="modalOpen">
