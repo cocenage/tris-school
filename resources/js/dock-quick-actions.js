@@ -47,9 +47,9 @@ export function installDockQuickActions(root = document) {
     }, true);
     root.addEventListener('contextmenu', event => {
         const link = event.target.closest?.(selector);
-        if (!link && !suppressed) return;
+        if (!link && !(suppressed && performance.now() <= until)) return;
         event.preventDefault();
-        if (link && !press && !suppressed) open(link);
+        if (link && !press && !(suppressed && performance.now() <= until) && event.pointerType !== 'touch') open(link);
     }, true);
     root.addEventListener('keydown', event => {
         if (!(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
