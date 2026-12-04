@@ -1,62 +1,136 @@
-// Long press is an alternative to ordinary navigation, never a replacement.
+// Tap navigates normally; hold opens the same compact menu for touch, mouse and keyboard.
 export function installDockQuickActions(root = document) {
     const selector = '[data-dock-quick]';
-    const HOLD = 480;
-    const MOVE = 10;
-    let press = null, timer = null, suppressed = null, until = 0;
-    const cancel = () => { clearTimeout(timer); timer = null; press = null; };
-    const open = link => {
-        const sheet = root.getElementById(link.dataset.dockQuick);
-        if (!link.isConnected || !sheet || sheet.open || root.querySelector('dialog[open]')) return false;
-        sheet.dispatchEvent(new CustomEvent('tris-sheet-open', { bubbles: true }));
-        return sheet.open;
-    };
+    const HOLD = 420, MOVE = 10;
+    let press = null, timer = null, menu = null, anchor = null, hovered = null;
+    let suppressUntil = 0;
+    function clearPress() {
+        clearTimeout(timer);
+        timer = null;
+        const previous = press;
+        press = null;
+        if (previous?.link.hasPointerCapture?.(previous.id)) previous.link.releasePointerCapture(previous.id);
+    }
+    function highlight(item) {
+        if (hovered === item) return;
+        hovered?.removeAttribute('data-quick-active');
+        hovered = item;
+        hovered?.setAttribute('data-quick-active', '');
+    }
+    function close(restore = false) {
+        const previous = anchor;
+        highlight(null);
+        if (menu) menu.hidden = true;
+        anchor?.setAttribute('aria-expanded', 'false');
+        menu = anchor = null;
+        if (restore) previous?.focus({ preventScroll: true });
+    }
+    function place() {
+        if (!menu || !anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const width = menu.offsetWidth;
+        const viewport = document.documentElement.clientWidth;
+        menu.style.left = Math.max(8, Math.min(viewport - width - 8, rect.right - width)) + 'px';
+        menu.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
+    }
+    function open(link, keyboard = false) {
+        const target = root.getElementById(link.dataset.dockQuick);
+        if (!link.isConnected || !target || root.querySelector('dialog[open]')) return false;
+        close();
+        menu = target; anchor = link;
+        menu.hidden = false;
+        place();
+        anchor.setAttribute('aria-expanded', 'true');
+        if (keyboard) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+        return true;
+    }
+    function hit(x, y) {
+        const item = document.elementFromPoint(x, y)?.closest('[role="menuitem"]');
+        return item && menu?.contains(item) ? item : null;
+    }
     root.addEventListener('pointerdown', event => {
-        cancel();
-        suppressed = null;
+        if (!event.isPrimary || event.button !== 0) return;
+        clearPress();
+        suppressUntil = 0;
+        if (menu) {
+            if (menu.contains(event.target)) return;
+            close();
+        }
         const link = event.target.closest?.(selector);
-        if (!link || !event.isPrimary || event.button !== 0) return;
-        press = { link, id: event.pointerId, x: event.clientX, y: event.clientY };
+        if (!link) return;
+        press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false };
         timer = setTimeout(() => {
-            if (!press) return;
-            const candidate = press;
-            cancel();
-            if (open(candidate.link)) {
-                suppressed = candidate;
-                until = performance.now() + 1800;
-            }
+            if (!press || !open(press.link)) return;
+            press.opened = true;
+            suppressUntil = Infinity;
+            try { press.link.setPointerCapture(press.id); } catch (_) {}
         }, HOLD);
     }, { capture: true, passive: true });
     root.addEventListener('pointermove', event => {
-        if (press && event.pointerId === press.id && Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE) cancel();
-    }, { capture: true, passive: true });
+        if (!press || press.id !== event.pointerId) return;
+        const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE;
+        if (!press.opened) {
+            if (moved) clearPress();
+            return;
+        }
+        press.moved ||= moved;
+        highlight(hit(event.clientX, event.clientY));
+        if (event.cancelable) event.preventDefault();
+    }, { capture: true, passive: false });
     root.addEventListener('pointerup', event => {
-        if (press?.id === event.pointerId) cancel();
-        if (suppressed?.id === event.pointerId) until = performance.now() + 500;
+        if (press?.id !== event.pointerId) return;
+        const current = press;
+        if (!current.opened) { clearPress(); return; }
+        const item = hit(event.clientX, event.clientY);
+        suppressUntil = performance.now() + 550;
+        clearPress();
+        highlight(null);
+        if (item) {
+            close();
+            item.click();
+        } else if (current.moved) close();
+        // Releasing on the original dock button leaves the menu open for ordinary taps.
     }, true);
     root.addEventListener('pointercancel', event => {
-        if (press?.id === event.pointerId) cancel();
-        if (suppressed?.id === event.pointerId) until = performance.now() + 500;
+        if (press?.id !== event.pointerId) return;
+        if (press.opened) { suppressUntil = performance.now() + 550; close(); }
+        clearPress();
     }, true);
     root.addEventListener('click', event => {
-        if (!suppressed || performance.now() > until) return;
-        // The release may be retargeted to the newly opened native dialog.
-        suppressed = null;
-        event.preventDefault();
-        event.stopImmediatePropagation();
+        if (event.detail !== 0 && performance.now() <= suppressUntil) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (menu?.contains(event.target) && event.target.closest('[role="menuitem"]')) close();
     }, true);
     root.addEventListener('contextmenu', event => {
         const link = event.target.closest?.(selector);
-        if (!link && !(suppressed && performance.now() <= until)) return;
+        if (!link && !press?.opened) return;
         event.preventDefault();
-        if (link && !press && !(suppressed && performance.now() <= until) && event.pointerType !== 'touch') open(link);
+        if (link && !press && event.pointerType !== 'touch') open(link, true);
     }, true);
     root.addEventListener('keydown', event => {
-        if (!(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
-        const link = event.target.closest?.(selector);
-        if (link && open(link)) event.preventDefault();
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+            const link = event.target.closest?.(selector);
+            if (link && open(link, true)) event.preventDefault();
+            return;
+        }
+        if (!menu) return;
+        if (event.key === 'Escape') { event.preventDefault(); close(true); return; }
+        if (event.key === 'Tab') { close(); return; }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        const items = [...menu.querySelectorAll('[role="menuitem"]')];
+        if (!items.length) return;
+        event.preventDefault();
+        const index = items.indexOf(document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+            index < 0 ? (event.key === 'ArrowDown' ? 0 : items.length - 1) :
+            (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[next].focus({ preventScroll: true });
     }, true);
-    root.addEventListener('scroll', cancel, { capture: true, passive: true });
-    root.addEventListener('visibilitychange', cancel);
-    root.addEventListener('livewire:navigating', () => { cancel(); suppressed = null; });
+    root.addEventListener('scroll', () => { if (!press?.opened && press) clearPress(); }, { capture: true, passive: true });
+    window.addEventListener('resize', place);
+    root.addEventListener('visibilitychange', () => { clearPress(); close(); suppressUntil = 0; });
+    root.addEventListener('livewire:navigating', () => { clearPress(); close(); suppressUntil = 0; });
 }
