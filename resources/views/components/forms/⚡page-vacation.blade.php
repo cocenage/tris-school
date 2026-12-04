@@ -23,8 +23,10 @@ new class extends Component {
     public string $comment = '';
     public ?string $successMessage = null;
 
+    #[\Livewire\Attributes\Locked]
     public array $requestStatuses = [];
 
+    #[\Livewire\Attributes\Locked]
     public string $adminChatUrl = '';
 
     public function mount(): void
@@ -403,6 +405,7 @@ public function getFormButtonTextProperty(): string
 
     public function submit(): void
     {
+        $this->requestStatuses = $this->requestStatusesByDate();
         if (! $this->draftStartDate) {
             $this->toast(
                 'warning',
@@ -641,11 +644,6 @@ public function getFormButtonTextProperty(): string
         </x-mobile.page-action-bar>
 
     </form>
-
-
-
-
-
 
     <x-mobile.request-success-return />
 
