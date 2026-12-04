@@ -56,7 +56,31 @@ it('keeps different variants of the same inventory item in separate cart lines',
             ->assertSet('selected', [
                 $first => ['requested_qty' => 5],
                 $third => ['requested_qty' => 1],
+            ])
+            ->call('addToCart', 'unknown_variant', 5)
+            ->call('setQuantity', 'unknown_variant', 3)
+            ->assertSet('selected', [
+                $first => ['requested_qty' => 5],
+                $third => ['requested_qty' => 1],
             ]);
+
+        // Reopening the page after the catalog order changes must not swap variants.
+        $main = $item->main;
+        $main['variants'] = array_reverse($main['variants']);
+        $item->update(['main' => $main]);
+
+        $reopened = Livewire::test('forms.page-inventory')
+            ->assertSet('selected.'.$first.'.requested_qty', 5)
+            ->assertSet('selected.'.$third.'.requested_qty', 1)
+            ->assertSee('data-inventory-cart-count="2"', false);
+
+        expect(array_column($reopened->get('catalog')[0]['variants'], 'key'))
+            ->toBe([$third, $second, $first]);
+
+        $reopened->call('setQuantity', $first, 7)
+            ->assertSet('selected.'.$first.'.requested_qty', 7)
+            ->call('setQuantity', $first, 0)
+            ->assertSee('data-inventory-cart-count="1"', false);
     } finally {
         DB::purge('sqlite');
     }
