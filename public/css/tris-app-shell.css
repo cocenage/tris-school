@@ -374,7 +374,3 @@
     background:linear-gradient(to bottom,transparent,#F5F5F5 36%);
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions .tris-preview-exit-button {display:none}
-.tris-app-shell[data-keyboard-open="true"] .tris-request-form [data-tris-request-editor] {
-    min-height:104px;
-    height:clamp(104px,24dvh,144px);
-}
