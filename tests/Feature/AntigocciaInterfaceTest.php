@@ -61,3 +61,10 @@ it('keeps all four surfaces and the four independent removal choices', function 
         ->toContain("isset(" . '$this->photos[$surface]' . ")")
         ->toContain('Фото поверхности');
 });
+
+it('compiles Antigoccia markup without PHP syntax errors', function (): void {
+    $source = file_get_contents(base_path('resources/views/components/antigoccia/⚡page-antigoccia.blade.php'));
+    $compiled = app('blade.compiler')->compileString($source);
+
+    expect(fn () => token_get_all($compiled, TOKEN_PARSE))->not->toThrow(\ParseError::class);
+});
