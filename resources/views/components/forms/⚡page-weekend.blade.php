@@ -399,22 +399,30 @@ public function getFormButtonTextProperty(): string
         $this->persistDraft();
     }
 
+    public bool $dateWarningOpen = false;
+    public string $dateWarningTitle = '';
+    public string $dateWarningMessage = '';
+
+    protected function showDateWarning(string $title, string $message): void
+    {
+        $this->dateWarningTitle = $title;
+        $this->dateWarningMessage = $message;
+        $this->dateWarningOpen = true;
+    }
+
     public function selectDate(string $date): void
     {
         $picked = Carbon::parse($date)->startOfDay();
 
         if ($picked->lt(now()->startOfDay())) {
+            $this->showDateWarning('Прошедшая дата', 'Нельзя оформить заявку на прошедшую дату.');
             return;
         }
 
         $this->resetErrorBag('ranges');
 
         if ($this->isAlreadyRequested($date)) {
-            $this->toast(
-                'warning',
-                'Дата занята',
-                'На ' . Carbon::parse($date)->format('d.m') . ' уже есть заявка'
-            );
+            $this->showDateWarning('Дата занята', 'На '.$picked->format('d.m').' уже есть заявка.');
 
             return;
         }
@@ -765,6 +773,8 @@ public function getFormButtonTextProperty(): string
 
     <x-mobile.request-calendar-warning title="Обязательный рабочий день" ref="mandatoryWorkday" model="policyModalOpen"
         :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' необходимо согласовать с администратором.'" :admin-url="$adminChatUrl" />
+
+    <x-mobile.request-calendar-warning :title="$dateWarningTitle" ref="weekendDateWarning" model="dateWarningOpen" :message="$dateWarningMessage" />
 
     <x-mobile.request-success-return />
 
