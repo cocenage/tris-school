@@ -278,7 +278,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
     if (!g.mode) {
         if (Math.max(Math.abs(dx),Math.abs(dy))<6) return false;
         if (Math.abs(dx)>Math.abs(dy)*1.25) {
-            if (g.task?.editable && !g.task.done && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') g.mode='task';
+            if (g.task && ((g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') || g.task.url)) g.mode='task';
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
             if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || (g.atTop && !monthOpen.value)))) g.mode='panel';
@@ -287,7 +287,12 @@ function updatePlannerGesture(id,x,y,canClaim) {
         if (!canClaim) {gesture=null;return false;}
     }
     if (!canClaim) {endPlannerGesture(id,x,y,true);return false;}
-    if (g.mode==='task') taskSwipe.value={id:g.task.id,offset:Math.max(-120,Math.min(120,dx))};
+    if (g.mode==='task') {
+        const canComplete=g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready';
+        const limit=frame.value.clientWidth;
+        const offset=dx>0 ? (canComplete?Math.min(limit,dx):0) : (g.task.url?Math.max(-limit,dx):0);
+        taskSwipe.value={id:g.task.id,offset};
+    }
     else dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
     return true;
 }
@@ -303,7 +308,16 @@ function endPlannerGesture(id,x,y,cancelled=false) {
         else if (g.open && dy>=36) closePlanner();
     }
     if (g.mode) skipClickUntil=performance.now()+350;
-    if (!cancelled && g.mode==='task' && Math.abs(dx)>=72) void mark(g.task);
+    if (!cancelled && g.mode==='task') {
+        if (dx>=72 && g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') void mark(g.task);
+        else if (dx<=-72 && g.task.url) {
+            const url=destination({action:{type:'navigate',url:g.task.url}});
+            if (url) {
+                if (window.Livewire?.navigate) window.Livewire.navigate(url);
+                else window.location.assign(url);
+            }
+        }
+    }
     return !!g.mode;
 }
 function beginDrag(event) {
@@ -619,11 +633,11 @@ const icons = {
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
-            <div v-if="expanded" class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+            <div class="tris-focus-tab-reveal" :inert="!expanded" :aria-hidden="!expanded"><div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
                 <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Календарь</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Команда</button>
-            </div>
+            </div></div>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
@@ -711,7 +725,7 @@ const icons = {
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
-                        <div v-if="taskSwipe?.id===task.id" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72}" aria-hidden="true"><span>✓</span><span>✓</span></div>
+                        <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Открыть' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
@@ -1065,4 +1079,16 @@ const icons = {
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-swipe{touch-action:none}
 .tris-focus-panel.is-expanded .tris-focus-task-swipe{touch-action:pan-y}
 .tris-focus-panel.is-dragging .tris-focus-scroll{overflow-anchor:none}
+/* Let the swipe travel to the actual viewport edges; keep text aligned
+   with the rest of the planner by moving the gutter inside each row. */
+.tris-focus-task-swipe{margin-inline:calc(-1 * var(--focus-gutter))}
+.tris-focus-task-swipe .tris-focus-task{padding-inline:var(--focus-gutter)}
+.tris-focus-swipe-feedback{justify-content:flex-start;gap:8px;padding-inline:var(--focus-gutter);font-size:14px;font-weight:500}
+.tris-focus-swipe-feedback.is-left{flex-direction:row-reverse;background:#f0f0f0;color:#555}
+.tris-focus-swipe-feedback .tris-focus-shared-icon{width:24px;height:24px}
+.tris-focus-tab-reveal{display:grid;grid-template-rows:0fr;min-width:0;width:100%;opacity:0;transform:translateY(5px);transition:grid-template-rows var(--focus-motion),opacity 220ms ease,transform 220ms ease;pointer-events:none}
+.tris-focus-tab-reveal>.tris-focus-tabs{min-height:0;overflow:hidden}
+.tris-focus-panel.is-expanded .tris-focus-tab-reveal{grid-template-rows:1fr;opacity:1;transform:none;pointer-events:auto}
+.tris-focus-frame.is-focus-dragging .tris-focus-tab-reveal{transition:none}
+@media(prefers-reduced-motion:reduce){.tris-focus-tab-reveal{transition:none}}
 </style>
