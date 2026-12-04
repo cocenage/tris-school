@@ -23,18 +23,13 @@ function invoke(method, options, pattern) {
     fallback(pattern);
 }
 function tick(duration, style) {
-    // Android actuators can swallow the very short built-in selection/impact
-    // patterns. Request a defined pulse instead, without stacking two effects.
-    if (window.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(navigator.userAgent)) {
-        // Match the notification path that is already audible/tactile on this DEV device.
-        // Do not stack notification patterns while sliding across several rows.
-        const now = performance.now();
-        if (now - lastPulse < 140) return;
-        lastPulse = now;
-        invoke('notification', {type:'SUCCESS'}, [10, 35, 14]);
-    } else {
-        invoke('impact', {style}, duration);
-    }
+    // A single medium impact sits between the imperceptible LIGHT effect
+    // and the stronger, multi-pulse success notification on Android.
+    const now = performance.now();
+    if (now - lastPulse < 95) return;
+    lastPulse = now;
+    const android = window.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(navigator.userAgent);
+    invoke('impact', {style: android ? 'MEDIUM' : style}, duration);
 }
 export const trisHaptics = {
     get enabled() { return enabled; },
