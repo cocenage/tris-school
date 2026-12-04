@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\AcademySearch;
+use App\Services\Analytics\SearchAnalytics;
 use App\Services\RolePreviewContext;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -25,7 +26,16 @@ new class extends Component {
             ? array_values(array_filter(array_slice($recentUrls, 0, 5), fn ($url) => is_string($url) && strlen($url) <= 2048))
             : [];
         unset($this->searchResponse);
-        return ['ok' => !$this->searchResponse['failed']];
+        $started = hrtime(true);
+        $response = $this->searchResponse;
+        $elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
+        if ($this->expandedGroup === '' && mb_strlen($this->search) >= 2 && app(RolePreviewContext::class)->displayRole() === null) {
+            $query = $this->search;
+            $role = (string) auth()->user()->role;
+            $metrics = SearchAnalytics::metrics($query, $role, $response, $elapsed);
+            \Illuminate\Support\defer(fn () => app(SearchAnalytics::class)->record($metrics));
+        }
+        return ['ok' => !$response['failed']];
     }
 
     #[Computed]

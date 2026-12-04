@@ -126,4 +126,9 @@ Schedule::command('focus-v2:prune-sandbox')
     ->when(fn (): bool => config('focus-v2.enabled', false))
     ->withoutOverlapping();
 
+Schedule::call(fn () => app(\App\Services\Analytics\SearchAnalytics::class)->prune())
+    ->name('academy-search-analytics-prune')
+    ->dailyAt('03:50')
+    ->withoutOverlapping();
+
 app(EmergencyScheduleRegistrar::class)->register(app(Illuminate\Console\Scheduling\Schedule::class));
