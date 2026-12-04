@@ -140,9 +140,5 @@
                 <span>{{ $category->title }}</span>
             </a>
         @endforeach
-        <a href="{{ route('page-home.instructions') }}" role="menuitem" class="tris-dock-quick-item">
-            <x-mobile.dock-icon name="book-3" />
-            <span>Вся база</span>
-        </a>
     </div>
 @endif
