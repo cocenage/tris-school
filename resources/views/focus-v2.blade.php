@@ -40,7 +40,7 @@
     @if($trisMobileShell)
             </main>
             <div class="tris-bottom-fade" aria-hidden="true"></div>
-            <footer class="shrink-0"><x-mobile.dock /></footer>
+            <footer class="shrink-0"><x-mobile.dock :show-badge="false" /></footer>
         </div>
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer></script>
     @endif

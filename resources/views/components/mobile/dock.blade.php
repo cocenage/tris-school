@@ -1,5 +1,6 @@
+@props(['showBadge' => true])
 @php
-    $badge = app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id());
+    $badge = $showBadge ? app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id()) : null;
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
     $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');

@@ -896,6 +896,31 @@ function scrollFocusTop(behavior = 'instant') {
     else window.scrollTo({ top: 0, behavior });
 }
 
+const setupAttempted = ref(false);
+const setupProblems = computed(() => {
+    const errors = {};
+    if (!setup.value.cleaner_id) errors.cleaner = 'Выберите сотрудника';
+    if (!setup.value.apartment_id) errors.apartment = 'Выберите квартиру';
+    if (!setup.value.cleaning_date) errors.cleaning = 'Укажите дату уборки';
+    if (!setup.value.inspection_date) errors.inspection = 'Укажите дату проверки';
+    else if (setup.value.cleaning_date && setup.value.inspection_date < setup.value.cleaning_date) errors.inspection = 'Дата проверки не может быть раньше уборки';
+    return errors;
+});
+function startQuestions() {
+    if (!canEdit.value) return;
+    setupAttempted.value = true;
+    if (Object.keys(setupProblems.value).length) {
+        void nextTick(() => document.querySelector('[data-focus-setup-error]')?.scrollIntoView({ block: 'center' }));
+        return;
+    }
+    if (!rooms.value.length) {
+        syncError.value = 'В шаблоне контроля нет комнат. Обратитесь к администратору.';
+        return;
+    }
+    setupAttempted.value = false;
+    goRoom(0);
+}
+
 function goRoom(index) {
     if (index >= 0 && index < rooms.value.length) {
         activeRoom.value = index;
@@ -1675,7 +1700,7 @@ onBeforeUnmount(() => {
         <FocusMediaViewer v-if="galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
             @close="galleryViewer = null" @remove="removeGalleryItem" />
-        <div class="mx-auto max-w-2xl px-5 pb-5 pt-[42px] sm:px-6">
+        <div class="mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">Контроль</h1>
@@ -1805,9 +1830,11 @@ onBeforeUnmount(() => {
                         <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
                             label="Сотрудник" placeholder="Найти сотрудника по имени" :disabled="!canEdit"
                             @select="choosePerson" />
+                        <p v-if="setupAttempted && setupProblems.cleaner" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.cleaner }}</p>
                         <FocusSearchSelect id="focus-apartment" :items="apartments" :model-value="setup.apartment_id"
                             label="Квартира" placeholder="Найти квартиру по названию" :disabled="!canEdit"
                             @select="chooseApartment" />
+                        <p v-if="setupAttempted && setupProblems.apartment" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.apartment }}</p>
  
 
                         <div class="grid grid-cols-2 gap-3">
@@ -1818,6 +1845,7 @@ onBeforeUnmount(() => {
                                 <input v-model="setup.inspection_date" type="date" :disabled="!canEdit" class="mt-2 min-w-0 w-full rounded-2xl border-0 bg-[#F5F5F5] p-3 text-base focus:ring-1 focus:ring-[#A7C9E9]" @change="touch">
                             </label>
                         </div>
+                        <p v-if="setupAttempted && (setupProblems.cleaning || setupProblems.inspection)" data-focus-setup-error class="-mt-2 text-xs text-[#C53B32]">{{ setupProblems.cleaning || setupProblems.inspection }}</p>
                         <label class="flex min-h-12 items-center gap-3 rounded-2xl bg-[#F5F5F5] p-3 text-sm font-medium">
                             <input v-model="setup.is_assigned" type="checkbox" :disabled="!canEdit" @change="touch">
                             Назначенная уборка
@@ -1828,11 +1856,11 @@ onBeforeUnmount(() => {
                             :disabled="!canEdit" @select="choosePreviousCleaner" />
 
                     </section>
-                    <div class="tris-page-actions tris-request-actions focus-action-row" data-tris-page-actions>
+                    <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                         <div class="tris-page-actions-inner">
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <div class="tris-page-actions-content">
-                                <button type="button" :disabled="!canEdit" class="tris-action-primary focus-primary" @click="goRoom(0)">К вопросам</button>
+                                <button type="button" :disabled="!canEdit" class="tris-action-primary focus-primary" @click="startQuestions">Далее</button>
                             </div>
                         </div>
                     </div>
@@ -2009,7 +2037,7 @@ onBeforeUnmount(() => {
                         </article>
                     </div>
 
-                    <div class="tris-page-actions tris-request-actions focus-action-row" data-tris-page-actions>
+                    <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                         <div class="tris-page-actions-inner">
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                             <div class="tris-page-actions-content">
@@ -2178,10 +2206,10 @@ onBeforeUnmount(() => {
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }
-/* Desktop and isolated browser fixture fallback; mobile uses the shared dock CSS. */
-:global(body:not(:has(.tris-app-shell))) .focus-action-row { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 20; margin-top: 20px; padding: 6px 0; background: white; }
-:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-page-actions-inner { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
-:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-page-actions-content { justify-self: center; }
-:global(body:not(:has(.tris-app-shell))) .focus-action-row :is(.tris-action-back,.tris-action-primary) { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; }
-:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: 44px; }
+/* Use the dock's real dimensions, with a fixed fallback for the standalone browser. */
+.focus-action-row { position: fixed; z-index: 34; bottom: calc(var(--tris-dock-bottom, 12px) + var(--tris-dock-lift, 0px)); left: 50%; width: min(100%, 768px); transform: translateX(-50%); pointer-events: none; }
+.focus-action-row .tris-page-actions-inner { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px; }
+.focus-action-row .tris-page-actions-content { margin-left: auto; display: flex; align-items: center; pointer-events: auto; }
+.focus-action-row :is(.tris-action-back,.tris-action-primary) { display: inline-flex; min-height: var(--tris-nav-height, 44px); align-items: center; justify-content: center; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; pointer-events: auto; }
+.focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: var(--tris-nav-cell,44px); }
 </style>

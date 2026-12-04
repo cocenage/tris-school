@@ -23,7 +23,7 @@ const rooms = [{
     }],
 }];
 const initialSetup = () => ({
-    cleaner_id: null, apartment_id: null, cleaning_date: '2026-11-24',
+    cleaner_id: 8, apartment_id: 10, cleaning_date: '2026-11-24',
     inspection_date: '2026-11-24', is_assigned: false, previous_cleaner: '', comment: '',
 });
 const initialAnswers = () => [[{
@@ -247,10 +247,11 @@ async function pageFor(context, backend) {
     return { page, errors };
 }
 async function selectTestStaff(page) {
-    await page.locator('#focus-cleaner').fill('Тестовый');
+    await page.locator('#focus-cleaner').click();
+            await page.locator('#focus-cleaner-search').fill('Тестовый');
     await page.getByRole('option', { name: /Тестовый сотрудник/ }).click();
     await page.getByText('Тестовый контроль · без статистики').waitFor({ timeout: 15000 });
-    await page.getByRole('button', { name: 'К вопросам' }).click();
+    await page.getByRole('button', { name: 'Далее' }).click();
 }
 async function addPhoto(page) {
     await page.locator('#focus-camera-0-0').setInputFiles({
@@ -313,8 +314,9 @@ async function main() {
             assert.equal(await page.getByText('Готово', { exact: true }).count(), 0);
             assert.equal(await page.getByRole('button', { name: 'Сохранить', exact: true }).count(), 0);
             assert.equal(await page.getByRole('link', { name: 'Старый Focus' }).count(), 0);
-            assert.equal(await page.locator('[data-tris-page-actions]').getByRole('button', { name: 'К вопросам' }).isVisible(), true);
-            await page.locator('#focus-previous-cleaner').fill('Настоящий');
+            assert.equal(await page.locator('[data-tris-page-actions]').getByRole('button', { name: 'Далее' }).isVisible(), true);
+            await page.locator('#focus-previous-cleaner').click();
+            await page.locator('#focus-previous-cleaner-search').fill('Настоящий');
             await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
             for (let attempt = 0; backend.setup.previous_cleaner !== 'Настоящий сотрудник' && attempt < 80; attempt++) await delay(100);
             assert.equal(backend.setup.comment, '');
@@ -322,16 +324,40 @@ async function main() {
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.locator('#focus-cleaner').waitFor();
             assert.equal(await page.locator('#focus-inspection-comment').count(), 0);
-            assert.equal(await page.locator('#focus-previous-cleaner').inputValue(), 'Настоящий сотрудник');
-            await page.locator('#focus-previous-cleaner').fill('Не указан');
+            assert.match(await page.locator('#focus-previous-cleaner').innerText(), /Настоящий сотрудник/);
+            await page.locator('#focus-previous-cleaner').click();
+            await page.locator('#focus-previous-cleaner-search').fill('Не указан');
             await page.getByRole('option', { name: 'Не указан' }).click();
-            await page.waitForFunction(() => document.querySelector('#focus-previous-cleaner')?.value === 'Не указан');
+            await page.waitForFunction(() => document.querySelector('#focus-previous-cleaner')?.textContent?.includes('Не указан'));
             for (let attempt = 0; backend.setup.previous_cleaner !== '' && attempt < 40; attempt++) {
                 await delay(100);
             }
             assert.equal(backend.setup.previous_cleaner, '');
             assert.deepEqual(errors, []);
             console.log('PASS mobile UI: minimal setup, previous-staff search and clear option persist');
+            await context.close();
+        }
+
+        // Incomplete setup remains on the first screen; a choice list opens
+        // independently of the position of its field and closes on selection.
+        {
+            const backend = new FakeFocusBackend();
+            backend.setup.cleaner_id = null;
+            backend.setup.apartment_id = null;
+            const context = await browser.newContext({ viewport: { width: 390, height: 600 }, hasTouch: true });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.getByText('Выберите сотрудника', { exact: true }).waitFor();
+            await page.locator('#focus-cleaner').click();
+            await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor();
+            await page.locator('#focus-cleaner-search').fill('Настоящий');
+            await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
+            await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor({ state: 'hidden' });
+            await page.locator('#focus-apartment').click();
+            await page.getByRole('option', { name: 'Квартира 10' }).click();
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.getByRole('button', { name: 'Нет', exact: true }).waitFor();
+            assert.deepEqual(errors, []);
             await context.close();
         }
 
@@ -381,7 +407,7 @@ async function main() {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Добавить' }).click();
             const galleryInput = page.locator('input[type=file][multiple]').last();
             await galleryInput.setInputFiles([
@@ -418,7 +444,7 @@ async function main() {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Нет', exact: true }).click();
             await page.getByRole('button', { name: 'Добавить', exact: true }).click();
             await page.locator('input[type=file][multiple]').last().setInputFiles(
@@ -439,7 +465,7 @@ async function main() {
             await more.waitFor();
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.locator('#focus-cleaner').waitFor();
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await more.waitFor();
             assert.equal(backend.media[0][0].length, 12);
             assert.equal(await page.getByRole('button', { name: 'Нет', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -454,7 +480,7 @@ async function main() {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await addPhoto(page);
             const replacement = page.locator('label').filter({ hasText: 'Заменить' }).locator('input[type=file]').first();
             await replacement.waitFor({ timeout: 15000 });
@@ -480,7 +506,8 @@ async function main() {
             await context.setOffline(true);
             await page.evaluate(() => window.dispatchEvent(new Event('offline')));
             await page.getByText('Нет интернета', { exact: true }).waitFor();
-            await page.locator('#focus-previous-cleaner').fill('Настоящий');
+            await page.locator('#focus-previous-cleaner').click();
+            await page.locator('#focus-previous-cleaner-search').fill('Настоящий');
             await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
             assert.equal(backend.realWrites, 0, 'Offline edit unexpectedly wrote server draft');
             assert.equal(await page.getByText('Сохранено', { exact: true }).count(), 0);
@@ -500,7 +527,7 @@ async function main() {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Нет' }).click();
             await addPhoto(page);
             await page.getByText('Сохранено', { exact: true }).first().waitFor({ timeout: 20000 });
@@ -508,7 +535,7 @@ async function main() {
             assert.equal(backend.media[0][0].length, 1);
             assert.equal(backend.startRequests, 1);
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await expectPhoto(page);
             assert.equal(backend.startRequests, 1, 'Attached photo was uploaded twice after reload.');
             page.once('dialog', dialog => dialog.accept());
@@ -526,7 +553,7 @@ async function main() {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Добавить' }).click();
             await page.getByRole('dialog', { name: 'Добавить фото или видео' }).waitFor();
             await page.locator('#focus-video-0-0').setInputFiles({
@@ -544,7 +571,7 @@ async function main() {
             await page.getByRole('button', { name: 'Закрыть галерею' }).click();
             assert.equal(backend.media[0][0][0].mime, 'video/mp4');
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: /Просмотреть видео inspection.mp4/ }).waitFor({ timeout: 15000 });
             assert.equal(backend.startRequests, 1);
             assert.deepEqual(errors, []);
@@ -565,7 +592,7 @@ async function main() {
             });
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: /Просмотреть видео ready-video.mp4/ }).waitFor({ timeout: 15000 });
             assert.equal(backend.media[0][0].length, 1, 'Server-ready file was not automatically attached.');
             assert.equal(backend.sessions.get(uploadId).status, 'attached');
@@ -581,13 +608,13 @@ async function main() {
             backend.failChunksRemaining = 3;
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await addPhoto(page);
             await page.getByText('Temporary network error').waitFor({ timeout: 10000 });
             const uploadId = [...backend.sessions.keys()][0];
             assert.ok(uploadId, 'No server-side reservation before a chunk failure.');
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             const recoveryPath = await restoreInterruptedOriginalIfNeeded(page, {
                 name: 'photo.png', mimeType: 'image/png', buffer: image,
             });
@@ -607,7 +634,7 @@ async function main() {
             backend.failChunksRemaining = 3;
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             await page.locator('#focus-video-0-0').setInputFiles({
                 name: 'cached-clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('short-test-video'),
             });
@@ -617,7 +644,7 @@ async function main() {
             const uploadId = [...backend.sessions.keys()][0];
             assert.ok(uploadId);
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('button', { name: 'К вопросам' }).click();
+            await page.getByRole('button', { name: 'Далее' }).click();
             const recoveryPath = await restoreInterruptedOriginalIfNeeded(page, {
                 name: 'cached-clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('short-test-video'), video: true,
             });
