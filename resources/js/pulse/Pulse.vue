@@ -258,46 +258,97 @@ function go(event, url) {
 const taskSwipe = ref(null);
 // One gesture owner for the entire planner. Touch and mouse share the same
 // axis lock; native scrolling remains available in the expanded list.
-function beginDrag(event) {
-    if (!event.isPrimary || event.button!==0 || !frame.value || !panel.value || gesture) return;
-    if (event.target.closest('input,textarea,select,.tris-focus-month-swipe')) return;
-    const row=event.target.closest('[data-planner-task]');
+// Touch uses non-passive touch events: Android may cancel Pointer Events
+// as soon as native vertical scrolling begins. Mouse uses Pointer Events.
+// Both feed one axis-locked gesture and the same commit/cancel path.
+function startPlannerGesture(id,x,y,target) {
+    if (!frame.value || !panel.value || gesture) return;
+    if (target.closest('input,textarea,select,.tris-focus-month-swipe')) return;
+    const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
-    const header=!!event.target.closest('.tris-focus-panel-header');
-    const scroll=plannerScroll.value;
-    gesture={id:event.pointerId,x:event.clientX,y:event.clientY,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,header,atTop:!scroll||scroll.scrollTop<=1,task,axis:null,mode:null};
+    const header=!!target.closest('.tris-focus-panel-header');
+    if (!header && !target.closest('.tris-focus-scroll')) return;
+    gesture={id,x,y,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,header,atTop:!plannerScroll.value||plannerScroll.value.scrollTop<=1,task,mode:null};
     skipClickUntil=0;
 }
-function moveDrag(event) {
+function updatePlannerGesture(id,x,y,canClaim) {
     const g=gesture;
-    if (!g || g.id!==event.pointerId) return;
-    const dx=event.clientX-g.x,dy=event.clientY-g.y;
-    if (!g.axis) {
-        if (Math.max(Math.abs(dx),Math.abs(dy))<10) return;
-        g.axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':Math.abs(dy)>Math.abs(dx)*1.2?'y':null;
-        if (!g.axis) return;
-        if (g.axis==='x' && g.task?.editable && !g.task.done && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') g.mode='task';
-        else if (g.axis==='y' && (g.header || (!g.open && dy<0))) g.mode='panel';
-        else {gesture=null;return;}
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (!g || g.id!==id) return false;
+    const dx=x-g.x,dy=y-g.y;
+    if (!g.mode) {
+        if (Math.max(Math.abs(dx),Math.abs(dy))<6) return false;
+        if (Math.abs(dx)>Math.abs(dy)*1.25) {
+            if (g.task?.editable && !g.task.done && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') g.mode='task';
+            else {gesture=null;return false;}
+        } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
+            if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || (g.atTop && !monthOpen.value)))) g.mode='panel';
+            else {gesture=null;return false;}
+        } else return false;
+        if (!canClaim) {gesture=null;return false;}
     }
+    if (!canClaim) {endPlannerGesture(id,x,y,true);return false;}
     if (g.mode==='task') taskSwipe.value={id:g.task.id,offset:Math.max(-120,Math.min(120,dx))};
-    else if (g.mode==='panel') dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
+    else dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
+    return true;
 }
-function finishDrag(event, cancelled=false) {
+function endPlannerGesture(id,x,y,cancelled=false) {
     const g=gesture;
-    if (!g || g.id!==event.pointerId) return;
+    if (!g || g.id!==id) return false;
     gesture=null;
-    const dx=event.clientX-g.x,dy=event.clientY-g.y;
-    const mode=g.mode;
+    const dx=x-g.x,dy=y-g.y;
     taskSwipe.value=null;
-    if (!cancelled && mode==='panel') {
+    dragTop.value=null;
+    if (!cancelled && g.mode==='panel') {
         if (!g.open && dy<=-36) expanded.value=true;
         else if (g.open && dy>=36) closePlanner();
     }
-    dragTop.value=null;
-    if (mode) skipClickUntil=performance.now()+350;
-    if (!cancelled && mode==='task' && Math.abs(dx)>=72) void mark(g.task);
+    if (g.mode) skipClickUntil=performance.now()+350;
+    if (!cancelled && g.mode==='task' && Math.abs(dx)>=72) void mark(g.task);
+    return !!g.mode;
+}
+function beginDrag(event) {
+    if (event.pointerType==='touch' || !event.isPrimary || event.button!==0) return;
+    startPlannerGesture(event.pointerId,event.clientX,event.clientY,event.target);
+}
+function moveDrag(event) {
+    if (event.pointerType==='touch') return;
+    if (updatePlannerGesture(event.pointerId,event.clientX,event.clientY,true)) {
+        if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.setPointerCapture?.(event.pointerId);
+        if (event.cancelable) event.preventDefault();
+    }
+}
+function finishDrag(event,cancelled=false) {
+    if (event.pointerType==='touch') return;
+    endPlannerGesture(event.pointerId,event.clientX,event.clientY,cancelled);
+}
+function plannerTouchStart(event) {
+    if (event.touches.length!==1) {
+        if (gesture) endPlannerGesture(gesture.id,gesture.x,gesture.y,true);
+        return;
+    }
+    const t=event.touches[0];
+    startPlannerGesture('touch:'+t.identifier,t.clientX,t.clientY,event.target);
+}
+function plannerTouchMove(event) {
+    if (!gesture || event.touches.length!==1) return;
+    const t=event.touches[0];
+    if (updatePlannerGesture('touch:'+t.identifier,t.clientX,t.clientY,event.cancelable)) event.preventDefault();
+}
+function plannerTouchEnd(event,cancelled=false) {
+    if (!gesture) return;
+    const t=Array.from(event.changedTouches).find(t=>'touch:'+t.identifier===gesture.id);
+    if (!t) return;
+    if (endPlannerGesture('touch:'+t.identifier,t.clientX,t.clientY,cancelled) && event.cancelable) event.preventDefault();
+}
+let wheelLockUntil=0;
+function plannerWheel(event) {
+    if (event.ctrlKey || Math.abs(event.deltaY)<=Math.abs(event.deltaX) || monthOpen.value || !event.cancelable) return;
+    if (performance.now()<wheelLockUntil) {event.preventDefault();return;}
+    if (!expanded.value && event.deltaY>0) {
+        event.preventDefault();expanded.value=true;wheelLockUntil=performance.now()+450;
+    } else if (expanded.value && event.deltaY<0 && plannerScroll.value?.scrollTop<=1) {
+        event.preventDefault();closePlanner();wheelLockUntil=performance.now()+450;
+    }
 }
 function suppressPlannerClick(event) {
     if (performance.now() < skipClickUntil) { event.preventDefault(); event.stopPropagation(); }
@@ -566,7 +617,7 @@ const icons = {
         </div>
         </div>
     </section>
-    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
             <div v-if="expanded" class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
@@ -1009,4 +1060,9 @@ const icons = {
 .tris-focus-panel-header{touch-action:none}
 .tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none}
 .tris-focus-panel.is-expanded .tris-focus-scroll{touch-action:pan-y}
+/* Collapsed list owns the gesture; expanded list retains native vertical scroll.
+   The non-passive listener claims only horizontal swipes or a downward pull at top. */
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-swipe{touch-action:none}
+.tris-focus-panel.is-expanded .tris-focus-task-swipe{touch-action:pan-y}
+.tris-focus-panel.is-dragging .tris-focus-scroll{overflow-anchor:none}
 </style>
