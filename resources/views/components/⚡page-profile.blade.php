@@ -387,6 +387,9 @@ protected function isProfileComplete(): bool
 
         <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Поддержка</h2>
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+            @if($user->role === 'cleaner' && !$preview)
+                <button type="button" @click="window.dispatchEvent(new CustomEvent('open-tris-guide'))" class="tris-mobile-press flex min-h-[60px] w-full items-center gap-3 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="academic-cap" /><span class="flex-1">Знакомство с Академией</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
+            @endif
             <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
