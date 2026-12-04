@@ -424,12 +424,27 @@ new class extends Component {
 ?>
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div x-data="{ uploading: false, progress: 0, uploadError: false }"
-    x-on:livewire-upload-start="uploading = true; progress = 0; uploadError = false"
-    x-on:livewire-upload-progress="progress = $event.detail.progress"
-    x-on:livewire-upload-finish="uploading = false; progress = 100"
-    x-on:livewire-upload-error="uploading = false; uploadError = true"
-    x-on:livewire-upload-cancel="uploading = false"
+<div x-data="{
+        uploading: false, progress: 0, uploadError: false,
+        pickPhoto(event, surface) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file || this.uploading) return;
+            this.uploadError = false;
+            if (file.size > 10485760 || (file.type && !['image/jpeg','image/png','image/webp'].includes(file.type))) {
+                this.uploadError = true;
+                return;
+            }
+            this.uploading = true;
+            this.progress = 0;
+            this.$wire.upload('photos.' + surface, file,
+                () => { this.uploading = false; this.progress = 100; },
+                () => { this.uploading = false; this.uploadError = true; },
+                (event) => { this.progress = event.detail.progress; },
+                () => { this.uploading = false; }
+            );
+        }
+    }"
     x-on:antigoccia-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'}); window.scrollTo({top: 0, behavior: 'instant'})"
     x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); (el.querySelector('button') || el).focus({preventScroll: true}); } }))" class="tris-request-form min-h-full w-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
     <div class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pb-8 pt-[42px] sm:px-6">
@@ -569,11 +584,11 @@ new class extends Component {
                                         <p class="text-[15px] font-medium">Фото поверхности</p>
                                         <p class="text-[12px] {{ $state['needs_photo'] && !$state['has_photo'] ? 'text-[#C53B32]' : 'text-[#777]' }}">{{ $state['needs_photo'] ? 'Обязательно' : 'Необязательно' }}</p>
                                     </div>
-                                    <label for="photo-{{ $surface }}" class="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full" aria-label="{{ $state['has_photo'] ? 'Заменить фотографию' : 'Добавить фотографию' }}">
+                                    <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full bg-transparent disabled:opacity-40" aria-label="{{ $state['has_photo'] ? 'Заменить фотографию' : 'Добавить фотографию' }}" x-bind:disabled="uploading" x-on:click="document.getElementById('photo-{{ $surface }}').click()">
                                         <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/><circle cx="15.7" cy="8.5" r="2" fill="#222"/><path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/></svg>
-                                        <input id="photo-{{ $surface }}" type="file" accept="application/x-tris-gallery-1,image/jpeg,image/png,image/webp" wire:key="antigoccia-photo-input-{{ $surface }}-{{ $state['has_photo'] ? 'present' : 'empty' }}"
-                                            wire:model="photos.{{ $surface }}" aria-label="Фото поверхности {{ $label }}" x-bind:disabled="uploading" class="absolute inset-0 size-full cursor-pointer opacity-0">
-                                    </label>
+                                        </button>
+                                    <input id="photo-{{ $surface }}" type="file" multiple accept="application/x-tris-gallery-1,image/jpeg,image/png,image/webp" wire:key="antigoccia-photo-input-{{ $surface }}"
+                                        x-on:change="pickPhoto($event, '{{ $surface }}')" aria-label="Фото поверхности {{ $label }}" x-bind:disabled="uploading" class="sr-only">
                                 </div>
                                 <div x-show="uploading" x-cloak role="status" class="mt-2 px-1">
                                     <div class="flex items-center justify-between text-[12px] text-[#777]"><span>Фото</span><span class="tabular-nums" x-text="progress + '%'"></span></div>
@@ -603,7 +618,7 @@ new class extends Component {
                     </div>
                 </section>
             </form>
-            <div class="tris-page-actions tris-form-actions" data-tris-page-actions>
+            <div class="tris-page-actions tris-shift-actions" data-tris-page-actions>
                 <div class="tris-page-actions-inner">
                     @if($stage === 'setup')
                         <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></a>
@@ -612,11 +627,11 @@ new class extends Component {
                     @endif
                     <div class="tris-page-actions-content">
                         @if($stage === 'setup')
-                            <button type="button" wire:click="startQuestions" class="tris-action-primary {{ $apartmentId ? 'bg-[#B9DCFB] text-[#183C61]' : 'bg-[#E4E4E4] text-[#777]' }}">Далее</button>
+                            <button type="button" wire:click="startQuestions" class="tris-action-primary" @if(!$apartmentId) style="background:#E4E4E4;color:#777" @endif>Далее</button>
                         @elseif($stage === 'questions')
-                            <button type="button" wire:click="nextSurface" x-bind:disabled="uploading" wire:loading.attr="disabled" class="tris-action-primary {{ ($completion['items'][$activeSurface]['complete'] ?? false) ? 'bg-[#B9DCFB] text-[#183C61]' : 'bg-[#E4E4E4] text-[#777]' }}">Далее</button>
+                            <button type="button" wire:click="nextSurface" x-bind:disabled="uploading" wire:loading.attr="disabled" class="tris-action-primary">Далее</button>
                         @else
-                            <button type="submit" form="antigoccia-form" x-bind:disabled="uploading" wire:loading.attr="disabled" wire:target="submit" class="tris-action-primary bg-[#B9DCFB] text-[#183C61] disabled:opacity-50">
+                            <button type="submit" form="antigoccia-form" x-bind:disabled="uploading" wire:loading.attr="disabled" wire:target="submit" class="tris-action-primary">
                                 <span wire:loading.remove wire:target="submit">Завершить</span><span wire:loading wire:target="submit">Сохранение…</span>
                             </button>
                         @endif
