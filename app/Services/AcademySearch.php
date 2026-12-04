@@ -318,6 +318,28 @@ final class AcademySearch
             }
         }
 
+        $alreadyTried = [self::normalize($query), ...SearchLanguage::alternatives($query)];
+        foreach (SearchConcepts::alternatives($query) as $alternative) {
+            if (in_array($alternative, $alreadyTried, true)) {
+                continue;
+            }
+
+            $groups = $this->searchExact($user, $alternative, $limit, $sources, false, $recentUrls);
+            if ($groups !== []) {
+                foreach ($groups as &$group) {
+                    $group['concept_match'] = true;
+                    $group['matched_query'] = $alternative;
+                    foreach ($group['items'] as &$item) {
+                        $item['matched_query'] = $alternative;
+                    }
+                    unset($item);
+                }
+                unset($group);
+
+                return $groups;
+            }
+        }
+
         if (preg_match('/^\p{L}{5,40}$/u', self::normalize($query))) {
             $groups = $this->searchExact($user, $query, $limit, $sources, true, $recentUrls);
             foreach ($groups as &$group) $group['approximate'] = true;

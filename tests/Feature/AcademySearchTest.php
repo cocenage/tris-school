@@ -192,3 +192,21 @@ it('does not use role personalization to add destinations to the cleaner registr
         ->and($actions->firstWhere('title', 'Запросить отпуск')['search_roles'])->toContain('cleaner')
         ->and($actions->pluck('url'))->not->toContain(route('page-coachings.create'));
 });
+
+
+it('recognizes work concepts from word forms and combinations rather than exact phrases', function () {
+    expect(\App\Services\SearchConcepts::alternatives('как мне поменять завтрашнюю смену?'))->toContain('график')
+        ->and(\App\Services\SearchConcepts::alternatives('когда наконец получу свою зарплату'))->toContain('зарплата')
+        ->and(\App\Services\SearchConcepts::alternatives('как отмыть белый налет на душевой'))->toContain('известков')
+        ->and(\App\Services\SearchConcepts::alternatives('что делать если потеряла ключи'))->toContain('ключи')
+        ->and(\App\Services\SearchConcepts::alternatives('non funziona aspirapolvere'))->toContain('пылесос')
+        ->and(\App\Services\SearchConcepts::alternatives('закончились наволочки'))->toContain('постельное белье');
+});
+
+it('does not expand ambiguous concepts, numeric identifiers or unrelated word fragments', function () {
+    expect(\App\Services\SearchConcepts::alternatives('пылесос и перчатки'))->toBe([])
+        ->and(\App\Services\SearchConcepts::alternatives('ключи 123'))->toBe([])
+        ->and(\App\Services\SearchConcepts::alternatives('ключевой момент'))->toBe([])
+        ->and(\App\Services\SearchConcepts::alternatives('пыл'))->toBe([])
+        ->and(\App\Services\SearchConcepts::alternatives('отпуск'))->toBe([]);
+});

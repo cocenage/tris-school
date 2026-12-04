@@ -232,7 +232,9 @@ new class extends Component {
                         $visibleGroups = array_filter($visibleGroups, fn ($resultGroup) => $resultGroup['items'] !== []);
                     }
                 @endphp
-                @if($groups && filled(reset($groups)['matched_query'] ?? null))
+                @if($groups && (reset($groups)['concept_match'] ?? false))
+                    <p class="text-[13px] text-[#777777]">Связанные результаты по теме <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
+                @elseif($groups && filled(reset($groups)['matched_query'] ?? null))
                     <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
                 @elseif($groups && (reset($groups)['approximate'] ?? false))
                     <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
