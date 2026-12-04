@@ -4,6 +4,7 @@ use App\Models\AntigocciaApplication;
 use App\Models\AntigocciaReport;
 use App\Models\Apartment;
 use App\Services\Antigoccia\AntigocciaAssessment;
+use App\Services\Antigoccia\AntigocciaCleaningStatistics;
 use App\Services\Antigoccia\DeleteOwnAntigocciaReport;
 use App\Services\Apartments\ApartmentAccessService;
 use Illuminate\Support\Facades\DB;
@@ -20,14 +21,14 @@ new class extends Component {
     public string $apartmentId = '';
     public string $apartmentSearch = '';
     public string $cleaningDate = '';
-    public string $daysSincePreviousCleaning = '';
     public string $submissionUuid = '';
     public array $answers = [];
     public array $photos = [];
     public bool $saved = false;
     public bool $showMyReports = false;
     public ?int $deleteCandidateId = null;
-    public string $coatingDate = '';
+    public string $stage = 'setup';
+    public string $activeSurface = 'mirrors';
 
     public function mount(): void
     {
@@ -42,8 +43,8 @@ new class extends Component {
     public function newForm(): void
     {
         $this->cleaningDate = now('Europe/Rome')->toDateString();
-        $this->daysSincePreviousCleaning = '';
-        $this->coatingDate = '';
+        $this->stage = 'setup';
+        $this->activeSurface = 'mirrors';
         $this->answers = AntigocciaAssessment::blankAnswers();
         $this->photos = [];
         $this->submissionUuid = (string) Str::uuid();
@@ -110,14 +111,118 @@ new class extends Component {
             ->find((int) $this->apartmentId);
     }
 
+    private function validCleaningDate(): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $this->cleaningDate, $date)
+            && checkdate((int) $date[2], (int) $date[3], (int) $date[1]);
+    }
+
     public function getApplicationProperty(): ?AntigocciaApplication
     {
-        if (! $this->apartment) {
+        if (! $this->apartment || ! $this->validCleaningDate()) {
             return null;
         }
-
         return AntigocciaApplication::query()->where('apartment_id', $this->apartment->id)
+            ->whereDate('applied_on', '<=', $this->cleaningDate)
             ->orderByDesc('applied_on')->orderByDesc('id')->first();
+    }
+
+    public function getPreviousCleaningDaysProperty(): ?int
+    {
+        if (! $this->apartment || ! $this->validCleaningDate()) {
+            return null;
+        }
+        return app(AntigocciaCleaningStatistics::class)->daysSincePreviousRecordedCleaning(
+            (int) $this->apartment->id, $this->cleaningDate
+        );
+    }
+
+    public function startQuestions(): void
+    {
+        $this->resetValidation();
+        try {
+            $this->validate([
+                'apartmentId' => ['required', 'integer'],
+                'cleaningDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('Europe/Rome')->toDateString()],
+            ]);
+            abort_unless($this->apartment, 403);
+        } catch (ValidationException $exception) {
+            $this->setErrorBag($exception->validator->errors());
+            $this->dispatch('antigoccia-invalid', field: array_key_first($exception->errors()));
+            return;
+        }
+        $this->stage = 'questions';
+        $this->dispatch('antigoccia-scroll-top');
+    }
+
+    public function goSurface(string $surface): void
+    {
+        if (! array_key_exists($surface, AntigocciaAssessment::SURFACES) || $this->saved || $this->stage === 'setup') {
+            return;
+        }
+        $this->activeSurface = $surface;
+        $this->stage = 'questions';
+        $this->dispatch('antigoccia-scroll-top');
+    }
+
+    public function previousStep(): void
+    {
+        if ($this->stage === 'review') {
+            $this->stage = 'questions';
+        } else {
+            $keys = array_keys(AntigocciaAssessment::SURFACES);
+            $index = array_search($this->activeSurface, $keys, true);
+            if ($index !== false && $index > 0) {
+                $this->activeSurface = $keys[$index - 1];
+            } else {
+                $this->stage = 'setup';
+            }
+        }
+        $this->dispatch('antigoccia-scroll-top');
+    }
+
+    public function nextSurface(): void
+    {
+        if ($this->stage !== 'questions' || ! array_key_exists($this->activeSurface, AntigocciaAssessment::SURFACES)) {
+            return;
+        }
+        $surface = $this->activeSurface;
+        $answer = $this->answers[$surface] ?? [];
+        $this->resetValidation();
+        $messages = [];
+        if (! in_array($answer['dirt'] ?? null, [0, 1, 2], true)) {
+            $messages["answers.$surface.dirt"] = 'Выберите ответ.';
+        }
+        if (! array_key_exists($answer['removal'] ?? '', AntigocciaAssessment::REMOVAL_OPTIONS)) {
+            $messages["answers.$surface.removal"] = 'Выберите ответ.';
+        }
+        if (! in_array($answer['remaining'] ?? null, ['yes', 'no'], true)) {
+            $messages["answers.$surface.remaining"] = 'Выберите ответ.';
+        }
+        if (($answer['remaining'] ?? null) === 'yes' && ! isset($this->photos[$surface])) {
+            $messages["photos.$surface"] = 'Добавьте фото загрязнений.';
+        }
+        if ($messages !== []) {
+            foreach ($messages as $field => $message) {
+                $this->addError($field, $message);
+            }
+            $this->dispatch('antigoccia-invalid', field: array_key_first($messages));
+            return;
+        }
+        $keys = array_keys(AntigocciaAssessment::SURFACES);
+        $index = array_search($surface, $keys, true);
+        if (isset($keys[$index + 1])) {
+            $this->goSurface($keys[$index + 1]);
+            return;
+        }
+        foreach ($this->completion['items'] as $key => $state) {
+            if (! $state['complete']) {
+                $this->goSurface($key);
+                return;
+            }
+        }
+        $this->stage = 'review';
+        $this->dispatch('antigoccia-scroll-top');
     }
 
     /**
@@ -235,11 +340,19 @@ new class extends Component {
         } catch (ValidationException $exception) {
             $this->setErrorBag($exception->validator->errors());
             $keys = array_keys($exception->errors());
-            $order = ['apartmentId', 'coatingDate', 'cleaningDate', 'daysSincePreviousCleaning'];
+            $order = ['apartmentId', 'cleaningDate'];
             foreach (AntigocciaAssessment::SURFACES as $surface => $label) {
                 array_push($order, "answers.$surface.dirt", "answers.$surface.removal", "answers.$surface.remaining", "photos.$surface");
             }
-            $this->dispatch('antigoccia-invalid', field: array_values(array_intersect($order, $keys))[0] ?? $keys[0] ?? 'apartmentId');
+            $field = array_values(array_intersect($order, $keys))[0] ?? $keys[0] ?? 'apartmentId';
+            $parts = explode('.', $field);
+            if (in_array($parts[0], ['answers', 'photos'], true) && isset($parts[1]) && array_key_exists($parts[1], AntigocciaAssessment::SURFACES)) {
+                $this->stage = 'questions';
+                $this->activeSurface = $parts[1];
+            } else {
+                $this->stage = 'setup';
+            }
+            $this->dispatch('antigoccia-invalid', field: $field);
         }
     }
 
@@ -253,7 +366,6 @@ new class extends Component {
         $this->validate([
             'apartmentId' => ['required', 'integer'],
             'cleaningDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now('Europe/Rome')->toDateString()],
-            'daysSincePreviousCleaning' => ['required', 'integer', 'min:0', 'max:36500'],
             'submissionUuid' => ['required', 'uuid'],
         ]);
 
@@ -265,16 +377,6 @@ new class extends Component {
             $this->saved = true;
 
             return;
-        }
-
-        $existingApplication = AntigocciaApplication::query()->where('apartment_id', $apartment->id)
-            ->orderByDesc('applied_on')->first();
-        if (! $existingApplication) {
-            $this->validate([
-                'coatingDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$this->cleaningDate],
-            ]);
-        } elseif ($existingApplication->applied_on->toDateString() > $this->cleaningDate) {
-            throw ValidationException::withMessages(['cleaningDate' => 'Дата уборки не может быть раньше обработки.']);
         }
 
         $answers = $assessment->validate($this->answers, $this->photos);
@@ -296,30 +398,14 @@ new class extends Component {
             }
 
             DB::transaction(function () use ($apartment, $answers, $files): void {
-                // Serialize the first coating date for a given apartment. Later
-                // forms cannot overwrite it, even when the client is tampered with.
                 Apartment::query()->whereKey($apartment->id)->lockForUpdate()->firstOrFail();
-                $application = AntigocciaApplication::query()->where('apartment_id', $apartment->id)
-                    ->orderByDesc('applied_on')->first();
-                if (! $application) {
-                    $application = AntigocciaApplication::create([
-                        'apartment_id' => $apartment->id,
-                        'applied_on' => $this->coatingDate,
-                        'created_by' => auth()->id(),
-                    ]);
-                }
-                if ($application->applied_on->toDateString() > $this->cleaningDate) {
-                    throw ValidationException::withMessages([
-                        'cleaningDate' => 'Дата уборки не может быть раньше обработки.',
-                    ]);
-                }
-
                 AntigocciaReport::create([
                     'apartment_id' => $apartment->id,
                     'user_id' => auth()->id(),
                     'cleaner_name' => auth()->user()->name ?: auth()->user()->telegram_username ?: 'Не указано',
                     'cleaning_date' => $this->cleaningDate,
-                    'days_since_previous_cleaning' => (int) $this->daysSincePreviousCleaning,
+                    'days_since_previous_cleaning' => app(AntigocciaCleaningStatistics::class)
+                        ->daysSincePreviousRecordedCleaning((int) $apartment->id, $this->cleaningDate),
                     'answers' => $answers,
                     'photos' => $files,
                     'remaining' => collect($answers)->contains(fn (array $answer): bool => $answer['remaining'] === 'yes'),
@@ -336,19 +422,14 @@ new class extends Component {
     }
 };
 ?>
-<x-slot:header>
-    <div class="flex h-[70px] w-full items-center justify-between px-4">
-        <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll @if(app()->environment('mobiledev')) wire:navigate @endif aria-label="Назад" class="flex size-11 items-center justify-center rounded-full bg-[#E9EDF3] text-[#20386B] transition-colors hover:bg-[#DFE8F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20386B]">
-            <x-heroicon-o-arrow-left class="size-5" />
-        </a>
-        <div class="size-11" aria-hidden="true"></div>
-    </div>
-</x-slot:header>
-
-<div x-data
-    x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.focus({preventScroll: true}); } }))" class="h-full min-h-0 w-full overflow-y-auto bg-[#F2F2F2]">
-    <main class="mx-auto flex w-full max-w-[840px] flex-col gap-4 px-4 pb-[calc(112px+env(safe-area-inset-bottom))] pt-4">
-        <x-mobile.page-header title="Антикапля" />
+<div x-data="{ picker: false, openPicker() { this.picker = true; this.$nextTick(() => this.$refs.apartmentSearch?.focus()); } }"
+    x-on:antigoccia-scroll-top.window="$el.scrollTo({top: 0, behavior: 'instant'}); window.scrollTo({top: 0, behavior: 'instant'})"
+    x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); el.focus({preventScroll: true}); } }))" class="h-full min-h-0 w-full overflow-y-auto bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
+    <main class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pb-[calc(112px+env(safe-area-inset-bottom))] pt-[42px] sm:px-6">
+        <header>
+            <h1 class="text-[32px] font-semibold leading-tight tracking-[-0.045em]">{{ $stage === 'review' && ! $saved ? 'Сводка' : 'Антикапля' }}</h1>
+            @if($stage !== 'setup' && ! $saved)<p class="mt-1 text-[14px] text-[#777]">{{ $this->apartment?->name }}</p>@endif
+        </header>
         @if($saved)
             <section role="status" class="flex items-start gap-4 rounded-2xl border border-emerald-200 bg-[#F0FAF4] p-4 text-emerald-900">
                 <div class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100">
@@ -363,27 +444,60 @@ new class extends Component {
             </section>
         @endif
 
-        <section class="rounded-2xl bg-white p-4">
-            <h2 class="mb-4 text-base font-semibold text-[#20386B]">Данные уборки</h2>
+        <section x-show="$wire.stage === 'setup' && ! $wire.saved" class="rounded-[24px] bg-white p-1" aria-label="Данные уборки">
+            <button type="button" @click="openPicker()" tabindex="0" data-antigoccia-field="apartmentId" class="flex min-h-[80px] w-full items-center gap-3 rounded-[18px] px-3 py-3 text-left @error('apartmentId') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
+                <span class="grid size-12 shrink-0 place-items-center rounded-[16px] bg-[#F5F5F5] text-[#777]"><x-heroicon-o-home class="size-6" /></span>
+                <span class="min-w-0 flex-1"><span class="block text-[12px] leading-5 text-[#777]">Квартира</span><span class="block break-words text-[15px] font-medium {{ $this->apartment ? 'text-[#2A1F1A]' : 'text-[#777]' }}">{{ $this->apartment?->name ?? 'Выбрать квартиру' }}</span>
+                    @error('apartmentId')<span role="alert" class="block text-xs text-[#C53B32]">{{ $message }}</span>@enderror
+                </span>
+                <x-heroicon-o-chevron-right class="size-[18px] text-[#999]" />
+            </button>
+            <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+            <div class="grid grid-cols-2 divide-x divide-[#EEEEEE]">
+                <div class="min-w-0 px-3 py-3">
+                    <span class="block text-[12px] leading-5 text-[#777]">Обработка</span>
+                    <span class="block text-[15px] font-medium">{{ $this->application?->applied_on?->format('d.m.Y') ?? 'Не зарегистрирована' }}</span>
+                </div>
+                <div class="min-w-0 rounded-[18px] px-3 py-3 @error('cleaningDate') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
+                    <label for="antigoccia-date" class="block text-[12px] leading-5 text-[#777]">Уборка</label>
+                    <input id="antigoccia-date" data-antigoccia-field="cleaningDate" type="date" wire:model.live="cleaningDate" max="{{ now('Europe/Rome')->toDateString() }}" class="min-h-8 w-full min-w-0 border-0 bg-transparent p-0 text-[15px] font-medium focus:ring-0">
+                    @error('cleaningDate')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                </div>
+            </div>
+            <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+            <div class="px-3 py-3">
+                <span class="block text-[12px] leading-5 text-[#777]">Дней с прошлой уборки</span>
+                <span class="block text-[15px] font-medium">{{ $this->previousCleaningDays === null ? 'Нет данных' : $this->previousCleaningDays.' дн.' }}</span>
+            </div>
+        </section>
 
-            <div class="space-y-3">
-                <div tabindex="-1" data-antigoccia-field="apartmentId" class="scroll-mt-20 outline-none">
-                    <label for="antigoccia-apartment-search" class="mb-2 block text-[13px] font-semibold text-[#344460]">Квартира <span class="text-[#C84C46]">*</span></label>
-                    @if($this->apartment)
-                        <div class="flex items-center justify-between gap-3 rounded-xl border border-[#D6E4F3] bg-[#F3F7FC] p-3.5">
-                            <div class="flex min-w-0 items-start gap-3">
-                                <div class="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-white text-[#376AA0]">
-                                    <x-heroicon-o-building-office-2 class="size-5" />
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="truncate text-[14px] font-bold text-[#20386B]">{{ $this->apartment->name }}</p>
-                                    @if($this->apartment->address)
-                                        <p class="mt-0.5 text-[12px] leading-5 text-[#63728A]">{{ $this->apartment->address }}</p>
-                                    @endif
-                                    <p class="mt-1 text-[11px] font-semibold text-[#34745E]">Выбрана</p>
-                                </div>
-                            </div>
-                            @unless($saved)
+        <template x-teleport="body">
+            <div x-cloak x-show="picker" @keydown.escape.window="picker = false" role="dialog" aria-modal="true" aria-label="Выбор квартиры" class="fixed inset-0 z-[1000] mx-auto flex max-w-[768px] flex-col bg-white text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
+                <div class="px-5 pb-3 pt-[max(42px,calc(env(safe-area-inset-top)+10px))]">
+                    <div class="flex min-h-12 items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
+                        <x-heroicon-o-magnifying-glass class="size-5 text-[#777]" />
+                        <input x-ref="apartmentSearch" id="antigoccia-apartment-search" type="search" wire:model.live.debounce.250ms="apartmentSearch" placeholder="Поиск" autocomplete="off" class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base focus:ring-0">
+                        <button type="button" @click="$wire.set('apartmentSearch', ''); $refs.apartmentSearch.focus()" class="grid size-8 place-items-center rounded-full bg-[#E4E4E4] text-[#777]" aria-label="Очистить"><x-heroicon-o-x-mark class="size-4" /></button>
+                    </div>
+                </div>
+                <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-24" role="listbox">
+                    @forelse($this->apartmentMatches as $option)
+                        <button type="button" role="option" aria-selected="{{ (int) $apartmentId === (int) $option->id ? 'true' : 'false' }}" wire:key="antigoccia-apartment-option-{{ $option->id }}" @click="picker = false; $wire.selectApartment({{ $option->id }})" class="flex min-h-16 w-full items-center gap-3 rounded-[18px] px-3 py-2 text-left">
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-[#F5F5F5] text-[#777]"><x-heroicon-o-home class="size-5" /></span>
+                            <span class="min-w-0 flex-1 text-[15px] font-medium">{{ $option->name }}@if($option->address)<span class="block text-xs text-[#777]">{{ $option->address }}</span>@endif</span>
+                            @if((int) $apartmentId === (int) $option->id)<x-heroicon-o-check class="size-5" />@endif
+                        </button>
+                    @empty
+                        <p class="py-12 text-center text-sm text-[#777]">Ничего не найдено</p>
+                    @endforelse
+                </div>
+                <div class="absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] flex justify-center">
+                    <button type="button" @click="picker = false" class="grid h-[50px] w-[56px] place-items-center rounded-full bg-[#F5F5F5]" aria-label="Закрыть"><x-heroicon-o-x-mark class="size-6" /></button>
+                </div>
+            </div>
+        </template>
+
+        @unless($saved)
                                 <button type="button" wire:click="clearApartment" class="min-h-10 shrink-0 rounded-full bg-white px-3 text-[12px] font-bold text-[#20386B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#20386B]">Изменить</button>
                             @endunless
                         </div>
@@ -455,22 +569,15 @@ new class extends Component {
             @php
                 $completion = $this->completion;
             @endphp
-            <section class="rounded-2xl bg-white p-4" aria-label="Прогресс проверки">
-                <div class="flex items-end justify-between gap-3">
-                    <div>
-                        <h2 class="mt-1 text-[19px] font-bold text-[#1D2C47]">Проверка поверхностей</h2>
-                    </div>
-                    <p class="shrink-0 text-[15px] font-bold tabular-nums text-[#20386B]">{{ $completion['completed'] }} <span class="text-[#97A4B6]">/ {{ $completion['total'] }}</span></p>
-                </div>
-                <div class="mt-4 h-[9px] overflow-hidden rounded-full bg-[#EAF0F6]" role="progressbar"
-                    aria-valuenow="{{ $completion['completed'] }}" aria-valuemin="0" aria-valuemax="{{ $completion['total'] }}"
-                    aria-label="Заполнено поверхностей">
-                    <div class="h-full rounded-full bg-[#20386B] transition-all duration-300"
-                        style="width: {{ (int) round($completion['completed'] * 100 / max(1, $completion['total'])) }}%"></div>
-                </div>
-            </section>
-
-            <form wire:submit="submit" class="space-y-4">
+            <nav x-show="$wire.stage === 'questions'" class="sticky top-0 z-20 -mx-5 flex gap-1.5 overflow-x-auto bg-[#F5F5F5] px-5 pb-3 pt-2 [scrollbar-width:none]" aria-label="Проверка поверхностей" data-no-page-swipe>
+                @foreach(AntigocciaAssessment::SURFACES as $key => $surfaceLabel)
+                    <button type="button" wire:click="goSurface('{{ $key }}')" class="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium {{ $activeSurface === $key ? 'bg-[#2A1F1A] text-white' : 'bg-white text-[#2A1F1A]' }}" aria-current="{{ $activeSurface === $key ? 'step' : 'false' }}">
+                        {{ ['mirrors' => 'Зеркала', 'shower_outside' => 'Стекло снаружи', 'shower_inside' => 'Стекло внутри', 'shower_walls' => 'Стены'][$key] }}
+                        <span class="text-[12px] opacity-60">{{ 3 - $completion['items'][$key]['answered'] + (int) ($completion['items'][$key]['needs_photo'] && ! $completion['items'][$key]['has_photo']) }}</span>
+                    </button>
+                @endforeach
+            </nav>
+            <form id="antigoccia-form" wire:submit="submit" class="space-y-4" x-show="$wire.stage !== 'setup'">
                 @foreach(\App\Services\Antigoccia\AntigocciaAssessment::SURFACES as $surface => $label)
                     @php
                         $dirt = $answers[$surface]['dirt'] ?? null;
@@ -484,24 +591,12 @@ new class extends Component {
                             default => 'bg-[#F3F5F8] text-[#7A8799] ring-[#E9EDF2]',
                         };
                     @endphp
-                    <section wire:key="antigoccia-{{ $surface }}" class="overflow-hidden rounded-2xl border {{ $state['needs_photo'] ? 'border-red-100' : 'border-white' }} bg-white">
-                        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF1F5] px-4 pb-3 pt-4">
-                            <div class="flex min-w-0 items-start gap-3">
-                                
-                                <div class="min-w-0">
-                                    <h3 class="text-[17px] font-bold leading-6 tracking-tight text-[#20304A]">{{ Str::ucfirst(mb_strtolower($label)) }}</h3>
-                                    <p class="mt-0.5 text-[12px] text-[#8390A3]">{{ $state['answered'] }} из 3 ответов</p>
-                                </div>
-                            </div>
-                            <span role="status" class="inline-flex min-h-8 items-center rounded-full px-3 py-1 text-[11px] font-bold ring-1 ring-inset {{ $stateStyle }}">
-                                {{ $state['label'] }}
-                            </span>
-                        </div>
-
-                        <div class="space-y-4 px-4 py-4">
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.dirt" class="scroll-mt-20 focus:outline-none {{ $errors->has('answers.'.$surface.'.dirt') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="mb-2 text-[13px] font-semibold leading-5 text-[#344460]">Загрязнение до уборки</legend>
-                                <div class="grid grid-cols-3 gap-2">
+                    <section wire:key="antigoccia-{{ $surface }}" x-show="$wire.stage === 'questions' && $wire.activeSurface === '{{ $surface }}'" class="space-y-3">
+                        <h2 class="text-[20px] font-semibold leading-tight tracking-[-0.02em]">{{ Str::ucfirst(mb_strtolower($label)) }}</h2>
+                        <span class="sr-only" role="status">{{ $state['label'] }}</span>
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.dirt" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.dirt') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
+                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Загрязнение до уборки</legend>
+                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
                                     @foreach([
                                         0 => ['name' => 'Не видно', 'hint' => 'Чисто', 'tone' => 'border-emerald-300 bg-emerald-50 text-emerald-900'],
                                         1 => ['name' => 'Лёгкое', 'hint' => 'Немного', 'tone' => 'border-amber-300 bg-amber-50 text-amber-900'],
@@ -509,7 +604,7 @@ new class extends Component {
                                     ] as $score => $option)
                                         @php($chosen = (string) $dirt === (string) $score)
                                         <button type="button" wire:click="setDirt('{{ $surface }}', {{ $score }})"
-                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[48px] rounded-xl border px-2 py-3 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? $option['tone'].' ' : 'border-[#E9EDF2] bg-[#F8F9FB] text-[#506079] hover:border-[#BFCFDF]' }}">
+                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[48px] min-w-[84px] flex-1 shrink-0 rounded-xl border px-2 py-3 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? $option['tone'].' ' : 'border-transparent bg-[#F5F5F5] text-[#506079] hover:border-[#BFCFDF]' }}">
                                             <span class="block text-[12px] font-bold leading-4">{{ $option['name'] }}</span>
                                         </button>
                                     @endforeach
@@ -517,13 +612,13 @@ new class extends Component {
                                 @error('answers.'.$surface.'.dirt') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
                             </fieldset>
 
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.removal" class="scroll-mt-20 focus:outline-none {{ $errors->has('answers.'.$surface.'.removal') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="mb-3 text-[13px] font-semibold leading-5 text-[#344460]">Удаление загрязнений</legend>
-                                <div class="grid grid-cols-2 gap-2">
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.removal" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.removal') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
+                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Удаление загрязнений</legend>
+                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
                                     @foreach(\App\Services\Antigoccia\AntigocciaAssessment::REMOVAL_OPTIONS as $value => $option)
                                         @php($chosen = $removal === $value)
                                         <button type="button" wire:click="setRemoval('{{ $surface }}', '{{ $value }}')"
-                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[64px] rounded-xl border p-3 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? 'border-[#3181BB] bg-[#EDF4FC] ' : 'border-[#E9EDF2] bg-[#F8F9FB] hover:border-[#C3D2E3]' }}">
+                                            aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="min-h-[64px] min-w-[116px] flex-1 shrink-0 rounded-xl border p-3 text-left transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3181BB] {{ $chosen ? 'border-[#3181BB] bg-[#EDF4FC] ' : 'border-transparent bg-[#F5F5F5] hover:border-[#C3D2E3]' }}">
                                             <span class="flex items-start justify-between gap-2">
                                                 <span class="text-[14px] font-bold leading-5 text-[#273A57]">{{ $option['label'] }}</span>
                                                 @if($chosen)<x-heroicon-s-check-circle class="size-5 shrink-0 text-[#3181BB]" />@endif
@@ -535,15 +630,15 @@ new class extends Component {
                                 @error('answers.'.$surface.'.removal') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
                             </fieldset>
 
-                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.remaining" class="scroll-mt-20 focus:outline-none {{ $errors->has('answers.'.$surface.'.remaining') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
-                                <legend class="mb-3 text-[13px] font-semibold leading-5 text-[#344460]">Остались загрязнения?</legend>
-                                <div class="grid grid-cols-2 gap-2">
-                                    <label class="relative flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'no' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-[#E9EDF2] bg-[#F8F9FB] text-[#5D6D84]' }}">
+                            <fieldset tabindex="-1" data-antigoccia-field="answers.{{ $surface }}.remaining" class="scroll-mt-20 rounded-[22px] bg-white p-4 focus:outline-none {{ $errors->has('answers.'.$surface.'.remaining') ? 'ring-1 ring-red-400 rounded-lg' : '' }}">
+                                <legend class="float-left mb-3 w-full text-[16px] font-semibold leading-6 text-[#2A1F1A]">Остались загрязнения?</legend>
+                                <div class="clear-both flex gap-1.5 overflow-x-auto [scrollbar-width:none]" data-no-page-swipe>
+                                    <label class="relative flex min-h-11 min-w-[110px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'no' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-transparent bg-[#F5F5F5] text-[#5D6D84]' }}">
                                         <input type="radio" wire:model.live="answers.{{ $surface }}.remaining" name="remaining-{{ $surface }}" value="no" class="sr-only">
                                         <x-heroicon-o-check-circle class="size-5" />
                                         Нет, чисто
                                     </label>
-                                    <label class="relative flex min-h-[57px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'yes' ? 'border-red-300 bg-red-50 text-red-900' : 'border-[#E9EDF2] bg-[#F8F9FB] text-[#5D6D84]' }}">
+                                    <label class="relative flex min-h-11 min-w-[110px] flex-1 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[13px] font-bold transition-colors focus-within:ring-2 focus-within:ring-[#3181BB] {{ $remaining === 'yes' ? 'border-red-300 bg-red-50 text-red-900' : 'border-transparent bg-[#F5F5F5] text-[#5D6D84]' }}">
                                         <input type="radio" wire:model.live="answers.{{ $surface }}.remaining" name="remaining-{{ $surface }}" value="yes" class="sr-only">
                                         <x-heroicon-o-exclamation-circle class="size-5" />
                                         Да, остались
@@ -552,7 +647,7 @@ new class extends Component {
                                 @error('answers.'.$surface.'.remaining') <p role="alert" class="mt-2 text-[12px] text-red-700">{{ $message }}</p> @enderror
                             </fieldset>
 
-                            <div tabindex="-1" data-antigoccia-field="photos.{{ $surface }}" class="scroll-mt-20 focus:outline-none rounded-xl border {{ $state['needs_photo'] ? 'border-red-200 bg-[#FFF7F6]' : 'border-[#E6ECF2] bg-[#F8FAFC]' }} p-4">
+                            <div tabindex="-1" data-antigoccia-field="photos.{{ $surface }}" class="scroll-mt-20 rounded-[22px] border focus:outline-none {{ $state['needs_photo'] && ! $state['has_photo'] ? 'border-red-200 bg-[#FFF7F6]' : 'border-transparent bg-white' }} p-4">
                                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex items-center gap-2">
                                         <x-heroicon-o-camera class="size-5 {{ $state['needs_photo'] ? 'text-red-600' : 'text-[#607B9C]' }}" />
@@ -588,25 +683,49 @@ new class extends Component {
                                 <p wire:loading wire:target="photos.{{ $surface }}" role="status" class="mt-2 text-[12px] font-semibold text-[#2865A3]">Загружаем фотографию…</p>
                                 @error('photos.'.$surface) <p role="alert" class="mt-2 text-[12px] font-medium text-red-700">{{ $message }}</p> @enderror
                             </div>
-                        </div>
                     </section>
                 @endforeach
 
-                <div class="sticky bottom-3 z-20 rounded-xl border border-[#E0E8F0] bg-white p-3 sm:p-4">
-                    <div class="flex items-center justify-between gap-3 px-1 pb-3">
-                        <span class="text-[12px] font-semibold text-[#687991]">Поверхностей заполнено</span>
-                        <span class="text-[13px] font-extrabold tabular-nums text-[#20386B]">{{ $completion['completed'] }} / {{ $completion['total'] }}</span>
+                <section x-show="$wire.stage === 'review'" class="space-y-3">
+                    <div class="rounded-[24px] bg-white p-4">
+                        <h2 class="mb-3 text-[20px] font-semibold">Данные уборки</h2>
+                        <p class="text-[15px] font-medium">{{ $this->apartment?->name }}</p>
+                        <p class="mt-1 text-sm text-[#777]">Уборка: {{ $cleaningDate }}</p>
+                        <p class="mt-1 text-sm text-[#777]">Обработка: {{ $this->application?->applied_on?->format('d.m.Y') ?? 'Нет данных' }}</p>
                     </div>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="submit,photos.*" class="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#20386B] px-5 text-[15px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#20386B] disabled:cursor-wait disabled:opacity-60">
-                        <span wire:loading.remove wire:target="submit">Сохранить анкету</span>
-                        <span wire:loading wire:target="submit">Сохранение…</span>
-                        <x-heroicon-o-arrow-right class="size-5" wire:loading.remove wire:target="submit" />
-                    </button>
-                </div>
+                    <div class="rounded-[24px] bg-white p-4" role="progressbar" aria-valuenow="{{ $completion['completed'] }}" aria-valuemin="0" aria-valuemax="{{ $completion['total'] }}" aria-label="Заполнено поверхностей">
+                        @foreach(AntigocciaAssessment::SURFACES as $key => $surfaceLabel)
+                            <button type="button" wire:click="goSurface('{{ $key }}')" class="flex min-h-14 w-full items-center justify-between gap-3 border-b border-[#EEEEEE] text-left last:border-0">
+                                <span class="text-[15px] font-medium">{{ Str::ucfirst(mb_strtolower($surfaceLabel)) }}</span>
+                                <span class="shrink-0 text-xs {{ $completion['items'][$key]['complete'] ? 'text-emerald-700' : 'text-[#C53B32]' }}">{{ $completion['items'][$key]['label'] }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </section>
             </form>
+            <div class="tris-page-actions" data-tris-page-actions>
+                <div class="tris-page-actions-inner">
+                    @if($stage === 'setup')
+                        <a href="{{ ($returnApartment = \App\Services\Apartments\ApartmentReturn::resolve(request()->query('fromApartment'))) ? route('page-apartments.show', $returnApartment) : route('page-checks') }}" data-tris-restore-scroll class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></a>
+                    @else
+                        <button type="button" wire:click="previousStep" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></button>
+                    @endif
+                    <div class="tris-page-actions-content">
+                        @if($stage === 'setup')
+                            <button type="button" wire:click="startQuestions" class="tris-action-primary {{ $apartmentId ? 'bg-[#B9DCFB] text-[#183C61]' : 'bg-[#E4E4E4] text-[#777]' }}">Далее</button>
+                        @elseif($stage === 'questions')
+                            <button type="button" wire:click="nextSurface" wire:loading.attr="disabled" wire:target="photos.*" class="tris-action-primary {{ ($completion['items'][$activeSurface]['complete'] ?? false) ? 'bg-[#B9DCFB] text-[#183C61]' : 'bg-[#E4E4E4] text-[#777]' }}">Далее</button>
+                        @else
+                            <button type="submit" form="antigoccia-form" wire:loading.attr="disabled" wire:target="submit,photos.*" class="tris-action-primary bg-[#B9DCFB] text-[#183C61] disabled:opacity-50">
+                                <span wire:loading.remove wire:target="submit">Завершить</span><span wire:loading wire:target="submit">Сохранение…</span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+            </div>
         @endunless
 
-        <section class="overflow-hidden rounded-2xl bg-white">
+        <section x-show="$wire.stage === 'setup' || $wire.saved" class="overflow-hidden rounded-[24px] bg-white">
             <button type="button" wire:click="$toggle('showMyReports')"
                 aria-expanded="{{ $showMyReports ? 'true' : 'false' }}" class="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3181BB]">
                 <span class="flex items-center gap-3">
