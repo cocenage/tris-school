@@ -82,7 +82,7 @@ new class extends Component {
         @php
             $groups = mb_strlen(trim($search)) >= 2 ? $this->searchResponse['groups'] : [];
         @endphp
-        <x-mobile.page-action-bar class="tris-global-search-actions">
+        <x-mobile.page-action-bar :back="route('page-home')" class="tris-global-search-actions">
             <div class="flex w-full min-w-0 flex-1 flex-col gap-2">
                 @if(mb_strlen(trim($search)) >= 2 && (count($groups) > 1 || $expandedGroup !== ''))
                     <div wire:key="global-search-category-tabs-{{ md5($search.'|'.$expandedGroup) }}" data-search-query="{{ trim($search) }}" data-search-group="{{ $expandedGroup }}" x-cloak :inert="pending" x-show="canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)" :data-global-search-tabs-visible="(canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)) ? 'true' : null" class="tris-scroll-tabs flex min-w-0 w-full flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>

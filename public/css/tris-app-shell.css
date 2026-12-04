@@ -237,13 +237,15 @@
 .tris-app-shell .tris-global-search-actions {
     bottom: calc(var(--tris-dock-bottom) + var(--tris-dock-lift));
     left: var(--tris-nav-track-center, 50%);
-    width: min(calc(100% - 24px), var(--tris-nav-track-width, 100%), 640px);
+    width: min(calc(100% - 8px), var(--tris-nav-track-width, 100%), 640px);
     z-index: 36;
 }
-.tris-app-shell .tris-global-search-actions .tris-page-actions-inner { padding: 0; }
+.tris-app-shell .tris-global-search-actions .tris-page-actions-inner { padding: 0; min-width: 0; }
+.tris-app-shell .tris-global-search-actions .tris-page-actions-inner > .tris-action-back { flex: 0 0 auto; }
 .tris-app-shell .tris-global-search-actions .tris-page-actions-content {
     margin: 0;
-    width: 100%;
+    flex: 1;
+    width: auto;
     min-width: 0;
     flex-wrap: nowrap;
 }
@@ -292,7 +294,7 @@
 .tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-global-search-field {
     pointer-events: auto;
 }
-.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions .tris-preview-exit-button { display: none; }
+.tris-app-shell[data-keyboard-open="true"] .tris-global-search-actions :is(.tris-preview-exit-button, .tris-page-actions-inner > .tris-action-back) { display: none; }
 
 /* A contextual back button must align with the left edge of the main dock.
    Keep the primary action centered independently; leave unlinked lists unchanged. */
