@@ -969,16 +969,11 @@ const icons = {
 .tris-focus-all-calendars{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 0;color:#222;text-decoration:none;font-size:14px;font-weight:500;border-bottom:1px dashed #D9D9D9}
 .tris-focus-all-calendars>span:nth-child(2){flex:1}
 .tris-focus-all-calendars>svg{width:16px;height:16px;color:#999;flex:none}
-/* Focus reference: a quiet dark surface, one white planner sheet, no intermediate strip. */
-.tris-focus-frame{background:#141414;--focus-gutter:clamp(22px,6vw,32px);--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(30px,8vw,42px))}
-.tris-pulse-mobile{--pulse-ink:#f5f5f5;--pulse-muted:#969696;padding-bottom:24px}
+/* Reference proportions without changing Academy's existing color palette. */
+.tris-focus-frame{--focus-gutter:clamp(22px,6vw,32px);--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(30px,8vw,42px))}
+.tris-pulse-mobile{padding-bottom:24px}
 .tris-pulse-mobile .tris-pulse-copy{font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;overflow-wrap:break-word}
 .tris-pulse-mobile .tris-pulse-accent{font-weight:650}
-.tris-focus-shared-date .tris-focus-date-button{color:#f5f5f5}
-.tris-focus-shared-date .tris-focus-month-name{color:#a5a5a5}
-.tris-focus-shared-date .tris-focus-month-meta{color:#969696}
-.tris-focus-frame.is-focus-open .tris-focus-date-button,.tris-focus-frame.is-focus-open .tris-focus-month-name{color:#111}
-.tris-focus-frame.is-focus-open .tris-focus-month-meta{color:#777}
 .tris-focus-panel{border-radius:34px 34px 0 0;background:#fff;inset:56% 0 0}
 .tris-focus-panel-header{flex-direction:column;align-items:stretch;gap:0;cursor:grab}
 .tris-focus-panel-header .tris-focus-handle{flex:none;height:26px;min-height:26px}
