@@ -1246,6 +1246,11 @@ async function submitControl() {
         stage.value = 'done';
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
+        // The normal completed control already has a canonical result page.
+        // Keep the recovery screen only for historical incomplete media.
+        if (!testMode.value && result.result_url && (!result.media?.state || result.media.state === 'complete')) {
+            window.location.replace(result.result_url);
+        }
     } catch (error) {
         submitError.value = focusErrorMessage(error, 'Не удалось завершить контроль. Повторите отправку.');
         const field = Object.keys(error.fields ?? {}).find(key => /^answers\.\d+\.\d+$/.test(key));
@@ -1264,6 +1269,10 @@ async function submitControl() {
         }
     } finally {
         submitting.value = false;
+    }
+    if (stage.value === 'done' && testMode.value && finalResult.value?.submitted) {
+        await startNewSandboxTest();
+        scrollFocusTop();
     }
 }
 
@@ -1790,7 +1799,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-full text-[#2A1F1A]" :class="['setup', 'questions', 'review'].includes(stage) ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
+    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : ['questions', 'review'].includes(stage) ? 'focus-control--work bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -2184,10 +2193,6 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="setup.comment?.trim()" class="rounded-[24px] bg-white p-4">
-                            <h3 class="focus-question-title">Комментарий к проверке</h3>
-                            <div class="mt-2 whitespace-pre-wrap break-words text-[15px]">{{ setup.comment }}</div>
-                        </div>
                         <section aria-label="Замечания" class="space-y-3">
                             <h2 class="focus-room-title px-1">Замечания <span v-if="reviewFindings.length" class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
                             <span v-if="reviewFindings.length" class="sr-only">Замечания — проверьте перед отправкой</span>
@@ -2204,6 +2209,15 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                             <div v-else class="rounded-[24px] bg-white p-4 text-[15px] text-[#777]">По выбранным ответам замечаний нет.</div>
+                        </section>
+                        <section class="space-y-3">
+                            <h2 class="focus-room-title px-1">Резюме контроля</h2>
+                            <div class="rounded-[24px] bg-white p-4">
+                                <label for="focus-summary-comment" class="sr-only">Резюме контроля</label>
+                                <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
+                                    placeholder="Итоговый комментарий супервайзера" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
+                            </div>
                         </section>
                         <div v-if="!canSubmitMedia" class="rounded-[24px] bg-white p-4 text-[14px]" role="alert">
                             <strong class="block font-semibold">Вложения ещё загружаются</strong>
@@ -2312,10 +2326,10 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
-.focus-room-header { background: transparent; isolation: isolate; padding-top: 12px; top: max(36px, env(safe-area-inset-top, 0px)); margin-top: -12px; }
+.focus-room-header { background: transparent; isolation: isolate; top: 0; padding-top: max(42px, calc(env(safe-area-inset-top, 0px) + 10px)); }
 /* Mirrored Academy dock fade: soft tint and progressively masked blur, no flat panel. */
 .focus-room-header::before,
-.focus-room-header::after { content: ""; position: absolute; inset: -64px 0 -12px; pointer-events: none; z-index: -1; }
+.focus-room-header::after { content: ""; position: absolute; inset: 0 0 -12px; pointer-events: none; z-index: -1; }
 .focus-room-header::after { background: linear-gradient(to top, transparent 0%, rgba(245,245,245,.76) 30%, #F5F5F5 68%); }
 @supports ((backdrop-filter: blur(7px)) or (-webkit-backdrop-filter: blur(7px))) {
     .focus-room-header::before {
@@ -2336,6 +2350,9 @@ onBeforeUnmount(() => {
 :global(.tris-focus-shell[data-bottom-fade]:has(.focus-control--setup)) { --tris-fade-color: #F5F5F5; background: #F5F5F5; }
 :global(.tris-focus-shell:has(.focus-control--setup) > main) { background: #F5F5F5; }
 :global(body:not(:has(.tris-focus-shell)):has(.focus-control--setup)) { background: #F5F5F5; }
+:global(.tris-focus-shell[data-bottom-fade]:has(.focus-control--work)) { --tris-fade-color: #F5F5F5; background: #F5F5F5; }
+:global(.tris-focus-shell:has(.focus-control--work) > main) { background: #F5F5F5; }
+:global(body:not(:has(.tris-focus-shell)):has(.focus-control--work)) { background: #F5F5F5; }
 /* Use the dock's real dimensions, with a fixed fallback for the standalone browser. */
 .focus-action-row { position: fixed; z-index: 34; bottom: calc(var(--tris-dock-bottom, 12px) + var(--tris-dock-lift, 0px)); left: 50%; width: min(100%, 768px); transform: translateX(-50%); pointer-events: none; }
 .focus-action-row .tris-page-actions-inner { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px; }
