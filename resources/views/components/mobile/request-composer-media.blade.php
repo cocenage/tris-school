@@ -45,14 +45,14 @@
         x-on:livewire-upload-finish="uploading = false"
         x-on:livewire-upload-error="uploading = false"
         x-on:livewire-upload-cancel="uploading = false">
-        <label class="tris-mobile-press relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[#F0F0F0] text-[#2A1F1A] focus-within:ring-2 focus-within:ring-[#2A1F1A]"
+        <label class="tris-mobile-press relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-[#F0F0F0] text-[#2A1F1A]"
             x-bind:aria-busy="uploading ? 'true' : 'false'">
             <span x-show="!uploading" aria-hidden="true"><x-mobile.request-icon type="attachment" class="size-6" /></span>
             <span x-cloak x-show="uploading" role="status"><x-heroicon-o-arrow-path class="size-5 animate-spin" /><span class="sr-only">Загрузка…</span></span>
             <input type="file" wire:key="request-composer-upload" wire:model="attachments"
                 x-bind:disabled="uploading" multiple accept="image/*,video/*"
                 aria-label="Прикрепить фото или видео"
-                class="absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-wait" />
+                class="absolute inset-0 z-10 size-full cursor-pointer opacity-0 focus:outline-none focus:ring-0 disabled:cursor-wait" />
         </label>
     </div>
     <x-mobile.media-viewer label="Вложения заявки" :download="false" />
