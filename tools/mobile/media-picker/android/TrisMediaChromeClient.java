@@ -260,21 +260,34 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             grid.setItemsCanFocus(true);
             cell = Math.max(dp(72), (activity.getResources().getDisplayMetrics().widthPixels - dp(42)) / 3);
             adapter = new BaseAdapter() {
-                @Override public int getCount() { return 1 + (Math.max(0, items.size() - 1) + 2) / 3; }
+                @Override public int getCount() { return 1 + (Math.max(0, items.size() - 4) + 2) / 3; }
                 @Override public Object getItem(int position) { return position; }
                 @Override public long getItemId(int position) { return position; }
                 @Override public View getView(int position, View recycled, ViewGroup parent) {
                     LinearLayout row = new LinearLayout(activity);
                     row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, cell));
+                    int doubleHeight = cell * 2 + dp(5);
+                    row.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, position == 0 ? doubleHeight : cell));
                     if (position == 0) {
-                        LinearLayout.LayoutParams cameraParams = new LinearLayout.LayoutParams(0, cell, 2f);
+                        LinearLayout.LayoutParams cameraParams = new LinearLayout.LayoutParams(0, doubleHeight, 1f);
                         cameraParams.rightMargin = dp(5);
                         row.addView(cameraTile(), cameraParams);
-                        row.addView(items.isEmpty() ? new View(activity) : mediaTile(items.get(0)), new LinearLayout.LayoutParams(0, cell, 1f));
+                        for (int col = 0; col < 2; col++) {
+                            LinearLayout column = new LinearLayout(activity);
+                            column.setOrientation(LinearLayout.VERTICAL);
+                            LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, doubleHeight, 1f);
+                            if (col == 0) columnParams.rightMargin = dp(5);
+                            for (int line = 0; line < 2; line++) {
+                                int index = line * 2 + col;
+                                LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(-1, cell);
+                                if (line == 0) tileParams.bottomMargin = dp(5);
+                                column.addView(index < items.size() ? mediaTile(items.get(index)) : new View(activity), tileParams);
+                            }
+                            row.addView(column, columnParams);
+                        }
                     } else {
                         for (int col = 0; col < 3; col++) {
-                            int index = 1 + (position - 1) * 3 + col;
+                            int index = 4 + (position - 1) * 3 + col;
                             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, cell, 1f);
                             if (col < 2) params.rightMargin = dp(5);
                             row.addView(index < items.size() ? mediaTile(items.get(index)) : new View(activity), params);
@@ -531,16 +544,20 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 updateSelection();
             });
         }
-        void updateSelection() {
-            // Selection only changes the visible badges; do not rebuild the camera preview.
-            if (grid != null) {
-                for (int i = 0; i < grid.getChildCount(); i++) {
-                    View row = grid.getChildAt(i);
-                    if (!(row instanceof ViewGroup)) continue;
-                    ViewGroup tiles = (ViewGroup) row;
-                    for (int k = 0; k < tiles.getChildCount(); k++) updateTileMark(tiles.getChildAt(k));
-                }
+        void refreshVisibleMarks(View view) {
+            if (view.getTag() instanceof Item) {
+                updateTileMark(view);
+                return;
             }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) refreshVisibleMarks(group.getChildAt(i));
+            }
+        }
+
+        void updateSelection() {
+            // Visit nested columns without rebuilding the camera preview.
+            if (grid != null) refreshVisibleMarks(grid);
             if (confirm != null) {
                 confirm.setText(selected.isEmpty() ? "Добавить" : "Добавить · " + selected.size());
                 confirm.setEnabled(!selected.isEmpty());
