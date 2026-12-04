@@ -404,7 +404,7 @@
     position:fixed; z-index:65; width:max-content; max-width:calc(100vw - 16px);
     max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain;
     padding:5px; background:#fff; color:#2A1F1A; border:1px solid #E8E8E8;
-    border-radius:20px; box-shadow:0 6px 26px rgba(0,0,0,.12);
+    border-radius:18px; box-shadow:none;
     font-family:Manrope,Akt,sans-serif; -webkit-touch-callout:none; user-select:none;
 }
 .tris-dock-quick-item {
@@ -419,3 +419,16 @@
 .tris-dock-quick-item[data-quick-active],.tris-dock-quick-item:focus-visible {background:#E4F0FF;color:#183C61;outline:none}
 @media(hover:hover) {.tris-dock-quick-item:hover {background:#F2F2F2}.tris-dock-quick-item[data-quick-active]:hover {background:#E4F0FF}}
 .tris-app-shell[data-keyboard-open="true"] .tris-dock-quick-menu {display:none}
+
+/* Keep the dock geometry fixed during a hold; the popup must not jump sideways. */
+.tris-dock-pill[data-dock-quick][aria-expanded="true"]:not([aria-current="page"]) > .tris-dock-label {
+    width:0; opacity:0; margin-left:0;
+}
+.tris-dock-pill[data-dock-quick][aria-expanded="true"] {transform:none}
+.tris-dock-quick-backdrop {
+    position:fixed; inset:0; z-index:64;
+    background:rgba(245,245,245,.28);
+    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    touch-action:none;
+}
+.tris-app-shell[data-keyboard-open="true"] .tris-dock-quick-backdrop {display:none}
