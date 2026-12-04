@@ -8,9 +8,16 @@ use Livewire\Livewire;
 beforeEach(function (): void {
     $this->withoutVite();
 
-    foreach (['antigoccia_reports', 'antigoccia_applications', 'apartments'] as $table) {
+    foreach (['antigoccia_reports', 'antigoccia_applications', 'apartments', 'control_responses'] as $table) {
         Schema::dropIfExists($table);
     }
+
+    Schema::create('control_responses', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('apartment_id');
+        $table->date('cleaning_date')->nullable();
+        $table->string('status');
+    });
 
     Schema::create('apartments', function (Blueprint $table): void {
         $table->id();
@@ -35,7 +42,7 @@ beforeEach(function (): void {
         $table->unsignedBigInteger('user_id');
         $table->string('cleaner_name');
         $table->date('cleaning_date');
-        $table->unsignedInteger('days_since_previous_cleaning');
+        $table->unsignedInteger('days_since_previous_cleaning')->nullable();
         $table->json('answers');
         $table->json('photos')->nullable();
         $table->boolean('remaining')->default(false);
@@ -54,7 +61,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    foreach (['antigoccia_reports', 'antigoccia_applications', 'apartments'] as $table) {
+    foreach (['antigoccia_reports', 'antigoccia_applications', 'apartments', 'control_responses'] as $table) {
         Schema::dropIfExists($table);
     }
 });
@@ -86,7 +93,8 @@ it('selects an apartment without losing previously established surface logic', f
     $component = Livewire::test('antigoccia.page-antigoccia')
         ->call('selectApartment', $id)
         ->assertSee('Тестовая квартира')
-        ->assertSee('Выбрана')
+        ->assertSet('apartmentId', (string) $id)
+        ->call('startQuestions')->assertSet('stage', 'questions')
         ->call('setDirt', 'mirrors', 0)
         ->call('setRemoval', 'mirrors', 'no_dirt')
         ->set('answers.mirrors.remaining', 'no');
@@ -105,8 +113,31 @@ it('dispatches the first invalid field on submit instead of losing the scroll po
         'name' => 'Тестовая квартира', 'created_at' => now(), 'updated_at' => now(),
     ]);
     $component->call('selectApartment', $id)
-        ->set('daysSincePreviousCleaning', '2')
-        ->set('coatingDate', now('Europe/Rome')->subDay()->toDateString())
         ->call('submit')->assertHasErrors(['answers.mirrors.dirt'])
         ->assertDispatched('antigoccia-invalid', field: 'answers.mirrors.dirt');
+});
+
+it('navigates through surfaces and calculates the interval from recorded cleaning dates', function (): void {
+    $id = \Illuminate\Support\Facades\DB::table('apartments')->insertGetId(['name' => 'Тестовая квартира']);
+    $date = now('Europe/Rome')->startOfDay();
+    \Illuminate\Support\Facades\DB::table('control_responses')->insert([
+        'apartment_id' => $id,
+        'cleaning_date' => $date->copy()->subDays(3)->toDateString(),
+        'status' => 'sent',
+    ]);
+    $component = Livewire::test('antigoccia.page-antigoccia')
+        ->call('selectApartment', $id)
+        ->call('startQuestions')->assertSet('stage', 'questions')
+        ->call('nextSurface')->assertHasErrors(['answers.mirrors.dirt'])
+        ->assertSet('activeSurface', 'mirrors');
+
+    foreach (\App\Services\Antigoccia\AntigocciaAssessment::SURFACES as $surface => $label) {
+        $component->assertSet('activeSurface', $surface)
+            ->call('setDirt', $surface, 0)
+            ->call('setRemoval', $surface, 'no_dirt')
+            ->set('answers.'.$surface.'.remaining', 'no')
+            ->call('nextSurface');
+    }
+    $component->assertSet('stage', 'review')->call('submit')->assertHasNoErrors()->assertSet('saved', true);
+    expect(\App\Models\AntigocciaReport::query()->sole()->days_since_previous_cleaning)->toBe(3);
 });
