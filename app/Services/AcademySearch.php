@@ -299,11 +299,14 @@ final class AcademySearch
 
     public function search(User $user, string $query, int $limit = 3, array $recentUrls = []): array
     {
-        $groups = $this->searchExact($user, $query, $limit, false, $recentUrls);
+        // Only share source records between fallback passes of this invocation.
+        // Never reuse a permission-scoped snapshot in a later search.
+        $sources = [];
+        $groups = $this->searchExact($user, $query, $limit, $sources, false, $recentUrls);
         if ($groups !== []) return $groups;
 
         foreach (SearchLanguage::alternatives($query) as $alternative) {
-            $groups = $this->searchExact($user, $alternative, $limit, false, $recentUrls);
+            $groups = $this->searchExact($user, $alternative, $limit, $sources, false, $recentUrls);
             if ($groups !== []) {
                 foreach ($groups as &$group) {
                     $group['matched_query'] = $alternative;
@@ -316,14 +319,14 @@ final class AcademySearch
         }
 
         if (preg_match('/^\p{L}{5,40}$/u', self::normalize($query))) {
-            $groups = $this->searchExact($user, $query, $limit, true, $recentUrls);
+            $groups = $this->searchExact($user, $query, $limit, $sources, true, $recentUrls);
             foreach ($groups as &$group) $group['approximate'] = true;
             unset($group);
         }
         return $groups;
     }
 
-    private function searchExact(User $user, string $query, int $limit, bool $fuzzy = false, array $recentUrls = []): array
+    private function searchExact(User $user, string $query, int $limit, array &$sources, bool $fuzzy = false, array $recentUrls = []): array
     {
         abort_unless($user->isApproved(), 403);
         $needle = self::normalize(Str::limit($query, 200, ''));
@@ -332,6 +335,9 @@ final class AcademySearch
         }
         $limit = max(3, min($limit, 50));
         $matches = static fn (...$values) => $fuzzy ? SearchLanguage::fuzzy($needle, ...$values) : self::matches($needle, ...$values);
+        $source = static function (string $key, callable $load) use (&$sources) {
+            return $sources[$key] ??= $load();
+        };
         $preview = $this->preview();
         // Role preview must not use the administrator's personal history or role.
         $role = $preview ? '' : (string) $user->role;
@@ -345,22 +351,22 @@ final class AcademySearch
             }
         };
         $registry = app(SearchRegistry::class);
-        $pages = $registry->pages($user);
-        $categories = \App\Models\InstructionCategory::query()->where('is_active', true)
+        $pages = $source('pages', fn () => $registry->pages($user));
+        $categories = $source('categories', fn () => \App\Models\InstructionCategory::query()->where('is_active', true)
             ->where(fn ($q) => $q->whereNull('parent_id')->orWhereHas('parent', fn ($p) => $p->where('is_active', true)))
-            ->with('parent')->get();
+            ->with('parent')->get());
         foreach ($categories as $category) {
             $pages[] = $this->item($category->title, 'База знаний', 'page-home.instructions.category',
                 $category->parent ? ['categorySlug' => $category->parent->slug, 'tab' => $category->slug] : ['categorySlug' => $category->slug], 'book-open');
         }
         $add('pages', 'Разделы', collect($pages)->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
         if (!$preview) {
-            $add('actions', 'Действия', collect($registry->actions($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
+            $add('actions', 'Действия', collect($source('actions', fn () => $registry->actions($user)))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
             $add('admin', 'Администрирование', collect($this->panelCache[(string) $user->getKey()] ??= $registry->panels($user))->filter(fn ($row) => $matches($row['title'], $row['subtitle'], $row['keywords'] ?? '')));
             // Match the listing's actual apartment permissions. Do not query real
             // apartment/staff/request/control records during role preview.
             $visibleApartments = $this->visibleApartments($user);
-            $apartments = (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'district', 'image'])
+            $apartments = $source('apartments', fn () => (clone $visibleApartments)->orderBy('name')->get(['id', 'name', 'code', 'address', 'district', 'image']))
                 ->filter(fn ($a) => $matches($a->name, $a->code, $a->address, $a->district, $a->district_label));
             $add('apartments', 'Квартиры', $apartments->map(fn ($a) => $this->item($a->name, $a->address ?? '', 'page-apartments.show', [$a], 'home-modern', [
                 'image' => filled($a->image) ? Storage::disk('public')->url($a->image) : null,
@@ -370,17 +376,17 @@ final class AcademySearch
                     ['label'=>'Файлы', 'url'=>route('page-apartments.show', ['apartment'=>$a, 'view'=>'files']), 'icon'=>'paper-clip'],
                 ])),
             ])));
-            $sections = ApartmentInformationSection::query()
+            $sections = $source('sections', fn () => ApartmentInformationSection::query()
                 ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
                 ->when(!$user->isAdmin(), fn ($q) => $q->where('is_visible', true))
-                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'title', 'content'])
+                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'title', 'content']))
                 ->filter(fn ($s) => $matches($s->title, $s->content));
             $add('wiki', 'Информация о квартирах', $sections->map(fn ($s) => $this->item($s->title, $s->apartment?->name ?? 'Квартира', 'page-apartments.show', ['apartment'=>$s->apartment_id, 'section'=>$s->id], 'document-text', [ 'description' => Str::limit(strip_tags((string) $s->content), 140)])));
-            $attachments = ApartmentInformationAttachment::query()
+            $attachments = $source('attachments', fn () => ApartmentInformationAttachment::query()
                 ->whereIn('apartment_id', (clone $visibleApartments)->select('id'))
                 ->when(!$user->isAdmin(), fn ($q) => $q->where(fn ($q) => $q->whereNull('information_section_id')
                     ->orWhereHas('section', fn ($q) => $q->where('is_visible', true))))
-                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'information_section_id', 'original_name', 'caption', 'mime_type'])
+                ->with('apartment:id,name')->orderBy('sort_order')->get(['id', 'apartment_id', 'information_section_id', 'original_name', 'caption', 'mime_type']))
                 ->filter(fn ($a) => $matches($a->original_name, $a->caption));
             $add('attachments', 'Вложения', $attachments->map(fn ($a) => $this->item($a->original_name ?: 'Вложение', $a->apartment?->name ?? 'Квартира', 'page-apartments.show', $a->information_section_id ? ['apartment'=>$a->apartment_id, 'section'=>$a->information_section_id] : ['apartment'=>$a->apartment_id, 'view'=>'files'], 'paper-clip', [
                 'anchor' => 'attachment-'.$a->id,
@@ -388,7 +394,7 @@ final class AcademySearch
                 'description' => Str::limit((string) $a->caption, 120),
             ])));
             if ($user->role === 'cleaner' && QualityDepartment::canView($user)) {
-                $members = app(QualityDepartment::class)->members($user)->filter(fn ($member) =>
+                $members = $source('quality', fn () => app(QualityDepartment::class)->members($user))->filter(fn ($member) =>
                     $matches($member['name'], 'Супервайзер', $member['specialization'], implode(' ', $member['duties']), $member['bio']));
                 $add('quality', 'Отдел качества', $members->map(fn ($member) => $this->item(
                     $member['name'], implode(' · ', array_filter(['Супервайзер', $member['specialization']])), 'page-quality-department',
@@ -400,7 +406,7 @@ final class AcademySearch
                 )));
             }
             if ($user->canViewAllStaffActivity()) {
-                $employees = $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'registration_data', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : []))
+                $employees = $source('employees', fn () => $this->visibleEmployees($user)->orderBy('name')->get(array_merge(['id', 'name', 'role', 'registration_data', 'telegram_avatar_path', 'telegram_photo_url'], \Illuminate\Support\Facades\Schema::hasColumn('users', 'profile_avatar_path') ? ['profile_avatar_path'] : [])))
                     ->filter(fn ($u) => $matches($u->name, StaffDirectory::roleLabel($u->role), StaffDirectory::district($u), StaffDirectory::city($u)));
                 $add('users', 'Пользователи', $employees->map(fn ($u) => $this->item($u->name, implode(' · ', array_filter([StaffDirectory::roleLabel($u->role), StaffDirectory::district($u), StaffDirectory::city($u)])), $u->id === $user->id ? 'page-profile' : 'page-users.show', $u->id === $user->id ? [] : [$u], 'user-circle', ['image' => $u->avatar_url, 'related' => array_values(array_filter([
                     ['label'=>'Контроли', 'url'=>route('page-checks', ['employeeId'=>(string) $u->id]), 'icon'=>'clipboard-document-check'],
@@ -409,7 +415,7 @@ final class AcademySearch
             }
         }
 
-        $articles = $this->rankInstructions($this->instructions()->get(), $needle, $fuzzy);
+        $articles = $this->rankInstructions($source('instructions', fn () => $this->instructions()->get()), $needle, $fuzzy);
         $add('instructions', 'Инструкции', $articles->map(function ($a) use ($needle, $fuzzy) {
             $fragment = InstructionSearchFragment::find($a, $needle, $fuzzy);
             $params = ['instruction'=>$a->slug];
@@ -422,7 +428,7 @@ final class AcademySearch
 
         if (!$preview) {
             if (\Illuminate\Support\Facades\Schema::hasTable('inventory_items')) {
-                $products = \App\Models\InventoryItem::query()->where('active', true)->get(['id','main'])
+                $products = $source('inventory', fn () => \App\Models\InventoryItem::query()->where('active', true)->get(['id','main']))
                     ->filter(function ($product) use ($matches) {
                         $main = is_array($product->main) ? $product->main : [];
                         $variants = collect($main['variants'] ?? [])->flatten()->filter(fn ($value) => is_string($value))->implode(' ');
@@ -439,7 +445,7 @@ final class AcademySearch
             }
             $requests = collect();
             foreach (RequestLifecycle::TYPES as $kind => [$model, $label]) {
-                $records = $model::query()->with(RequestLifecycle::relations($kind))->where('user_id', $user->id)->latest()->get();
+                $records = $source('requests:'.$kind, fn () => $model::query()->with(RequestLifecycle::relations($kind))->where('user_id', $user->id)->latest()->get());
                 foreach ($records as $record) {
                     if (!$matches($label, '#'.$record->id, $record->comment, $record->reason, $record->admin_comment)) {
                         continue;
@@ -454,7 +460,7 @@ final class AcademySearch
                 }
             }
             if (\App\Services\Apartments\ApartmentAccessRequests::available()) {
-                foreach (\App\Models\ApartmentAccessRequest::query()->where('user_id', $user->id)->latest()->get() as $record) {
+                foreach ($source('apartment-access-requests', fn () => \App\Models\ApartmentAccessRequest::query()->where('user_id', $user->id)->latest()->get()) as $record) {
                     if (!$matches('Доступ к квартире', '#'.$record->id, $record->apartment_name, $record->comment, $record->admin_comment)) continue;
                     $status = app(RequestLifecycle::class)->describe($record, 'apartment_access');
                     $requests->push($this->item('Доступ к квартире', '№ '.$record->id.' · '.$record->created_at?->format('d.m.Y'), 'page-applications', ['request' => 'apartment_access:'.$record->id], 'key', [
@@ -464,10 +470,10 @@ final class AcademySearch
                 }
             }
             $add('requests', 'Мои заявки', $requests->sortByDesc('date'));
-            $controls = ControlResponse::query()->where('status', ControlResponse::STATUS_SENT)
+            $controls = $source('controls', fn () => ControlResponse::query()->where('status', ControlResponse::STATUS_SENT)
                 ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where(fn ($q) => $q->where('cleaner_id', $user->id)->orWhere('supervisor_id', $user->id)))
                 ->with(['apartment:id,name', 'cleaner:id,name'])
-                ->latest()->get(['id', 'apartment_id', 'cleaner_id', 'result_zone', 'inspection_date', 'comment'])
+                ->latest()->get(['id', 'apartment_id', 'cleaner_id', 'result_zone', 'inspection_date', 'comment']))
                 ->filter(fn ($c) => $matches('Контроль', '#'.$c->id, $c->apartment?->name, $c->cleaner?->name, $c->comment));
             $checks = $controls->map(fn ($c) => $this->item($c->apartment?->name ?? 'Контроль № '.$c->id, 'Контроль · '.$c->inspection_date?->format('d.m.Y'), 'page-profile.checks.result', [$c], 'clipboard-document-check', [
                 'description' => $c->cleaner?->name,
@@ -476,17 +482,17 @@ final class AcademySearch
                 'check_kind' => 'control',
                 'date' => $c->inspection_date?->getTimestamp() ?? 0,
             ]));
-            $coachings = \App\Models\Coaching::query()
+            $coachings = $source('coachings', fn () => \App\Models\Coaching::query()
                 ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where('user_id', $user->id))
-                ->with(['apartment:id,name', 'cleaner:id,name'])->latest()->get()
+                ->with(['apartment:id,name', 'cleaner:id,name'])->latest()->get())
                 ->filter(fn ($row) => $matches('Коучинг', '#'.$row->id, $row->apartment?->name, $row->cleaner?->name, $row->reason));
             $checks = $checks->concat($coachings->map(fn ($row) => $this->item($row->apartment?->name ?? 'Коучинг № '.$row->id, 'Коучинг · '.$row->inspection_date?->format('d.m.Y'), 'page-coachings.show', [$row], 'academic-cap', [
                 'description' => $row->cleaner?->name, 'check_kind' => 'coaching',
                 'date' => $row->inspection_date?->getTimestamp() ?? 0,
             ])));
-            $anti = \App\Models\AntigocciaReport::query()
+            $anti = $source('antigoccia', fn () => \App\Models\AntigocciaReport::query()
                 ->when(!$user->canViewAllStaffActivity(), fn ($q) => $q->where('user_id', $user->id))
-                ->with('apartment:id,name')->latest()->get()
+                ->with('apartment:id,name')->latest()->get())
                 ->filter(fn ($row) => $matches('Антикапля', 'AntiGoccia', '#'.$row->id, $row->apartment?->name, $row->cleaner_name));
             $checks = $checks->concat($anti->map(fn ($row) => $this->item($row->apartment?->name ?? 'Антикапля № '.$row->id, 'Антикапля · '.$row->cleaning_date?->format('d.m.Y'), 'antigoccia.show', [$row], 'beaker', [
                 'description' => $row->cleaner_name, 'check_kind' => 'anti',
@@ -495,7 +501,7 @@ final class AcademySearch
             $add('controls', 'Контроли', $checks->sortByDesc('date'));
 
             if (\Illuminate\Support\Facades\Schema::hasTable('knowledge_entities')) {
-                $entities = \App\Models\KnowledgeEntity::query()->get(['id','slug','title','type','summary','body'])
+                $entities = $source('knowledge', fn () => \App\Models\KnowledgeEntity::query()->get(['id','slug','title','type','summary','body']))
                     ->filter(fn ($row) => $matches($row->title, $row->summary, $row->body));
                 $add('knowledge', 'Справочник', $entities->map(fn ($row) => $this->item($row->title, \App\Models\KnowledgeEntity::TYPES[$row->type] ?? 'База знаний', 'knowledge.show', [$row], 'book-open', [
                     'description' => Str::limit(strip_tags((string) $row->summary), 140),
@@ -506,18 +512,18 @@ final class AcademySearch
             if (\Illuminate\Support\Facades\Schema::hasTable('tasks') && \Illuminate\Support\Facades\Schema::hasTable('task_room_user') && \Illuminate\Support\Facades\Schema::hasTable('task_assignees')) {
                 $manage = $user->canManageTasks();
                 $rooms = \App\Models\TaskRoom::query()->when(!$manage, fn ($q) => $q->whereHas('users', fn ($members) => $members->where('users.id', $user->id)));
-                $roomRows = (clone $rooms)->get(['id','title','description'])
+                $roomRows = $source('rooms', fn () => (clone $rooms)->get(['id','title','description']))
                     ->filter(fn ($row) => $matches($row->title, $row->description))
                     ->map(fn ($row) => $this->item($row->title, 'Рабочая комната', 'page-tasks.room', [$row], 'rectangle-group'));
-                $boards = \App\Models\TaskBoard::query()->whereIn('task_room_id', (clone $rooms)->select('id'))
-                    ->with('room:id,title')->get(['id','task_room_id','title','description'])
+                $boards = $source('boards', fn () => \App\Models\TaskBoard::query()->whereIn('task_room_id', (clone $rooms)->select('id'))
+                    ->with('room:id,title')->get(['id','task_room_id','title','description']))
                     ->filter(fn ($row) => $matches($row->title, $row->description, $row->room?->title))
                     ->map(fn ($row) => $this->item($row->title, 'Доска · '.$row->room?->title, 'page-tasks.board', [$row], 'rectangle-group'));
-                $tasks = \App\Models\Task::query()
+                $tasks = $source('tasks', fn () => \App\Models\Task::query()
                     ->when(!$manage, fn ($q) => $q->where(fn ($scope) => $scope->where('assigned_to', $user->id)
                         ->orWhereHas('assignees', fn ($assignees) => $assignees->where('users.id', $user->id))
                         ->orWhereHas('room.users', fn ($members) => $members->where('users.id', $user->id))))
-                    ->with('board:id,title')->latest()->get(['id','task_board_id','title','description','status','deadline_at'])
+                    ->with('board:id,title')->latest()->get(['id','task_board_id','title','description','status','deadline_at']))
                     ->filter(fn ($row) => $matches($row->title, $row->description, $row->board?->title))
                     ->map(fn ($row) => $this->item($row->title, 'Задача'.($row->board ? ' · '.$row->board->title : ''), 'page-tasks.show', [$row], 'clipboard-document-list', [
                         'description' => Str::limit(strip_tags((string) $row->description), 140),

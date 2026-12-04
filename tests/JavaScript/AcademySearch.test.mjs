@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { academySearch } from '../../resources/js/academy-search.js';
+
+function setup() {
+    const search = academySearch({ allowHistory: false });
+    search.scrollToResults = () => {};
+    search.saveQuery = () => {};
+    const requests = [];
+    search.$wire = { $call: (...args) => new Promise(resolve => requests.push({ args, resolve })) };
+    return { search, requests };
+}
+
+test('deduplicates an in-flight query and does not repeat completed search', async () => {
+    const { search, requests } = setup();
+    search.query = 'контроль';
+    const first = search.runSearch();
+    await search.runSearch();
+    assert.equal(requests.length, 1);
+    requests[0].resolve({ ok: true });
+    await first;
+    await search.runSearch();
+    assert.equal(requests.length, 1);
+    clearTimeout(search.historyTimer);
+    clearTimeout(search.loadingTimer);
+    clearTimeout(search.requestTimeout);
+    clearTimeout(search.debounce);
+});
+
+test('keeps accepted results during loading and rejects mismatched server results', async () => {
+    const { search, requests } = setup();
+    search.query = 'отпуск';
+    const first = search.runSearch();
+    requests[0].resolve({ ok: true });
+    await first;
+    assert.equal(search.canShowResults('отпуск', ''), true);
+    search.queueSearch('выходной');
+    const second = search.runSearch();
+    assert.equal(search.canShowResults('отпуск', ''), true);
+    assert.equal(search.canShowResults('выходной', ''), false);
+    requests[1].resolve({ ok: true });
+    await second;
+    assert.equal(search.canShowResults('отпуск', ''), false);
+    assert.equal(search.canShowResults('выходной', ''), true);
+    clearTimeout(search.historyTimer);
+    clearTimeout(search.loadingTimer);
+    clearTimeout(search.requestTimeout);
+    clearTimeout(search.debounce);
+});
+
+test('clearing a query invalidates old results even if a response arrives later', async () => {
+    const { search, requests } = setup();
+    search.query = 'отпуск';
+    const first = search.runSearch();
+    search.focused = true;
+    search.queueSearch('');
+    requests[0].resolve({ ok: true });
+    await first;
+    assert.equal(search.pending, false);
+    assert.equal(search.canShowResults('отпуск', ''), false);
+    clearTimeout(search.historyTimer);
+    clearTimeout(search.loadingTimer);
+    clearTimeout(search.requestTimeout);
+    clearTimeout(search.debounce);
+});

@@ -7,6 +7,8 @@ export function academySearch(options) {
         word: 0, length: 0, deleting: false, timer: null,
         debounce: null, historyTimer: null, requestTimeout: null, sequence: 0,
         pending: false, error: false, group: '', history: [], opened: [], recent: [],
+        loadingTimer: null, showLoading: false, completedQuery: '', completedGroup: '',
+        activeSearch: null,
         recentPending: false, recentError: false, recentSequence: 0,
         keyboardObserver: null, fadeObserver: null, disposed: false, scrollFrame: 0,
         fadeTop: 1, fadeBottom: 1,
@@ -52,7 +54,7 @@ export function academySearch(options) {
         },
         destroy() {
             this.disposed = true; this.sequence++; this.recentSequence++;
-            [this.timer, this.debounce, this.historyTimer, this.requestTimeout].forEach(clearTimeout);
+            [this.timer, this.debounce, this.historyTimer, this.requestTimeout, this.loadingTimer].forEach(clearTimeout);
             this.keyboardObserver?.disconnect();
             this.fadeObserver?.disconnect();
             cancelAnimationFrame(this.scrollFrame);
@@ -119,15 +121,34 @@ export function academySearch(options) {
         blurSearch() {
             this.focused = false; this.startTyping();
         },
+        setPending(value) {
+            if (this.pending === value) return;
+            this.pending = value;
+            clearTimeout(this.loadingTimer);
+            this.showLoading = false;
+            if (value) {
+                this.loadingTimer = setTimeout(() => {
+                    if (!this.disposed && this.pending) this.showLoading = true;
+                }, 180);
+            }
+        },
+        canShowResults(serverQuery, serverGroup) {
+            if (this.error || this.query.trim().length < 2 || !this.completedQuery) return false;
+            if (serverQuery !== this.completedQuery || serverGroup !== this.completedGroup) return false;
+            return this.pending || (this.query.trim() === this.completedQuery && this.group === this.completedGroup);
+        },
         queueSearch(value) {
             this.query = String(value).slice(0, 200);
             this.group = ''; this.error = false;
             clearTimeout(this.timer); clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
             this.sequence++;
-            this.pending = this.query.trim().length >= 2;
-            this.scrollToResults();
+            this.setPending(this.query.trim().length >= 2);
+            if (this.query.trim().length < 2) {
+                this.completedQuery = ''; this.completedGroup = '';
+                this.scrollToResults();
+            }
             if (!this.query.trim()) {
-                this.pending = false;
+                this.setPending(false);
                 if (this.focused) this.loadRecent();
                 else this.startTyping();
                 return;
@@ -136,15 +157,18 @@ export function academySearch(options) {
             this.debounce = setTimeout(() => this.runSearch(), 250);
         },
         async runSearch(group = '', restoreScroll = 0) {
-            clearTimeout(this.debounce); clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
+            clearTimeout(this.debounce);
             const value = this.query.trim();
-            if (value.length < 2) { this.pending = false; return; }
+            if (value.length < 2) { this.setPending(false); return; }
+            if (this.activeSearch?.query === value && this.activeSearch.group === group && this.activeSearch.seq === this.sequence && !this.error) return;
+            if (!this.pending && !this.error && this.completedQuery === value && this.completedGroup === group) return;
+            clearTimeout(this.historyTimer); clearTimeout(this.requestTimeout);
             const seq = ++this.sequence;
-            this.pending = true; this.error = false; this.group = group;
-            this.scrollToResults();
-            if (navigator.onLine === false) { this.pending = false; this.error = true; return; }
+            this.activeSearch = {query: value, group, seq};
+            this.setPending(true); this.error = false; this.group = group;
+            if (navigator.onLine === false) { this.setPending(false); this.error = true; this.activeSearch = null; return; }
             this.requestTimeout = setTimeout(() => {
-                if (seq === this.sequence) { this.pending = false; this.error = true; }
+                if (seq === this.sequence) { this.setPending(false); this.error = true; this.activeSearch = null; }
             }, 12000);
             try {
                 const recentUrls = this.allowHistory
@@ -153,7 +177,11 @@ export function academySearch(options) {
                 const response = await this.$wire.$call('runSearch', value, group, recentUrls);
                 if (this.disposed || seq !== this.sequence) return;
                 clearTimeout(this.requestTimeout);
-                this.error = response?.ok !== true; this.pending = false;
+                this.error = response?.ok !== true;
+                if (!this.error) {
+                    this.completedQuery = value; this.completedGroup = group;
+                }
+                this.setPending(false);
                 if (!this.error) {
                     this.historyTimer = setTimeout(() => {
                         if (seq === this.sequence) this.saveQuery(value);
@@ -162,8 +190,10 @@ export function academySearch(options) {
                 }
             } catch {
                 if (seq === this.sequence) {
-                    clearTimeout(this.requestTimeout); this.pending = false; this.error = true;
+                    clearTimeout(this.requestTimeout); this.setPending(false); this.error = true;
                 }
+            } finally {
+                if (this.activeSearch?.seq === seq) this.activeSearch = null;
             }
         },
         enter() {
