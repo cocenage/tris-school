@@ -432,3 +432,15 @@
     touch-action:none;
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-dock-quick-backdrop {display:none}
+
+/* Resume stays within the quick menu; no extra level above the dock. */
+.tris-dock-quick-menu [hidden], .tris-dock-resume-dot[hidden] {display:none!important}
+.tris-dock-resume-dot {
+    position:absolute; bottom:4px; right:6px; width:8px; height:8px;
+    background:#78B3F5; border:1.5px solid white; border-radius:50%;
+    pointer-events:none;
+}
+.tris-dock-quick-divider {height:1px; background:#EEEEEE; margin:4px 8px}
+.tris-dock-resume-item>span:last-child {display:flex; flex-direction:column; gap:3px}
+.tris-dock-resume-item strong {font-weight:600; color:inherit}
+.tris-dock-resume-item small {font-size:11px; font-weight:400; color:#777777; line-height:1.3}
