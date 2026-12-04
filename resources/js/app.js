@@ -5,9 +5,11 @@ import { academySearch } from './academy-search';
 import { installMobileBottomSheets } from './mobile-bottom-sheet';
 import { installDockQuickActions } from './dock-quick-actions';
 import { trisHaptics } from './tris-haptics';
+import { installDockReadingResume } from './dock-reading-resume';
 
 window.TrisHaptics = trisHaptics;
 
+installDockReadingResume();
 installDockQuickActions();
 installMobileBottomSheets();
 
