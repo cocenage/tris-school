@@ -890,13 +890,19 @@ function firstMissing() {
     return null;
 }
 
+function scrollFocusTop(behavior = 'instant') {
+    const surface = document.querySelector('[data-focus-scroll]');
+    if (surface) surface.scrollTo({ top: 0, behavior });
+    else window.scrollTo({ top: 0, behavior });
+}
+
 function goRoom(index) {
     if (index >= 0 && index < rooms.value.length) {
         activeRoom.value = index;
         blockedQuestion.value = null;
         highlightedReviewQuestion.value = null;
         stage.value = 'questions';
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        scrollFocusTop();
     }
 }
 
@@ -917,6 +923,7 @@ function openReview() {
     }
     stage.value = 'review';
     submitError.value = '';
+    scrollFocusTop();
 }
 
 
@@ -1128,7 +1135,7 @@ async function resetControl() {
         }
         finalResult.value = null;
         await initialize();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollFocusTop('smooth');
     } catch (error) {
         syncError.value = error.message || 'Не удалось сбросить контроль.';
     } finally {
@@ -1588,7 +1595,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-screen bg-white text-[#2A1F1A]">
+    <div class="focus-control min-h-full bg-white text-[#2A1F1A]">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1668,7 +1675,7 @@ onBeforeUnmount(() => {
         <FocusMediaViewer v-if="galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
             @close="galleryViewer = null" @remove="removeGalleryItem" />
-        <div class="mx-auto min-h-screen max-w-2xl px-5 pb-[max(5rem,env(safe-area-inset-bottom))] pt-5 sm:px-6">
+        <div class="mx-auto max-w-2xl px-5 pb-5 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">Контроль</h1>
@@ -1681,7 +1688,6 @@ onBeforeUnmount(() => {
                 <button v-if="testMode" type="button" :disabled="busyUploads || submitting || state === 'saving'"
                     class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
                     @click="exitTestMode">Выйти из теста</button>
-                <a v-else-if="stage !== 'done'" :href="classicUrl" class="rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555]" @click.prevent="openClassic">Старый Focus</a>
                 <a v-else-if="finalResult?.result_url" :href="finalResult.result_url" class="rounded-full bg-[#F5F5F5] px-3 py-2 text-xs font-medium text-[#555]">Результат</a>
             </header>
 
@@ -1692,16 +1698,9 @@ onBeforeUnmount(() => {
             </div>
 
             <template v-else>
-                <div class="sticky top-0 z-20 mb-3 space-y-2 bg-white px-1 py-2">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-2 text-sm" role="status" aria-live="polite">
-                            <span class="size-2.5 shrink-0 rounded-full" :class="state === 'synced' || state === 'idle' ? 'bg-emerald-500' : state === 'saving' ? 'bg-blue-500' : state === 'dirty' ? 'bg-amber-500' : 'bg-red-500'"></span>
-                            <strong class="truncate">{{ statusLabel }}</strong>
-                        </div>
-                        <button v-if="stage !== 'done'" type="button" :disabled="!canEdit || state === 'saving'" class="shrink-0 rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-50" @click="flush">
-                            {{ state === 'error' ? 'Повторить' : 'Сохранить' }}
-                        </button>
-                    </div>
+                <div v-if="stage === 'questions' || outstandingMedia > 0 || state !== 'idle'" class="sticky top-0 z-20 space-y-2 bg-white"
+                    :class="stage === 'questions' || outstandingMedia > 0 ? 'mb-3 px-1 py-2' : 'h-0'">
+                    <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
                     <div v-if="outstandingMedia > 0" class="space-y-2" role="status" aria-live="polite">
                         <div class="flex items-start justify-between gap-2 text-xs">
                             <span class="font-semibold" :class="failedMediaTransfers.length ? 'text-red-800' : 'text-blue-800'">
@@ -1745,10 +1744,7 @@ onBeforeUnmount(() => {
                     </section>
                 </div>
 
-                <div v-if="testMode" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="status">
-                    <strong>Тестовый сотрудник · серверная загрузка</strong>
-                    <p class="mt-1">Фото, видео и ответы сохраняются в отдельном тестовом черновике. Рабочие контроли, рейтинги, баллы наград и сообщения Telegram не создаются. Тестовые материалы очищаются автоматически.</p>
-                </div>
+                <p v-if="testMode && stage !== 'done'" class="mb-4 text-xs text-[#8B6B38]" role="status">Тестовый контроль · без статистики</p>
                 <div v-if="!connectionOnline && stage !== 'done'"
                     class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
                     role="status" aria-live="polite">
@@ -1801,16 +1797,11 @@ onBeforeUnmount(() => {
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                     {{ syncError }}
                     <p v-if="state === 'conflict'" class="mt-2 font-semibold">Не перезагружайте страницу, если есть несохранённые ответы. Для восстановления сначала разберите конфликт черновика.</p>
+                    <button v-if="state === 'error' && canEdit" type="button" class="mt-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#2A1F1A]" @click="flush">Повторить сохранение</button>
                 </div>
 
                 <template v-if="stage === 'setup'">
-                    <section class="space-y-5 bg-white">
-                        <div>
-                            <h2 class="text-[20px] font-semibold tracking-[-0.025em]">Данные проверки</h2>
-                            <p class="mt-1 text-sm text-slate-500">{{ control?.name }}</p>
-                        </div>
-
-
+                    <section class="space-y-4 bg-white" aria-label="Данные контроля">
                         <FocusSearchSelect id="focus-cleaner" :items="peopleOptions" :model-value="setup.cleaner_id"
                             label="Сотрудник" placeholder="Найти сотрудника по имени" :disabled="!canEdit"
                             @select="choosePerson" />
@@ -1836,19 +1827,15 @@ onBeforeUnmount(() => {
                             placeholder="Найти по имени или оставить пустым"
                             :disabled="!canEdit" @select="choosePreviousCleaner" />
 
-                        <label for="focus-inspection-comment" class="block rounded-[22px] bg-[#F5F5F5] p-4 text-[14px] font-medium text-[#555]">
-                            Комментарий к проверке
-                            <span class="mt-1 block text-xs font-normal text-slate-600">Общие замечания по всей проверке — сохраняются в черновике и итоговом результате.</span>
-                            <textarea id="focus-inspection-comment" v-model="setup.comment" rows="3" maxlength="2000"
-                                placeholder="Например: квартира передана позже, уборка не закончена…"
-                                :disabled="!canEdit" class="mt-3 w-full resize-y border-0 bg-transparent p-0 text-base font-normal text-[#2A1F1A] focus:ring-0 disabled:opacity-50"
-                                @input="touch"></textarea>
-                        </label>
-
-                        <button type="button" :disabled="!canEdit" class="w-full focus-primary rounded-full p-4 text-base font-semibold disabled:opacity-50" @click="goRoom(0)">
-                            К вопросам
-                        </button>
                     </section>
+                    <div class="tris-page-actions tris-request-actions focus-action-row" data-tris-page-actions>
+                        <div class="tris-page-actions-inner">
+                            <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
+                            <div class="tris-page-actions-content">
+                                <button type="button" :disabled="!canEdit" class="tris-action-primary focus-primary" @click="goRoom(0)">К вопросам</button>
+                            </div>
+                        </div>
+                    </div>
                 </template>
 
                 <template v-else-if="stage === 'questions'">
@@ -2022,14 +2009,13 @@ onBeforeUnmount(() => {
                         </article>
                     </div>
 
-                    <div class="sticky bottom-3 z-10 mt-4 flex items-center justify-between gap-2 rounded-full bg-white p-2 shadow-sm">
-                        <button type="button" class="grid size-12 shrink-0 place-items-center rounded-full bg-[#F5F5F5]" aria-label="Назад" @click="activeRoom === 0 ? stage = 'setup' : goRoom(activeRoom - 1)">
-                            <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M5 12h14"/></svg>
-                        </button>
-                        <button type="button" class="focus-primary min-h-12 rounded-full px-8 text-sm font-semibold" @click="nextRoom">
-                            {{ activeRoom === rooms.length - 1 ? 'К сводке' : 'Далее' }}
-                        </button>
-                        <span class="size-12 shrink-0" aria-hidden="true"></span>
+                    <div class="tris-page-actions tris-request-actions focus-action-row" data-tris-page-actions>
+                        <div class="tris-page-actions-inner">
+                            <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
+                            <div class="tris-page-actions-content">
+                                <button type="button" class="tris-action-primary focus-primary" @click="nextRoom">{{ activeRoom === rooms.length - 1 ? 'К сводке' : 'Далее' }}</button>
+                            </div>
+                        </div>
                     </div>
                 </template>
 
@@ -2052,12 +2038,9 @@ onBeforeUnmount(() => {
                                 <strong class="text-right">{{ setup.cleaning_date || '—' }} / {{ setup.inspection_date || '—' }}</strong>
                             </div>
                         </div>
-                        <div class="rounded-[22px] bg-[#F5F5F5] p-4">
-                            <div class="mb-2 flex items-center justify-between">
-                                <h3 class="text-sm font-bold">Комментарий к проверке</h3>
-                                <button type="button" class="rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700" @click="stage = 'setup'">Изменить</button>
-                            </div>
-                            <p class="whitespace-pre-wrap break-words text-sm text-slate-700">{{ setup.comment?.trim() || 'Комментарий не указан' }}</p>
+                        <div v-if="setup.comment?.trim()" class="rounded-[22px] bg-[#F5F5F5] p-4">
+                            <h3 class="mb-2 text-sm font-bold">Комментарий к проверке</h3>
+                            <p class="whitespace-pre-wrap break-words text-sm text-slate-700">{{ setup.comment }}</p>
                         </div>
                         <div class="grid grid-cols-3 gap-2 text-center text-xs">
                             <div class="rounded-2xl bg-[#F5F5F5] p-3"><strong class="block text-xl text-[#2A1F1A]">{{ completedRequired }}/{{ totalRequired }}</strong>Ответы</div>
@@ -2102,9 +2085,6 @@ onBeforeUnmount(() => {
                         </div>
                         <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="w-full focus-primary rounded-full p-4 text-sm font-semibold disabled:opacity-50" @click="submitControl">
                             {{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}
-                        </button>
-                        <button type="button" :disabled="submitting || busyUploads" class="w-full rounded-full bg-[#F5F5F5] p-3 text-sm font-medium text-[#2A1F1A] disabled:opacity-50" @click="openClassic">
-                            Продолжить в старом Focus
                         </button>
                         <button type="button" :disabled="submitting" class="w-full rounded-full bg-[#F5F5F5] p-3 text-sm font-medium disabled:opacity-50" @click="goRoom(rooms.length - 1)">Вернуться к вопросам</button>
                     </section>
@@ -2198,4 +2178,10 @@ onBeforeUnmount(() => {
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }
+/* Desktop and isolated browser fixture fallback; mobile uses the shared dock CSS. */
+:global(body:not(:has(.tris-app-shell))) .focus-action-row { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 20; margin-top: 20px; padding: 6px 0; background: white; }
+:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-page-actions-inner { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; }
+:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-page-actions-content { justify-self: center; }
+:global(body:not(:has(.tris-app-shell))) .focus-action-row :is(.tris-action-back,.tris-action-primary) { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; }
+:global(body:not(:has(.tris-app-shell))) .focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: 44px; }
 </style>

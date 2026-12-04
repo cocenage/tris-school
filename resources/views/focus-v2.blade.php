@@ -1,3 +1,6 @@
+@php
+    $trisMobileShell = (app()->environment('mobiledev') || \App\Services\MobilePreview::active(request())) && auth()->user()?->isApproved();
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
@@ -8,9 +11,18 @@
     <title>Focus Control V2 · TRIS Academy</title>
     <x-ui.page-link-runtime />
     @vite(['resources/css/app.css', 'resources/js/focus-v2/main.js'])
+    @if($trisMobileShell)
+        <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
+        <style>.tris-focus-shell :is(.tris-dock-pill,.tris-action-back) { background: #F5F5F5; }</style>
+    @endif
 </head>
 <body class="bg-white">
-    <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
+    @if($trisMobileShell)
+        <div class="tris-app-shell tris-focus-shell mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-white" data-dock-autohide="false" data-bottom-fade="instruction">
+            <main class="min-h-0 flex-1 overflow-y-auto bg-white" data-focus-scroll>
+    @else
+        <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
+    @endif
     <div
         id="focus-v2-app"
         data-bootstrap-url="{{ route('page-checks.control.focus-v2.bootstrap') }}"
@@ -25,5 +37,12 @@
             Загрузка Focus Control…
         </div>
     </div>
+    @if($trisMobileShell)
+            </main>
+            <div class="tris-bottom-fade" aria-hidden="true"></div>
+            <footer class="shrink-0"><x-mobile.dock /></footer>
+        </div>
+        <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer></script>
+    @endif
 </body>
 </html>

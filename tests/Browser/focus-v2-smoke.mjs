@@ -243,13 +243,13 @@ async function pageFor(context, backend) {
     page.on('pageerror', error => errors.push(error.message));
     await backend.wire(page);
     await page.goto(fixture, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: 'Данные проверки' }).waitFor({ timeout: 15000 });
+    await page.locator('#focus-cleaner').waitFor({ timeout: 15000 });
     return { page, errors };
 }
 async function selectTestStaff(page) {
     await page.locator('#focus-cleaner').fill('Тестовый');
     await page.getByRole('option', { name: /Тестовый сотрудник/ }).click();
-    await page.getByText('Тестовый сотрудник · серверная загрузка').waitFor({ timeout: 15000 });
+    await page.getByText('Тестовый контроль · без статистики').waitFor({ timeout: 15000 });
     await page.getByRole('button', { name: 'К вопросам' }).click();
 }
 async function addPhoto(page) {
@@ -304,23 +304,24 @@ async function main() {
             headless: true, ...(process.env.FOCUS_BROWSER === 'webkit' ? {} : { args: ['--no-sandbox'] }),
         });
 
-        // A real form must expose its comment and persist previous-cleaner
-        // selection as a legacy name rather than an internal staff ID.
+        // A minimal setup preserves previous-cleaner selection as a legacy name.
         {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
-            const comment = page.locator('#focus-inspection-comment');
-            assert.equal(await comment.isVisible(), true);
-            await comment.fill('Замечание: ключи получены у администратора');
+            assert.equal(await page.locator('#focus-inspection-comment').count(), 0);
+            assert.equal(await page.getByText('Готово', { exact: true }).count(), 0);
+            assert.equal(await page.getByRole('button', { name: 'Сохранить', exact: true }).count(), 0);
+            assert.equal(await page.getByRole('link', { name: 'Старый Focus' }).count(), 0);
+            assert.equal(await page.locator('[data-tris-page-actions]').getByRole('button', { name: 'К вопросам' }).isVisible(), true);
             await page.locator('#focus-previous-cleaner').fill('Настоящий');
             await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
-            await page.getByText('Сохранено', { exact: true }).first().waitFor();
-            assert.equal(backend.setup.comment, 'Замечание: ключи получены у администратора');
+            for (let attempt = 0; backend.setup.previous_cleaner !== 'Настоящий сотрудник' && attempt < 80; attempt++) await delay(100);
+            assert.equal(backend.setup.comment, '');
             assert.equal(backend.setup.previous_cleaner, 'Настоящий сотрудник');
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('heading', { name: 'Данные проверки' }).waitFor();
-            assert.equal(await comment.inputValue(), backend.setup.comment);
+            await page.locator('#focus-cleaner').waitFor();
+            assert.equal(await page.locator('#focus-inspection-comment').count(), 0);
             assert.equal(await page.locator('#focus-previous-cleaner').inputValue(), 'Настоящий сотрудник');
             await page.locator('#focus-previous-cleaner').fill('Не указан');
             await page.getByRole('option', { name: 'Не указан' }).click();
@@ -330,7 +331,7 @@ async function main() {
             }
             assert.equal(backend.setup.previous_cleaner, '');
             assert.deepEqual(errors, []);
-            console.log('PASS mobile UI: first-screen comment, previous-staff search and clear option persist');
+            console.log('PASS mobile UI: minimal setup, previous-staff search and clear option persist');
             await context.close();
         }
 
@@ -363,8 +364,8 @@ async function main() {
             assert.equal(backend.test.state, 'sandbox_complete');
             assert.equal(backend.realWrites, 0);
             await page.getByRole('button', { name: 'Начать новый тест' }).click();
-            await page.getByRole('heading', { name: 'Данные проверки' }).waitFor();
-            await page.getByText('Тестовый сотрудник · серверная загрузка').waitFor();
+            await page.locator('#focus-cleaner').waitFor();
+            await page.getByText('Тестовый контроль · без статистики').waitFor();
             assert.equal(backend.test.state, 'sandbox');
             assert.equal(backend.test.draftId, null);
             assert.equal(backend.test.media[0][0].length, 0);
@@ -437,7 +438,7 @@ async function main() {
             await page.getByRole('button', { name: /Свернуть/ }).click();
             await more.waitFor();
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('heading', { name: 'Данные проверки' }).waitFor();
+            await page.locator('#focus-cleaner').waitFor();
             await page.getByRole('button', { name: 'К вопросам' }).click();
             await more.waitFor();
             assert.equal(backend.media[0][0].length, 12);
@@ -479,15 +480,16 @@ async function main() {
             await context.setOffline(true);
             await page.evaluate(() => window.dispatchEvent(new Event('offline')));
             await page.getByText('Нет интернета', { exact: true }).waitFor();
-            await page.locator('#focus-inspection-comment').fill('Сеть отключена — комментарий должен пережить сбой');
+            await page.locator('#focus-previous-cleaner').fill('Настоящий');
+            await page.getByRole('option', { name: 'Настоящий сотрудник' }).click();
             assert.equal(backend.realWrites, 0, 'Offline edit unexpectedly wrote server draft');
             assert.equal(await page.getByText('Сохранено', { exact: true }).count(), 0);
             await context.setOffline(false);
             await page.evaluate(() => window.dispatchEvent(new Event('online')));
-            for (let i = 0; backend.setup.comment !== 'Сеть отключена — комментарий должен пережить сбой' && i < 80; i++) {
+            for (let i = 0; backend.setup.previous_cleaner !== 'Настоящий сотрудник' && i < 80; i++) {
                 await delay(100);
             }
-            assert.equal(backend.setup.comment, 'Сеть отключена — комментарий должен пережить сбой');
+            assert.equal(backend.setup.previous_cleaner, 'Настоящий сотрудник');
             assert.deepEqual(errors, []);
             console.log('PASS mobile UI: offline draft edit is not claimed saved and syncs on reconnect');
             await context.close();
