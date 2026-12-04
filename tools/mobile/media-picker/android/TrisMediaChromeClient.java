@@ -57,6 +57,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
         "video/mp4", "video/quicktime", "video/webm"
     };
+    private static final String[] PHOTO_MIME = {"image/jpeg", "image/png", "image/webp"};
     private final Activity activity;
     private final ActivityResultLauncher<String[]> permissionLauncher;
     private Session pending;
@@ -91,12 +92,15 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         Uri page = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
         boolean trusted = ("http".equals(page.getScheme()) && "127.0.0.1".equals(page.getHost()) && page.getPort() == 8765)
             || ("https".equals(page.getScheme()) && "academy.trisservice.eu".equals(page.getHost()));
-        if (limit == 0 || !trusted || !"/checks/control/focus-v2".equals(page.getPath())
-            || params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE) {
+        boolean photoOnly = "/antigoccia".equals(page.getPath());
+        boolean control = "/checks/control/focus-v2".equals(page.getPath());
+        if (limit == 0 || !trusted || (!photoOnly && !control)
+            || (control && params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE)
+            || (photoOnly && params.getMode() != FileChooserParams.MODE_OPEN)) {
             return super.onShowFileChooser(view, callback, params);
         }
         if (active != null && !active.finished) active.finish(null);
-        Session session = new Session(view, callback, limit);
+        Session session = new Session(view, callback, photoOnly ? 1 : limit, photoOnly);
         active = session;
         boolean askCamera = !granted(Manifest.permission.CAMERA) && !cameraPermissionAsked;
         if (canReadLibrary() && !askCamera) session.show();
@@ -160,6 +164,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         final WebView web;
         final ValueCallback<Uri[]> callback;
         final int limit;
+        final boolean photoOnly;
         final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
         final List<Item> items = new ArrayList<>();
         final ExecutorService executor = Executors.newFixedThreadPool(3);
@@ -178,8 +183,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         Camera liveCamera;
         TextureView cameraPreview;
 
-        Session(WebView web, ValueCallback<Uri[]> callback, int limit) {
-            this.web = web; this.callback = callback; this.limit = limit;
+        Session(WebView web, ValueCallback<Uri[]> callback, int limit, boolean photoOnly) {
+            this.web = web; this.callback = callback; this.limit = limit; this.photoOnly = photoOnly;
         }
 
         void show() {
@@ -196,7 +201,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
 
             LinearLayout header = new LinearLayout(activity);
             header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = text("Фото и видео", 22, INK);
+            TextView title = text(photoOnly ? "Фото" : "Фото и видео", 22, INK);
             title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
@@ -366,7 +371,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             actionParams.setMargins(0, dp(6), dp(6), 0);
             tile.addView(actions, actionParams);
             actions.addView(captureIcon(false), new LinearLayout.LayoutParams(dp(36), dp(36)));
-            actions.addView(captureIcon(true), new LinearLayout.LayoutParams(dp(36), dp(36)));
+            if (!photoOnly) actions.addView(captureIcon(true), new LinearLayout.LayoutParams(dp(36), dp(36)));
             tile.setOnClickListener(v -> capture(false));
             return tile;
         }
@@ -449,10 +454,11 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             String mime = MediaStore.MediaColumns.MIME_TYPE;
             String id = MediaStore.MediaColumns._ID;
             String date = MediaStore.MediaColumns.DATE_ADDED;
-            String where = "(" + type + "=1 OR " + type + "=3) AND " + mime + " IN (?,?,?,?,?,?,?,?)";
+            String where = photoOnly ? type + "=1 AND " + mime + " IN (?,?,?)"
+                : "(" + type + "=1 OR " + type + "=3) AND " + mime + " IN (?,?,?,?,?,?,?,?)";
             boolean failed = false;
             try (Cursor cursor = activity.getContentResolver().query(MediaStore.Files.getContentUri("external"),
-                new String[]{id,type},where,MIME,date+" DESC, "+id+" DESC")) {
+                new String[]{id,type},where,photoOnly ? PHOTO_MIME : MIME,date+" DESC, "+id+" DESC")) {
                 if (cursor != null) while (!Thread.currentThread().isInterrupted() && cursor.moveToNext()) {
                     long key = cursor.getLong(0); boolean video = cursor.getInt(1) == 3;
                     Uri uri = ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI,key);
@@ -494,14 +500,15 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 int videos = 0;
                 for (Item item : items) if (item.video && selected.contains(item.uri)) videos++;
                 int photos = selected.size() - videos;
-                confirm.setContentDescription(selected.isEmpty() ? "Добавить" : "Добавить: фото " + photos + ", видео " + videos);
+                confirm.setContentDescription(selected.isEmpty() ? "Добавить" : "Добавить: фото " + photos + (photoOnly ? "" : ", видео " + videos));
             }
         }
         void capture(boolean video) {
             if (selected.size() >= limit) { Toast.makeText(activity,"Лимит вложений",Toast.LENGTH_SHORT).show(); return; }
-            launchExternal(new PickerParams(true,video));
+            if (photoOnly && video) return;
+            launchExternal(new PickerParams(true,video,photoOnly));
         }
-        void systemPicker() { launchExternal(new PickerParams(false,false)); }
+        void systemPicker() { launchExternal(new PickerParams(false,false,photoOnly)); }
         void launchExternal(FileChooserParams params) {
             if (finished || external) return;
             external = true;
@@ -518,10 +525,18 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                     boolean truncated = false;
                     for (Uri uri : result) {
                         if (uri == null || selected.contains(uri)) continue;
+                        if (photoOnly && !Arrays.asList(PHOTO_MIME).contains(activity.getContentResolver().getType(uri))) {
+                            Toast.makeText(activity,"Выберите фото JPG, PNG или WebP",Toast.LENGTH_SHORT).show();
+                            continue;
+                        }
                         if (selected.size() >= limit) { truncated = true; continue; }
                         selected.add(uri);
                     }
                     if (truncated) Toast.makeText(activity,"Добавлены только доступные " + limit + " файлов",Toast.LENGTH_SHORT).show();
+                    if (photoOnly && selected.isEmpty()) {
+                        if (dialog != null) { dialog.show(); startCameraPreview(); } else finish(null);
+                        return;
+                    }
                     finish(selected.toArray(new Uri[0]));
                 }, params);
             } catch (RuntimeException error) {
@@ -545,16 +560,17 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
     private static final class PickerParams extends FileChooserParams {
         final boolean capture;
         final boolean video;
-        PickerParams(boolean capture, boolean video) { this.capture=capture; this.video=video; }
-        @Override public int getMode() { return capture ? MODE_OPEN : MODE_OPEN_MULTIPLE; }
-        @Override public String[] getAcceptTypes() { return capture ? new String[]{video ? "video/*" : "image/*"} : Arrays.copyOf(MIME,MIME.length); }
+        final boolean photoOnly;
+        PickerParams(boolean capture, boolean video, boolean photoOnly) { this.capture=capture; this.video=video; this.photoOnly=photoOnly; }
+        @Override public int getMode() { return capture || photoOnly ? MODE_OPEN : MODE_OPEN_MULTIPLE; }
+        @Override public String[] getAcceptTypes() { return capture ? new String[]{video ? "video/*" : "image/*"} : photoOnly ? Arrays.copyOf(PHOTO_MIME,PHOTO_MIME.length) : Arrays.copyOf(MIME,MIME.length); }
         @Override public boolean isCaptureEnabled() { return capture; }
         @Override public CharSequence getTitle() { return null; }
         @Override public String getFilenameHint() { return null; }
         @Override public Intent createIntent() {
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType(capture ? (video ? "video/*" : "image/*") : "*/*");
-            if (!capture) intent.putExtra(Intent.EXTRA_MIME_TYPES,MIME);
+            intent.setType(capture ? (video ? "video/*" : "image/*") : photoOnly ? "image/*" : "*/*");
+            if (!capture) intent.putExtra(Intent.EXTRA_MIME_TYPES,photoOnly ? PHOTO_MIME : MIME);
             return intent;
         }
     }
