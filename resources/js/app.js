@@ -10,6 +10,30 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('controlMediaGallery', controlMediaGallery);
     window.Alpine.data('academySearch', academySearch);
     window.Alpine.data('trisInventory', trisInventory);
+    window.Alpine.data('trisFocusField', () => {
+        let dispose;
+        let destroyed = false;
+        return {
+            async init() {
+                const host = this.$el;
+                const wire = this.$wire;
+                try {
+                    const { mountLivewireFocusField } = await import('./focus-v2/livewire-field.js');
+                    if (!destroyed && host.isConnected) dispose = mountLivewireFocusField(host, wire);
+                } catch (error) {
+                    console.error('Unable to mount Focus field', error);
+                    if (!destroyed) {
+                        const target = host.querySelector('[data-focus-field-mount]');
+                        if (target) target.textContent = 'Не удалось загрузить поле. Обновите страницу.';
+                    }
+                }
+            },
+            destroy() {
+                destroyed = true;
+                dispose?.();
+            },
+        };
+    });
 });
 
 // Mount the Vue island only on pages which own a Pulse root.
