@@ -760,14 +760,16 @@ const icons = {
                     <button v-if="canEditSelectedDay" type="button" class="tris-focus-all-calendars" style="width:100%;text-align:left" @click="editDay">
                         <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Изменить день</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
-                    <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
-                    <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
-                        <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
-                        <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
-                        <time v-if="event.time">{{ event.time }}</time>
-                    </component>
-
-                    <p v-if="!currentPlanner.events?.length" class="tris-focus-empty">Нет событий на этот день.</p>
+                    <template v-if="scope==='team'">
+                        <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
+                        <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
+                            <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
+                            <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
+                            <time v-if="event.time">{{ event.time }}</time>
+                        </component>
+    
+                        <p v-if="!currentPlanner.events?.length" class="tris-focus-empty">Нет событий на этот день.</p>
+                    </template>
                 </template>
             </template>
             <template v-else>
@@ -1005,7 +1007,9 @@ const icons = {
 .tris-focus-date-grid.is-month button.approved_absence{background:#EBE2F3;color:#796098}
 .tris-focus-date-grid.is-month button.regular_day_off,.tris-focus-date-grid.is-month button.unknown,.tris-focus-date-grid.is-month button.no_work{background:#F0F0F0;color:#777}
 .tris-focus-date-grid.is-month button.outside{opacity:.42}
-.tris-focus-date-grid.is-month button.selected{border-color:#222;font-weight:700}
+.tris-focus-date-grid.is-month button.selected{border-color:transparent;font-weight:750;box-shadow:inset 0 0 0 2px currentColor,inset 0 0 0 4px #fff;opacity:1}
+.tris-focus-date-grid.is-month button:focus-visible{outline:2px solid #222;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.tris-focus-date-grid.is-month button{transition:box-shadow 150ms ease,opacity 150ms ease}}
 .tris-focus-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .tris-focus-bar{height:20px;min-width:0;border:0;border-radius:4px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;font-size:10px;font-weight:600;line-height:20px}
 .tone-risk{--event-bg:#F8DEDE;--event-ink:#A83C3C}.tone-attention{--event-bg:#F8EDCF;--event-ink:#94701F}.tone-personal{--event-bg:#EBE2F3;--event-ink:#796098}.tone-work{--event-bg:#DDEAF8;--event-ink:#416D9E}
