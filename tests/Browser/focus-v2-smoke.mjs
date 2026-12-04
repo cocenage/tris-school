@@ -545,7 +545,7 @@ async function main() {
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
             await addPhoto(page);
-            const replacement = page.locator('label').filter({ hasText: 'Заменить' }).locator('input[type=file]').first();
+            const replacement = page.locator('[data-media-status="saved"] input[aria-label="Заменить"]').first();
             await replacement.waitFor({ timeout: 15000 });
             await replacement.setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: image });
             await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).waitFor();
@@ -593,7 +593,7 @@ async function main() {
             await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Нет' }).click();
             await addPhoto(page);
-            await page.getByText('Сохранено', { exact: true }).first().waitFor({ timeout: 20000 });
+            await page.locator('[data-media-status="saved"]').first().waitFor({ timeout: 20000 });
             await expectPhoto(page);
             assert.equal(backend.media[0][0].length, 1);
             assert.equal(backend.startRequests, 1);

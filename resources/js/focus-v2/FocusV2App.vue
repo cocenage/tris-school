@@ -1802,11 +1802,11 @@ onBeforeUnmount(() => {
                     <span class="text-[13px] font-medium text-[#777]">Заполнено {{ completedRequired }} из {{ totalRequired }}</span>
                     <span class="text-[13px] text-[#777]">{{ totalRequired ? Math.round(completedRequired / totalRequired * 100) : 100 }}%</span>
                 </div>
-                <section v-if="stage === 'questions'" data-focus-room-header class="sticky top-0 z-20 -mx-5 mb-4 bg-white pt-2 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
+                <section v-if="stage === 'questions'" data-focus-room-header class="sticky top-0 z-20 -mx-5 mb-4 bg-white pt-4 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
                     <div class="mx-5 h-1 overflow-hidden rounded-full bg-[#EEEEEE] sm:mx-6" role="progressbar" aria-label="Прогресс контроля" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
                         <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
                     </div>
-                    <nav ref="roomTabs" class="focus-room-tabs mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
+                    <nav ref="roomTabs" class="focus-room-tabs mt-4 flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
                             {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
                         </button>
@@ -1922,7 +1922,6 @@ onBeforeUnmount(() => {
 
                     <div class="mb-4 flex items-start justify-between gap-2 px-1">
                         <h2 class="text-xl font-semibold">{{ currentRoom.title }}</h2>
-                        <span class="whitespace-nowrap text-xs font-semibold text-slate-500">{{ activeRoom + 1 }}/{{ rooms.length }}</span>
                     </div>
 
                     <div class="space-y-4">
@@ -1941,11 +1940,8 @@ onBeforeUnmount(() => {
                                     class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] leading-[1.4] disabled:opacity-50"
                                     :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? (isNegative(question, optionValue(option, optionIndex)) ? 'bg-[#F5E7CA]' : Number(option.points ?? 0) > 0 ? 'bg-[#DDEFE2]' : 'bg-[#E4E4E4]') : 'bg-transparent'"
                                     @click="changeAnswer(activeRoom, questionIndex, optionValue(option, optionIndex))">
-                                    <span class="grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]" aria-hidden="true"
-                                        :class="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex) ? (isNegative(question, optionValue(option, optionIndex)) ? 'border-[#AA8347] bg-[#AA8347] text-white' : Number(option.points ?? 0) > 0 ? 'border-[#518061] bg-[#518061] text-white' : 'border-[#777] bg-[#777] text-white') : 'border-[#C8C8C8]'">
-                                        <span v-if="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex)" class="text-xs">✓</span>
-                                    </span>
                                     <span class="min-w-0 flex-1 break-words">{{ option.label ?? option.value }}</span>
+                                    <svg v-if="answers[activeRoom][questionIndex].selected === optionValue(option, optionIndex)" class="size-5 shrink-0 text-[#2A1F1A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.75 6 6 9-13.5"/></svg>
                                 </button>
                             </div>
 
@@ -1959,62 +1955,57 @@ onBeforeUnmount(() => {
                                         :aria-expanded="!albumCollapsed(activeRoom, questionIndex)" @click="toggleAlbum(activeRoom, questionIndex)">
                                         <span>{{ mediaCountAt(activeRoom, questionIndex) }} из 12</span><span>{{ albumCollapsed(activeRoom, questionIndex) ? 'Показать все' : 'Свернуть' }}</span>
                                     </button>
-                                    <div class="grid gap-1" :class="albumCollapsed(activeRoom, questionIndex) ? 'grid-cols-4' : 'grid-cols-3'">
+                                    <div class="grid gap-1 overflow-hidden rounded-[16px]" :class="albumCollapsed(activeRoom, questionIndex) ? 'grid-cols-4' : visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'grid-cols-1' : visibleMediaAt(activeRoom, questionIndex).length === 2 ? 'grid-cols-2' : 'grid-cols-3'">
                                     <div v-for="(item, mediaIndex) in visibleMediaAt(activeRoom, questionIndex)" :key="item.key"
                                         v-show="!albumCollapsed(activeRoom, questionIndex) || mediaIndex < 3"
-                                        class="min-w-0 overflow-hidden rounded-xl bg-[#EAEAEA]">
+                                        class="relative min-w-0 overflow-hidden rounded-[12px] bg-[#EAEAEA]" :data-media-status="item.status">
                                         <button v-if="item.url && !mediaIsVideo(item)" type="button"
-                                            class="relative block aspect-square w-full overflow-hidden bg-slate-200"
+                                            class="relative block w-full overflow-hidden bg-[#EAEAEA]" :class="visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'aspect-[4/3] max-h-[220px]' : 'aspect-square'"
                                             :aria-label="'Открыть фото ' + (item.name || '')" @click="openGallery(activeRoom, questionIndex, item)">
                                             <img v-if="!item.source.previewFailed" :src="item.url" :alt="item.name || 'Фото'"
                                                 class="size-full object-cover" loading="lazy" @error="item.source.previewFailed = true">
                                             <span v-else class="grid size-full place-items-center p-2 text-center text-xs font-semibold text-slate-600">
                                                 {{ ['image/heic','image/heif'].includes(item.mime) ? 'Фото HEIC' : 'Предпросмотр недоступен' }}
                                             </span>
-                                            <span v-if="item.kind === 'upload'"
-                                                class="absolute inset-x-0 bottom-0 bg-slate-950/75 p-1.5 text-center text-[11px] font-semibold text-white">
-                                                {{ item.status === 'error' ? 'Ошибка загрузки' : item.status === 'queued' ? (item.source.cached ? 'На устройстве' : 'В очереди') : item.status === 'attaching' ? 'Сохраняем на сервере' : 'Загружаем ' + item.progress + '%' }}
-                                            </span>
-                                            <span v-else class="absolute bottom-1 right-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">✓</span>
                                         </button>
                                         <button v-else-if="item.url && mediaIsVideo(item)"
-                                            type="button" class="relative flex aspect-square w-full items-center justify-center overflow-hidden bg-slate-900"
+                                            type="button" class="relative flex w-full items-center justify-center overflow-hidden bg-[#222]" :class="visibleMediaAt(activeRoom, questionIndex).length === 1 ? 'aspect-[4/3] max-h-[220px]' : 'aspect-square'"
                                             :aria-label="'Просмотреть видео ' + (item.name || '')"
                                             @click="openGallery(activeRoom, questionIndex, item)">
                                             <FocusVideoThumb :src="item.url" :name="item.name || 'Видео'" />
                                             <span class="relative z-10 grid size-12 place-items-center rounded-full bg-black/60 text-2xl text-white">▶</span>
-                                            <span v-if="item.kind === 'upload'" class="absolute bottom-1 inset-x-1 rounded-lg bg-slate-950/75 py-1 text-[11px] font-semibold text-white">
-                                                {{ item.status === 'error' ? 'Ошибка загрузки' : item.status === 'attaching' ? 'Сохраняем на сервере' : 'Загрузка ' + item.progress + '%' }}
-                                            </span>
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-slate-200 p-2 text-center text-xs font-medium text-slate-600">
                                             {{ mediaIsVideo(item) ? 'Видео' : 'Фото' }} · требуется восстановление
                                         </div>
-                                        <div v-if="item.kind === 'upload'" class="px-1.5 py-2 text-center text-[11px]">
-                                            <div v-if="item.status === 'uploading'" class="mb-1.5 h-1 overflow-hidden rounded-full bg-slate-300">
-                                                <div class="h-full bg-blue-600" :style="{ width: item.progress + '%' }"></div>
-                                            </div>
-                                            <p v-if="item.source.retryHint" class="mb-1 break-words text-amber-800" role="status">{{ item.source.retryHint }}</p>
-                                            <p v-if="item.source.error" class="break-words text-red-700" role="alert">{{ item.source.error }}</p>
-                                            <button v-if="item.status === 'error'" type="button" class="rounded-lg bg-blue-600 px-2 py-1.5 font-semibold text-white"
-                                                @click="retryFile(item.source)">Повторить</button>
-                                            <button v-if="['queued', 'uploading', 'error'].includes(item.status)" type="button"
-                                                class="ml-1 rounded-lg px-2 py-1.5 font-semibold text-slate-700"
-                                                @click="cancelFile(item.source)">Убрать</button>
+                                        <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 grid place-items-center">
+                                            <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="'Загрузка ' + item.progress + '%'">
+                                                <svg class="size-7 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                                            </span>
                                         </div>
-                                        <div v-else-if="item.kind === 'saved' && !albumCollapsed(activeRoom, questionIndex)" class="flex flex-wrap items-center justify-center gap-1 p-1.5 text-center">
+                                        <div v-if="item.kind === 'upload' && item.status === 'error'" class="absolute inset-x-0 bottom-0 bg-black/65 p-2 text-center text-white">
+                                            <p class="break-words text-[11px]" role="alert">{{ item.source.error || 'Ошибка загрузки' }}</p>
+                                            <button type="button" class="mt-1 text-[12px] font-semibold" @click="retryFile(item.source)">Повторить</button>
+                                        </div>
+                                        <button v-if="item.kind === 'upload' && ['queued', 'uploading', 'error'].includes(item.status)" type="button"
+                                            class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Убрать" @click="cancelFile(item.source)">
+                                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                        </button>
+                                        <template v-if="item.kind === 'saved' && !albumCollapsed(activeRoom, questionIndex)">
                                             <label v-if="item.source.upload_id && canEdit && mediaCountAt(activeRoom, questionIndex) < 12"
-                                                class="cursor-pointer rounded-lg bg-blue-50 px-2 py-1.5 text-[11px] font-semibold text-blue-700">
-                                                Заменить
+                                                class="absolute left-1.5 top-1.5 grid size-8 cursor-pointer place-items-center rounded-full bg-black/45 text-white">
+                                                <span class="sr-only">Заменить</span>
+                                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M21 3l-6 6M8 21H3v-5M3 21l6-6"/></svg>
                                                 <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm"
-                                                    class="sr-only" :disabled="!canEdit"
+                                                    class="absolute inset-0 size-full cursor-pointer opacity-0" :disabled="!canEdit" aria-label="Заменить"
                                                     @change="beginSavedReplacement($event, activeRoom, questionIndex, item.source)">
                                             </label>
-                                            <button v-if="testMode || item.source.upload_id" type="button"
-                                                class="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-slate-600"
-                                                @click="removeSavedMedia(activeRoom, questionIndex, item.source)">Удалить</button>
-                                            <span v-else class="text-[11px] text-emerald-700">Сохранено</span>
-                                        </div>
+                                            <button v-if="(testMode || item.source.upload_id) && canEdit" type="button"
+                                                class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить"
+                                                @click="removeSavedMedia(activeRoom, questionIndex, item.source)">
+                                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                            </button>
+                                        </template>
                                     </div>
                                     <button v-if="albumCollapsed(activeRoom, questionIndex)" type="button" class="grid aspect-square place-items-center rounded-xl bg-[#777D79] text-xl font-semibold text-white"
                                         :aria-label="'Показать все вложения: ' + visibleMediaAt(activeRoom, questionIndex).length" @click="toggleAlbum(activeRoom, questionIndex)">+{{ visibleMediaAt(activeRoom, questionIndex).length - 3 }}</button>
@@ -2025,7 +2016,7 @@ onBeforeUnmount(() => {
                                         <span class="sr-only">{{ question.answer_type === 'text' ? 'Ответ' : question.custom_answer_label || 'Комментарий к ответу' }}</span>
                                         <textarea v-model="answers[activeRoom][questionIndex].custom" :disabled="!canEdit" rows="1" maxlength="2000"
                                             :placeholder="question.answer_type === 'text' ? 'Написать ответ…' : question.custom_answer_label || 'Комментарий к ответу…'"
-                                            class="block min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] placeholder:text-[#858585] focus:ring-0" style="field-sizing: content; max-height: 12rem" @input="touch"></textarea>
+                                            class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing: content; max-height: 12rem; box-shadow: none" @input="touch"></textarea>
                                     </label>
                                     <div class="relative shrink-0">
                                         <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
@@ -2263,6 +2254,9 @@ onBeforeUnmount(() => {
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
 .focus-room-tabs { scrollbar-width: none; }
 .focus-room-tabs::-webkit-scrollbar { display: none; }
+.focus-control textarea.focus-comment,
+.focus-control textarea.focus-comment:focus,
+.focus-control textarea.focus-comment:focus-visible { border: 0; outline: none; box-shadow: none; background: transparent; -webkit-appearance: none; }
 :global(.tris-focus-shell[data-bottom-fade]:has(.focus-control--setup)) { --tris-fade-color: #F5F5F5; background: #F5F5F5; }
 :global(.tris-focus-shell:has(.focus-control--setup) > main) { background: #F5F5F5; }
 :global(body:not(:has(.tris-focus-shell)):has(.focus-control--setup)) { background: #F5F5F5; }
