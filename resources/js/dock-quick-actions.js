@@ -1,3 +1,5 @@
+import { trisHaptics } from './tris-haptics';
+
 // Tap navigates normally; hold opens the same compact menu for touch, mouse and keyboard.
 export function installDockQuickActions(root = document) {
     const selector = '[data-dock-quick]';
@@ -24,9 +26,11 @@ export function installDockQuickActions(root = document) {
         hovered?.removeAttribute('data-quick-active');
         hovered = item;
         hovered?.setAttribute('data-quick-active', '');
+        if (hovered && press?.opened) trisHaptics.selectionChanged();
     }
     function close(restore = false) {
         const previous = anchor;
+        if (menu) trisHaptics.selectionEnd();
         highlight(null);
         if (menu) menu.hidden = true;
         backdrop?.remove(); backdrop = null;
@@ -55,6 +59,7 @@ export function installDockQuickActions(root = document) {
         menu.hidden = false;
         anchor.setAttribute('aria-expanded', 'true');
         place();
+        if (!keyboard) { trisHaptics.light(); trisHaptics.selectionStart(); }
         if (keyboard) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
         return true;
     }
@@ -113,6 +118,7 @@ export function installDockQuickActions(root = document) {
         if (event.cancelable) event.preventDefault();
         clearPress();
         highlight(null);
+        trisHaptics.selectionEnd();
         if (item) {
             close();
             navigate(item);
