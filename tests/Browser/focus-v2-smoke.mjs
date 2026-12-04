@@ -423,6 +423,24 @@ async function main() {
             await context.close();
         }
 
+        // Room navigation remains compact and horizontally scrollable.
+        {
+            const backend = new FakeFocusBackend();
+            const context = await browser.newContext({ viewport: { width: 390, height: 600 }, hasTouch: true });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            const header = page.locator('[data-focus-room-header]');
+            await header.waitFor();
+            assert.equal(await header.evaluate(el => getComputedStyle(el).position), 'sticky');
+            assert.equal(await header.getByRole('progressbar', { name: 'Прогресс контроля' }).count(), 1);
+            const tabs = header.getByRole('navigation', { name: 'Комнаты' });
+            assert.equal(await tabs.evaluate(el => getComputedStyle(el).overflowX), 'auto');
+            assert.equal(await header.getByText('Заполнено', { exact: false }).count(), 0);
+            assert.equal(await tabs.locator('[aria-current="step"]').count(), 1);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Option questions also support a supplementary text answer.
         {
             const backend = new FakeFocusBackend();

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
@@ -31,6 +31,25 @@ const answers = ref([]);
 const media = ref([]);
 const stage = ref('setup');
 const activeRoom = ref(0);
+const roomTabs = ref(null);
+watch(stage, value => {
+    const shell = document.querySelector('.tris-focus-shell');
+    if (!shell) return;
+    shell.dataset.dockAutohide = String(value === 'questions');
+    if (value !== 'questions') shell.dataset.dockHidden = 'false';
+});
+watch([activeRoom, stage, roomTabs], () => {
+    if (stage.value !== 'questions') return;
+    const nav = roomTabs.value;
+    const tab = nav?.querySelector('[aria-current="step"]');
+    if (!tab) return;
+    const bounds = nav.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    const inset = 20;
+    // Scroll the horizontal list only; never move the question page.
+    if (rect.left < bounds.left + inset) nav.scrollLeft -= bounds.left + inset - rect.left;
+    else if (rect.right > bounds.right - inset) nav.scrollLeft += rect.right - bounds.right + inset;
+}, { flush: 'post' });
 const blockedQuestion = ref(null);
 const highlightedReviewQuestion = ref(null);
 const submitting = ref(false);
@@ -1778,27 +1797,24 @@ onBeforeUnmount(() => {
             </div>
 
             <template v-else>
-                <div v-if="stage === 'questions' || outstandingMedia > 0 || state !== 'idle'" class="sticky top-0 z-20 space-y-2 bg-white"
-                    :class="stage === 'questions' || failedMediaTransfers.length ? 'mb-3 px-1 py-2' : 'h-0'">
-                    <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
-                    <div v-if="failedMediaTransfers.length" class="flex items-center justify-between gap-2 text-xs" role="status">
-                        <span class="text-[#C53B32]">Не удалось загрузить: {{ failedMediaTransfers.length }}</span>
-                        <button type="button" class="shrink-0 rounded-full bg-[#F5F5F5] px-3 py-2 font-semibold" @click="retryFailedFiles">Повторить</button>
+                <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
+                <div v-if="stage === 'questions'" class="mb-2 flex items-center justify-between gap-2 px-1">
+                    <span class="text-[13px] font-medium text-[#777]">Заполнено {{ completedRequired }} из {{ totalRequired }}</span>
+                    <span class="text-[13px] text-[#777]">{{ totalRequired ? Math.round(completedRequired / totalRequired * 100) : 100 }}%</span>
+                </div>
+                <section v-if="stage === 'questions'" data-focus-room-header class="sticky top-0 z-20 -mx-5 mb-4 bg-white pt-2 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
+                    <div class="mx-5 h-1 overflow-hidden rounded-full bg-[#EEEEEE] sm:mx-6" role="progressbar" aria-label="Прогресс контроля" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
+                        <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
                     </div>
-                    <section v-if="stage === 'questions'" class="pt-2 pb-1">
-                        <div class="mb-2 flex items-center justify-between gap-2">
-                            <strong class="text-sm">Заполнено {{ completedRequired }} из {{ totalRequired }}</strong>
-                            <span class="text-xs text-slate-500">{{ rooms.length }} комнат</span>
-                        </div>
-                        <div class="h-1 overflow-hidden rounded-full bg-[#EEEEEE]" role="progressbar" :aria-valuenow="completedRequired" :aria-valuemax="totalRequired" aria-valuemin="0">
-                            <div class="h-full rounded-full bg-[#2A1F1A] transition-[width]" :style="{ width: (totalRequired ? completedRequired / totalRequired * 100 : 100) + '%' }"></div>
-                        </div>
-                        <nav class="mt-3 flex gap-1.5 overflow-x-auto pb-1" aria-label="Комнаты">
-                            <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
-                                {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
-                            </button>
-                        </nav>
-                    </section>
+                    <nav ref="roomTabs" class="focus-room-tabs mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
+                        <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
+                            {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
+                        </button>
+                    </nav>
+                </section>
+                <div v-if="failedMediaTransfers.length" class="mb-3 flex items-center justify-between gap-2 text-xs" role="status">
+                    <span class="text-[#C53B32]">Не удалось загрузить: {{ failedMediaTransfers.length }}</span>
+                    <button type="button" class="shrink-0 rounded-full bg-[#F5F5F5] px-3 py-2 font-semibold" @click="retryFailedFiles">Повторить</button>
                 </div>
 
                 <p v-if="testMode && stage !== 'done'" class="mb-4 text-xs text-[#8B6B38]" role="status">Тестовый контроль · без статистики</p>
@@ -1911,7 +1927,7 @@ onBeforeUnmount(() => {
 
                     <div class="space-y-4">
                         <article v-for="(question, questionIndex) in currentRoom.items" :id="'focus-question-' + activeRoom + '-' + questionIndex"
-                            :key="activeRoom + '-' + questionIndex" class="scroll-mt-48 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
+                            :key="activeRoom + '-' + questionIndex" class="scroll-mt-24 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
                             :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
                             <div class="space-y-1 px-1">
                                 <h3 class="text-[16px] font-semibold leading-[1.4] tracking-[-0.012em]">{{ question.question || 'Вопрос' }}</h3>
@@ -2245,6 +2261,8 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
+.focus-room-tabs { scrollbar-width: none; }
+.focus-room-tabs::-webkit-scrollbar { display: none; }
 :global(.tris-focus-shell[data-bottom-fade]:has(.focus-control--setup)) { --tris-fade-color: #F5F5F5; background: #F5F5F5; }
 :global(.tris-focus-shell:has(.focus-control--setup) > main) { background: #F5F5F5; }
 :global(body:not(:has(.tris-focus-shell)):has(.focus-control--setup)) { background: #F5F5F5; }
