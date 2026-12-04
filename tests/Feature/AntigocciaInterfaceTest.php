@@ -34,9 +34,10 @@ it('provides progress, severity, photo and saved states without changing indepen
         ->toContain('wire:model="photos.{{ $surface }}"')
         ->toContain('temporaryUrl()')
         ->toContain('wire:click="removePhoto(')
-        ->toContain('wire:loading wire:target="photos.{{ $surface }}"')
+        ->toContain('x-on:livewire-upload-progress')
+        ->toContain('application/x-tris-gallery-1,image/jpeg,image/png,image/webp')
         ->toContain('wire:submit="submit"')
-        ->toContain('wire:loading.attr="disabled" wire:target="submit,photos.*"')
+        ->toContain('x-bind:disabled="uploading" wire:loading.attr="disabled" wire:target="submit"')
         ->toContain('Анкета сохранена')
         ->toContain('wire:click="newForm"')
         ->toContain('data-focus-field="date"')
@@ -67,4 +68,13 @@ it('compiles Antigoccia markup without PHP syntax errors', function (): void {
     $compiled = app('blade.compiler')->compileString($source);
 
     expect(fn () => token_get_all($compiled, TOKEN_PARSE))->not->toThrow(\ParseError::class);
+});
+
+it('uses the existing native gallery with a single photo in Antigoccia', function (): void {
+    $source = file_get_contents(base_path('tools/mobile/media-picker/android/TrisMediaChromeClient.java'));
+    expect($source)
+        ->toContain('boolean photoOnly = "/antigoccia".equals(page.getPath())')
+        ->toContain('photoOnly ? 1 : limit')
+        ->toContain('if (!photoOnly) actions.addView(captureIcon(true)')
+        ->toContain('photoOnly ? PHOTO_MIME : MIME');
 });
