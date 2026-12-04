@@ -457,7 +457,9 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 
 /* Inventory card motion: one surface and unchanged typography, with the dock above it. */
 
-.tris-inventory-product-details { width:100%; margin-top:20px; text-align:left; }
+.tris-inventory-product-details { width:100%; margin-top:20px; text-align:left; flex:none; opacity:1; transition:opacity 130ms ease; }
+.tris-inventory-product-details.tris-inventory-details-hidden { opacity:0; pointer-events:none; visibility:hidden; }
+@media(prefers-reduced-motion:reduce) { .tris-inventory-product-details { transition:none; } }
 
 
 /* Inventory: the original article is the expanded surface. */
@@ -478,7 +480,7 @@ main:has(.tris-inventory .tris-inventory-slot-active) { overflow-y:hidden; }
 @media(prefers-reduced-motion:reduce) { .tris-inventory [data-inventory-background], .tris-inventory [data-inventory-slot] { transition:none; } }
 
 /* Stable primary action: no width interpolation or white count bubble. */
-.tris-inventory-actions .tris-inventory-primary { min-width:156px; }
+.tris-inventory-actions .tris-inventory-primary { flex:0 0 auto; width:max-content; min-width:0; max-width:100%; margin-left:auto; }
 .tris-inventory-primary-content, .tris-inventory-primary-label { display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; }
 .tris-inventory-action-count { font-variant-numeric:tabular-nums; font-weight:700; color:inherit; }
 
