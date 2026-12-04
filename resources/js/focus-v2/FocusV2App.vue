@@ -2108,7 +2108,7 @@ onBeforeUnmount(() => {
                                     </label>
                                     <div class="relative shrink-0">
                                         <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                            class="grid size-11 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
+                                            class="grid size-11 place-items-center rounded-full bg-transparent text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
                                             :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
                                             @click="togglePicker(activeRoom, questionIndex)">
                                             <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
