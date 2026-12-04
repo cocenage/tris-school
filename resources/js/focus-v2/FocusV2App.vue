@@ -1827,7 +1827,7 @@ onBeforeUnmount(() => {
                     <span class="text-[13px] font-medium text-[#777]">Заполнено {{ completedRequired }} из {{ totalRequired }}</span>
                     <span class="text-[13px] text-[#777]">{{ totalRequired ? Math.round(completedRequired / totalRequired * 100) : 100 }}%</span>
                 </div>
-                <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pt-4 pb-2 sm:-mx-6" aria-label="Навигация по контролю">
+                <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pt-7 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
                     <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
                             {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
@@ -2258,7 +2258,20 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
-.focus-room-header { background: transparent; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.focus-room-header { background: transparent; isolation: isolate; }
+/* Mirrored Academy dock fade: soft tint and progressively masked blur, no flat panel. */
+.focus-room-header::before,
+.focus-room-header::after { content: ""; position: absolute; inset: 0 0 -12px; pointer-events: none; z-index: -1; }
+.focus-room-header::after { background: linear-gradient(to top, transparent 0%, rgba(255,255,255,.76) 52%, #fff 88%); }
+@supports ((backdrop-filter: blur(7px)) or (-webkit-backdrop-filter: blur(7px))) {
+    .focus-room-header::before {
+        backdrop-filter: blur(7px);
+        -webkit-backdrop-filter: blur(7px);
+        mask-image: linear-gradient(to top, transparent 0%, #000 68%);
+        -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 68%);
+    }
+}
+.focus-room-header .focus-room-tabs { position: relative; z-index: 1; }
 .focus-control .focus-room-title { font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
 .focus-control .focus-question-title { font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: -.02em; }
 .focus-room-tabs { scrollbar-width: none; }
