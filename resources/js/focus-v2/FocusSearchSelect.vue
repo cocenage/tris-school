@@ -125,6 +125,7 @@ onBeforeUnmount(() => {
                 :class="[compact ? 'size-9' : 'size-12', kind === 'apartment' ? 'rounded-[16px]' : 'rounded-full']">
                 <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
                 <span v-else-if="selected && selected.id !== '' && kind === 'person'" class="text-[17px] font-medium">{{ selected.name.slice(0, 1) }}</span>
+                <svg v-else-if="kind === 'control'" class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3" fill="#B5B5B5"/><rect x="8" y="2" width="8" height="5" rx="2" fill="#222"/><path d="m8 14 2.5 2.5L16 11" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <svg v-else-if="kind === 'apartment'" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></svg>
                 <svg v-else class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1a7.5 7.5 0 0 1 15 0v1"/></svg>
             </div>
@@ -152,6 +153,7 @@ onBeforeUnmount(() => {
                         :class="String(item.id) === String(modelValue) ? 'bg-[#F5F5F5]' : 'hover:bg-[#FAFAFA]'"
                         @mousedown.prevent @click="choose(item, $event.detail === 0)">
                         <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 object-cover" :class="kind === 'apartment' ? 'rounded-xl' : 'rounded-full'">
+                        <span v-else-if="kind === 'control'" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5]"><svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="18" rx="3" fill="#B5B5B5"/><rect x="8" y="2" width="8" height="5" rx="2" fill="#222"/><path d="m8 14 2.5 2.5L16 11" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                         <span v-else-if="item.id !== ''" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-sm font-medium text-[#777]">{{ item.name.slice(0, 1) }}</span>
                         <span class="min-w-0 flex-1 break-words text-[15px] font-medium">{{ item.name }}</span>
                         <svg v-if="String(item.id) === String(modelValue)" class="size-5 shrink-0 text-[#2A1F1A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
