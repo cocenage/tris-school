@@ -6,6 +6,10 @@ export function controlMediaGallery() {
         swipe: null,
         trigger: null,
         title: '',
+        closing: false,
+        closeTimer: null,
+        backdropPress: null,
+        ignoreBackdropClick: false,
 
         get current() {
             return this.items[this.index] ?? null;
@@ -32,12 +36,19 @@ export function controlMediaGallery() {
 
         openItems({ items, index = 0, title = '', trigger = null }) {
             if (!items?.length) return;
+            const viewer = this.$refs.viewer;
+            clearTimeout(this.closeTimer);
+            this.closeTimer = null;
+            this.closing = false;
+            delete viewer.dataset.state;
+            this.backdropPress = null;
+            this.ignoreBackdropClick = false;
             this.items = items;
             this.index = Math.min(Math.max(0, index), items.length - 1);
             this.title = title;
             this.trigger = trigger;
             this.failed = false;
-            this.$refs.viewer.showModal();
+            if (!viewer.open) viewer.showModal();
             this.$nextTick(() => this.$refs.viewer.querySelector('[autofocus]')?.focus());
         },
 
@@ -57,10 +68,58 @@ export function controlMediaGallery() {
         },
 
         close() {
-            this.$refs.viewer.close();
+            const viewer = this.$refs.viewer;
+            if (!viewer?.open || this.closing) return;
+            this.closing = true;
+            viewer.dataset.state = 'closing';
+            // Stop video immediately, but retain the media until the exit animation ends.
+            viewer.querySelectorAll('video').forEach(video => video.pause());
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                viewer.close();
+                return;
+            }
+            this.closeTimer = setTimeout(() => {
+                this.closeTimer = null;
+                if (viewer.open) viewer.close();
+            }, 180);
+        },
+
+        beginBackdropPress(event) {
+            if (!event.isPrimary) {
+                this.cancelBackdropPress();
+                return;
+            }
+            this.ignoreBackdropClick = false;
+            this.backdropPress = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        },
+
+        endBackdropPress(event) {
+            const start = this.backdropPress;
+            this.backdropPress = null;
+            if (!start || start.id !== event.pointerId) return;
+            if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+                this.ignoreBackdropClick = true;
+            }
+        },
+
+        cancelBackdropPress() {
+            this.backdropPress = null;
+            this.ignoreBackdropClick = true;
+        },
+
+        backdropClick(event) {
+            if (this.closing || this.ignoreBackdropClick || event.defaultPrevented) return;
+            if (event.target.closest?.('[data-media-viewer-keep], button, a, input, label, select, textarea, video, audio, [role="button"]')) return;
+            this.close();
         },
 
         reset() {
+            clearTimeout(this.closeTimer);
+            this.closeTimer = null;
+            this.closing = false;
+            if (this.$refs.viewer) delete this.$refs.viewer.dataset.state;
+            this.backdropPress = null;
+            this.ignoreBackdropClick = false;
             this.index = -1;
             this.items = [];
             this.title = '';
@@ -71,6 +130,7 @@ export function controlMediaGallery() {
         },
 
         step(direction) {
+            if (this.closing) return;
             const next = this.index + direction;
             if (next < 0 || next >= this.items.length) return;
 
