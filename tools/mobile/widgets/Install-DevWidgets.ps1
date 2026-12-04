@@ -1,5 +1,5 @@
 # DEV widget installer. Only generated TRIS DEV Android projects are accepted.
-param([Parameter(Mandatory=$true)][string]$AndroidRoot, [switch]$Update)
+param([Parameter(Mandatory=$true)][string]$AndroidRoot, [switch]$Update, [switch]$PersonalMonitor)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $AndroidRoot).Path
 $settings = Join-Path $root 'settings.gradle'
@@ -34,6 +34,24 @@ try {
     if ($exists) { Remove-Item $module -Recurse -Force }
     Copy-Item (Join-Path $PSScriptRoot 'android') -Destination $module -Recurse
     & (Join-Path $PSScriptRoot 'Prepare-SiteDesign.ps1') -Module $module
+    if ($PersonalMonitor) {
+        $targets = @{ server = [string]$env:TRIS_PERSONAL_SERVER_URL; doroty = [string]$env:TRIS_PERSONAL_DOROTY_URL }
+        foreach ($target in $targets.Values) {
+            if (!$target) { continue }
+            $uri = [Uri]$target
+            if (!$uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or !$uri.Host -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
+                throw 'Personal monitor requires a public HTTPS URL with no credentials, query or fragment.'
+            }
+        }
+        $assets = Join-Path $module 'src\main\assets'
+        New-Item -ItemType Directory -Force -Path $assets | Out-Null
+        [IO.File]::WriteAllText((Join-Path $assets 'personal-monitor.json'), ($targets | ConvertTo-Json -Compress), $utf8)
+        $manifest = Join-Path $module 'src\main\AndroidManifest.xml'
+        $xml = [IO.File]::ReadAllText($manifest)
+        $xml = $xml.Replace('<application>', '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><application>')
+        $receiver = '<receiver android:name=".PersonalMonitorReceiver" android:exported="false" android:label="Server monitor"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_personal_monitor" /></receiver>'
+        [IO.File]::WriteAllText($manifest, $xml.Replace('</application>', $receiver + '</application>'), $utf8)
+    }
     if (!$exists) {
     [IO.File]::WriteAllText($settings, $settingsText + "`r`ninclude ':tris-widgets'`r`n", $utf8)
     $rx = New-Object System.Text.RegularExpressions.Regex('\bdependencies\s*\{')

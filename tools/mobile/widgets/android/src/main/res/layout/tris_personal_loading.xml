@@ -1,0 +1,6 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@drawable/tris_personal_surface">
+    <TextView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:text="SERVER · DOROTY" android:textColor="#161616"/>
+</FrameLayout>

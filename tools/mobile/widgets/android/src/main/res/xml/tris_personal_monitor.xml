@@ -1,0 +1,6 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="140dp" android:minHeight="160dp"
+    android:minResizeWidth="140dp" android:minResizeHeight="160dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:resizeMode="none" android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/tris_personal_loading" />
