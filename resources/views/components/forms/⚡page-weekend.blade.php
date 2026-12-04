@@ -39,7 +39,7 @@ new class extends Component {
         Carbon::setLocale('ru');
 
         $this->month = now()->startOfMonth();
-        $this->adminChatUrl = (string) config('services.day_off.admin_chat_url', '');
+        $this->adminChatUrl = (string) (config('services.day_off.admin_chat_url') ?: 'https://t.me/Tris_Admin_Tetiana');
 
         $this->restoreDraft();
         $this->requestStatuses = $this->requestStatusesByDate();
@@ -730,12 +730,16 @@ public function getFormButtonTextProperty(): string
         <x-mobile.request-composer title="Запрос выходного">
             <x-mobile.request-calendar :month="$month" :days="$this->calendarDays()" mode="weekend" data-guide-target="calendar" />
             @if($this->selectedDaysCount() > 0)
-                <div class="flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-3">
-                    <div class="min-w-0">
-                        <p class="text-[14px] font-semibold">{{ $this->selectedDaysLabel() }}</p>
-                        <p class="text-[12px] text-[#777777]">{{ collect($ranges)->sortBy('start')->map(fn ($range) => \Carbon\Carbon::parse($range['start'])->format('d.m').($range['end'] !== $range['start'] ? '–'.\Carbon\Carbon::parse($range['end'])->format('d.m') : ''))->implode(', ') }}</p>
+                <div class="space-y-2 border-t border-[#EEEEEE] pt-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[14px] font-medium">{{ $this->selectedDaysLabel() }}</span>
+                        <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press text-[13px] text-[#777777]">Сбросить</button>
                     </div>
-                    <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press text-[13px] text-[#777777]">Сбросить</button>
+                    <div class="flex flex-wrap gap-[5px]">
+                        @foreach(collect($ranges)->sortBy('start') as $index => $range)
+                            <x-mobile.request-date-chip wire:key="selected-date-{{ $range['start'] }}" :label="\Carbon\Carbon::parse($range['start'])->locale('ru')->translatedFormat('j M').($range['end'] !== $range['start'] ? ' – '.\Carbon\Carbon::parse($range['end'])->locale('ru')->translatedFormat('j M') : '')" :action="'removeRange('.$index.')'" />
+                        @endforeach
+                    </div>
                 </div>
             @endif
             @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
@@ -759,51 +763,13 @@ public function getFormButtonTextProperty(): string
 
     </form>
 
-    <div x-data="{ modalOpen: @entangle('policyModalOpen').live }">
-        <x-ui.modal x-model="modalOpen">
-            <div class="p-5 pt-14 text-center">
-                <h2 class="text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">Обязательный рабочий день</h2>
-                <p class="mt-3 text-[15px] leading-6 text-[#777777]">
-                    Выходной{{ $policyModalDate ? ' на '.$policyModalDate : '' }} необходимо согласовать с администратором.
-                </p>
-                <div class="mt-6 space-y-3">
-                    @if(filled($adminChatUrl))
-                        <a href="{{ $adminChatUrl }}" target="_blank" rel="noopener noreferrer" class="tris-action-primary inline-flex w-full items-center justify-center">Написать администратору</a>
-                    @else
-                        <p class="text-[13px] text-[#777777]">Обратитесь к администратору напрямую.</p>
-                    @endif
-                    <button type="button" wire:click="closePolicyModal" class="tris-mobile-press min-h-11 w-full text-[14px] font-medium text-[#777777]">Закрыть</button>
-                </div>
-            </div>
-        </x-ui.modal>
-    </div>
+    <x-mobile.request-calendar-warning title="Обязательный рабочий день" ref="mandatoryWorkday" model="policyModalOpen"
+        :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' необходимо согласовать с администратором.'" :admin-url="$adminChatUrl" />
 
     <x-mobile.request-success-return />
 
-    <div x-data="{ modalOpen: @entangle('peakModalOpen').live }">
-        <x-ui.modal x-model="modalOpen">
-            <div class="p-5 text-center">
-                <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">
-                    Эта дата сейчас недоступна
-                </h1>
-
-                <p class="pt-[18px] text-[16px] leading-[1.5] text-black/60">
-                    На {{ $peakModalDate ?? 'этот день' }} ожидается высокая загрузка, поэтому оформить выходной сейчас нельзя.
-                    Выберите другую дату или свяжитесь с администратором, если ситуация срочная.
-                </p>
-
-                <div class="pt-[28px]">
-                    <x-ui.button
-                        variant="primary"
-                        type="button"
-                        wire:click="closePeakModal"
-                    >
-                        Понятно
-                    </x-ui.button>
-                </div>
-            </div>
-        </x-ui.modal>
-    </div>
+    <x-mobile.request-calendar-warning title="Пиковая нагрузка" ref="peakWorkday" model="peakModalOpen"
+        :message="'На '.($peakModalDate ?? 'этот день').' ожидается высокая загрузка. Выберите другую дату или напишите администратору.'" :admin-url="$adminChatUrl" />
 
 <x-ui.guide guide-key="day-off-request-guide-v5" mode="spotlight" :steps="[
     ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Воскресенье и понедельник согласуются с администратором.'],
