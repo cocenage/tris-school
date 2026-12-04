@@ -1007,7 +1007,8 @@ function focusQuestion(room, question) {
         if (!card) return;
         const header = document.querySelector('[data-focus-room-header]');
         const scroll = document.querySelector('[data-focus-scroll]');
-        const target = Math.max(0, (scroll?.scrollTop ?? window.scrollY) + card.getBoundingClientRect().top - (scroll?.getBoundingClientRect().top ?? 0) - (header?.getBoundingClientRect().height ?? 0) - 12);
+        const headerOffset = header ? (parseFloat(getComputedStyle(header).top) || 0) + header.getBoundingClientRect().height : 0;
+        const target = Math.max(0, (scroll?.scrollTop ?? window.scrollY) + card.getBoundingClientRect().top - (scroll?.getBoundingClientRect().top ?? 0) - headerOffset - 12);
         const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
         if (scroll) scroll.scrollTo({ top: target, behavior });
         else window.scrollTo({ top: target, behavior });
@@ -1789,7 +1790,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' || stage === 'review' ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
+    <div class="focus-control min-h-full text-[#2A1F1A]" :class="['setup', 'questions', 'review'].includes(stage) ? 'focus-control--setup bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1900,8 +1901,9 @@ onBeforeUnmount(() => {
                 <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
                 <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
                     <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
-                        <button v-for="(room, index) in rooms" :key="index" type="button" class="shrink-0 rounded-full px-3 py-2.5 text-sm font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-[#F5F5F5] text-[#777777]'" :aria-current="activeRoom === index ? 'step' : undefined" @click="goRoom(index)">
-                            {{ room.title || 'Комната ' + (index + 1) }} · {{ roomCompleted(index) }}/{{ roomRequired(index) }}
+                        <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-[14px] font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-white text-[#2A1F1A]'" :aria-current="activeRoom === index ? 'step' : undefined" :aria-label="(room.title || 'Комната ' + (index + 1)) + ', осталось вопросов: ' + (roomRequired(index) - roomCompleted(index))" @click="goRoom(index)">
+                            <span>{{ room.title || 'Комната ' + (index + 1) }}</span>
+                            <span class="text-[12px] tabular-nums" :class="activeRoom === index ? 'text-white/65' : 'text-[#777]'">{{ roomRequired(index) - roomCompleted(index) }}</span>
                         </button>
                     </nav>
                 </section>
@@ -2019,7 +2021,7 @@ onBeforeUnmount(() => {
 
                     <div class="space-y-4">
                         <article v-for="(question, questionIndex) in currentRoom.items" :id="'focus-question-' + activeRoom + '-' + questionIndex"
-                            :key="activeRoom + '-' + questionIndex" @pointerdown="selectQuestion(questionIndex)" @focusin="selectQuestion(questionIndex)" class="scroll-mt-24 rounded-[24px] bg-[#F5F5F5] px-3.5 py-3"
+                            :key="activeRoom + '-' + questionIndex" @pointerdown="selectQuestion(questionIndex)" @focusin="selectQuestion(questionIndex)" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3"
                             :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
                             <div class="space-y-1 px-1">
                                 <h3 class="focus-question-title">{{ question.question || 'Вопрос' }}</h3>
@@ -2097,7 +2099,7 @@ onBeforeUnmount(() => {
                                     </label>
                                     <div class="relative shrink-0">
                                         <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                            class="grid size-11 place-items-center rounded-full bg-white text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
+                                            class="grid size-11 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
                                             :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
                                             @click="togglePicker(activeRoom, questionIndex)">
                                             <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2182,17 +2184,6 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                         </div>
-                        <div class="rounded-[24px] bg-white px-4 py-5">
-                            <div class="grid grid-cols-3 divide-x divide-[#EEEEEE]">
-                                <div class="min-w-0 pr-2"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ completedRequired }}<span class="text-[16px] text-[#777]">/{{ totalRequired }}</span></strong><span class="mt-2 block text-[12px] text-[#777]">Ответы</span></div>
-                                <div class="min-w-0 px-3"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ reviewFindings.length }}</strong><span class="mt-2 block text-[12px] text-[#777]">Замечания</span></div>
-                                <div class="min-w-0 pl-3"><strong class="block text-[27px] leading-none font-semibold tracking-[-0.045em] tabular-nums">{{ reviewMediaStats.total }}</strong><span class="mt-2 block text-[12px] text-[#777]">Вложения</span></div>
-                            </div>
-                            <div v-if="reviewMediaStats.total" class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] text-[#777]">
-                                <span v-if="reviewMediaStats.photos">Фото: {{ reviewMediaStats.photos }}</span><span v-if="reviewMediaStats.videos">Видео: {{ reviewMediaStats.videos }}</span>
-                                <span v-if="!canSubmitMedia" class="text-[#A46F32]">Ожидают загрузки: {{ outstandingMedia }}</span>
-                            </div>
-                        </div>
                         <div v-if="setup.comment?.trim()" class="rounded-[24px] bg-white p-4">
                             <h3 class="focus-question-title">Комментарий к проверке</h3>
                             <div class="mt-2 whitespace-pre-wrap break-words text-[15px]">{{ setup.comment }}</div>
@@ -2213,16 +2204,6 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                             <div v-else class="rounded-[24px] bg-white p-4 text-[15px] text-[#777]">По выбранным ответам замечаний нет.</div>
-                        </section>
-                        <section aria-label="Все комнаты" class="space-y-3">
-                            <h2 class="focus-room-title px-1">Комнаты <span class="text-[15px] font-medium text-[#777]">{{ rooms.length }}</span></h2>
-                            <div class="rounded-[24px] bg-white px-4">
-                                <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-14 w-full items-center gap-3 border-b border-[#EEEEEE] py-3 text-left last:border-b-0" @click="goRoom(index)">
-                                    <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">{{ room.title || 'Комната ' + (index + 1) }}</span><span v-if="reviewFindings.some(f => f.roomIndex === index)" class="mt-1 block text-[12px] text-[#777]">Замечания: {{ reviewFindings.filter(f => f.roomIndex === index).length }}</span></span>
-                                    <span class="text-[13px] text-[#777]">{{ roomRequired(index) ? roomCompleted(index) + '/' + roomRequired(index) : 'Необязательно' }}</span>
-                                    <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                                </button>
-                            </div>
                         </section>
                         <div v-if="!canSubmitMedia" class="rounded-[24px] bg-white p-4 text-[14px]" role="alert">
                             <strong class="block font-semibold">Вложения ещё загружаются</strong>
@@ -2331,11 +2312,11 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
-.focus-room-header { background: transparent; isolation: isolate; padding-top: max(48px, calc(env(safe-area-inset-top, 0px) + 16px)); }
+.focus-room-header { background: transparent; isolation: isolate; padding-top: 12px; top: max(36px, env(safe-area-inset-top, 0px)); margin-top: -12px; }
 /* Mirrored Academy dock fade: soft tint and progressively masked blur, no flat panel. */
 .focus-room-header::before,
-.focus-room-header::after { content: ""; position: absolute; inset: 0 0 -12px; pointer-events: none; z-index: -1; }
-.focus-room-header::after { background: linear-gradient(to top, transparent 0%, rgba(255,255,255,.76) 52%, #fff 88%); }
+.focus-room-header::after { content: ""; position: absolute; inset: -64px 0 -12px; pointer-events: none; z-index: -1; }
+.focus-room-header::after { background: linear-gradient(to top, transparent 0%, rgba(245,245,245,.76) 30%, #F5F5F5 68%); }
 @supports ((backdrop-filter: blur(7px)) or (-webkit-backdrop-filter: blur(7px))) {
     .focus-room-header::before {
         backdrop-filter: blur(7px);

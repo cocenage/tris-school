@@ -462,7 +462,8 @@ async function main() {
             const header = page.locator('[data-focus-room-header]');
             await header.waitFor();
             assert.equal(await header.evaluate(el => getComputedStyle(el).position), 'sticky');
-            assert.ok(await header.evaluate(el => parseFloat(getComputedStyle(el).paddingTop) >= 48));
+            assert.ok(await header.evaluate(el => parseFloat(getComputedStyle(el).top) >= 36));
+            assert.equal(await header.evaluate(el => getComputedStyle(el).paddingTop), '12px');
             assert.equal(await header.getByRole('progressbar', { name: 'Прогресс контроля' }).count(), 0);
             const tabs = header.getByRole('navigation', { name: 'Комнаты' });
             assert.equal(await tabs.evaluate(el => getComputedStyle(el).overflowX), 'auto');
