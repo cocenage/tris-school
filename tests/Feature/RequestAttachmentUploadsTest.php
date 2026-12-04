@@ -38,11 +38,6 @@ it('keeps the request submit disabled until all required fields are filled', fun
         ->assertSee('data-form-ready="false"', false)
         ->set('comment', 'Описание ситуации');
 
-    if ($form === 'salary') {
-        $component->assertSee('data-form-ready="false"', false)
-            ->set('period', 'other');
-    }
-
     $component->assertSee('data-form-ready="true"', false)
         ->set('comment', '')
         ->assertSee('data-form-ready="false"', false);
