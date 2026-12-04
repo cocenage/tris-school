@@ -21,8 +21,10 @@ import android.provider.MediaStore;
 import android.util.LruCache;
 import android.util.Size;
 import android.view.Gravity;
-import android.view.MotionEvent;
-import android.graphics.Rect;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -169,7 +171,6 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         Button confirm;
         TextView status;
         TextView other;
-        boolean expanded;
         BaseAdapter adapter;
         volatile boolean finished;
         boolean external;
@@ -187,20 +188,10 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout root = new LinearLayout(activity);
             root.setOrientation(LinearLayout.VERTICAL);
-            FrameLayout handle = new FrameLayout(activity);
-            View grip = new View(activity);
-            grip.setBackground(shape(0xffeeeeee, 4));
-            handle.addView(grip, new FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER));
-            handle.setContentDescription("Раскрыть или свернуть галерею");
-            handle.setOnClickListener(v -> setExpanded(!expanded));
-            handle.setOnTouchListener(sheetGesture(false));
-            root.addView(handle, new LinearLayout.LayoutParams(-1, dp(22)));
-
             LinearLayout sheet = new LinearLayout(activity);
             sheet.setOrientation(LinearLayout.VERTICAL);
-            sheet.setPadding(dp(16), dp(6), dp(16), dp(16));
-            sheet.setBackground(shape(Color.WHITE, 28));
-            sheet.setClipToOutline(true);
+            sheet.setPadding(dp(16), dp(12), dp(16), dp(16));
+            sheet.setBackgroundColor(Color.WHITE);
             root.addView(sheet, new LinearLayout.LayoutParams(-1, 0, 1));
 
             LinearLayout header = new LinearLayout(activity);
@@ -214,44 +205,9 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             other.setBackground(shape(SURFACE, 22));
             other.setOnClickListener(v -> systemPicker());
             header.addView(other, new LinearLayout.LayoutParams(-2, dp(38)));
-            other.setVisibility(View.GONE);
-            title.setOnClickListener(v -> setExpanded(!expanded));
-            title.setOnTouchListener(sheetGesture(false));
-            header.setOnTouchListener(sheetGesture(false));
             sheet.addView(header);
 
-            grid = new ListView(activity) {
-                float downX, downY;
-                boolean atTop, handled;
-                @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                    int action = event.getActionMasked();
-                    if (action == MotionEvent.ACTION_DOWN) {
-                        downX = event.getRawX();
-                        downY = event.getRawY();
-                        atTop = !canScrollVertically(-1);
-                        handled = false;
-                    } else if (action == MotionEvent.ACTION_MOVE && atTop && !handled) {
-                        float delta = event.getRawY() - downY;
-                        if (Math.abs(delta) >= dp(48) && Math.abs(delta) > Math.abs(event.getRawX() - downX)
-                            && (delta > 0 || !expanded)) {
-                            handled = true;
-                            MotionEvent cancel = MotionEvent.obtain(event);
-                            cancel.setAction(MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(cancel);
-                            cancel.recycle();
-                            if (delta < 0) setExpanded(true);
-                            else if (expanded) setExpanded(false);
-                            else finish(null);
-                            return true;
-                        }
-                    }
-                    if (handled) {
-                        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) handled = false;
-                        return true;
-                    }
-                    return super.dispatchTouchEvent(event);
-                }
-            };
+            grid = new ListView(activity);
             grid.setDivider(null);
             grid.setDividerHeight(dp(5));
             grid.setPadding(0, dp(6), 0, dp(6));
@@ -313,80 +269,22 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             updateSelection();
 
             dialog.setContentView(root);
-            dialog.setCanceledOnTouchOutside(true);
-            dialog.setOnKeyListener((d, key, event) -> {
-                if (key == android.view.KeyEvent.KEYCODE_BACK && expanded) {
-                    if (event.getAction() == android.view.KeyEvent.ACTION_UP) setExpanded(false);
-                    return true;
-                }
-                return false;
-            });
+            dialog.setCanceledOnTouchOutside(false);
             dialog.setOnDismissListener(d -> { if (!finished && !external) finish(null); });
             dialog.setOnCancelListener(d -> finish(null));
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.setDimAmount(.3f);
-                window.setGravity(Gravity.BOTTOM);
-                resizeSheet();
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+                window.setStatusBarColor(Color.WHITE);
+                window.setNavigationBarColor(Color.WHITE);
+                window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                window.setGravity(Gravity.TOP);
+                window.setLayout(-1, -1);
             }
             executor.execute(this::loadLibrary);
-        }
-
-        void resizeSheet() {
-            if (dialog == null || dialog.getWindow() == null) return;
-            Rect visible = new Rect();
-            activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(visible);
-            int available = visible.height() > 0 ? visible.height() : activity.getResources().getDisplayMetrics().heightPixels;
-            dialog.getWindow().setLayout(-1, expanded ? -1 : (int)(available * .72f));
-        }
-
-        void setExpanded(boolean value) {
-            if (finished || expanded == value) return;
-            expanded = value;
-            if (other != null) other.setVisibility(value ? View.VISIBLE : View.GONE);
-            resizeSheet();
-        }
-
-        View.OnTouchListener sheetGesture(boolean list) {
-            return new View.OnTouchListener() {
-                float startY, startX;
-                boolean consumed, atTop;
-                @Override public boolean onTouch(View view, MotionEvent event) {
-                    switch (event.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            startY = event.getRawY();
-                            startX = event.getRawX();
-                            consumed = false;
-                            atTop = !list || (grid != null && !grid.canScrollVertically(-1));
-                            return false;
-                        case MotionEvent.ACTION_MOVE:
-                            if (consumed) return true;
-                            float delta = event.getRawY() - startY;
-                            if (!atTop || Math.abs(delta) < dp(48) || Math.abs(delta) < Math.abs(event.getRawX() - startX)) return false;
-                            if (delta < 0 && expanded) return false;
-                            consumed = true;
-                            if (list) {
-                                MotionEvent cancel = MotionEvent.obtain(event);
-                                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                                view.onTouchEvent(cancel);
-                                cancel.recycle();
-                            }
-                            if (delta < 0) setExpanded(true);
-                            else if (expanded) setExpanded(false);
-                            else finish(null);
-                            return true;
-                        case MotionEvent.ACTION_UP:
-                        case MotionEvent.ACTION_CANCEL:
-                            boolean handled = consumed;
-                            consumed = false;
-                            return handled;
-                        default: return consumed;
-                    }
-                }
-            };
         }
 
         View mediaTile(Item item) {
@@ -461,25 +359,52 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
             });
             LinearLayout actions = new LinearLayout(activity);
-            actions.setOrientation(LinearLayout.VERTICAL);
-            tile.addView(actions,new FrameLayout.LayoutParams(-1,-1));
-            LinearLayout camera = new LinearLayout(activity);
-            camera.setGravity(Gravity.CENTER);
-            ImageView icon = new ImageView(activity);
-            icon.setImageResource(android.R.drawable.ic_menu_camera);
-            icon.setColorFilter(Color.WHITE);
-            icon.setBackground(shape(0x88000000,24));
-            icon.setPadding(dp(9),dp(9),dp(9),dp(9));
-            camera.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
-            camera.setContentDescription("Сделать фото");
-            camera.setOnClickListener(v -> capture(false));
-            actions.addView(camera,new LinearLayout.LayoutParams(-1,0,1));
-            TextView video = text("Видео", 12, Color.WHITE);
-            video.setContentDescription("Снять видео");
-            video.setBackgroundColor(0x77000000);
-            video.setOnClickListener(v -> capture(true));
-            actions.addView(video,new LinearLayout.LayoutParams(-1,dp(30)));
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setBackground(shape(0x88000000, 20));
+            FrameLayout.LayoutParams actionParams = new FrameLayout.LayoutParams(-2, dp(36), Gravity.TOP | Gravity.END);
+            actionParams.setMargins(0, dp(6), dp(6), 0);
+            tile.addView(actions, actionParams);
+            actions.addView(captureIcon(false), new LinearLayout.LayoutParams(dp(36), dp(36)));
+            actions.addView(captureIcon(true), new LinearLayout.LayoutParams(dp(36), dp(36)));
+            tile.setOnClickListener(v -> capture(false));
             return tile;
+        }
+
+        View captureIcon(boolean video) {
+            View button = new View(activity) {
+                final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    canvas.save();
+                    float size = dp(21);
+                    canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
+                    canvas.scale(size / 24f, size / 24f);
+                    paint.setColor(Color.WHITE);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.7f);
+                    paint.setStrokeJoin(Paint.Join.ROUND);
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    if (video) {
+                        canvas.drawRoundRect(new RectF(2, 6, 16, 18), 3, 3, paint);
+                        Path lens = new Path();
+                        lens.moveTo(16, 10); lens.lineTo(22, 7); lens.lineTo(22, 17); lens.lineTo(16, 14);
+                        canvas.drawPath(lens, paint);
+                    } else {
+                        Path body = new Path();
+                        body.moveTo(3, 7); body.lineTo(7, 7); body.lineTo(9, 4); body.lineTo(15, 4);
+                        body.lineTo(17, 7); body.lineTo(21, 7); body.quadTo(23, 7, 23, 9);
+                        body.lineTo(23, 18); body.quadTo(23, 20, 21, 20); body.lineTo(3, 20);
+                        body.quadTo(1, 20, 1, 18); body.lineTo(1, 9); body.quadTo(1, 7, 3, 7); body.close();
+                        canvas.drawPath(body, paint);
+                        canvas.drawCircle(12, 13, 4, paint);
+                    }
+                    canvas.restore();
+                }
+            };
+            button.setContentDescription(video ? "Снять видео" : "Сделать фото");
+            button.setOnClickListener(v -> capture(video));
+            return button;
         }
 
         // Preview frames stay on the device. Never keep the camera open
@@ -559,7 +484,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             // Visit nested columns without rebuilding the camera preview.
             if (grid != null) refreshVisibleMarks(grid);
             if (confirm != null) {
-                confirm.setText(selected.isEmpty() ? "Добавить" : "Добавить · " + selected.size());
+                confirm.setText("Добавить");
                 confirm.setEnabled(!selected.isEmpty());
                 confirm.setTextColor(selected.isEmpty() ? GRAY : 0xff183c61);
                 GradientDrawable background = selected.isEmpty() ? shape(0xffe4e4e4,24)
