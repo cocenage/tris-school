@@ -297,6 +297,7 @@ function listTouchStart(event) {
     listTouch = {id:touch.identifier,x:touch.clientX,y:touch.clientY,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,moved:false};
 }
 function listTouchMove(event) {
+    if (taskGesture?.active) { listTouch=null; return; }
     if (!listTouch) return;
     const touch = Array.from(event.touches).find(t=>t.identifier===listTouch.id);
     if (!touch || event.touches.length !== 1) { listTouchCancel(); return; }
@@ -328,6 +329,37 @@ function listTouchEnd(event) {
 function listTouchCancel() {
     listTouch=null;
     dragTop.value=null;
+}
+const taskSwipe = ref(null);
+let taskGesture = null;
+function taskSwipeStart(event, task) {
+    if (!event.isPrimary || event.button!==0 || !task.editable || task.done || task.kind==='shift_plan' || pendingTask.value!==null || phase.value!=='ready') return;
+    taskGesture={id:event.pointerId,task,x:event.clientX,y:event.clientY,active:false};
+}
+function taskSwipeMove(event) {
+    const g=taskGesture;
+    if (!g || g.id!==event.pointerId) return;
+    const dx=event.clientX-g.x,dy=event.clientY-g.y;
+    if (!g.active) {
+        if (Math.abs(dy)>8 && Math.abs(dy)>=Math.abs(dx)) {taskGesture=null;return;}
+        if (Math.abs(dx)<10 || Math.abs(dx)<Math.abs(dy)*1.3) return;
+        g.active=true;
+        gesture=null;
+        listTouch=null;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+    event.stopPropagation();
+    taskSwipe.value={id:g.task.id,offset:Math.max(-120,Math.min(120,dx))};
+}
+function taskSwipeEnd(event, cancelled=false) {
+    const g=taskGesture;
+    if (!g || g.id!==event.pointerId) return;
+    taskGesture=null;
+    taskSwipe.value=null;
+    if (!g.active) return;
+    event.stopPropagation();
+    skipClickUntil=performance.now()+350;
+    if (!cancelled && Math.abs(event.clientX-g.x)>=72) void mark(g.task);
 }
 function suppressPlannerClick(event) {
     if (performance.now() < skipClickUntil) { event.preventDefault(); event.stopPropagation(); }
@@ -689,7 +721,9 @@ const icons = {
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
-                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}">
+                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" @pointerdown="taskSwipeStart($event,task)" @pointermove="taskSwipeMove" @pointerup="taskSwipeEnd($event)" @pointercancel="taskSwipeEnd($event,true)" @lostpointercapture="taskSwipeEnd($event,true)">
+                        <div v-if="taskSwipe?.id===task.id" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72}" aria-hidden="true"><span>✓</span><span>✓</span></div>
+                        <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
@@ -702,6 +736,7 @@ const icons = {
                         </component>
                         <time v-if="task.time">{{ task.time }}</time>
                         <a v-if="task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+                        </div>
                     </div>
             </template>
         </div>
@@ -1027,4 +1062,10 @@ const icons = {
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}
+.tris-focus-task-swipe{position:relative;overflow:hidden;touch-action:pan-y}
+.tris-focus-task-swipe .tris-focus-task{position:relative;background:#fff;transition:transform 180ms ease-out}
+.tris-focus-task-swipe.is-swiping .tris-focus-task{transition:none}
+.tris-focus-swipe-feedback{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 24px;color:#417850;background:#e7f6ec;font-size:21px;opacity:.65}
+.tris-focus-swipe-feedback.ready{opacity:1}
+@media(prefers-reduced-motion:reduce){.tris-focus-task-swipe .tris-focus-task{transition:none}}
 </style>
