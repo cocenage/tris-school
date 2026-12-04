@@ -12,7 +12,6 @@ new class extends Component {
     use WithFileUploads;
 
     public string $type = '';
-    public string $period = '';
     public string $comment = '';
     public array $attachments = [];
 
@@ -35,44 +34,16 @@ new class extends Component {
         );
     }
 
-public function getPeriodOptionsProperty(): array
-{
-    $options = [];
-    $month = now('Europe/Rome')->startOfMonth();
-    for ($offset = 0; $offset < 12; $offset++) {
-        $date = $month->copy()->subMonthsNoOverflow($offset);
-        $options[$date->format('Y-m')] = \Illuminate\Support\Str::ucfirst($date->locale('ru')->translatedFormat('F Y'));
-    }
-    $options['other'] = 'Другой период';
-
-    return $options;
-}
-
-protected function periodPrefix(): string
-{
-    $label = $this->periodOptions[$this->period] ?? null;
-    return $label ? "Расчётный период: ".$label."\n\n" : '';
-}
-
-public function getCommentLimitProperty(): int
-{
-    return 2000 - mb_strlen($this->periodPrefix());
-}
-
 public function getFormProgressProperty(): int
 {
-    $total = 3;
+    $total = 2;
     $done = 0;
 
     if (filled($this->type)) {
         $done++;
     }
 
-    if (array_key_exists($this->period, $this->periodOptions)) {
-        $done++;
-    }
-
-    if (mb_strlen(trim($this->comment)) >= 3 && mb_strlen($this->comment) <= $this->commentLimit) {
+    if (mb_strlen(trim($this->comment)) >= 3 && mb_strlen($this->comment) <= 2000) {
         $done++;
     }
 
@@ -125,7 +96,6 @@ public function getFormButtonTextProperty(): string
 public function resetForm(): void
 {
     $this->type = '';
-    $this->period = '';
     $this->comment = '';
     $this->attachments = [];
 
@@ -146,16 +116,13 @@ public function resetForm(): void
     {
         $this->validate([
             'type' => ['required', 'string', 'max:255'],
-            'period' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys($this->periodOptions))],
-            'comment' => ['required', 'string', 'min:3', 'max:'.$this->commentLimit],
+            'comment' => ['required', 'string', 'min:3', 'max:2000'],
             'attachments.*' => ['nullable', 'file', 'max:10240'],
         ], [
             'type.required' => 'Выберите тип вопроса.',
             'comment.required' => 'Напишите комментарий.',
             'comment.min' => 'Комментарий слишком короткий.',
-            'period.required' => 'Выберите расчётный период.',
-            'period.in' => 'Выберите расчётный период.',
-            'comment.max' => 'Максимум '.$this->commentLimit.' символов.',
+            'comment.max' => 'Максимум 2000 символов.',
             'attachments.*.max' => 'Один файл может быть максимум 10 МБ.',
         ]);
 
@@ -174,7 +141,7 @@ public function resetForm(): void
             $record = SalaryQuestion::create([
                 'user_id' => Auth::id(),
                 'type' => trim($this->type),
-                'comment' => $this->periodPrefix().trim($this->comment),
+                'comment' => trim($this->comment),
                 'attachments' => $storedAttachments,
                 'status' => 'pending',
             ]);
@@ -185,7 +152,6 @@ public function resetForm(): void
     ->event('salary_question_created')
     ->withProperties([
         'type' => $record->type,
-        'period' => $this->period ?: null,
         'attachments_count' => count($storedAttachments),
     ])
     ->log('Пользователь отправил вопрос по зарплате');
@@ -238,17 +204,15 @@ public function resetForm(): void
             try {
                 const draft = JSON.parse(localStorage.getItem(this.storageKey) || 'null');
                 if (draft?.type) $wire.$set('type', draft.type, false);
-                if (draft?.period) $wire.$set('period', draft.period, false);
                 if (draft?.comment) $wire.$set('comment', draft.comment, false);
             } catch(e) {}
             this.$watch('$wire.type', () => this.saveDraft());
-            this.$watch('$wire.period', () => this.saveDraft());
             this.$watch('$wire.comment', () => this.saveDraft());
         },
         saveDraft() {
             try {
-                if (!$wire.type && !$wire.period && !$wire.comment) { this.clearDraft(); return; }
-                localStorage.setItem(this.storageKey, JSON.stringify({type:$wire.type,period:$wire.period,comment:$wire.comment,savedAt:Date.now()}));
+                if (!$wire.type && !$wire.comment) { this.clearDraft(); return; }
+                localStorage.setItem(this.storageKey, JSON.stringify({type:$wire.type,comment:$wire.comment,savedAt:Date.now()}));
             } catch(e) {}
         },
         clearDraft() { try { localStorage.removeItem(this.storageKey); } catch(e) {} }
@@ -265,10 +229,8 @@ public function resetForm(): void
     <form id="tris-salary-form" wire:submit="submit" class="mx-auto max-w-[640px]">
         <x-mobile.request-composer title="Вопрос по зарплате">
             <x-mobile.request-composer-topics :options="['Не пришла зарплата', 'Не пришёл аванс', 'Неправильная сумма', 'Вопрос по бонусу / премии', 'Вопрос по удержанию', 'Другое']" :selected="$type" />
-            <x-mobile.request-composer-field label="Период" :value="$this->periodOptions[$period] ?? ''" placeholder="Выберите период" sheet="salaryPeriod" />
-            @error('period')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
             <div class="pt-4">
-                <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" :limit="$this->commentLimit" :placeholder="$salaryPlaceholder" :rows="7" :debounce="250" embedded />
+                <x-mobile.request-editor :comment="$comment" :attachments="$attachments" label="Сообщение" :placeholder="$salaryPlaceholder" :rows="7" :debounce="250" embedded />
             </div>
         </x-mobile.request-composer>
         @error('form')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
@@ -286,14 +248,13 @@ public function resetForm(): void
 
     </form>
 
-    <x-mobile.request-choice-sheet title="Расчётный период" ref="salaryPeriod" model="period" :options="$this->periodOptions" :selected="$period" />
 
     <x-mobile.request-success-return :message="$successMessage" clear-draft-event="salary-question-clear-draft" />
 
     <x-ui.guide
         guide-key="salary-question-guide-v1"
         :steps="[
-            ['title' => 'Вопрос по зарплате', 'text' => 'Выберите тему и расчётный период, подробно опишите вопрос и при необходимости приложите файл.'],
+            ['title' => 'Вопрос по зарплате', 'text' => 'Выберите тему, подробно опишите вопрос и при необходимости приложите файл.'],
             ['title' => 'Опишите ситуацию', 'text' => 'Укажите даты, суммы или другие детали, которые помогут быстрее разобраться.'],
             ['title' => 'Отправьте обращение', 'text' => 'Проверьте данные и нажмите «Отправить». Ответ появится после рассмотрения.'],
         ]"
