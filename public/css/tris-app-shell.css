@@ -389,3 +389,33 @@
 
 /* Preserve horizontal scrolling while avoiding the native link callout on quick-action pills. */
 [data-dock-quick]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+
+
+/* Compact dock shortcuts: a continuous hold-and-slide gesture, not a bottom sheet. */
+.tris-app-shell .tris-dock-pill[data-dock-quick],
+.tris-app-shell:has(>main>.tris-focus-root) .tris-dock-pill[data-dock-quick] {
+    touch-action:none;
+    -webkit-touch-callout:none;
+    user-select:none;
+    -webkit-user-select:none;
+}
+.tris-dock-quick-menu[hidden] {display:none!important}
+.tris-dock-quick-menu {
+    position:fixed; z-index:65; width:max-content; max-width:calc(100vw - 16px);
+    max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain;
+    padding:5px; background:#fff; color:#2A1F1A; border:1px solid #E8E8E8;
+    border-radius:20px; box-shadow:0 6px 26px rgba(0,0,0,.12);
+    font-family:Manrope,Akt,sans-serif; -webkit-touch-callout:none; user-select:none;
+}
+.tris-dock-quick-item {
+    display:flex; align-items:center; gap:10px; min-height:46px; padding:7px 12px;
+    color:inherit; border-radius:15px; text-decoration:none; text-align:left;
+    font-size:14px; line-height:1.25; font-weight:500;
+}
+.tris-dock-quick-item>span:last-child {min-width:0; overflow-wrap:anywhere}
+.tris-dock-quick-item>svg,.tris-dock-quick-icon {flex:none; width:24px; height:24px}
+.tris-dock-quick-icon {display:grid;place-items:center}
+.tris-dock-quick-icon svg {width:24px;height:24px}
+.tris-dock-quick-item[data-quick-active],.tris-dock-quick-item:focus-visible {background:#E4F0FF;color:#183C61;outline:none}
+@media(hover:hover) {.tris-dock-quick-item:hover {background:#F2F2F2}.tris-dock-quick-item[data-quick-active]:hover {background:#E4F0FF}}
+.tris-app-shell[data-keyboard-open="true"] .tris-dock-quick-menu {display:none}
