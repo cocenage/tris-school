@@ -28,3 +28,22 @@ it('appends request attachments across successive selections and removes only th
 
     $component->call('resetForm')->assertSet('attachments', []);
 })->with(['feedback', 'salary', 'schedule']);
+
+it('keeps the request submit disabled until all required fields are filled', function (string $form) {
+    $component = Livewire::test('forms.page-'.$form)
+        ->assertSee('data-form-ready="false"', false)
+        ->set('type', 'Другое')
+        ->assertSee('data-form-ready="false"', false)
+        ->set('comment', '  ')
+        ->assertSee('data-form-ready="false"', false)
+        ->set('comment', 'Описание ситуации');
+
+    if ($form === 'salary') {
+        $component->assertSee('data-form-ready="false"', false)
+            ->set('period', 'other');
+    }
+
+    $component->assertSee('data-form-ready="true"', false)
+        ->set('comment', '')
+        ->assertSee('data-form-ready="false"', false);
+})->with(['feedback', 'salary', 'schedule']);
