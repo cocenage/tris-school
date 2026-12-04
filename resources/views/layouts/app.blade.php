@@ -129,6 +129,15 @@
         <footer class="shrink-0">
             @if($trisMobileShell)
                 <x-mobile.dock />
+                @if(auth()->user()?->role === 'cleaner' && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile'))
+                    <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v1" event-name="open-tris-guide" :auto-start="false" :offer="request()->routeIs('page-home')" :steps="[
+                        ['target' => 'academy-focus', 'title' => 'Трис — ваш рабочий день', 'text' => 'Здесь находятся Пульс, важная информация на сегодня и задачи. Нажмите на дату или откройте Планер, чтобы посмотреть календарь.'],
+                        ['target' => 'academy-base', 'title' => 'База знаний', 'text' => 'Здесь собраны инструкции и стандарты уборки. Выберите тему или воспользуйтесь поиском.'],
+                        ['target' => 'academy-search', 'title' => 'Поиск', 'text' => 'Найдите инструкцию, квартиру, свой профиль или отдел качества в одном месте.'],
+                        ['target' => 'academy-requests', 'title' => 'Заявки', 'text' => 'Запрашивайте выходные, отпуск и инвентарь, задавайте вопросы по зарплате и графику. Здесь же можно посмотреть решение по обращению.'],
+                        ['target' => 'academy-checks', 'title' => 'Контроли', 'text' => 'Смотрите результаты своих проверок и коучингов. В этом разделе также можно заполнить Антикаплю.'],
+                    ]" />
+                @endif
             @else
                 @includeIf('components.partials.⚡navbar')
             @endif
