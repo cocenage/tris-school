@@ -14,7 +14,7 @@ new class extends Component {
     public string $type = '';
     public string $comment = '';
     public array $attachments = [];
-    public array $newAttachments = [];
+
 
     public bool $successSheetOpen = false;
     public ?string $successMessage = null;
@@ -96,25 +96,6 @@ public function getFormButtonTextProperty(): string
         return 'Ответ ожидайте сегодня с 10:00 до 18:00';
     }
 
-    public function updatedNewAttachments(): void
-    {
-        if (empty($this->newAttachments)) {
-            return;
-        }
-
-        try {
-            $this->validate([
-                'newAttachments.*' => ['required', 'file', 'max:10240'],
-            ], [
-                'newAttachments.*.max' => 'Один файл может быть максимум 10 МБ.',
-            ]);
-
-            $this->attachments = array_values(array_merge($this->attachments, $this->newAttachments));
-        } finally {
-            $this->newAttachments = [];
-        }
-    }
-
     public function removeAttachment(int $index): void
     {
         if (! isset($this->attachments[$index])) {
@@ -130,7 +111,7 @@ public function resetForm(): void
     $this->type = '';
     $this->comment = '';
     $this->attachments = [];
-    $this->newAttachments = [];
+
 
     $this->resetErrorBag();
     $this->resetValidation();
@@ -262,7 +243,7 @@ activity()
         <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
             <button type="submit" class="tris-action-primary" data-guide-target="submit"
                 @disabled(! $this->formReady)
-                wire:loading.attr="disabled" wire:target="submit,attachments,newAttachments">
+                wire:loading.attr="disabled" wire:target="submit,attachments">
                 <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
