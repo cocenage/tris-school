@@ -582,6 +582,8 @@ onMounted(() => {
         url.searchParams.delete('widget');
         history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     }
+    // Register after widget initial state so opening the app itself is silent.
+    watch(expanded, () => { if (!disposed && props.focusMode) trisHaptics.light(); });
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
         focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
         if(frame.value) focusResizeObserver.observe(frame.value);
