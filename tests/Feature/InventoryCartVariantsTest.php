@@ -44,12 +44,14 @@ it('keeps different variants of the same inventory item in separate cart lines',
                 $second => ['requested_qty' => 1],
             ])
             ->assertSee('data-inventory-cart-count="2"', false)
+            ->assertSee('2 позиции · 4 единицы')
             ->call('addToCart', $first, 2)
             ->assertSet('selected', [
                 $first => ['requested_qty' => 5],
                 $second => ['requested_qty' => 1],
             ])
             ->assertSee('data-inventory-cart-count="2"', false)
+            ->assertSee('2 позиции · 6 единиц')
             ->call('addToCart', $third, 1)
             ->assertSee('data-inventory-cart-count="3"', false)
             ->call('removeSelected', $second)
