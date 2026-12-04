@@ -12,7 +12,10 @@ fun main() {
     }
     check(layoutFor(WidgetKind.COMBINED, 420f).plannerRows > layoutFor(WidgetKind.COMBINED, 180f).plannerRows)
     check(layoutFor(WidgetKind.FOCUS, 160f).pulseLines >= 1)
-    check(layoutFor(WidgetKind.PLANNER, 190f).plannerRows >= 1)
+    check(layoutFor(WidgetKind.PLANNER, 160f).plannerRows == 2)
+    check(layoutFor(WidgetKind.PLANNER, 420f).dateHeight == 0)
+    check(layoutFor(WidgetKind.FOCUS, 420f).dateHeight == 82)
+    check(layoutFor(WidgetKind.COMBINED, 420f).dateHeight == 82)
     check(layoutFor(WidgetKind.COMBINED, 260f).plannerRows >= 1)
     check(layoutFor(WidgetKind.COMBINED, 260f).pulseLines >= 1)
     for (kind in WidgetKind.entries) for (height in listOf(160f,260f,420f,600f)) {

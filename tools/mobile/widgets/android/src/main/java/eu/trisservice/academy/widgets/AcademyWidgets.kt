@@ -73,9 +73,11 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                             Text("Откройте Academy для обновления", style = muted(14), maxLines = 2)
                         }
                     } else {
-                        Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)), snapshot.date,
-                            modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
-                            contentScale = ContentScale.Fit)
+                        if (layout.dateHeight > 0) {
+                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)), snapshot.date,
+                                modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
+                                contentScale = ContentScale.Fit)
+                        }
                         if (layout.focus && layout.pulseHeight > 0) {
                             Image(ImageProvider(design.pulse(snapshot.segments,width,layout.pulseHeight)),
                                 snapshot.segments.joinToString("") { it.text },

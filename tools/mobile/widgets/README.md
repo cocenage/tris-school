@@ -23,3 +23,6 @@ The DEV installer generates SVG assets and typography/color tokens from the curr
 
 ### Shared outer shape
 All three DEV widgets and their initial loading layout use the same 36dp radius, the compact end of the current Planner CSS clamp (36–50px). The drawable supplies rounded corners before Android 12 as well; Glance marks the root as the widget background and requests the same corner radius on Android 12+. The launcher may still impose its own clipping or insets. Keep all three shapes aligned and check small/large sizes in light and dark themes on Nothing.
+
+### Standalone Planner
+The Planner-only widget omits the large Focus date header and uses the freed height for task/event rows. Its compact minimum height is 160dp. Focus and combined widgets retain their original date header; all three retain the shared outer shape. The existing Planner heading remains the navigation target. Full calendar interaction is still outstanding.

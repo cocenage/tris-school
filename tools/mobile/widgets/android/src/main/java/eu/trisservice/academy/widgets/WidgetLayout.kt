@@ -7,7 +7,7 @@ internal data class WidgetLayout(val focus: Boolean, val planner: Boolean, val p
 internal fun layoutFor(kind: WidgetKind, heightDp: Float, width: Int = 320): WidgetLayout {
     val focus = kind != WidgetKind.PLANNER
     val planner = kind != WidgetKind.FOCUS
-    val dateHeight = 82
+    val dateHeight = if (focus) 82 else 0
     val lineHeight = ((width * .072f).coerceIn(26f,36f) * 1.25f).toInt() + 2
     val remaining = (heightDp.toInt() - 28 - dateHeight - if (planner) 28 else 0).coerceAtLeast(0)
     val pulseLines = when (kind) {
