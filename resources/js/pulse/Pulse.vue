@@ -35,10 +35,10 @@ function measureFocus() {
     const styles=getComputedStyle(pulseSection.value);
     const needed=parseFloat(styles.paddingTop)+pulseContent.value.getBoundingClientRect().height+parseFloat(styles.paddingBottom)+10;
     // Keep the reference's resting proportions, but give longer real summaries room.
-    const maxTop=Math.max(height*.48,height-225);
-    restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.48,needed)));
+    const maxTop=Math.max(height*.56,height-225);
+    restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.56,needed)));
 }
-const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.48);
+const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.56);
 const expanded = ref(false);
 const dragTop = ref(null);
 const scope = ref('mine');
@@ -223,7 +223,7 @@ const expandedTop = '0px';
 const motionProgress = computed(() => dragTop.value !== null && frame.value?.clientHeight
     ? Math.max(0, Math.min(1,1-dragTop.value/Math.max(1,restingPosition.value)))
     : expanded.value ? 1 : 0);
-const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'48%':restingTop.value+'px');
+const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'56%':restingTop.value+'px');
 watch([expanded,monthOpen,scope],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
 function topLimit() { return 0; }
 function closePlanner() {
@@ -256,7 +256,9 @@ function go(event, url) {
     window.Livewire.navigate(url);
 }
 function beginDrag(event) {
-    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value || (event.target.closest("button,a,input") && !event.target.closest(".tris-focus-handle"))) return;
+    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value) return;
+    if (event.currentTarget === plannerScroll.value && expanded.value) return;
+    if (event.target.closest("input,textarea,select") || (event.currentTarget !== plannerScroll.value && event.target.closest("button,a") && !event.target.closest(".tris-focus-handle"))) return;
     skipClickUntil = 0;
     gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
 }
@@ -266,7 +268,7 @@ function moveDrag(event) {
     if (!gesture.moved && (Math.abs(dy)<8 || Math.abs(dy)<Math.abs(event.clientX-gesture.x))) return;
     if (!gesture.moved) {
         gesture.moved=true;
-        event.currentTarget.setPointerCapture(event.pointerId);
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId) !== true) event.currentTarget.setPointerCapture?.(event.pointerId);
     }
     dragTop.value = Math.max(topLimit(), Math.min(restingPosition.value,gesture.top+dy));
 }
@@ -278,11 +280,14 @@ function finishDrag(event, cancelled=false) {
             const dy = event.clientY-gesture.y;
             const shouldExpand = Math.abs(dy)>24 ? dy<0 : dragTop.value<(topLimit()+restingPosition.value)/2;
             if (shouldExpand) expanded.value=true;
-            else closePlanner();
+            else { closePlanner(); skipClickUntil = performance.now()+350; }
         }
     }
     dragTop.value=null;
     gesture=null;
+}
+function suppressPlannerClick(event) {
+    if (performance.now() < skipClickUntil) { event.preventDefault(); event.stopPropagation(); }
 }
 function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
@@ -485,7 +490,7 @@ const icons = {
 </script>
 
 <template>
-    <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
+    <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65 }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
@@ -549,15 +554,15 @@ const icons = {
         </div>
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
-        <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
-            <button v-if="!expanded" type="button" class="tris-focus-handle" aria-label="Раскрыть планер" :aria-expanded="expanded" @click.stop="togglePanel"><span aria-hidden="true"></span></button>
-            <div v-else class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+        <div class="tris-focus-panel-header" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
+            <button type="button" class="tris-focus-handle" :aria-label="expanded ? 'Свернуть планер' : 'Раскрыть планер'" :aria-expanded="expanded" @click.stop="togglePanel"><span aria-hidden="true"></span></button>
+            <div v-if="expanded" class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
                 <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Календарь</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Команда</button>
             </div>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
+        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @click.capture="suppressPlannerClick">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <button v-if="scope==='employee'" type="button" class="tris-focus-employee-back" @click="openCalendar('team')">‹ {{ currentPlanner?.employee?.name || 'Сотрудник' }}</button>
             <div class="tris-focus-month-swipe" :class="monthMotion" @touchstart.passive="monthDown" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="changeMonth(-1)" @keydown.right.prevent="changeMonth(1)" tabindex="0" aria-label="Календарь. Свайп влево или вправо для смены месяца">
@@ -964,4 +969,23 @@ const icons = {
 .tris-focus-all-calendars{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 0;color:#222;text-decoration:none;font-size:14px;font-weight:500;border-bottom:1px dashed #D9D9D9}
 .tris-focus-all-calendars>span:nth-child(2){flex:1}
 .tris-focus-all-calendars>svg{width:16px;height:16px;color:#999;flex:none}
+/* Focus reference: a quiet dark surface, one white planner sheet, no intermediate strip. */
+.tris-focus-frame{background:#141414;--focus-gutter:clamp(22px,6vw,32px);--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(30px,8vw,42px))}
+.tris-pulse-mobile{--pulse-ink:#f5f5f5;--pulse-muted:#969696;padding-bottom:24px}
+.tris-pulse-mobile .tris-pulse-copy{font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;overflow-wrap:break-word}
+.tris-pulse-mobile .tris-pulse-accent{font-weight:650}
+.tris-focus-shared-date .tris-focus-date-button{color:#f5f5f5}
+.tris-focus-shared-date .tris-focus-month-name{color:#a5a5a5}
+.tris-focus-shared-date .tris-focus-month-meta{color:#969696}
+.tris-focus-frame.is-focus-open .tris-focus-date-button,.tris-focus-frame.is-focus-open .tris-focus-month-name{color:#111}
+.tris-focus-frame.is-focus-open .tris-focus-month-meta{color:#777}
+.tris-focus-panel{border-radius:34px 34px 0 0;background:#fff;inset:56% 0 0}
+.tris-focus-panel-header{flex-direction:column;align-items:stretch;gap:0;cursor:grab}
+.tris-focus-panel-header .tris-focus-handle{flex:none;height:26px;min-height:26px}
+.tris-focus-panel-header .tris-focus-handle span{width:28px;height:3px;background:#d3d3d3}
+.tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none;overflow-y:hidden}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:48px;padding:8px 0;gap:2px}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:54px;border-bottom-color:#ededed}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
+.tris-focus-panel .tris-focus-tabs{flex:none}
 </style>
