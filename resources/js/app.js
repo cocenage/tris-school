@@ -3,7 +3,9 @@ import { trisInventory } from './tris-inventory';
 import { controlMediaGallery } from './control-media-gallery';
 import { academySearch } from './academy-search';
 import { installMobileBottomSheets } from './mobile-bottom-sheet';
+import { installDockQuickActions } from './dock-quick-actions';
 
+installDockQuickActions();
 installMobileBottomSheets();
 
 document.addEventListener('alpine:init', () => {
@@ -41,14 +43,14 @@ let pulseModule;
 let pulseGeneration = 0;
 async function syncPulse() {
     const current = ++pulseGeneration;
-    if (!document.querySelector('[data-tris-pulse]')) return;
+    if (!document.querySelector('[data-tris-pulse], [data-tris-updates]')) return;
     pulseModule ??= import('./pulse/main.js');
     const pulse = await pulseModule;
-    if (current === pulseGeneration) pulse.mountPulse();
+    if (current === pulseGeneration) { pulse.mountPulse(); pulse.mountUpdates(); }
 }
 function disposePulse() {
     pulseGeneration++;
-    pulseModule?.then(pulse => pulse.unmountPulse());
+    pulseModule?.then(pulse => { pulse.unmountPulse(); pulse.unmountUpdates(); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncPulse, { once: true });
 else syncPulse();
