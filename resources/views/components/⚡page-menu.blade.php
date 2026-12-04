@@ -10,16 +10,20 @@ use Livewire\Component;
 new class extends Component {
     #[Locked] public string $search = '';
     #[Locked] public string $expandedGroup = '';
+    #[Locked] public array $recentUrls = [];
 
     public function boot(): void
     {
         abort_unless(auth()->user()?->isApproved(), 403);
     }
 
-    public function runSearch(string $query, string $group = ''): array
+    public function runSearch(string $query, string $group = '', array $recentUrls = []): array
     {
         $this->search = trim(Str::limit($query, 200, ''));
         $this->expandedGroup = in_array($group, ['pages','actions','admin','apartments','users','quality','instructions','wiki','requests','controls','attachments','tasks','knowledge','inventory'], true) ? $group : '';
+        $this->recentUrls = app(RolePreviewContext::class)->displayRole() === null
+            ? array_values(array_filter(array_slice($recentUrls, 0, 5), fn ($url) => is_string($url) && strlen($url) <= 2048))
+            : [];
         unset($this->searchResponse);
         return ['ok' => !$this->searchResponse['failed']];
     }
@@ -31,7 +35,7 @@ new class extends Component {
             return ['groups' => [], 'failed' => false];
         }
         try {
-            return ['groups' => app(AcademySearch::class)->search(auth()->user(), $this->search, $this->expandedGroup === '' ? 3 : 50), 'failed' => false];
+            return ['groups' => app(AcademySearch::class)->search(auth()->user(), $this->search, $this->expandedGroup === '' ? 3 : 50, $this->recentUrls), 'failed' => false];
         } catch (\Throwable $exception) {
             report($exception);
             return ['groups' => [], 'failed' => true];

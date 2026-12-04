@@ -49,6 +49,36 @@ final class AcademySearch
         return 10;
     }
 
+    /**
+     * Relevance is the primary sort key; personal context only breaks ties.
+     * The caller supplies already authorized candidates, never destinations to fetch.
+     */
+    public static function rankScore(array $row, string $query, string $group, string $role, array $recentUrls = []): int
+    {
+        $base = self::relevance($row, self::normalize($query));
+        $preferredGroups = match ($role) {
+            'cleaner' => ['requests', 'quality', 'apartments', 'instructions', 'controls', 'inventory'],
+            'supervisor' => ['controls', 'users', 'actions', 'apartments', 'tasks'],
+            'admin' => ['actions', 'admin', 'tasks', 'controls', 'users'],
+            default => [],
+        };
+
+        $priority = in_array($group, $preferredGroups, true) ? 10 : 0;
+        if ($role !== '' && in_array($role, $row['search_roles'] ?? [], true)) {
+            $priority += 20;
+        }
+
+        if ($role !== '' && !empty($row['url'])) {
+            $url = $row['url'].(isset($row['anchor']) ? '#'.$row['anchor'] : '');
+            $position = array_search($url, array_slice($recentUrls, 0, 5), true);
+            if ($position !== false) {
+                $priority += 8 - $position;
+            }
+        }
+
+        return $base * 100 + $priority;
+    }
+
     /** Complete the query from the already permission-scoped result titles. */
     public static function suggestions(array $groups, string $query, int $limit = 3): array
     {
@@ -267,13 +297,13 @@ final class AcademySearch
         return ['title' => $title, 'subtitle' => $subtitle, 'url' => route($route, $params), 'icon' => $icon] + $extra;
     }
 
-    public function search(User $user, string $query, int $limit = 3): array
+    public function search(User $user, string $query, int $limit = 3, array $recentUrls = []): array
     {
-        $groups = $this->searchExact($user, $query, $limit);
+        $groups = $this->searchExact($user, $query, $limit, false, $recentUrls);
         if ($groups !== []) return $groups;
 
         foreach (SearchLanguage::alternatives($query) as $alternative) {
-            $groups = $this->searchExact($user, $alternative, $limit);
+            $groups = $this->searchExact($user, $alternative, $limit, false, $recentUrls);
             if ($groups !== []) {
                 foreach ($groups as &$group) {
                     $group['matched_query'] = $alternative;
@@ -286,14 +316,14 @@ final class AcademySearch
         }
 
         if (preg_match('/^\p{L}{5,40}$/u', self::normalize($query))) {
-            $groups = $this->searchExact($user, $query, $limit, true);
+            $groups = $this->searchExact($user, $query, $limit, true, $recentUrls);
             foreach ($groups as &$group) $group['approximate'] = true;
             unset($group);
         }
         return $groups;
     }
 
-    private function searchExact(User $user, string $query, int $limit, bool $fuzzy = false): array
+    private function searchExact(User $user, string $query, int $limit, bool $fuzzy = false, array $recentUrls = []): array
     {
         abort_unless($user->isApproved(), 403);
         $needle = self::normalize(Str::limit($query, 200, ''));
@@ -303,9 +333,13 @@ final class AcademySearch
         $limit = max(3, min($limit, 50));
         $matches = static fn (...$values) => $fuzzy ? SearchLanguage::fuzzy($needle, ...$values) : self::matches($needle, ...$values);
         $preview = $this->preview();
+        // Role preview must not use the administrator's personal history or role.
+        $role = $preview ? '' : (string) $user->role;
+        $recentUrls = $preview ? [] : array_values(array_filter(array_slice($recentUrls, 0, 5), fn ($url) => is_string($url) && strlen($url) <= 2048));
         $groups = [];
-        $add = function (string $key, string $label, iterable $items) use (&$groups, $limit, $needle): void {
-            $rows = collect($items)->unique(fn ($row) => $row['url'].'#'.($row['anchor'] ?? $row['record_key'] ?? ''))->sortByDesc(fn ($row) => self::relevance($row, $needle))->values();
+        $add = function (string $key, string $label, iterable $items) use (&$groups, $limit, $needle, $role, $recentUrls): void {
+            $rows = collect($items)->unique(fn ($row) => $row['url'].'#'.($row['anchor'] ?? $row['record_key'] ?? ''))
+                ->sortByDesc(fn ($row) => self::rankScore($row, $needle, $key, $role, $recentUrls))->values();
             if ($rows->isNotEmpty()) {
                 $groups[$key] = ['label' => $label, 'total' => $rows->count(), 'items' => $rows->take($limit)->all()];
             }
@@ -494,6 +528,6 @@ final class AcademySearch
             }
         }
 
-        return collect($groups)->sortByDesc(fn ($group) => self::relevance($group['items'][0], $needle))->all();
+        return collect($groups)->sortByDesc(fn ($group, $key) => self::rankScore($group['items'][0], $needle, $key, $role, $recentUrls))->all();
     }
 }

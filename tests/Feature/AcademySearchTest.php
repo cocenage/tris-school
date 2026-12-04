@@ -156,3 +156,39 @@ it('recognizes practical work phrases without changing access scopes', function 
     expect($result['url'])->toBe(route('page-applications.schedule'))
         ->and($actions->pluck('url'))->not->toContain(route('page-coachings.create'));
 });
+
+
+it('uses role context only to break ties between relevant results', function () {
+    $own = ['title' => 'Мои контроли', 'url' => '/own', 'search_roles' => ['cleaner']];
+    $all = ['title' => 'Все контроли', 'url' => '/all', 'search_roles' => ['supervisor', 'admin']];
+    $exact = ['title' => 'Контроли', 'url' => '/exact'];
+
+    expect(AcademySearch::rankScore($own, 'контроли', 'pages', 'cleaner'))
+        ->toBeGreaterThan(AcademySearch::rankScore($all, 'контроли', 'pages', 'cleaner'))
+        ->and(AcademySearch::rankScore($all, 'контроли', 'pages', 'supervisor'))
+        ->toBeGreaterThan(AcademySearch::rankScore($own, 'контроли', 'pages', 'supervisor'))
+        ->and(AcademySearch::rankScore($exact, 'контроли', 'pages', 'cleaner'))
+        ->toBeGreaterThan(AcademySearch::rankScore($own, 'контроли', 'pages', 'cleaner', ['/own']));
+});
+
+it('prioritizes recently opened authorized matches without changing exact relevance', function () {
+    $first = ['title' => 'Квартира 12', 'url' => '/apartments/12'];
+    $second = ['title' => 'Квартира 15', 'url' => '/apartments/15'];
+    $history = ['/apartments/15', '/hidden'];
+    expect(AcademySearch::rankScore($second, 'квартира', 'apartments', 'cleaner', $history))
+        ->toBeGreaterThan(AcademySearch::rankScore($first, 'квартира', 'apartments', 'cleaner', $history))
+        ->and(AcademySearch::rankScore($second, 'квартира', 'apartments', '', $history))
+        ->toBe(AcademySearch::rankScore($first, 'квартира', 'apartments', '', $history))
+        ->and(AcademySearch::rankScore($first, 'квартира 12', 'apartments', 'cleaner', $history))
+        ->toBeGreaterThan(AcademySearch::rankScore($second, 'квартира 12', 'apartments', 'cleaner', $history));
+});
+
+it('does not use role personalization to add destinations to the cleaner registry', function () {
+    $actor = new \App\Models\User(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $registry = app(\App\Services\SearchRegistry::class);
+    $pages = collect($registry->pages($actor));
+    $actions = collect($registry->actions($actor));
+    expect($pages->firstWhere('title', 'Мои контроли')['search_roles'])->toContain('cleaner')
+        ->and($actions->firstWhere('title', 'Запросить отпуск')['search_roles'])->toContain('cleaner')
+        ->and($actions->pluck('url'))->not->toContain(route('page-coachings.create'));
+});

@@ -147,7 +147,10 @@ export function academySearch(options) {
                 if (seq === this.sequence) { this.pending = false; this.error = true; }
             }, 12000);
             try {
-                const response = await this.$wire.$call('runSearch', value, group);
+                const recentUrls = this.allowHistory
+                    ? this.opened.slice(0, 5).map(item => item.url).filter(url => typeof url === 'string' && url.length <= 2048)
+                    : [];
+                const response = await this.$wire.$call('runSearch', value, group, recentUrls);
                 if (this.disposed || seq !== this.sequence) return;
                 clearTimeout(this.requestTimeout);
                 this.error = response?.ok !== true; this.pending = false;

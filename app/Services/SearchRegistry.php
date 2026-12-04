@@ -23,7 +23,17 @@ final class SearchRegistry
         $rows = [];
         foreach ($definitions as [$name, $title, $subtitle, $icon, $keywords]) {
             if (Route::has($name)) {
-                $rows[] = $this->row($title, $subtitle, route($name), $icon, $keywords);
+                $roles = match ($name) {
+                    'page-profile.checks', 'page-quality-department', 'page-profile.calendar',
+                    'page-applications.vacation', 'page-applications.weekend', 'page-applications.inventory',
+                    'page-applications.salary', 'page-applications.schedule', 'page-applications.feedback' => ['cleaner'],
+                    'page-profile.all-checks', 'page-profile.staff-history', 'page-users',
+                    'page-profile.employee-calendars', 'page-checks.control.focus-v2', 'page-checks.control.focus',
+                    'page-checks.control', 'page-coachings.create' => ['supervisor', 'admin'],
+                    'page-shift-plan', 'page-analytics' => ['admin'],
+                    default => [],
+                };
+                $rows[] = $this->row($title, $subtitle, route($name), $icon, $keywords, ['search_roles' => $roles]);
             }
         }
         return $rows;
