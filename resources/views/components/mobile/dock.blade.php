@@ -10,6 +10,10 @@
     $quickEnabled = $quickUser?->isApproved() && $quickUser->is_active && !app(\App\Services\RolePreviewContext::class)->isActive();
     $quickRequests = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickChecks = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
+    $quickHome = $quickEnabled && $quickUser->canManageTasks();
+    $quickSearch = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
+    $quickPeople = $quickSearch && $quickUser->canViewAllStaffActivity();
+    $quickQuality = $quickSearch && !$quickPeople && \App\Services\QualityDepartment::canView($quickUser);
 @endphp
 <nav class="tris-dock" data-tris-dock aria-label="Основная навигация">
     <div class="tris-dock-scroll">
@@ -17,10 +21,10 @@
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-home.instructions') }}" wire:navigate aria-label="База" data-guide-target="academy-base" @if($base) aria-current="page" @endif>
                 <x-mobile.dock-icon name="book-3" /><span class="tris-dock-label"><span>База</span></span>
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" wire:navigate aria-label="Поиск" data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" @unless($quickSearch) wire:navigate @endunless aria-label="Поиск" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
                 <x-mobile.dock-icon name="search" /><span class="tris-dock-label"><span>Поиск</span></span>
             </a>
-            <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" wire:navigate aria-label="Трис" data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
+            <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" @unless($quickHome) wire:navigate @endunless aria-label="Трис" @if($quickHome) data-dock-quick="tris-sheet-dockHome" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>
             </a>
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" @unless($quickRequests) wire:navigate @endunless aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
@@ -70,5 +74,33 @@
                 </a>
             @endforeach
         </div>
+    </div>
+@endif
+
+@if($quickHome)
+    <div id="tris-sheet-dockHome" class="tris-dock-quick-menu" data-dock-quick-menu role="menu" aria-label="Быстрые действия Фокуса" hidden>
+        <a href="{{ route('page-tasks', ['create' => 1]) }}" role="menuitem" class="tris-dock-quick-item">
+            <x-mobile.dock-icon name="approved" />
+            <span>Создать задачу</span>
+        </a>
+    </div>
+@endif
+@if($quickSearch)
+    <div id="tris-sheet-dockSearch" class="tris-dock-quick-menu" data-dock-quick-menu role="menu" aria-label="Быстрый переход к справочникам" hidden>
+        @if($quickPeople)
+            <a href="{{ route('page-users') }}" role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="team" />
+                <span>Пользователи</span>
+            </a>
+        @elseif($quickQuality)
+            <a href="{{ route('page-quality-department') }}" role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="team" />
+                <span>Отдел качества</span>
+            </a>
+        @endif
+        <a href="{{ route('page-apartments') }}" role="menuitem" class="tris-dock-quick-item">
+            <x-heroicon-o-home-modern class="size-6 shrink-0" />
+            <span>Квартиры</span>
+        </a>
     </div>
 @endif
