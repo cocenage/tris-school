@@ -235,7 +235,7 @@ new class extends Component
 
 <x-slot:header>
     <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
-        <a href="{{ route($employeeId === null ? 'page-profile' : 'page-profile.employee-calendars') }}" aria-label="Назад" class="p-2">
+        <a href="{{ $employeeId === null ? route('page-profile') : route('page-users.show', ['employee' => $employeeId]) }}" aria-label="Назад" class="p-2">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
     </div>

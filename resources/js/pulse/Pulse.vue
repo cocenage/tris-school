@@ -648,7 +648,7 @@ const icons = {
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <a v-if="scope==='team' && snapshot?.focus?.employee_calendars_url" class="tris-focus-all-calendars" :href="snapshot.focus.employee_calendars_url" @click="go($event,snapshot.focus.employee_calendars_url)">
                         <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
-                        <span>Календари сотрудников</span>
+                        <span>Пользователи</span>
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </a>
             <Transition name="calendar-ready" mode="out-in">

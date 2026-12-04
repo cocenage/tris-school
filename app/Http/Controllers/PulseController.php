@@ -26,7 +26,7 @@ final class PulseController extends Controller
             $snapshot['focus']['task_create_url'] = $request->user()->canManageTasks()
                 ? route('page-tasks', ['create' => 1], false) : null;
             $snapshot['focus']['employee_calendars_url'] = $snapshot['focus']['can_view_team']
-                ? route('page-profile.employee-calendars', [], false) : null;
+                ? route('page-users', [], false) : null;
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
             $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
