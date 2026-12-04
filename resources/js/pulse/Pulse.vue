@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import BirthdayConfetti from './BirthdayConfetti.vue';
+import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
@@ -249,7 +250,7 @@ const dateCells = computed(() => {
         return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
     });
 });
-function selectDate(value) {selectedDate.value=value;showPeople.value=false;showRegular.value=false;}
+function selectDate(value) {if (value !== selected.value) trisHaptics.light(); selectedDate.value=value;showPeople.value=false;showRegular.value=false;}
 function stepDate(direction) {
     if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
     const day=parseDay(selected.value);
@@ -441,6 +442,7 @@ async function mark(task) {
         const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done})});
         if (!response.ok) throw new Error('Not saved');
         if (disposed) return;
+        if (done) trisHaptics.success(); else trisHaptics.light();
         // The successful POST is authoritative for this user's mark. Update
         // both representations immediately, then reconcile with a fresh GET.
         const data=snapshot.value;
@@ -458,7 +460,7 @@ async function mark(task) {
             controller.abort();
         } else await refresh();
     } catch {
-        if (!disposed) taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.';
+        if (!disposed) { taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.'; trisHaptics.error(); }
     } finally {
         pendingTask.value=null;
     }
