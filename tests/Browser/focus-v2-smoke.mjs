@@ -338,6 +338,27 @@ async function main() {
             await context.close();
         }
 
+        // Date fields use the Academy calendar, with the same validation as the selectors.
+        {
+            const backend = new FakeFocusBackend();
+            backend.setup.cleaning_date = '';
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            assert.equal(await page.locator('#focus-cleaning-date').getAttribute('aria-invalid'), 'true');
+            await page.locator('#focus-inspection-date').click();
+            const calendar = page.getByRole('dialog', { name: 'Дата: Проверка' });
+            await calendar.waitFor();
+            await calendar.getByRole('button', { name: '2026-11-25', exact: true }).click();
+            await page.locator('#focus-cleaning-date').click();
+            const cleaning = page.getByRole('dialog', { name: 'Дата: Уборка' });
+            await cleaning.waitFor();
+            await cleaning.getByRole('button', { name: 'Сегодня', exact: true }).click();
+            assert.equal(await page.locator('#focus-cleaning-date').getAttribute('aria-invalid'), 'false');
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Incomplete setup remains on the first screen; a choice list opens
         // independently of the position of its field and closes on selection.
         {
@@ -362,7 +383,7 @@ async function main() {
             const selection = page.getByRole('dialog', { name: 'Сотрудник', exact: true });
             const closeButton = selection.getByRole('button', { name: 'Закрыть', exact: true });
             assert.equal(await closeButton.evaluate(element => getComputedStyle(element.parentElement).position), 'absolute');
-            assert.equal(await closeButton.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+            assert.equal(await closeButton.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(245, 245, 245)');
             await page.setViewportSize({ width: 390, height: 360 });
             await page.waitForFunction(() => Math.abs(document.querySelector('[data-focus-selection]:not([style*="display: none"])')?.getBoundingClientRect().height - window.innerHeight) <= 1);
             assert.equal(await page.locator('#focus-cleaner-search').evaluate(element => document.activeElement === element), true);

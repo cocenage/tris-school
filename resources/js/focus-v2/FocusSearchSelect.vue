@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div>
+    <div class="focus-select-field">
         <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-expanded="open" aria-haspopup="dialog" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined"
             class="flex w-full items-center gap-3 rounded-[18px] text-left disabled:opacity-50"
             :class="[compact ? 'min-h-[64px] px-3 py-2' : 'min-h-[80px] px-3 py-3', error ? 'focus-select-invalid' : '']" @click="startSearch">
@@ -137,13 +137,13 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div v-show="open" ref="panel" data-focus-selection role="dialog" aria-modal="true" :aria-label="label"
                 class="focus-selection fixed inset-x-0 z-[1000] mx-auto flex w-full max-w-[768px] flex-col overflow-hidden bg-white text-[#2A1F1A]" @keydown.esc.prevent.stop="close()">
-                <header class="shrink-0 px-5 pb-3 pt-[max(16px,env(safe-area-inset-top))]">
+                <header class="shrink-0 px-5 pb-3 pt-[max(42px,calc(env(safe-area-inset-top)+10px))]">
                     <div class="flex min-h-12 items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
                         <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
                         <input :id="id + '-search'" ref="search" v-model="query" type="search" autocomplete="off" enterkeyhint="search" placeholder="Поиск" :aria-label="'Поиск: ' + label" role="combobox"
                             aria-autocomplete="list" aria-expanded="true" :aria-controls="id + '-options'" :aria-activedescendant="filtered.length ? id + '-option-' + activeIndex : undefined"
-                            class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base outline-none focus:ring-0" @input="activeIndex = 0" @keydown="keydown">
-                        <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @mousedown.prevent @click="clearSearch">✕</button>
+                            class="focus-search-input min-w-0 flex-1 border-0 bg-transparent py-3 text-base outline-none focus:ring-0" @input="activeIndex = 0" @keydown="keydown">
+                        <button v-if="query" type="button" class="grid size-8 shrink-0 place-items-center rounded-full bg-[#E4E4E4] text-[#777]" aria-label="Очистить поиск" @mousedown.prevent @click="clearSearch"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                     </div>
                 </header>
                 <div :id="id + '-options'" ref="optionsList" role="listbox" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(72px+env(safe-area-inset-bottom))]">
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
                         <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 object-cover" :class="kind === 'apartment' ? 'rounded-xl' : 'rounded-full'">
                         <span v-else-if="item.id !== ''" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-sm font-medium text-[#777]">{{ item.name.slice(0, 1) }}</span>
                         <span class="min-w-0 flex-1 break-words text-[15px] font-medium">{{ item.name }}</span>
-                        <svg v-if="String(item.id) === String(modelValue)" class="size-5 shrink-0 text-[#2A1F1A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.75 6 6 9-13.5"/></svg>
+                        <svg v-if="String(item.id) === String(modelValue)" class="size-5 shrink-0 text-[#2A1F1A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
                     </button>
                     <div v-if="!filtered.length" class="py-12 text-center">
                         <p class="text-[15px] font-medium">Ничего не найдено</p>
@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
                 <div class="pointer-events-none absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] flex justify-center">
-                    <button type="button" class="pointer-events-auto grid size-[50px] place-items-center rounded-full bg-transparent text-[#2A1F1A]" aria-label="Закрыть" @mousedown.prevent @click="close($event.detail === 0)"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+                    <button type="button" class="pointer-events-auto grid h-[50px] w-[56px] place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]" aria-label="Закрыть" @mousedown.prevent @click="close($event.detail === 0)"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                 </div>
             </div>
         </Teleport>
@@ -171,5 +171,6 @@ onBeforeUnmount(() => {
 <style scoped>
 .focus-selection { font-family: "Manrope", "Akt", sans-serif; top: 0; height: 100dvh; }
 .focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
-.focus-select-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
+.focus-selection .focus-search-input:focus { outline: none; box-shadow: none; border: 0; }
+.focus-select-field button.focus-select-invalid { box-shadow: inset 0 0 0 2px #C53B32; background: #FFF1F0; }
 </style>

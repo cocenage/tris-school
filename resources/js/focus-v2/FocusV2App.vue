@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
 import FocusVideoThumb from './FocusVideoThumb.vue';
@@ -1040,7 +1041,10 @@ function startQuestions() {
     if (!canEdit.value || setupSwitching.value) return;
     setupAttempted.value = true;
     if (Object.keys(setupProblems.value).length) {
-        void nextTick(() => document.querySelector('[data-focus-setup-error]')?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }));
+        void nextTick(() => {
+            const field = document.querySelector('.focus-control--setup [data-focus-setup-error]');
+            field?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        });
         return;
     }
     if (!rooms.value.length) {
@@ -1986,15 +1990,8 @@ onBeforeUnmount(() => {
                             label="Сотрудник" placeholder="Выбрать сотрудника" :error="setupAttempted ? setupProblems.cleaner : ''" :disabled="!canEdit || setupSwitching" @select="selectSetupPerson" />
                         <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                         <div class="grid grid-cols-2 divide-x divide-[#EEEEEE]">
-                            <label class="relative min-w-0 rounded-[16px] px-3 py-3" :class="{ 'focus-setup-invalid': setupAttempted && setupProblems.cleaning }" :data-focus-setup-error="setupAttempted && setupProblems.cleaning ? '' : undefined">
-                                <span class="block text-[12px] leading-5" :class="setupAttempted && setupProblems.cleaning ? 'text-[#C53B32]' : 'text-[#777]'">{{ setupAttempted && setupProblems.cleaning ? 'Укажите дату' : 'Уборка' }}</span>
-                                <input v-model="setup.cleaning_date" aria-label="Дата уборки" :aria-invalid="Boolean(setupAttempted && setupProblems.cleaning)" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
-                            </label>
-                            <label class="relative min-w-0 rounded-[16px] px-3 py-3" :class="{ 'focus-setup-invalid': setupAttempted && setupProblems.inspection }" :data-focus-setup-error="setupAttempted && setupProblems.inspection ? '' : undefined">
-                                <span class="block text-[12px] leading-5" :class="setupAttempted && setupProblems.inspection ? 'text-[#C53B32]' : 'text-[#777]'">{{ setupAttempted && setupProblems.inspection ? (setup.inspection_date ? 'Раньше уборки' : 'Укажите дату') : 'Проверка' }}</span>
-                                <input v-model="setup.inspection_date" aria-label="Дата проверки" :aria-invalid="Boolean(setupAttempted && setupProblems.inspection)" :aria-describedby="setupAttempted && setupProblems.inspection ? 'focus-inspection-error' : undefined" type="date" :disabled="!canEdit || setupSwitching" class="focus-date mt-1 min-w-0 w-full border-0 bg-transparent p-0 text-[15px] font-medium text-[#2A1F1A] focus:ring-0" @change="touch">
-                                <span v-if="setupAttempted && setupProblems.inspection" id="focus-inspection-error" class="sr-only">{{ setupProblems.inspection }}</span>
-                            </label>
+                            <FocusDateSelect id="focus-cleaning-date" v-model="setup.cleaning_date" label="Уборка" :error="setupAttempted ? setupProblems.cleaning : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
+                            <FocusDateSelect id="focus-inspection-date" v-model="setup.inspection_date" label="Проверка" :error="setupAttempted ? setupProblems.inspection : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
                         </div>
                         <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                         <div>
@@ -2008,7 +2005,7 @@ onBeforeUnmount(() => {
                             </label>
                             <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                             <FocusSearchSelect id="focus-previous-cleaner" :items="previousPeopleOptions" :model-value="setup.previous_cleaner" label="Предыдущий сотрудник"
-                                placeholder="Не указан" compact :disabled="!canEdit || setupSwitching" @select="choosePreviousCleaner" />
+                                placeholder="Не указан" :disabled="!canEdit || setupSwitching" @select="choosePreviousCleaner" />
                         </div>
                     </section>
                     <div class="tris-page-actions focus-action-row" data-tris-page-actions>
