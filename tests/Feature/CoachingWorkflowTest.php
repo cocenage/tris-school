@@ -167,7 +167,7 @@ it('opens the creation form directly for managers and history for cleaners', fun
     $this->get(route($destination))->assertOk();
 })->with(['admin', 'supervisor', 'cleaner']);
 
-it('lets a manager create one coaching attributed to the authenticated author and open its card', function (string $role) {
+it('lets a manager create one coaching attributed to the authenticated author and return to history', function (string $role) {
     coachingMigration()->up();
     $supervisor = coachingWorkflowUser('Manager', $role);
     $cleaner = coachingWorkflowUser('Cleaner', 'cleaner');
@@ -179,7 +179,7 @@ it('lets a manager create one coaching attributed to the authenticated author an
         ->set('description', 'Поговорили о порядке подготовки квартиры к заезду.')
         ->call('save')
         ->assertHasNoErrors()
-        ->assertRedirect(route('page-coachings.show', Coaching::query()->sole()));
+        ->assertRedirect(route('page-checks', ['type' => 'coaching']));
 
     $record = DB::table('coachings')->sole();
 
