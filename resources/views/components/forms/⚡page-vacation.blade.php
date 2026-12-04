@@ -215,21 +215,29 @@ public function getFormButtonTextProperty(): string
         return null;
     }
 
+    public bool $dateWarningOpen = false;
+    public string $dateWarningTitle = '';
+    public string $dateWarningMessage = '';
+
+    protected function showDateWarning(string $title, string $message): void
+    {
+        $this->dateWarningTitle = $title;
+        $this->dateWarningMessage = $message;
+        $this->dateWarningOpen = true;
+    }
+
     public function selectDate(string $date): void
     {
         $picked = Carbon::parse($date)->startOfDay();
 
         if ($picked->lt(now()->startOfDay())) {
+            $this->showDateWarning('Прошедшая дата', 'Нельзя оформить заявку на прошедшую дату.');
             return;
         }
 
         if ($this->draftStartDate === null) {
             if ($this->isAlreadyRequested($date)) {
-                $this->toast(
-                    'warning',
-                    'Дата занята',
-                    'На ' . Carbon::parse($date)->format('d.m') . ' уже есть заявка'
-                );
+                $this->showDateWarning('Дата занята', 'На '.$picked->format('d.m').' уже есть заявка.');
                 return;
             }
 
@@ -242,11 +250,7 @@ public function getFormButtonTextProperty(): string
         if ($this->draftEndDate === null) {
             if ($picked->lt(Carbon::parse($this->draftStartDate)->startOfDay())) {
                 if ($this->isAlreadyRequested($date)) {
-                    $this->toast(
-                        'warning',
-                        'Дата занята',
-                        'На ' . Carbon::parse($date)->format('d.m') . ' уже есть заявка'
-                    );
+                    $this->showDateWarning('Дата занята', 'На '.$picked->format('d.m').' уже есть заявка.');
                     return;
                 }
 
@@ -258,12 +262,7 @@ public function getFormButtonTextProperty(): string
             $reason = $this->conflictReason($this->draftStartDate, $date);
 
             if ($reason !== null) {
-                $this->toast(
-                    'warning',
-                    $reason['title'],
-                    $reason['message'],
-                    4200
-                );
+                $this->showDateWarning($reason['title'], $reason['message']);
                 return;
             }
 
@@ -273,11 +272,7 @@ public function getFormButtonTextProperty(): string
         }
 
         if ($this->isAlreadyRequested($date)) {
-            $this->toast(
-                'warning',
-                'Дата занята',
-                'На ' . Carbon::parse($date)->format('d.m') . ' уже есть заявка'
-            );
+            $this->showDateWarning('Дата занята', 'На '.$picked->format('d.m').' уже есть заявка.');
             return;
         }
 
@@ -646,6 +641,8 @@ public function getFormButtonTextProperty(): string
         </x-mobile.page-action-bar>
 
     </form>
+
+    <x-mobile.request-calendar-warning :title="$dateWarningTitle" ref="vacationDateWarning" model="dateWarningOpen" :message="$dateWarningMessage" />
 
     <x-mobile.request-success-return />
 
