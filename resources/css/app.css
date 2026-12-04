@@ -221,19 +221,6 @@ p {
 /* Global input uses the exact same colors, typography and 48px geometry
    as local search; its prominence comes from the secondary dock position. */
 body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-button { display: none; }
-.tris-global-search-field { padding-inline-start: 4px; gap: 4px; }
-.tris-global-search-back {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 44px;
-    height: 44px;
-    color: #242424;
-    text-decoration: none;
-    border-radius: 999px;
-    touch-action: manipulation;
-}
-.tris-global-search-back:focus-visible { outline: 2px solid #317ab4; outline-offset: -2px; }
 
 /* The keyboard must not push the search landing's bottom shortcuts upward. */
 .tris-app-shell[data-keyboard-open="true"] [data-global-search-shortcuts] { display: none !important; }

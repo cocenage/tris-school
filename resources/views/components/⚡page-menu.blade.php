@@ -95,10 +95,6 @@ new class extends Component {
                     </div>
                 @endif
                 <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
-                    <a href="{{ route('page-home') }}" @if(app()->environment('mobiledev')) wire:navigate @endif
-                        class="tris-global-search-back tris-mobile-press" aria-label="Назад">
-                        <x-heroicon-o-arrow-left class="size-[22px]" />
-                    </a>
                     <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                         x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
                         x-on:keydown.enter.prevent="enter()"
@@ -108,6 +104,11 @@ new class extends Component {
                     <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
                         <x-heroicon-o-x-mark class="size-4"/>
                     </button>
+                    <a href="{{ route('page-home') }}" @if(app()->environment('mobiledev')) wire:navigate @endif
+                        x-cloak x-show="!query.length" aria-label="Закрыть поиск"
+                        class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
+                        <x-heroicon-o-x-mark class="size-4"/>
+                    </a>
                 </div>
             </div>
         </x-mobile.page-action-bar>
