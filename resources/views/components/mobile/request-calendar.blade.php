@@ -24,16 +24,15 @@
                 $inactive = !$day['current'];
                 $past = $day['past'];
                 $selected = !empty($day['selected']);
-                $inside = $mode === 'vacation' && !empty($day['inside']);
                 $peak = !empty($day['peak']);
                 $mandatory = !empty($day['mandatory']);
                 $status = match(true) {
                     $past => 'bg-[#F0F0F0] text-[#AAAAAA]',
-                    $peak => 'bg-[#F8DEDE] text-[#A83C3C]',
-                    !empty($day['approved']) => 'bg-[#EBE2F3] text-[#796098]',
-                    $mandatory => 'bg-[#F8EDCF] text-[#94701F]',
+                    $peak || $mandatory => 'bg-[#F8DEDE] text-[#A83C3C]',
+                    !empty($day['approved']) => 'bg-[#E3F0E5] text-[#417850]',
+                    !empty($day['requested']) => 'bg-[#F8EDCF] text-[#94701F]',
                     !empty($day['rejected']) => 'bg-[#F8DEDE] text-[#A83C3C]',
-                    $inside => 'bg-[#E4E4E4] text-[#222222]',
+                    $selected => 'bg-[#2A1F1A] text-white font-semibold',
                     default => 'bg-[#F1F1F1] text-[#222222]',
                 };
                 $label = \Carbon\Carbon::parse($day['date'])->translatedFormat('j F Y');
@@ -50,11 +49,8 @@
             <button type="button" wire:key="{{ $mode }}-calendar-{{ $day['date'] }}"
                 wire:click="selectDate('{{ $day['date'] }}')" @disabled($inactive)
                 aria-label="{{ $label }}" aria-pressed="{{ $selected ? 'true' : 'false' }}"
-                @class(['tris-mobile-press relative flex min-h-[39px] w-full min-w-0 items-center justify-center rounded-[8px] border text-[15px] h-[clamp(38px,10vw,44px)]', $status, 'opacity-[.42]' => !$day['current'], 'border-[#222222] font-bold' => $selected && !$past, 'border-transparent' => !$selected || $past])>
+                @class(['tris-mobile-press relative flex min-h-[39px] w-full min-w-0 items-center justify-center rounded-[8px] text-[15px] h-[clamp(38px,10vw,44px)]', $status, 'opacity-[.42]' => !$day['current']])>
                 {{ $day['day'] }}
-                @if(!empty($day['requested']))
-                    <span class="absolute bottom-[4px] size-1 rounded-full bg-[#2D6494]" aria-hidden="true"></span>
-                @endif
             </button>
         @endforeach
     </div>
