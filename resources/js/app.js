@@ -4,6 +4,9 @@ import { controlMediaGallery } from './control-media-gallery';
 import { academySearch } from './academy-search';
 import { installMobileBottomSheets } from './mobile-bottom-sheet';
 import { installDockQuickActions } from './dock-quick-actions';
+import { trisHaptics } from './tris-haptics';
+
+window.TrisHaptics = trisHaptics;
 
 installDockQuickActions();
 installMobileBottomSheets();
