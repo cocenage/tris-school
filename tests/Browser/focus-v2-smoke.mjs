@@ -359,7 +359,15 @@ async function main() {
             await page.locator('#focus-cleaner').click();
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor();
             await page.waitForFunction(() => document.activeElement?.id === 'focus-cleaner-search');
-            await page.getByRole('button', { name: 'Закрыть', exact: true }).click();
+            const selection = page.getByRole('dialog', { name: 'Сотрудник', exact: true });
+            const closeButton = selection.getByRole('button', { name: 'Закрыть', exact: true });
+            assert.equal(await closeButton.evaluate(element => getComputedStyle(element.parentElement).position), 'absolute');
+            assert.equal(await closeButton.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+            await page.setViewportSize({ width: 390, height: 360 });
+            await page.waitForFunction(() => Math.abs(document.querySelector('[data-focus-selection]:not([style*="display: none"])')?.getBoundingClientRect().height - window.innerHeight) <= 1);
+            assert.equal(await page.locator('#focus-cleaner-search').evaluate(element => document.activeElement === element), true);
+            await closeButton.click();
+            await page.setViewportSize({ width: 390, height: 600 });
             await page.getByRole('dialog', { name: 'Сотрудник', exact: true }).waitFor({ state: 'hidden' });
             await page.locator('#focus-cleaner').click();
             await page.locator('#focus-cleaner-search').fill('Настоящий');

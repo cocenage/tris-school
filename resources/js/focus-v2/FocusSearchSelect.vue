@@ -18,7 +18,10 @@ const search = ref(null);
 const query = ref('');
 const open = ref(false);
 const activeIndex = ref(0);
-const viewportStyle = ref({});
+const panel = ref(null);
+const optionsList = ref(null);
+let viewportFrame = 0;
+let lastViewport = '';
 const selected = computed(() => props.items.find(item => String(item.id) === String(props.modelValue)));
 const filtered = computed(() => {
     const term = query.value.trim().toLocaleLowerCase('ru');
@@ -26,42 +29,69 @@ const filtered = computed(() => {
     return !term && selected.value ? [selected.value, ...items.filter(item => item !== selected.value)] : items;
 });
 function measure() {
+    if (!open.value || !panel.value) return;
     const v = window.visualViewport;
-    viewportStyle.value = { height: (v?.height ?? window.innerHeight) + 'px', top: (v?.offsetTop ?? 0) + 'px' };
+    // adjustResize already changes innerHeight; do not subtract the IME twice.
+    const height = Math.round(Math.min(window.innerHeight, v?.height ?? window.innerHeight));
+    const top = Math.round(Math.max(0, Math.min(v?.offsetTop ?? 0, window.innerHeight - height)));
+    const geometry = top + ':' + height;
+    if (geometry === lastViewport) return;
+    lastViewport = geometry;
+    panel.value.style.top = top + 'px';
+    panel.value.style.height = height + 'px';
 }
-function startSearch() {
-    if (props.disabled || open.value) return;
-    query.value = '';
-    activeIndex.value = 0;
-    measure();
-    open.value = true;
-    const input = search.value;
-    if (input) {
-        const panel = input.closest('[data-focus-selection]');
-        if (panel) panel.style.display = '';
-        input.focus({ preventScroll: true });
-    }
-    void nextTick(() => {
-        if (open.value && document.activeElement !== search.value) search.value?.focus({ preventScroll: true });
+function scheduleMeasure() {
+    if (!open.value || viewportFrame) return;
+    viewportFrame = requestAnimationFrame(() => {
+        viewportFrame = 0;
         measure();
     });
 }
-function close(restoreFocus = true) {
-    search.value?.blur();
-    open.value = false;
+function startSearch() {
+    if (props.disabled || open.value || !panel.value || !search.value) return;
     query.value = '';
-    if (restoreFocus) void nextTick(() => trigger.value?.focus({ preventScroll: true }));
+    activeIndex.value = 0;
+    open.value = true;
+    lastViewport = '';
+    // Show and size the mounted panel before focusing, in the original tap.
+    // A second asynchronous focus can reopen the software keyboard on iOS/Android.
+    panel.value.style.display = '';
+    measure();
+    if (optionsList.value) optionsList.value.scrollTop = 0;
+    search.value.focus({ preventScroll: true });
 }
-function choose(item) {
+function close(restoreFocus = true) {
+    if (!open.value) return;
+    open.value = false;
+    if (viewportFrame) cancelAnimationFrame(viewportFrame);
+    viewportFrame = 0;
+    if (document.activeElement && panel.value?.contains(document.activeElement)) {
+        document.activeElement.blur();
+    }
+    query.value = '';
+    // Keyboard users get focus back. Touch users must not refocus the
+    // underlying page while the native keyboard is still animating closed.
+    if (restoreFocus) void nextTick(() => {
+        if (!open.value && !props.disabled) trigger.value?.focus({ preventScroll: true });
+    });
+}
+function choose(item, restoreFocus = true) {
+    close(restoreFocus);
     emit('select', item.id);
-    close();
 }
 function keydown(event) {
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         activeIndex.value = Math.max(0, Math.min(filtered.value.length - 1, activeIndex.value + (event.key === 'ArrowDown' ? 1 : -1)));
-        document.getElementById(props.id + '-option-' + activeIndex.value)?.scrollIntoView({ block: 'nearest' });
+        const option = document.getElementById(props.id + '-option-' + activeIndex.value);
+        const list = optionsList.value;
+        if (option && list) {
+            const rect = option.getBoundingClientRect();
+            const bounds = list.getBoundingClientRect();
+            if (rect.top < bounds.top) list.scrollTop -= bounds.top - rect.top;
+            else if (rect.bottom > bounds.bottom - 64) list.scrollTop += rect.bottom - bounds.bottom + 64;
+        }
     } else if (event.key === 'Enter' && filtered.value[activeIndex.value]) {
         event.preventDefault();
         choose(filtered.value[activeIndex.value]);
@@ -69,14 +99,15 @@ function keydown(event) {
 }
 watch(() => props.disabled, disabled => { if (disabled && open.value) close(false); });
 onMounted(() => {
-    window.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('resize', measure);
-    window.visualViewport?.addEventListener('scroll', measure);
+    window.addEventListener('resize', scheduleMeasure);
+    window.visualViewport?.addEventListener('resize', scheduleMeasure);
+    window.visualViewport?.addEventListener('scroll', scheduleMeasure);
 });
 onBeforeUnmount(() => {
-    window.removeEventListener('resize', measure);
-    window.visualViewport?.removeEventListener('resize', measure);
-    window.visualViewport?.removeEventListener('scroll', measure);
+    if (viewportFrame) cancelAnimationFrame(viewportFrame);
+    window.removeEventListener('resize', scheduleMeasure);
+    window.visualViewport?.removeEventListener('resize', scheduleMeasure);
+    window.visualViewport?.removeEventListener('scroll', scheduleMeasure);
 });
 </script>
 
@@ -99,7 +130,7 @@ onBeforeUnmount(() => {
             <svg class="size-[18px] shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
         <Teleport to="body">
-            <div v-show="open" data-focus-selection role="dialog" aria-modal="true" :aria-label="label" :style="viewportStyle"
+            <div v-show="open" ref="panel" data-focus-selection role="dialog" aria-modal="true" :aria-label="label"
                 class="focus-selection fixed inset-x-0 z-[1000] mx-auto flex w-full max-w-[768px] flex-col overflow-hidden bg-white text-[#2A1F1A]" @keydown.esc.prevent.stop="close()">
                 <header class="shrink-0 px-5 pb-3 pt-[max(16px,env(safe-area-inset-top))]">
                     <div class="flex min-h-12 items-center gap-2 rounded-full bg-[#F5F5F5] px-4">
@@ -107,14 +138,14 @@ onBeforeUnmount(() => {
                         <input :id="id + '-search'" ref="search" v-model="query" type="search" autocomplete="off" enterkeyhint="search" placeholder="Поиск" :aria-label="'Поиск: ' + label" role="combobox"
                             aria-autocomplete="list" aria-expanded="true" :aria-controls="id + '-options'" :aria-activedescendant="filtered.length ? id + '-option-' + activeIndex : undefined"
                             class="min-w-0 flex-1 border-0 bg-transparent py-3 text-base outline-none focus:ring-0" @input="activeIndex = 0" @keydown="keydown">
-                        <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @click="query = ''; activeIndex = 0; search?.focus()">✕</button>
+                        <button v-if="query" type="button" class="size-8 shrink-0 rounded-full text-[#777]" aria-label="Очистить поиск" @mousedown.prevent @click="query = ''; activeIndex = 0; if (document.activeElement !== search) search?.focus({ preventScroll: true })">✕</button>
                     </div>
                 </header>
-                <div :id="id + '-options'" role="listbox" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(16px,env(safe-area-inset-bottom))]">
+                <div :id="id + '-options'" ref="optionsList" role="listbox" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(72px+env(safe-area-inset-bottom))]">
                     <button v-for="(item,index) in filtered" :id="id + '-option-' + index" :key="item.id" type="button" role="option"
                         :aria-selected="String(item.id) === String(modelValue)" class="flex min-h-16 w-full items-center gap-3 rounded-[18px] px-3 py-2 text-left"
                         :class="String(item.id) === String(modelValue) ? 'bg-[#F5F5F5]' : 'hover:bg-[#FAFAFA]'"
-                        @click="choose(item)">
+                        @mousedown.prevent @click="choose(item, $event.detail === 0)">
                         <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="size-10 shrink-0 object-cover" :class="kind === 'apartment' ? 'rounded-xl' : 'rounded-full'">
                         <span v-else-if="item.id !== ''" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-sm font-medium text-[#777]">{{ item.name.slice(0, 1) }}</span>
                         <span class="min-w-0 flex-1 break-words text-[15px] font-medium">{{ item.name }}</span>
@@ -125,14 +156,15 @@ onBeforeUnmount(() => {
                         <p class="mt-1 text-sm text-[#777]">Попробуйте изменить запрос.</p>
                     </div>
                 </div>
-                <div class="flex shrink-0 justify-center px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
-                    <button type="button" class="grid size-[50px] place-items-center rounded-full bg-transparent text-[#2A1F1A]" aria-label="Закрыть" @click="close()"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+                <div class="pointer-events-none absolute inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] flex justify-center">
+                    <button type="button" class="pointer-events-auto grid size-[50px] place-items-center rounded-full bg-transparent text-[#2A1F1A]" aria-label="Закрыть" @mousedown.prevent @click="close($event.detail === 0)"><svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                 </div>
             </div>
         </Teleport>
     </div>
 </template>
 <style scoped>
-.focus-selection { font-family: "Manrope", "Akt", sans-serif; }
+.focus-selection { font-family: "Manrope", "Akt", sans-serif; top: 0; height: 100dvh; }
+.focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
 .focus-select-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
 </style>
