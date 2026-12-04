@@ -315,7 +315,9 @@ new class extends Component {
                                         <legend class="mb-2 text-[14px] font-medium text-[#777]">Обязанности</legend>
                                         <div class="flex flex-wrap gap-1.5">
                                             @foreach(ShiftPlanService::ACTIVITIES as $key => $label)
-                                                @php($chosen = in_array($key, $activities, true))
+                                                @php
+                                                    $chosen = in_array($key, $activities, true);
+                                                @endphp
                                                 <button type="button" wire:click="toggleActivity({{ $index }}, '{{ $key }}')" aria-pressed="{{ $chosen ? 'true' : 'false' }}" @class(['tris-mobile-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-2 text-[14px] font-medium leading-snug', 'bg-[#2A1F1A] text-white' => $chosen, 'bg-[#F5F5F5] text-[#666]' => !$chosen])>
                                                     @if($chosen)<x-heroicon-o-check class="size-4 shrink-0" />@endif
                                                     {{ $label }}
