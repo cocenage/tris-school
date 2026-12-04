@@ -18,7 +18,7 @@ export function trisInventory() {
     };
     const catalog = () => root?.querySelector('[data-inventory-panel="catalog"]');
     const cardById = id => [...(catalog()?.querySelectorAll('[data-inventory-card]') ?? [])].find(el => el.dataset.inventoryCard === String(id));
-    const destination = () => {
+    const destination = (card, art) => {
         const bounds = box(main || root);
         const panel = box(catalog());
         const dock = root.querySelector('.tris-inventory-actions');
@@ -27,7 +27,20 @@ export function trisInventory() {
         const top = Math.max(0,bounds.top)+Math.min(pageInset,Math.max(16,bounds.height*.15));
         const bottom = Math.min(innerHeight,bounds.top+bounds.height, dockTop > top ? dockTop-18 : Infinity);
         const width = Math.max(1,panel.width);
-        return {left:panel.left,top,width,height:Math.max(1,bottom-top)};
+        const available = Math.max(1,bottom-top);
+        if (!card || !art) return {left:panel.left,top,width,height:available};
+        // Measure the real expanded article without the animation's fixed height.
+        const cardCss = card.style.cssText, artCss = art.style.cssText;
+        const rect = {left:panel.left,top,width,height:available};
+        try {
+            Object.assign(card.style,px(rect),{height:'auto',maxHeight:'none'});
+            Object.assign(art.style,px(expandedArt(rect)));
+            const natural = Math.ceil(card.getBoundingClientRect().height);
+            return {...rect,height:Math.min(available,Math.max(1,natural))};
+        } finally {
+            card.style.cssText = cardCss;
+            art.style.cssText = artCss;
+        }
     };
     const expandedArt = rect => {
         const side = Math.max(1,Math.min(248,rect.width-28));
@@ -52,7 +65,10 @@ export function trisInventory() {
             }
             resizeHandler = () => {
                 if (disposed || this.busy || this.openId === null || !catalog()) return;
-                const end = destination();
+                const card = cardById(this.openId);
+                const art = card?.querySelector('[data-inventory-photo]');
+                if (!card || !art) return;
+                const end = destination(card,art);
                 this.cardStyle = px(end);
                 this.artStyle = px(expandedArt(end));
             };
@@ -147,7 +163,7 @@ export function trisInventory() {
             try {
                 await this.$nextTick();
                 if (disposed) return;
-                const to = destination(), toArt = expandedArt(to);
+                const to = destination(card,art), toArt = expandedArt(to);
                 const moves = [run(card,from,to),run(art,fromArt,toArt)].filter(Boolean);
                 await Promise.all(moves.map(motion => motion.finished.catch(()=>{})));
                 if (disposed) return;
@@ -229,7 +245,12 @@ export function trisInventory() {
         async add() {
             if (!this.currentVariant || this.busy) return;
             this.busy = true;
-            try { await this.$wire.addToCart(this.choice,this.quantity); }
+            const variantKey = this.currentVariant.key;
+            const requestedQuantity = this.quantity;
+            try {
+                const count = await this.$wire.addToCart(variantKey,requestedQuantity);
+                if (Number.isInteger(count)) this.cartCount = count;
+            }
             catch (error) {
                 console.warn('TRIS inventory add failed',error);
                 return;
