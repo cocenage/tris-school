@@ -176,9 +176,16 @@ new class extends Component
                 <div wire:ignore data-focus-field-mount></div>
             </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-            <div wire:key="coach-focus-date" x-data="trisFocusField" data-focus-field="date" data-focus-action="conductedDate"
-                data-focus-props="{{ json_encode(['id'=>'coaching-date','label'=>'Дата проверки','modelValue'=>$conductedDate,'maxDate'=>today()->toDateString(),'error'=>$errors->first('conductedDate')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                <div wire:ignore data-focus-field-mount></div>
+            <div class="px-3 py-2.5">
+                <label for="coaching-date" class="relative flex min-h-11 items-center justify-between gap-3 rounded-[15px] text-[15px] font-medium">
+                    <span class="text-[#777]">Дата проверки</span>
+                    <span class="flex items-center gap-2 tabular-nums text-[#2A1F1A]">
+                        {{ preg_match('/^\d{4}-\d{2}-\d{2}$/D', $conductedDate) ? implode('.', array_reverse(explode('-', $conductedDate))) : 'Выбрать дату' }}
+                        <x-heroicon-o-chevron-right class="size-4 text-[#999]" />
+                    </span>
+                    <input id="coaching-date" type="date" wire:model.live="conductedDate" max="{{ today()->toDateString() }}" aria-label="Дата проверки" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
+                </label>
+                @error('conductedDate')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
             </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             <div class="rounded-[18px] px-3 py-3 @error('description') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
@@ -187,10 +194,10 @@ new class extends Component
                 @error('description')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
             </div>
         </section>
-        <x-mobile.page-action-bar class="tris-form-actions" :back="$fromControl && $source ? route('page-profile.checks.result', $source) : route('page-checks')">
+        <x-mobile.page-action-bar class="tris-shift-actions" :back="$fromControl && $source ? route('page-profile.checks.result', $source) : route('page-checks')">
             <button type="submit" wire:loading.attr="disabled" wire:target="save" class="tris-action-primary">
-                <span wire:loading.remove wire:target="save">Завершить</span>
-                <span wire:loading wire:target="save">Сохраняем…</span>
+                <span wire:loading.remove wire:target="save">Отправить</span>
+                <span wire:loading wire:target="save">Отправляем…</span>
             </button>
         </x-mobile.page-action-bar>
     </form>
