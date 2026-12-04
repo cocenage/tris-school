@@ -19,7 +19,7 @@ final class FocusV2ResetController extends Controller
 
         $input = $request->validate([
             'control_id' => ['required', 'integer', 'min:1'],
-            'run_id' => ['required', 'uuid'],
+            'run_id' => ['present', 'nullable', 'uuid'],
             'draft_id' => ['present', 'nullable', 'integer', 'min:1'],
             'expected_revision' => ['required', 'integer', 'min:0'],
         ]);
@@ -29,7 +29,13 @@ final class FocusV2ResetController extends Controller
                 ->where('control_id', $input['control_id'])
                 ->where('supervisor_id', $user->id);
 
-            abort_if(ControlResponse::query()->where('submission_token', $input['run_id'])->exists(), 409, 'Контроль уже отправлен.');
+            // Legacy drafts may have no run UUID, but must still be addressed
+            // by their exact owned draft ID and revision.
+            if ($input['run_id'] !== null) {
+                abort_if(ControlResponse::query()->where('submission_token', $input['run_id'])->exists(), 409, 'Контроль уже отправлен.');
+            } else {
+                abort_unless($input['draft_id'] !== null, 422, 'Не указан идентификатор черновика.');
+            }
 
             if ($input['draft_id'] === null) {
                 abort_unless((int) $input['expected_revision'] === 0

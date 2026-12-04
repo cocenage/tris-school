@@ -143,6 +143,13 @@ final class FocusV2BootstrapController extends Controller
                 'revision' => $conflict ? 0 : (int) ($draft?->revision ?? 0),
                 'schema_conflict' => $conflict,
                 'conflicted_draft_id' => $conflict ? $draft?->id : null,
+                // Expose the old identity only for an explicit, owned reset.
+                // Keep it separate from the new-schema run used for editing.
+                'reset_identity' => $conflict && ! $isSandbox ? [
+                    'run_id' => $draft->run_id,
+                    'draft_id' => $draft->id,
+                    'expected_revision' => (int) $draft->revision,
+                ] : null,
             ],
             'setup' => [
                 'cleaner_id' => $isSandbox ? '__test__' : ($conflict ? null : $draft?->cleaner_id),

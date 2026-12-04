@@ -345,6 +345,9 @@ it('isolates conflicting Focus V2 drafts and refuses unauthorized actors', funct
         ->assertOk()
         ->assertJsonPath('run.schema_conflict', true)
         ->assertJsonPath('run.conflicted_draft_id', $draft->id)
+        ->assertJsonPath('run.reset_identity.draft_id', $draft->id)
+        ->assertJsonPath('run.reset_identity.run_id', $draft->run_id)
+        ->assertJsonPath('run.reset_identity.expected_revision', 2)
         ->assertJsonPath('run.draft_id', null)
         ->assertJsonPath('answers.0.0.selected', '');
 
@@ -3375,3 +3378,36 @@ it('resets only the current owned Focus V2 draft and rejects stale writes', func
     $this->getJson(route('page-checks.control.focus-v2.bootstrap'))->assertOk()
         ->assertJsonPath('run.draft_id', null)->assertJsonPath('answers.0.0.selected', '');
 });
+
+
+it('resets an owned conflicting Focus V2 draft without deleting old answers', function (?string $runId): void {
+    [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
+    $oldAnswers = [[['selected' => 'yes', 'media' => [['path' => 'old.jpg']]]]];
+    $draft = ControlResponseDraft::create([
+        'control_id' => $control->id,
+        'supervisor_id' => $supervisor->id,
+        'run_id' => $runId,
+        'revision' => 2,
+        'state' => 'active',
+        'schema_version' => str_repeat('0', 64),
+        'responses' => $oldAnswers,
+    ]);
+    $identity = $this->getJson(route('page-checks.control.focus-v2.bootstrap'))
+        ->assertOk()->assertJsonPath('run.schema_conflict', true)
+        ->json('run.reset_identity');
+    $payload = ['control_id' => $control->id, ...$identity];
+    $url = route('page-checks.control.focus-v2.reset');
+    $this->postJson($url, [...$payload, 'expected_revision' => 1])->assertConflict();
+    $other = User::create(['name' => 'Other supervisor', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($other)->postJson($url, $payload)->assertConflict();
+    $this->actingAs($supervisor)->postJson($url, $payload)->assertOk();
+    $this->postJson($url, $payload)->assertOk();
+    expect($draft->fresh()->state)->toBe('discarded')
+        ->and($draft->fresh()->responses)->toBe($oldAnswers);
+    $this->getJson(route('page-checks.control.focus-v2.bootstrap'))->assertOk()
+        ->assertJsonPath('run.schema_conflict', false)
+        ->assertJsonPath('run.draft_id', null);
+})->with([
+    'versioned draft' => ['a46ca3bb-3651-41a5-8278-20ce01111c9c'],
+    'legacy draft without UUID' => [null],
+]);

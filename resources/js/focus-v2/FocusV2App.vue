@@ -296,7 +296,7 @@ async function initialize() {
         media.value = data.media ?? [];
         if (data.run?.schema_conflict) {
             state.value = 'conflict';
-            syncError.value = 'У найденного черновика другая схема вопросов. Старая версия сохранена отдельно; изменения заблокированы.';
+            syncError.value = 'Шаблон контроля изменился. Нажмите «Сбросить контроль», чтобы начать заново. Старый черновик сохранится отдельно.';
         } else {
             state.value = 'idle';
             recoveryKey = recoveryScope(data.viewer?.id, data.control?.id, data.control?.schema_version);
@@ -1149,7 +1149,19 @@ async function resetControl() {
         syncError.value = 'Дождитесь сохранения или отмените загрузки перед сбросом.';
         return;
     }
-    if (!window.confirm('Сбросить контроль? Все ответы и материалы текущего черновика будут убраны.')) return;
+    const resetIdentity = run.value.schema_conflict ? run.value.reset_identity : {
+        run_id: run.value.id,
+        draft_id: run.value.draft_id,
+        expected_revision: run.value.revision,
+    };
+    if (!resetIdentity) {
+        syncError.value = 'Обновите страницу, чтобы получить данные старого черновика.';
+        return;
+    }
+    const confirmation = run.value.schema_conflict
+        ? 'Шаблон контроля изменился. Начать заново? Старый черновик и его материалы останутся в архивном состоянии.'
+        : 'Сбросить контроль? Все ответы и материалы текущего черновика будут убраны.';
+    if (!window.confirm(confirmation)) return;
 
     resetting.value = true;
     clearTimeout(timer);
@@ -1159,9 +1171,7 @@ async function resetControl() {
             method: 'POST',
             body: JSON.stringify({
                 control_id: control.value.id,
-                run_id: run.value.id,
-                draft_id: run.value.draft_id,
-                expected_revision: run.value.revision,
+                ...resetIdentity,
             }),
         });
         if (recoveryKey) {
@@ -1173,6 +1183,8 @@ async function resetControl() {
             }
         }
         finalResult.value = null;
+        syncError.value = '';
+        setupAttempted.value = false;
         await initialize();
         scrollFocusTop('smooth');
     } catch (error) {
@@ -1720,7 +1732,7 @@ onBeforeUnmount(() => {
                     <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">Контроль</h1>
                     <p v-if="stage === 'questions'" class="mt-1 text-[14px] text-[#777]">{{ reviewApartmentName }} · {{ reviewCleanerName }}</p>
                 </div>
-                <button v-if="resetUrl && run && !testMode && stage !== 'done' && !run.schema_conflict && !loading && !loadError"
+                <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                     type="button" :disabled="resetting || busyUploads || submitting || recoveringPhotos || state === 'saving'"
                     class="ml-auto rounded-full px-3 py-2 text-xs font-medium text-[#555] disabled:opacity-50" :class="stage === 'setup' ? 'bg-white' : 'bg-[#F5F5F5]'"
                     @click="resetControl">{{ resetting ? 'Сброс…' : 'Сбросить контроль' }}</button>
