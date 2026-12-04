@@ -65,7 +65,9 @@ new class extends Component {
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
         <h1 class="sr-only">Поиск по Академии</h1>
-        @php($groups = mb_strlen(trim($search)) >= 2 ? $this->searchResponse['groups'] : [])
+        @php
+            $groups = mb_strlen(trim($search)) >= 2 ? $this->searchResponse['groups'] : [];
+        @endphp
         <x-mobile.page-action-bar class="tris-global-search-actions">
             <div class="flex w-full min-w-0 flex-1 flex-col gap-2">
                 @if(mb_strlen(trim($search)) >= 2 && (count($groups) > 1 || $expandedGroup !== ''))
