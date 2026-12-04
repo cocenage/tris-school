@@ -19,7 +19,7 @@ new class extends Component {
     public bool $policyModalOpen = false;
     public bool $peakModalOpen = false;
     public bool $successSheetOpen = false;
-    public bool $sundayWarningConfirmed = false;
+    public ?string $policyModalDate = null;
 
     public ?string $draftStartDate = null;
     public ?string $peakModalDate = null;
@@ -67,7 +67,7 @@ public function getFormProgressProperty(): int
         $done++;
     }
 
-    if (mb_strlen(trim($this->comment)) >= 5) {
+    if (mb_strlen(trim($this->comment)) >= 5 && mb_strlen(trim($this->comment)) <= 500) {
         $done++;
     }
 
@@ -116,7 +116,7 @@ public function getFormButtonTextProperty(): string
 
         if (! empty($draft['month'])) {
             try {
-                $this->month = Carbon::parse($draft['month'])->startOfMonth();
+                $this->month = Carbon::parse($draft['month'])->startOfMonth()->max(now()->startOfMonth());
             } catch (\Throwable $e) {
                 $this->month = now()->startOfMonth();
             }
@@ -135,6 +135,9 @@ public function getFormButtonTextProperty(): string
 
     public function prevMonth(): void
     {
+        if ($this->month->lte(now()->startOfMonth())) {
+            return;
+        }
         $this->month = $this->month->copy()->subMonth()->startOfMonth();
         $this->persistDraft();
     }
@@ -148,7 +151,7 @@ public function getFormButtonTextProperty(): string
     public function closePolicyModal(): void
     {
         $this->policyModalOpen = false;
-        $this->sundayWarningConfirmed = false;
+        $this->policyModalDate = null;
     }
 
     public function closePeakModal(): void
@@ -157,11 +160,27 @@ public function getFormButtonTextProperty(): string
         $this->peakModalDate = null;
     }
 
-    public function confirmSundaySubmission(): void
+    public function clearSelectedDates(): void
     {
-        $this->policyModalOpen = false;
-        $this->sundayWarningConfirmed = true;
-        $this->submit();
+        $this->ranges = [];
+        $this->draftStartDate = null;
+        $this->resetErrorBag('ranges');
+        $this->persistDraft();
+    }
+
+    protected function selectedDaysCount(): int
+    {
+        return collect($this->ranges)->sum(fn ($range) => (int) Carbon::parse($range['start'])->diffInDays(Carbon::parse($range['end'])) + 1);
+    }
+
+    protected function selectedDaysLabel(): string
+    {
+        $count = $this->selectedDaysCount();
+        return $count.' '.match (true) {
+            $count % 10 === 1 && $count % 100 !== 11 => 'день',
+            in_array($count % 10, [2, 3, 4], true) && ! in_array($count % 100, [12, 13, 14], true) => 'дня',
+            default => 'дней',
+        };
     }
 
     public function closeSuccessSheet(): void
@@ -178,7 +197,7 @@ public function getFormButtonTextProperty(): string
         $this->policyModalOpen = false;
         $this->peakModalOpen = false;
         $this->peakModalDate = null;
-        $this->sundayWarningConfirmed = false;
+        $this->policyModalDate = null;
 
         $this->resetErrorBag();
         $this->resetValidation();
@@ -221,9 +240,10 @@ public function getFormButtonTextProperty(): string
         return false;
     }
 
-    protected function isSunday(string $date): bool
+    protected function isMandatoryWorkday(string $date): bool
     {
-        return Carbon::parse($date)->isSunday();
+        $day = Carbon::parse($date);
+        return $day->isSunday() || $day->isMonday();
     }
 
     protected function isPeakDay(string $date): bool
@@ -412,6 +432,12 @@ public function getFormButtonTextProperty(): string
             return;
         }
 
+        if ($this->isMandatoryWorkday($date)) {
+            $this->policyModalDate = $picked->format('d.m.Y');
+            $this->policyModalOpen = true;
+            return;
+        }
+
         $this->ranges[] = [
             'start' => $date,
             'end' => $date,
@@ -456,7 +482,7 @@ public function getFormButtonTextProperty(): string
                 'requested' => $status === 'pending',
                 'approved' => $status === 'approved',
                 'rejected' => $status === 'rejected',
-                'sunday' => $status === null && $this->isSunday($date),
+                'mandatory' => $status === null && $this->isMandatoryWorkday($date),
                 'peak' => $status === null && isset($peakDates[$date]),
 
                 'preview_start' => false,
@@ -491,8 +517,7 @@ public function getFormButtonTextProperty(): string
 
     public function submit(): void
     {
-        $sundayWarningConfirmed = $this->sundayWarningConfirmed;
-        $this->sundayWarningConfirmed = false;
+        $this->policyModalDate = null;
 
         if (empty($this->ranges)) {
             $this->toast(
@@ -595,9 +620,11 @@ public function getFormButtonTextProperty(): string
             $dates = array_values(array_unique($dates));
             sort($dates);
 
-            if (collect($dates)->contains(fn (string $date) => $this->isSunday($date)) && ! $sundayWarningConfirmed) {
+            $mandatoryDate = collect($dates)->first(fn (string $date) => $this->isMandatoryWorkday($date));
+            if ($mandatoryDate !== null) {
+                $this->policyModalDate = Carbon::parse($mandatoryDate)->format('d.m.Y');
                 $this->policyModalOpen = true;
-
+                $this->addError('ranges', 'Выходные в воскресенье и понедельник согласуются с администратором.');
                 return;
             }
 
@@ -647,7 +674,7 @@ public function getFormButtonTextProperty(): string
             $this->ranges = [];
             $this->draftStartDate = null;
             $this->comment = '';
-            $this->sundayWarningConfirmed = false;
+            $this->policyModalDate = null;
 
             $this->resetErrorBag();
             $this->resetValidation();
@@ -697,13 +724,16 @@ public function getFormButtonTextProperty(): string
 
 <div class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]" x-data="{}">
     <form wire:submit="submit" class="mx-auto max-w-[640px]">
-        @php
-            $dateSummary = collect($ranges)->map(fn ($range) => \Carbon\Carbon::parse($range['start'])->format('d.m.Y').($range['end'] !== $range['start'] ? ' – '.\Carbon\Carbon::parse($range['end'])->format('d.m.Y') : ''))->implode(', ');
-        @endphp
         <x-mobile.request-composer title="Запрос выходного">
-            <x-mobile.request-composer-field label="Даты" :value="$dateSummary" placeholder="Выберите даты" sheet="weekendDates" data-guide-target="calendar" />
+            <x-mobile.request-calendar :month="$month" :days="$this->calendarDays()" mode="weekend" data-guide-target="calendar" />
+            @if($this->selectedDaysCount() > 0)
+                <div class="flex items-center justify-between gap-2 border-t border-[#EEEEEE] pt-3">
+                    <span class="text-[14px] font-semibold">{{ $this->selectedDaysLabel() }}</span>
+                    <button type="button" wire:click="clearSelectedDates" class="tris-mobile-press text-[13px] text-[#777777]">Сбросить</button>
+                </div>
+            @endif
             @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-            <div class="pt-4" data-guide-target="reason">
+            <div class="mt-3 border-t border-[#EEEEEE] pt-4" data-guide-target="reason">
                 <x-mobile.request-editor :comment="$comment" :limit="500" :rows="7" :debounce="300" label="Причина" placeholder="Почему нужен выходной?" embedded />
             </div>
         </x-mobile.request-composer>
@@ -723,163 +753,25 @@ public function getFormButtonTextProperty(): string
 
     </form>
 
-    <x-mobile.bottom-sheet title="Даты выходного" ref="weekendDates" compact-typography wire:ignore.self data-sheet-native-scroll
-        x-data="{ calendarNotice: '' }" x-on:toast.window="if ($el.open && $event.detail?.type === 'warning') calendarNotice = $event.detail.message || $event.detail.title || ''" x-on:click="if ($event.target.closest('button')) calendarNotice = ''" x-effect="if ($wire.peakModalOpen && $el.open) $el.close()">
-        <p x-cloak x-show="calendarNotice" x-text="calendarNotice" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-[13px] text-[#2A1F1A]"></p>
-                        <div class="rounded-[24px] bg-white">
-                            <div class="mb-4 flex items-center justify-between">
-                          <button
-    type="button"
-    wire:click="prevMonth" aria-label="Предыдущий месяц"
-    class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
->
-    <x-heroicon-o-chevron-left class="size-[18px]" />
-</button>
 
-                                <div class="text-[16px] font-semibold tracking-[-0.02em] text-[#2A1F1A] capitalize">
-                                    {{ $month->translatedFormat('F Y') }}
-                                </div>
-
-                     <button
-    type="button"
-    wire:click="nextMonth" aria-label="Следующий месяц"
-        class="tris-mobile-press grid size-10 place-items-center rounded-full bg-[#F5F5F5] text-[#2A1F1A]"
->
-    <x-heroicon-o-chevron-right class="size-[18px]" />
-</button>
-                            </div>
-
-                            <div class="mb-[12px] grid grid-cols-7">
-                                @foreach (['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as $weekday)
-                                    <div class="text-center text-[12px] font-medium text-[#777777]">
-                                        {{ $weekday }}
-                                    </div>
-                                @endforeach
-                            </div>
-
-                            <div class="grid grid-cols-7 gap-y-1">
-                                @foreach ($this->calendarDays() as $day)
-                                    @php
-                                        $style = 'opacity:' . ($day['current'] ? '1' : '.28') . ';';
-                                        $class = 'relative mx-auto flex aspect-square w-full max-w-[42px] items-center justify-center rounded-full text-[15px] transition duration-150';
-
-                                        if ($day['past']) {
-                                            $style .= 'color:#B7B7B7;';
-                                            $class .= ' cursor-not-allowed';
-                                        } elseif (!empty($day['peak'])) {
-                                            $style .= 'background:#FDE2E2;color:#B42318;';
-                                            $class .= ' cursor-pointer font-semibold ring-1 ring-[#F3A6A0]';
-                                        } elseif (!empty($day['draft_start'])) {
-                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
-                                            $class .= ' font-semibold ';
-                                        } elseif (!empty($day['selected'])) {
-                                            $style .= 'background:#2A1F1A;color:#FFFFFF;';
-                                            $class .= ' font-semibold ';
-                                        } elseif (!empty($day['inside'])) {
-                                            $style .= 'background:#EAEAEA;color:#2A1F1A;';
-                                        } elseif (!empty($day['preview_inside'])) {
-                                            $style .= 'background:#F2F2F2;color:#666666;';
-                                        } elseif (!empty($day['preview_end'])) {
-                                            $style .= 'background:#E4E4E4;color:#2A1F1A;';
-                                            $class .= ' font-medium';
-                                        } elseif (!empty($day['approved'])) {
-                                            $style .= 'background:#ECFDF3;color:#027A48;';
-                                        } elseif (!empty($day['requested'])) {
-                                            $style .= 'background:#F6EFE4;color:#8A5A2B;';
-                                        } elseif (!empty($day['rejected'])) {
-                                            $style .= 'background:#FDECEC;color:#C74A4A;';
-                                        } else {
-                                            $style .= 'color:#2A1F1A;';
-                                            $class .= ' hover:bg-[#F5F5F5] active:scale-[0.96]';
-                                        }
-                                    @endphp
-
-                                    <button
-                                        type="button"
-                                        wire:click="selectDate('{{ $day['date'] }}')"
-                                        class="{{ $class }}"
-                                        style="{{ $style }}"
-                                        @disabled(!$day['current'] || $day['past'])
-                                        @if (!empty($day['peak']))
-                                            title="Показать причину недоступности"
-                                            aria-label="{{ $day['day'] }}: дата недоступна из-за высокой загрузки"
-                                        @elseif (!empty($day['sunday']))
-                                            title="Воскресенье можно выбрать, перед отправкой потребуется подтверждение"
-                                            aria-label="{{ $day['day'] }}: воскресенье, перед отправкой потребуется подтверждение"
-                                        @endif
-                                    >
-                                        {{ $day['day'] }}
-
-                                        @if (!empty($day['peak']))
-                                            <span class="absolute bottom-[3px] left-1/2 -translate-x-1/2 text-[7px] font-semibold uppercase leading-none text-[#B42318]">пик</span>
-                                        @endif
-                                    </button>
-                                @endforeach
-                            </div>
-
-                        </div>
-                @error('ranges')<p class="tris-form-error" role="alert">{{ $message }}</p>@enderror
-        <div class="mt-5 mb-4 flex flex-wrap gap-x-3 gap-y-2 text-[12px] text-[#777777]">
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#2A1F1A]"></span>Выбрано</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#EAF7EF] border border-[#1F7A45]"></span>Одобрено</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FFF4E5] border border-[#B76A16]"></span>На рассмотрении</span>
-            <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-full bg-[#FDE2E2] border border-[#B42318]"></span>Пиковая нагрузка</span>
-        </div>
-        @if(!empty($ranges))
-            <section class="mt-4 border-t border-[#EEEEEE] pt-3">
-                <h2 class="text-[13px] font-medium text-[#777777]">Выбранные даты</h2>
-                <div class="mt-2 flex flex-wrap gap-2">
-                    @foreach($ranges as $index => $range)
-                        <button type="button" wire:click="removeRange({{ $index }})" class="tris-mobile-press flex min-h-9 items-center gap-2 rounded-full bg-[#F5F5F5] px-3 text-[13px] font-medium" aria-label="Убрать выбранную дату">
-                            {{ \Carbon\Carbon::parse($range['start'])->format('d.m.Y') }}@if($range['end'] !== $range['start']) – {{ \Carbon\Carbon::parse($range['end'])->format('d.m.Y') }}@endif
-                            <x-heroicon-o-x-mark class="size-4 text-[#777777]" />
-                        </button>
-                    @endforeach
-                </div>
-            </section>
-        @endif
-
-        <x-slot:footer>
-            <button type="button" data-sheet-close class="tris-mobile-press min-h-12 w-full rounded-full bg-[#2A1F1A] text-[14px] font-medium text-white">Готово</button>
-        </x-slot:footer>
-    </x-mobile.bottom-sheet>
 
 
 
 
     <div x-data="{ modalOpen: @entangle('policyModalOpen').live }">
         <x-ui.modal x-model="modalOpen">
-            <div class="p-5 text-center">
-                <img
-                    class="mt-[28px] h-[135px] w-full object-contain"
-                    src="{{ asset('images/warning.webp') }}"
-                    alt="warning cat"
-                >
-
-                <h1 class="mt-[28px] text-[22px]! font-semibold tracking-[-0.02em] text-[#111111]">
-                    Подтвердите заявку на воскресенье
-                </h1>
-
-                <p class="pt-[18px] text-[16px] leading-[1.5] text-black/55 flex flex-col">
-                    <span>Согласование выходного на воскресенье возможно только в пятницу, когда будет понятна ожидаемая нагрузка и сможем ли мы выполнить свои обязательства перед клиентами.</span>
+            <div class="p-5 pt-14 text-center">
+                <h2 class="text-[22px] font-semibold tracking-[-0.02em] text-[#111111]">Обязательный рабочий день</h2>
+                <p class="mt-3 text-[15px] leading-6 text-[#777777]">
+                    Выходной{{ $policyModalDate ? ' на '.$policyModalDate : '' }} необходимо согласовать с администратором.
                 </p>
-
-                <div class="flex gap-[10px] pt-[32px]">
-                    <x-ui.button
-                        variant="secondary"
-                        type="button"
-                        wire:click="closePolicyModal"
-                    >
-                        Вернуться
-                    </x-ui.button>
-
-                    <x-ui.button
-                        variant="primary"
-                        type="button"
-                        wire:click="confirmSundaySubmission"
-                    >
-                        Понятно, отправить заявку
-                    </x-ui.button>
+                <div class="mt-6 space-y-3">
+                    @if(filled($adminChatUrl))
+                        <a href="{{ $adminChatUrl }}" target="_blank" rel="noopener noreferrer" class="tris-action-primary inline-flex w-full items-center justify-center">Написать администратору</a>
+                    @else
+                        <p class="text-[13px] text-[#777777]">Обратитесь к администратору напрямую.</p>
+                    @endif
+                    <button type="button" wire:click="closePolicyModal" class="tris-mobile-press min-h-11 w-full text-[14px] font-medium text-[#777777]">Закрыть</button>
                 </div>
             </div>
         </x-ui.modal>
@@ -913,7 +805,7 @@ public function getFormButtonTextProperty(): string
     </div>
 
 <x-ui.guide guide-key="day-off-request-guide-v5" mode="spotlight" :steps="[
-    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Создавать новую заявку для каждой даты не нужно.'],
+    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Воскресенье и понедельник согласуются с администратором.'],
     ['target' => 'reason', 'title' => 'Причина', 'text' => 'Теперь укажите, почему вам необходимы выходные. Одна причина относится ко всей заявке с выбранными датами.'],
     ['target' => 'submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранные даты и причину. После отправки все даты попадут в одну заявку на рассмотрение.'],
 ]" />
