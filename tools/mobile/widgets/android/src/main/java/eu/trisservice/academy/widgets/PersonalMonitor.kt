@@ -217,56 +217,67 @@ internal class PersonalMonitorWidget : GlanceAppWidget() {
     }
 }
 
-private val digits = mapOf(
-    '0' to "111/101/101/101/111", '1' to "010/110/010/010/111",
-    '2' to "111/001/111/100/111", '3' to "111/001/111/001/111",
-    '4' to "101/101/111/001/001", '5' to "111/100/111/001/111",
-    '6' to "111/100/111/101/111", '7' to "111/001/010/010/010",
-    '8' to "111/101/111/101/111", '9' to "111/101/111/001/111",
-    '-' to "000/000/111/000/000")
 private fun monitorImage(width: Float,height: Float,a: Probe,b: Probe,checked: Long): Bitmap {
-    // Draw at 1.5x for sharp dots without embedding proprietary Nothing fonts.
-    val bitmap = Bitmap.createBitmap((width*1.5f).roundToInt().coerceIn(1,600),
-        (height*1.5f).roundToInt().coerceIn(1,600),Bitmap.Config.ARGB_8888)
+    // Use a single logical design grid so proportions are preserved across launcher sizes.
+    val bitmap = Bitmap.createBitmap((width*2f).roundToInt().coerceIn(1,600),
+        (height*2f).roundToInt().coerceIn(1,600),Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.scale(bitmap.width/width.coerceAtLeast(1f),bitmap.height/height.coerceAtLeast(1f))
+    val scale = minOf(bitmap.width/184f, bitmap.height/184f)
+    canvas.translate((bitmap.width-184f*scale)/2f,(bitmap.height-184f*scale)/2f)
+    canvas.scale(scale,scale)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    val ink = Color.rgb(22,22,22)
-    val muted = Color.rgb(112,112,112)
-    val red = Color.rgb(215,32,32)
-    fun text(s:String,x:Float,y:Float,size:Float,color:Int, right:Boolean=false) {
-        p.color=color;p.textSize=size;p.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-        p.textAlign=if(right) Paint.Align.RIGHT else Paint.Align.LEFT
+    val ink = Color.rgb(23,23,23)
+    val muted = Color.rgb(133,133,133)
+    val red = Color.rgb(227,38,38)
+    fun text(s:String,x:Float,y:Float,size:Float,color:Int,medium:Boolean=false) {
+        p.color=color
+        p.textSize=size
+        p.typeface=Typeface.create(if(medium) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+        p.textAlign=Paint.Align.LEFT
         canvas.drawText(s,x,y,p)
     }
-    fun dot(x:Float,y:Float,r:Float,color:Int) { p.color=color;canvas.drawCircle(x,y,r,p) }
-    val inset=14f
-    val section=(height-35f)/2f
-    fun row(name:String, v:Probe,y:Float) {
-        val statusColor=when(v.status) { "LIVE" -> ink; "UNKNOWN","SET URL" -> muted; else -> red }
-        text(name,inset,y+12f,11f,ink)
-        dot(width-inset-3f,y+8f,3f,statusColor)
-        val latency = v.millis?.toString()?.take(5) ?: "--"
-        val step=(minOf(5f,(width-2*inset-28f)/ (latency.length*4f))).coerceAtLeast(2f)
-        for ((i,c) in latency.withIndex()) digits[c]?.split("/")?.forEachIndexed { dy,line ->
-            line.forEachIndexed { dx,d -> if(d=='1') dot(inset+(i*4+dx)*step+step/2,y+22f+dy*step,step*.39f,statusColor) }
-        }
-        text(if(v.millis!=null) "ms" else "",inset+latency.length*4*step+1,y+22f+4*step,9f,muted)
-        text(v.status,width-inset,y+34f,9f,statusColor,true)
-        if(section>=66f) {
-            val metrics=listOf("CPU" to v.cpu,"RAM" to v.ram,"SSD" to v.disk)
-            metrics.forEachIndexed { index,(label,value) ->
-                val x=inset+index*(width-2*inset)/3f
-                text("$label ${value?.let { "$it%" } ?: "–"}",x,y+section-5f,8f,muted)
+    fun dots(pattern:List<String>, centerX:Float, centerY:Float, step:Float,color:Int) {
+        val x0 = centerX-(pattern.first().length-1)*step/2
+        val y0 = centerY-(pattern.size-1)*step/2
+        p.color=color
+        pattern.forEachIndexed { y,line ->
+            line.forEachIndexed { x,bit ->
+                if(bit=='1') canvas.drawCircle(x0+x*step,y0+y*step,step*.35f,p)
             }
         }
     }
-    row("SERVER",a,5f)
-    p.color=Color.rgb(220,220,220);p.strokeWidth=1f
-    canvas.drawLine(inset,section+5f,width-inset,section+5f,p)
-    row("DOROTY",b,section+10f)
+    fun row(name:String,v:Probe,centerY:Float,eye:Boolean) {
+        val visual = monitorVisual(v.status)
+        val color = when(visual.tone) {
+            MonitorTone.NORMAL -> ink
+            MonitorTone.UNKNOWN -> muted
+            MonitorTone.ERROR -> red
+        }
+        dots(if(eye) visual.eye else monitorServerDots,44f,centerY,if(eye) 4f else 5f,color)
+        text(name,82f,centerY-17f,10f,muted)
+        text(visual.title,82f,centerY+4f,19f,color,true)
+        val detail = when(v.status) {
+            "SET URL" -> "Set URL"
+            "UNKNOWN" -> "Not checked"
+            "NO REPLY" -> "No reply"
+            "LIVE" -> v.millis?.let { "$it ms" } ?: "HTTP OK"
+            else -> if(v.status.startsWith("HTTP ")) v.status else "Check failed"
+        }
+        text(detail,82f,centerY+21f,10f,muted)
+    }
+    row("SERVER",a,48f,false)
+    row("DOROTY",b,118f,true)
+    // Keep an absolute timestamp visible so a retained launcher bitmap is not mistaken for a fresh result.
     val time=if(checked>0) java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(checked)) else "–"
-    text("CHECK $time",inset,height-8f,8f,muted)
-    text("↻",width-inset,height-8f,13f,ink,true)
+    text("CHECK $time",20f,165f,9f,muted)
+    // Minimal refresh icon, with no extra action chrome.
+    p.color=muted
+    p.style=Paint.Style.STROKE
+    p.strokeWidth=1.3f
+    p.strokeCap=Paint.Cap.ROUND
+    canvas.drawArc(153f,154f,164f,165f,40f,285f,false,p)
+    canvas.drawLine(164f,154f,164f,158f,p)
+    canvas.drawLine(164f,158f,160f,158f,p)
+    p.style=Paint.Style.FILL
     return bitmap
 }
