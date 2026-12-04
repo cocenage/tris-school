@@ -61,14 +61,18 @@ public function getCommentLimitProperty(): int
 
 public function getFormProgressProperty(): int
 {
-    $total = 2;
+    $total = 3;
     $done = 0;
 
     if (filled($this->type)) {
         $done++;
     }
 
-    if (mb_strlen(trim($this->comment)) >= 3) {
+    if (array_key_exists($this->period, $this->periodOptions)) {
+        $done++;
+    }
+
+    if (mb_strlen(trim($this->comment)) >= 3 && mb_strlen($this->comment) <= $this->commentLimit) {
         $done++;
     }
 
@@ -142,13 +146,14 @@ public function resetForm(): void
     {
         $this->validate([
             'type' => ['required', 'string', 'max:255'],
-            'period' => ['nullable', 'string', \Illuminate\Validation\Rule::in(array_keys($this->periodOptions))],
+            'period' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys($this->periodOptions))],
             'comment' => ['required', 'string', 'min:3', 'max:'.$this->commentLimit],
             'attachments.*' => ['nullable', 'file', 'max:10240'],
         ], [
             'type.required' => 'Выберите тип вопроса.',
             'comment.required' => 'Напишите комментарий.',
             'comment.min' => 'Комментарий слишком короткий.',
+            'period.required' => 'Выберите расчётный период.',
             'period.in' => 'Выберите расчётный период.',
             'comment.max' => 'Максимум '.$this->commentLimit.' символов.',
             'attachments.*.max' => 'Один файл может быть максимум 10 МБ.',
@@ -270,8 +275,10 @@ public function resetForm(): void
         <x-mobile.page-action-bar class="tris-form-actions tris-composer-actions" :back="route('page-applications')">
 
             <button type="submit" form="tris-salary-form" class="tris-action-primary" data-guide-target="submit"
+                wire:key="salary-submit-{{ $this->formReady ? 'ready' : 'incomplete' }}"
+                data-form-ready="{{ $this->formReady ? 'true' : 'false' }}"
                 @disabled(! $this->formReady)
-                wire:loading.attr="disabled" wire:target="submit,attachments">
+                @if($this->formReady) wire:loading.attr="disabled" wire:target="submit,attachments" @endif>
                 <span wire:loading.remove wire:target="submit">Отправить</span>
                 <span wire:loading wire:target="submit">Отправляем…</span>
             </button>
