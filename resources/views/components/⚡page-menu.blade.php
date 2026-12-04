@@ -67,7 +67,6 @@ new class extends Component {
         <h1 class="sr-only">Поиск по Академии</h1>
         <x-mobile.page-action-bar class="tris-global-search-actions">
             <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
-                <x-heroicon-o-magnifying-glass class="size-[18px] shrink-0 text-[#777777]" />
                 <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                     x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
                     x-on:keydown.enter.prevent="enter()"
