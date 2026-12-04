@@ -183,8 +183,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout sheet = new LinearLayout(activity);
             sheet.setOrientation(LinearLayout.VERTICAL);
-            sheet.setPadding(dp(12), dp(10), dp(12), dp(12));
-            sheet.setBackground(shape(Color.WHITE, 24));
+            sheet.setPadding(dp(16), dp(10), dp(16), dp(16));
+            sheet.setBackground(shape(Color.WHITE, 28));
             TextView grip = text("", 1, GRAY);
             grip.setBackground(shape(0xffdadada, 4));
             LinearLayout.LayoutParams gripParams = new LinearLayout.LayoutParams(dp(36), dp(4));
@@ -195,24 +195,30 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             header.setGravity(Gravity.CENTER_VERTICAL);
             TextView title = text("Фото и видео", 22, INK);
             title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
-            TextView other = text("Другие фото", 13, GRAY);
-            other.setPadding(dp(8),0,dp(8),0);
+            TextView other = text("Все фото", 13, INK);
+            other.setPadding(dp(12),0,dp(12),0);
+            other.setBackground(shape(SURFACE, 22));
             other.setOnClickListener(v -> systemPicker());
-            header.addView(other, new LinearLayout.LayoutParams(-2, dp(48)));
-            TextView close = text("×", 28, INK);
+            header.addView(other, new LinearLayout.LayoutParams(-2, dp(38)));
+            TextView close = text("×", 26, INK);
+            close.setBackground(shape(SURFACE, 24));
             close.setContentDescription("Закрыть");
             close.setOnClickListener(v -> finish(null));
-            header.addView(close, new LinearLayout.LayoutParams(dp(44), dp(48)));
+            LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+            closeParams.leftMargin = dp(6);
+            header.addView(close, closeParams);
             sheet.addView(header);
 
             grid = new GridView(activity);
             grid.setNumColumns(3);
-            grid.setHorizontalSpacing(dp(2));
-            grid.setVerticalSpacing(dp(2));
+            grid.setHorizontalSpacing(dp(5));
+            grid.setVerticalSpacing(dp(5));
+            grid.setPadding(0, dp(6), 0, 0);
+            grid.setClipToPadding(false);
             grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-            cell = Math.max(dp(72), (activity.getResources().getDisplayMetrics().widthPixels - dp(28)) / 3);
+            cell = Math.max(dp(72), (activity.getResources().getDisplayMetrics().widthPixels - dp(42)) / 3);
             adapter = new BaseAdapter() {
                 @Override public int getCount() { return items.size() + 1; }
                 @Override public Object getItem(int position) { return position == 0 ? null : items.get(position - 1); }
@@ -222,7 +228,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                     Item item = items.get(position - 1);
                     FrameLayout tile = new FrameLayout(activity);
                     tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, cell));
-                    tile.setBackgroundColor(SURFACE);
+                    tile.setBackground(shape(SURFACE, 12));
+                    tile.setClipToOutline(true);
                     ImageView image = new ImageView(activity);
                     image.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     image.setContentDescription(item.video ? "Видео" : "Фото");
@@ -243,8 +250,9 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                     }
                     int number = new ArrayList<>(selected).indexOf(item.uri) + 1;
                     TextView mark = text(number > 0 ? String.valueOf(number) : "", 14, number > 0 ? INK : Color.WHITE);
-                    GradientDrawable circle = shape(number > 0 ? BLUE : 0x33000000, 20);
-                    circle.setStroke(dp(1.5f),Color.WHITE);
+                    GradientDrawable circle = shape(number > 0 ? BLUE : 0x44000000, 20);
+                    circle.setStroke(dp(number > 0 ? 0 : 1.5f),Color.WHITE);
+                    mark.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
                     mark.setBackground(circle);
                     FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.TOP|Gravity.END);
                     mp.setMargins(0,dp(5),dp(5),0); tile.addView(mark,mp);
@@ -265,6 +273,11 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             confirm = new Button(activity);
             confirm.setAllCaps(false);
             confirm.setTextColor(INK);
+            confirm.setTextSize(15);
+            confirm.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            confirm.setElevation(0);
+            confirm.setStateListAnimator(null);
+            confirm.setPadding(dp(16),0,dp(16),0);
             confirm.setOnClickListener(v -> finish(selected.toArray(new Uri[0])));
             sheet.addView(confirm,new LinearLayout.LayoutParams(-1,dp(48)));
             updateSelection();
@@ -287,7 +300,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         View cameraTile() {
             releaseCamera();
             FrameLayout tile = new FrameLayout(activity);
-            tile.setBackgroundColor(0xff333333);
+            tile.setBackground(shape(0xff333333, 12));
+            tile.setClipToOutline(true);
             tile.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,cell));
             TextureView preview = new TextureView(activity);
             cameraPreview = preview;
@@ -311,13 +325,15 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             ImageView icon = new ImageView(activity);
             icon.setImageResource(android.R.drawable.ic_menu_camera);
             icon.setColorFilter(Color.WHITE);
-            icon.setBackground(shape(0x66000000,24));
+            icon.setBackground(shape(0x88000000,24));
+            icon.setPadding(dp(9),dp(9),dp(9),dp(9));
             camera.addView(icon,new LinearLayout.LayoutParams(dp(42),dp(42)));
             camera.setContentDescription("Сделать фото");
             camera.setOnClickListener(v -> capture(false));
             actions.addView(camera,new LinearLayout.LayoutParams(-1,0,1));
-            TextView video = text("Снять видео", 12, Color.WHITE);
-            video.setBackgroundColor(0x66000000);
+            TextView video = text("Видео", 12, Color.WHITE);
+            video.setContentDescription("Снять видео");
+            video.setBackgroundColor(0x77000000);
             video.setOnClickListener(v -> capture(true));
             actions.addView(video,new LinearLayout.LayoutParams(-1,dp(30)));
             return tile;
@@ -380,7 +396,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 if (finished) return;
                 items.clear(); items.addAll(result);
                 adapter.notifyDataSetChanged();
-                status.setText(loadFailed ? "Галерея недоступна · Другие фото" : items.isEmpty() ? "Нет доступных файлов · Другие фото" : "Можно выбрать до " + limit);
+                status.setText(loadFailed ? "Галерея недоступна · Все фото" : items.isEmpty() ? "Нет доступных файлов · Все фото" : "Можно выбрать до " + limit);
             });
         }
         void updateSelection() {
@@ -388,7 +404,19 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             if (confirm != null) {
                 confirm.setText(selected.isEmpty() ? "Добавить" : "Добавить · " + selected.size());
                 confirm.setEnabled(!selected.isEmpty());
-                confirm.setBackground(shape(selected.isEmpty() ? 0xffe4e4e4 : BLUE,24));
+                confirm.setTextColor(selected.isEmpty() ? GRAY : 0xff183c61);
+                GradientDrawable background = selected.isEmpty() ? shape(0xffe4e4e4,24)
+                    : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xff78b3f5, BLUE, 0xffe6f4ff});
+                background.setCornerRadius(dp(24));
+                confirm.setBackground(background);
+                if (status != null && !items.isEmpty()) {
+                    int videos = 0;
+                    for (Item item : items) if (item.video && selected.contains(item.uri)) videos++;
+                    int photos = selected.size() - videos;
+                    status.setText(selected.isEmpty() ? "Можно выбрать до " + limit
+                        : "Будет загружено: " + (photos > 0 ? "фото " + photos : "")
+                        + (photos > 0 && videos > 0 ? " · " : "") + (videos > 0 ? "видео " + videos : ""));
+                }
             }
         }
         void capture(boolean video) {

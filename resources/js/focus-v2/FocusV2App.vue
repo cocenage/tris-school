@@ -229,6 +229,11 @@ const canSubmitMedia = computed(() => outstandingMedia.value === 0);
 const currentMediaTransfers = computed(() => uploads.value.filter(item =>
     ['queued', 'uploading', 'attaching'].includes(item.status)));
 const failedMediaTransfers = computed(() => uploads.value.filter(item => item.status === 'error'));
+const uploadingMediaCounts = computed(() => {
+    const pending = currentMediaTransfers.value;
+    const videos = pending.filter(item => focusFileMime(item.file).startsWith('video/')).length;
+    return { photos: pending.length - videos, videos };
+});
 const mediaTransferProgress = computed(() => {
     const pending = currentMediaTransfers.value;
     const totalBytes = pending.reduce((sum, item) => sum + (item.file?.size || 0), 0);
@@ -1071,11 +1076,7 @@ function nextQuestion() {
     const target = nextQuestionTarget.value;
     if (!target) { openReview(); return; }
     if (target.room !== activeRoom.value) goRoom(target.room);
-    if (target.question === activeQuestion.value && !filled(target.room, target.question)) {
-        blockedQuestion.value = target.question;
-    } else {
-        blockedQuestion.value = null;
-    }
+    blockedQuestion.value = target.question;
     focusQuestion(target.room, target.question);
 }
 
@@ -1803,7 +1804,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : ['questions', 'review'].includes(stage) ? 'focus-control--work bg-[#F5F5F5]' : 'bg-white'">
+    <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : stage === 'questions' ? 'focus-control--work focus-control--questions bg-[#F5F5F5]' : stage === 'review' ? 'focus-control--work bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
@@ -1883,7 +1884,7 @@ onBeforeUnmount(() => {
         <FocusMediaViewer v-if="!usesSharedViewer && galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
             @close="galleryViewer = null" @remove="removeGalleryItem" @replace="replaceFromGallery" />
-        <div class="mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
+        <div class="focus-page-content mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">{{ stage === 'review' ? 'Сводка' : 'Контроль' }}</h1>
@@ -1920,6 +1921,10 @@ onBeforeUnmount(() => {
                         </button>
                     </nav>
                 </section>
+                <div v-if="currentMediaTransfers.length && stage !== 'done'" class="mb-3 flex items-center gap-2 px-1 text-[13px] text-[#777]" role="status" aria-live="polite">
+                    <svg v-if="connectionOnline" class="size-4 shrink-0 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span>{{ connectionOnline ? 'Загрузка' : 'Ожидают интернета' }}: <span v-if="uploadingMediaCounts.photos">фото {{ uploadingMediaCounts.photos }}</span><span v-if="uploadingMediaCounts.photos && uploadingMediaCounts.videos"> · </span><span v-if="uploadingMediaCounts.videos">видео {{ uploadingMediaCounts.videos }}</span></span>
+                </div>
                 <div v-if="failedMediaTransfers.length" class="mb-3 flex items-center justify-between gap-2 text-xs" role="status">
                     <span class="text-[#C53B32]">Не удалось загрузить: {{ failedMediaTransfers.length }}</span>
                     <button type="button" class="shrink-0 rounded-full bg-[#F5F5F5] px-3 py-2 font-semibold" @click="retryFailedFiles">Повторить</button>
@@ -2028,12 +2033,12 @@ onBeforeUnmount(() => {
                     <div class="space-y-4">
                         <article v-for="(question, questionIndex) in currentRoom.items" :id="'focus-question-' + activeRoom + '-' + questionIndex"
                             :key="activeRoom + '-' + questionIndex" @pointerdown="selectQuestion(questionIndex)" @focusin="selectQuestion(questionIndex)" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3"
-                            :class="blockedQuestion === questionIndex ? 'ring-2 ring-red-400' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
+                            :class="blockedQuestion === questionIndex && !filled(activeRoom, questionIndex) ? 'focus-question-invalid' : highlightedReviewQuestion === questionIndex ? 'ring-2 ring-blue-200' : ''">
                             <div class="space-y-1 px-1">
                                 <h3 class="focus-question-title">{{ question.question || 'Вопрос' }}</h3>
                                 <span v-if="currentRoom.is_optional || question.is_optional" class="block text-xs text-[#858585]">Необязательно</span>
                             </div>
-                            <p v-if="blockedQuestion === questionIndex" class="mt-2 text-xs font-semibold text-red-600">Нужно ответить на этот вопрос.</p>
+                            <p v-if="blockedQuestion === questionIndex && !filled(activeRoom, questionIndex)" role="alert" class="mt-2 text-[13px] font-medium text-[#C53B32]">Нужно ответить на этот вопрос.</p>
                             <img v-if="question.question_image_url" :src="question.question_image_url" alt="" class="mt-3 max-h-48 rounded-xl object-contain">
 
                             <div v-if="['options', 'both'].includes(question.answer_type ?? 'options')" class="mt-3 grid gap-1">
@@ -2073,9 +2078,11 @@ onBeforeUnmount(() => {
                                         <div v-else class="grid aspect-square place-items-center bg-slate-200 p-2 text-center text-xs font-medium text-slate-600">
                                             {{ mediaIsVideo(item) ? 'Видео' : 'Фото' }} · требуется восстановление
                                         </div>
-                                        <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 grid place-items-center">
-                                            <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="'Загрузка ' + item.progress + '%'">
-                                                <svg class="size-7 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                                        <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+                                            <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="!connectionOnline ? 'Ожидает интернета' : item.status === 'queued' ? 'В очереди' : item.status === 'attaching' ? 'Сохранение' : 'Загрузка ' + item.progress + '%'">
+                                                <span v-if="item.status === 'uploading' && connectionOnline" class="text-[11px] font-medium tabular-nums">{{ item.progress }}%</span>
+                                                <svg v-else-if="item.status === 'attaching' && connectionOnline" class="size-6 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                                                <svg v-else class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                                             </span>
                                         </div>
                                         <div v-if="item.kind === 'upload' && item.status === 'error'" class="absolute inset-x-0 bottom-0 bg-black/65 p-2 text-center text-white">
@@ -2083,7 +2090,7 @@ onBeforeUnmount(() => {
                                             <button type="button" class="mt-1 text-[12px] font-semibold" @click="retryFile(item.source)">Повторить</button>
                                         </div>
                                         <button v-if="item.kind === 'upload' && ['queued', 'uploading', 'error'].includes(item.status)" type="button"
-                                            class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Убрать" @click="cancelFile(item.source)">
+                                            class="absolute right-1.5 top-1.5 z-20 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Убрать" @click="cancelFile(item.source)">
                                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
                                         </button>
                                         <template v-if="item.kind === 'saved'">
@@ -2323,7 +2330,11 @@ onBeforeUnmount(() => {
 .focus-primary:disabled { background: #eaeaea; color: #777; }
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
-.focus-room-header { background: transparent; isolation: isolate; top: 0; padding-top: max(42px, calc(env(safe-area-inset-top, 0px) + 10px)); }
+.focus-room-header { background: transparent; isolation: isolate; top: 0; padding-top: 12px; }
+.focus-question-invalid { box-shadow: inset 0 0 0 2px #C53B32; }
+.focus-control--questions > .focus-page-content { padding-top: 8px; }
+:global(.tris-focus-shell:has(.focus-control--questions) > main) { margin-top: max(36px, env(safe-area-inset-top, 0px)); }
+:global(body:not(:has(.tris-focus-shell)) .focus-control--questions) { padding-top: env(safe-area-inset-top, 0px); }
 /* Mirrored Academy dock fade: soft tint and progressively masked blur, no flat panel. */
 .focus-room-header::before,
 .focus-room-header::after { content: ""; position: absolute; inset: 0 0 -12px; pointer-events: none; z-index: -1; }
