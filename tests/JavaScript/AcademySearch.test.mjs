@@ -68,3 +68,35 @@ test('clearing a query invalidates old results even if a response arrives later'
     clearTimeout(search.requestTimeout);
     clearTimeout(search.debounce);
 });
+
+
+test('expands a category and returns to all results for the same query', async () => {
+    const { search, requests } = setup();
+    search.query = 'контроль';
+
+    const initial = search.runSearch();
+    requests[0].resolve({ ok: true });
+    await initial;
+    assert.equal(search.canShowResults('контроль', ''), true);
+
+    const expanded = search.runSearch('controls');
+    assert.equal(requests[1].args[2], 'controls');
+    assert.equal(search.canShowResults('контроль', ''), true);
+    requests[1].resolve({ ok: true });
+    await expanded;
+    assert.equal(search.pending, false);
+    assert.equal(search.canShowResults('контроль', 'controls'), true);
+    assert.equal(search.canShowResults('контроль', ''), false);
+
+    const all = search.runSearch();
+    assert.equal(requests[2].args[2], '');
+    requests[2].resolve({ ok: true });
+    await all;
+    assert.equal(search.canShowResults('контроль', ''), true);
+    assert.equal(search.canShowResults('контроль', 'controls'), false);
+
+    clearTimeout(search.historyTimer);
+    clearTimeout(search.loadingTimer);
+    clearTimeout(search.requestTimeout);
+    clearTimeout(search.debounce);
+});

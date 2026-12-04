@@ -85,7 +85,7 @@ new class extends Component {
         <x-mobile.page-action-bar class="tris-global-search-actions">
             <div class="flex w-full min-w-0 flex-1 flex-col gap-2">
                 @if(mb_strlen(trim($search)) >= 2 && (count($groups) > 1 || $expandedGroup !== ''))
-                    <div wire:key="global-search-category-tabs" x-cloak :inert="pending" x-show="canShowResults(@js(trim($search)), @js($expandedGroup))" :data-global-search-tabs-visible="(canShowResults(@js(trim($search)), @js($expandedGroup))) ? 'true' : null" class="tris-scroll-tabs flex min-w-0 w-full flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
+                    <div wire:key="global-search-category-tabs-{{ md5($search.'|'.$expandedGroup) }}" data-search-query="{{ trim($search) }}" data-search-group="{{ $expandedGroup }}" x-cloak :inert="pending" x-show="canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)" :data-global-search-tabs-visible="(canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)) ? 'true' : null" class="tris-scroll-tabs flex min-w-0 w-full flex-nowrap gap-[5px] overflow-x-auto pb-1" role="group" aria-label="Категории результатов" data-no-page-swipe>
                         <button type="button" x-on:click="runSearch()" aria-pressed="{{ $expandedGroup === '' ? 'true' : 'false' }}"
                             @class(['tris-mobile-press inline-flex h-9 shrink-0 items-center rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $expandedGroup === '', 'bg-[#EAEAEA] text-[#666666]' => $expandedGroup !== ''])>Все</button>
                         @foreach($groups as $categoryKey => $categoryGroup)
@@ -201,7 +201,7 @@ new class extends Component {
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
-        <div x-cloak x-show="query.trim().length >= 2 && pending && showLoading && !canShowResults(@js(trim($search)), @js($expandedGroup))" class="space-y-2 motion-safe:animate-pulse" aria-label="Поиск" aria-busy="true">
+        <div wire:key="global-search-loading-{{ md5($search.'|'.$expandedGroup) }}" data-search-query="{{ trim($search) }}" data-search-group="{{ $expandedGroup }}" x-cloak x-show="query.trim().length >= 2 && pending && showLoading && !canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)" class="space-y-2 motion-safe:animate-pulse" aria-label="Поиск" aria-busy="true">
             @foreach(range(1,3) as $placeholder)
                 <div class="flex min-h-[72px] items-center gap-3 rounded-[24px] bg-white p-3">
                     <div class="size-10 shrink-0 rounded-full bg-[#EEEEEE]"></div>
@@ -215,7 +215,7 @@ new class extends Component {
             <p class="max-w-[260px] text-[14px] text-[#777777]">Проверьте подключение и попробуйте ещё раз.</p>
             <button type="button" x-on:click="runSearch(group)" class="tris-mobile-press rounded-full bg-[#2A1F1A] px-5 py-2.5 text-[14px] text-white">Повторить</button>
         </div>
-        <div x-cloak x-show="canShowResults(@js(trim($search)), @js($expandedGroup))" :inert="pending" :aria-busy="pending ? 'true' : 'false'" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
+        <div wire:key="global-search-results-{{ md5($search.'|'.$expandedGroup) }}" data-search-query="{{ trim($search) }}" data-search-group="{{ $expandedGroup }}" x-cloak x-show="canShowResults($el.dataset.searchQuery, $el.dataset.searchGroup)" :inert="pending" :aria-busy="pending ? 'true' : 'false'" class="min-w-0 space-y-5" aria-live="polite" aria-atomic="false">
             @if(mb_strlen(trim($search)) >= 2)
                 @php
                     $best = $expandedGroup === '' ? AcademySearch::bestMatch($groups, $search) : null;
@@ -240,7 +240,7 @@ new class extends Component {
                     <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
                 @endif
                 @if($suggestions !== [])
-                    <section wire:key="global-query-suggestions" x-cloak x-show="focused && query.trim() === @js(trim($search))" class="space-y-1">
+                    <section wire:key="global-query-suggestions" data-search-query="{{ trim($search) }}" x-cloak x-show="focused && query.trim() === $el.dataset.searchQuery" class="space-y-1">
                         <h2 class="px-1 text-[13px] font-medium text-[#777777]">Подсказки</h2>
                         @foreach($suggestions as $suggestion)
                             <button type="button" wire:key="global-suggestion-{{ md5($suggestion) }}" x-on:pointerdown.prevent x-on:click="choose(@js($suggestion))"
