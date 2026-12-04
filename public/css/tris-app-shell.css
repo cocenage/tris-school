@@ -386,3 +386,6 @@
     background:linear-gradient(to bottom,transparent,#F5F5F5 36%);
 }
 .tris-app-shell[data-keyboard-open="true"] .tris-request-form .tris-composer-actions .tris-preview-exit-button {display:none}
+
+/* Preserve horizontal scrolling while avoiding the native link callout on quick-action pills. */
+[data-dock-quick]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
