@@ -205,6 +205,7 @@ new class extends Component {
             @if(mb_strlen(trim($search)) >= 2)
                 @php
                     $best = $expandedGroup === '' ? AcademySearch::bestMatch($groups, $search) : null;
+                    $suggestions = $expandedGroup === '' && !$best ? AcademySearch::suggestions($groups, $search) : [];
                     $visibleGroups = $expandedGroup === '' ? $groups : array_intersect_key($groups, [$expandedGroup => true]);
                     if ($best) {
                         $identity = fn ($row) => $row['url'].'#'.($row['anchor'] ?? '');
@@ -221,6 +222,19 @@ new class extends Component {
                     <p class="text-[13px] text-[#777777]">Результаты по запросу <strong class="font-semibold">{{ reset($groups)['matched_query'] }}</strong></p>
                 @elseif($groups && (reset($groups)['approximate'] ?? false))
                     <p class="text-[13px] text-[#777777]">Похожие совпадения</p>
+                @endif
+                @if($suggestions !== [])
+                    <section wire:key="global-query-suggestions" x-cloak x-show="focused && query.trim() === @js(trim($search))" class="space-y-1">
+                        <h2 class="px-1 text-[13px] font-medium text-[#777777]">Подсказки</h2>
+                        @foreach($suggestions as $suggestion)
+                            <button type="button" wire:key="global-suggestion-{{ md5($suggestion) }}" x-on:pointerdown.prevent x-on:click="choose(@js($suggestion))"
+                                class="tris-mobile-press flex min-h-10 w-full items-center gap-3 px-1 text-left text-[14px]">
+                                <x-heroicon-o-magnifying-glass class="size-4 shrink-0 text-[#999999]"/>
+                                <span class="min-w-0 flex-1 truncate">{{ $suggestion }}</span>
+                                <x-heroicon-o-arrow-up-left class="size-4 shrink-0 text-[#999999]"/>
+                            </button>
+                        @endforeach
+                    </section>
                 @endif
                 @if($best)
                     <section class="space-y-2" wire:key="global-best">

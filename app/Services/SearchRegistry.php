@@ -92,12 +92,12 @@ final class SearchRegistry
             return [];
         }
         $definitions = [
-            ['page-applications.vacation', 'Запросить отпуск', 'Создать заявку', 'calendar-days', 'отпуск vacation'],
-            ['page-applications.weekend', 'Запросить выходной', 'Создать заявку', 'calendar-days', 'отгул выходные день отдыха day off'],
-            ['page-applications.inventory', 'Запросить инвентарь', 'Создать заявку', 'cube', 'материалы текстиль расходники'],
-            ['page-applications.salary', 'Вопрос по зарплате', 'Создать заявку', 'banknotes', 'зарплата выплаты деньги'],
-            ['page-applications.schedule', 'Вопрос по графику', 'Создать заявку', 'calendar-days', 'расписание смена'],
-            ['page-applications.feedback', 'Обратная связь', 'Создать заявку', 'chat-bubble-left', 'предложение жалоба отзыв'],
+            ['page-applications.vacation', 'Запросить отпуск', 'Создать заявку', 'calendar-days', 'отпуск vacation отпускные отдых заявление на отпуск'],
+            ['page-applications.weekend', 'Запросить выходной', 'Создать заявку', 'calendar-days', 'отгул выходные день отдыха day off выходной не могу выйти'],
+            ['page-applications.inventory', 'Запросить инвентарь', 'Создать заявку', 'cube', 'материалы текстиль расходники заказать инвентарь пополнить запасы доставка инвентаря'],
+            ['page-applications.salary', 'Вопрос по зарплате', 'Создать заявку', 'banknotes', 'зарплата выплаты деньги расчет оплата не пришли деньги'],
+            ['page-applications.schedule', 'Вопрос по графику', 'Создать заявку', 'calendar-days', 'расписание смена поменять график изменить смену'],
+            ['page-applications.feedback', 'Обратная связь', 'Создать заявку', 'chat-bubble-left', 'предложение жалоба отзыв сообщить о проблеме обратная связь'],
             ['antigoccia.index', 'Новая проверка Антикапли', 'Контроли', 'beaker', 'antigoccia антикапля'],
         ];
         if ($user->canViewAllStaffActivity()) {

@@ -41,9 +41,59 @@ final class AcademySearch
         if (str_starts_with($title, $needle)) return 80;
         if (str_contains($title, $needle)) return 65;
         if (self::matches($needle, $title)) return 55;
-        if (self::matches($needle, $row['keywords'] ?? '')) return 40;
+        $keywords = self::normalize($row['keywords'] ?? '');
+        if (in_array($needle, preg_split('/[^\p{L}\p{N}]+/u', $keywords, -1, PREG_SPLIT_NO_EMPTY) ?: [], true)) return 75;
+        if (self::matches($needle, $keywords)) return 40;
         if (self::matches($needle, $row['subtitle'] ?? '')) return 30;
+        if (self::matches($needle, $row['description'] ?? '')) return 20;
         return 10;
+    }
+
+    /** Complete the query from the already permission-scoped result titles. */
+    public static function suggestions(array $groups, string $query, int $limit = 3): array
+    {
+        $needle = self::normalize($query);
+        if (mb_strlen($needle) < 2 || mb_strlen($needle) > 40 || $limit < 1) {
+            return [];
+        }
+
+        $candidates = [];
+        $add = static function (string $value, int $score) use (&$candidates, $needle): void {
+            $value = trim($value);
+            $key = self::normalize($value);
+            if ($key === $needle || mb_strlen($key) > 80 || mb_strlen($key) <= mb_strlen($needle)) {
+                return;
+            }
+            if (!isset($candidates[$key]) || $score > $candidates[$key]['score']) {
+                $candidates[$key] = ['value' => $value, 'score' => $score];
+            }
+        };
+
+        foreach ($groups as $key => $group) {
+            if (!in_array($key, ['pages', 'actions', 'apartments', 'users', 'quality', 'instructions', 'knowledge', 'inventory'], true)) {
+                continue;
+            }
+            foreach ($group['items'] as $item) {
+                $title = trim((string) $item['title']);
+                $normalized = self::normalize($title);
+                if (str_starts_with($normalized, $needle)) {
+                    $add($title, 100);
+                    continue;
+                }
+                if (!preg_match('/^\p{L}+$/u', $needle)) {
+                    continue;
+                }
+                foreach (preg_split('/[^\p{L}\p{N}]+/u', $title, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+                    if (str_starts_with(self::normalize($word), $needle)) {
+                        $add($word, 90);
+                        $add($title, 70);
+                    }
+                }
+            }
+        }
+
+        uasort($candidates, fn ($a, $b) => $b['score'] <=> $a['score']);
+        return array_values(array_map(fn ($row) => $row['value'], array_slice($candidates, 0, min(5, $limit))));
     }
 
     /** A single strong match, never a guess between several distinct results. */

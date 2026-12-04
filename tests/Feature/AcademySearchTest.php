@@ -128,3 +128,31 @@ it('lets long result titles and descriptions wrap using the mobile card typograp
     expect($html)->toContain(trim($description), 'text-[16px]', 'leading-[22px]', '[overflow-wrap:anywhere]')
         ->not->toContain('line-clamp-2');
 });
+
+
+it('completes queries from visible result titles and does not repeat the query', function () {
+    $groups = [
+        'actions' => ['items' => [['title' => 'Запросить отпуск']]],
+        'pages' => ['items' => [['title' => 'Отпуск'], ['title' => 'Отпускной график']]],
+        'requests' => ['items' => [['title' => 'Отпуск сотрудника']]],
+    ];
+
+    $suggestions = AcademySearch::suggestions($groups, 'отп');
+    expect($suggestions)->toContain('Отпуск', 'Отпускной график')
+        ->not->toContain('Отпуск сотрудника')
+        ->and(count($suggestions))->toBeLessThanOrEqual(3)
+        ->and(AcademySearch::suggestions($groups, 'о'))->toBe([])
+        ->and(AcademySearch::suggestions(['pages' => ['items' => [['title' => 'Отпуск']]]], 'отпуск'))->toBe([]);
+});
+
+it('recognizes practical work phrases without changing access scopes', function () {
+    expect(\App\Services\SearchLanguage::alternatives('сломался пылесос'))->toContain('пылесос')
+        ->and(\App\Services\SearchLanguage::alternatives('хочу в отпуск'))->toContain('отпуск')
+        ->and(\App\Services\SearchLanguage::alternatives('нет интернета'))->toContain('wi-fi');
+
+    $actor = new \App\Models\User(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $actions = collect(app(\App\Services\SearchRegistry::class)->actions($actor));
+    $result = $actions->first(fn ($row) => AcademySearch::matches('поменять график', $row['title'], $row['keywords']));
+    expect($result['url'])->toBe(route('page-applications.schedule'))
+        ->and($actions->pluck('url'))->not->toContain(route('page-coachings.create'));
+});
