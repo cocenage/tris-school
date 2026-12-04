@@ -32,7 +32,7 @@
         reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         init() {
             this.onOpen = () => this.start();
-            this.onClose = event => { if (this.open) this.close(event.detail?.save ?? true); };
+            this.onClose = event => { if (this.open || this.eventName === 'open-guide') this.close(event.detail?.save ?? true); };
             this.onReposition = () => { if (this.open) window.requestAnimationFrame(() => this.measure()); };
             window.addEventListener(this.eventName, this.onOpen);
             window.addEventListener('close-guide', this.onClose);
