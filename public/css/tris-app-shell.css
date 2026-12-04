@@ -163,11 +163,15 @@
 .tris-app-shell :is(.tris-article-actions,.tris-knowledge-actions) .tris-page-actions-inner { padding-inline:0; }
 .tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
 
-/* Compact monochrome in-app feedback, not an operating-system notification. */
+/* Compact in-app feedback using the Academy calendar palette. */
 .tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 32px);max-width:430px;font-family:"Manrope","Akt",sans-serif}
 .tris-app-shell [data-tris-toast-item]{background:#EAEAEA!important;border:0!important;box-shadow:none!important;border-radius:22px;padding:14px 16px;backdrop-filter:none;color:#2A1F1A}
 .tris-app-shell [data-tris-toast-item]>div{gap:12px}
-.tris-app-shell [data-tris-toast-icon]{color:#2A1F1A!important}
+.tris-app-shell [data-tris-toast-icon]{color:var(--tris-toast-ink,#2A1F1A)!important}
+.tris-app-shell [data-tris-toast-item][data-toast-type="success"]{background:#E3F0E5!important;--tris-toast-ink:#417850}
+.tris-app-shell [data-tris-toast-item][data-toast-type="warning"]{background:#F8EDCF!important;--tris-toast-ink:#94701F}
+.tris-app-shell [data-tris-toast-item][data-toast-type="error"]{background:#F8DEDE!important;--tris-toast-ink:#A83C3C}
+.tris-app-shell [data-tris-toast-item][data-toast-type="info"]{background:#DDEAF8!important;--tris-toast-ink:#416D9E}
 .tris-app-shell [data-tris-toast-icon] svg{width:26px;height:26px;display:block}
 .tris-app-shell [data-tris-toast-title]{font-size:15px;font-weight:600;line-height:21px;letter-spacing:-.015em;color:#2A1F1A;white-space:normal}
 .tris-app-shell [data-tris-toast-item] [x-text="toast.message"]{font-size:13px;font-weight:400;line-height:19px;color:#777;white-space:normal}
