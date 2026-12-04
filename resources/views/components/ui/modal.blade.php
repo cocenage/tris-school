@@ -1,6 +1,7 @@
 {{-- resources/views/components/ui/modal.blade.php --}}
 @props([
     'open' => false,
+    'compact' => false,
 ])
 
 <div
@@ -40,7 +41,7 @@
         ></div>
 
         <div class="absolute inset-0 overflow-y-auto">
-            <div class="min-h-full flex items-center justify-center px-[15px] py-6">
+            <div class="min-h-full flex items-center justify-center px-[15px] py-6" @click.self="close()">
                 <div
                     x-show="open"
                     x-transition:enter="transition duration-300 ease-out"
@@ -50,8 +51,9 @@
                     x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                     x-transition:leave-end="opacity-0 translate-y-2 scale-[0.985]"
                     @click.stop
-                    class="relative w-full max-w-[768px] rounded-[28px] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.22)]"
+                    @class(['relative w-full bg-white', 'max-w-[360px] rounded-[24px] shadow-lg' => $compact, 'max-w-[768px] rounded-[28px] shadow-[0_20px_60px_rgba(0,0,0,0.22)]' => !$compact])
                 >
+                    @unless($compact)
                     <button
                         type="button"
                         @click="close()"
@@ -66,6 +68,7 @@
                             />
                         </svg>
                     </button>
+                    @endunless
 
                     {{ $slot }}
                 </div>
