@@ -447,7 +447,9 @@ new class extends Component {
         @endif
 
         <section x-show="$wire.stage === 'setup' && ! $wire.saved" class="rounded-[24px] bg-white p-1" aria-label="Данные уборки">
-            @php($apartments = $this->apartmentMatches->map(fn ($apartment) => ['id'=>$apartment->id, 'name'=>$apartment->name, 'searchText'=>$apartment->address])->values()->all())
+            @php
+                $apartments = $this->apartmentMatches->map(fn ($apartment) => ['id'=>$apartment->id, 'name'=>$apartment->name, 'searchText'=>$apartment->address])->values()->all();
+            @endphp
             <div wire:key="anti-focus-apartment" x-data="trisFocusField" data-antigoccia-field="apartmentId" data-focus-field="search" data-focus-action="selectApartment"
                 data-focus-props="{{ json_encode(['id'=>'antigoccia-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartments,'modelValue'=>$apartmentId,'error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                 <div wire:ignore data-focus-field-mount></div>
@@ -504,7 +506,9 @@ new class extends Component {
                                 <legend class="float-left w-full px-1 text-[16px] font-semibold leading-[1.4]">Загрязнение до уборки</legend>
                                 <div class="clear-both grid gap-1 pt-3">
                                     @foreach([0 => ['Не видно', 'bg-[#DDEFE2]'], 1 => ['Лёгкое', 'bg-[#F5E7CA]'], 2 => ['Сильное', 'bg-[#F5E7CA]']] as $score => [$answerLabel, $tone])
-                                        @php($chosen = (string) $dirt === (string) $score)
+                                        @php
+                                            $chosen = (string) $dirt === (string) $score;
+                                        @endphp
                                         <button type="button" wire:click="setDirt('{{ $surface }}', {{ $score }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
                                             class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $chosen ? $tone : 'bg-transparent' }}">
                                             <span class="min-w-0 flex-1 break-words">{{ $answerLabel }}</span>
@@ -519,7 +523,9 @@ new class extends Component {
                                 <legend class="float-left w-full px-1 text-[16px] font-semibold leading-[1.4]">Удаление загрязнений</legend>
                                 <div class="clear-both grid gap-1 pt-3">
                                     @foreach(AntigocciaAssessment::REMOVAL_OPTIONS as $value => $option)
-                                        @php($chosen = $removal === $value)
+                                        @php
+                                            $chosen = $removal === $value;
+                                        @endphp
                                         <button type="button" wire:click="setRemoval('{{ $surface }}', '{{ $value }}')" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
                                             class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $chosen ? (in_array($value, ['medium','hard'], true) ? 'bg-[#F5E7CA]' : ($value === 'easy' ? 'bg-[#DDEFE2]' : 'bg-[#E4E4E4]')) : 'bg-transparent' }}">
                                             <span class="min-w-0 flex-1 break-words">{{ $option['label'] }}<span class="mt-1 block text-[12px] font-normal text-[#777]">{{ $option['description'] }}</span></span>
