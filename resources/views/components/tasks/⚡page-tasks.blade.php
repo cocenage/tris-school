@@ -263,6 +263,12 @@ public function getMembersProperty()
         $this->createTaskOpen = true;
     }
 
+    public function removeTaskAssignee(int $userId): void
+    {
+        abort_unless($this->canCreateTasks, 403);
+        $this->assigneeIds = array_values(array_filter($this->assigneeIds, fn ($id) => (int) $id !== $userId));
+    }
+
     public function closeCreateTask(): void
     {
         $this->createTaskOpen = false;
@@ -540,6 +546,9 @@ public function getMembersProperty()
 ?>
 
 <x-slot:header>
+    @if($createTaskOpen && $this->canCreateTasks)
+        <span class="hidden" aria-hidden="true"></span>
+    @else
     <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
    <button
     type="button"
@@ -570,13 +579,126 @@ public function getMembersProperty()
 
 
     </div>
+    @endif
 </x-slot:header>
 
 <div
     x-data
     x-on:open-create-task.window="$wire.call('openCreateTask')"
-    class="flex h-full min-h-0 flex-col bg-white"
+    @class(['flex h-full min-h-0 flex-col', 'bg-[#F5F5F5]' => $createTaskOpen && $this->canCreateTasks, 'bg-white' => !$createTaskOpen || !$this->canCreateTasks])
 >
+    @if($createTaskOpen && $this->canCreateTasks)
+    <div class="tris-request-form min-h-0 flex-1 overflow-y-auto px-5 pt-[42px] pb-[calc(112px+env(safe-area-inset-bottom))] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
+        <form wire:submit="createTask" class="mx-auto max-w-2xl space-y-6" x-data="{ peopleSearch: '' }">
+            <x-mobile.page-header title="Новая задача" />
+
+            @if($errors->any())
+                <div role="alert" class="space-y-1 rounded-[20px] bg-[#FFF1F0] p-3 text-[13px] text-[#C53B32]">
+                    @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
+                </div>
+            @endif
+
+            <section aria-label="Тип задачи" class="grid grid-cols-2 gap-2">
+                @foreach(Task::TYPES as $key => $label)
+                    <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press flex min-h-[76px] min-w-0 flex-col items-start justify-between gap-2 rounded-[22px] p-3 text-left text-[14px] font-medium leading-tight', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-white text-[#2A1F1A]' => $type !== $key])>
+                        <x-mobile.task-icon :type="$key" class="size-6" />
+                        <span class="break-words">{{ $label }}</span>
+                    </button>
+                @endforeach
+            </section>
+
+            <section class="space-y-3">
+                <label for="task-title" class="block text-[19px] font-semibold tracking-[-0.03em]">Что сделать?</label>
+                <div class="rounded-[24px] bg-white px-4 py-2">
+                    <input id="task-title" type="text" wire:model="title" maxlength="255" placeholder="Название задачи" class="min-h-12 w-full border-0 bg-transparent p-0 text-[17px] font-medium placeholder:text-[#999] focus:ring-0" />
+                    <div class="h-px bg-[#EEEEEE]"></div>
+                    <textarea aria-label="Описание" wire:model="description" rows="3" maxlength="2000" placeholder="Подробности (необязательно)" class="w-full resize-none border-0 bg-transparent px-0 py-3 text-[15px] leading-6 placeholder:text-[#999] focus:ring-0"></textarea>
+                </div>
+                <div class="rounded-[22px] bg-white px-4 py-2">
+                    <label for="task-apartment" class="block pt-2 text-[12px] text-[#777]">Квартира</label>
+                    <select id="task-apartment" wire:model="apartmentId" class="min-h-11 w-full border-0 bg-transparent pl-0 pr-8 text-[15px] focus:ring-0">
+                        <option value="">Не выбрана</option>
+                        @foreach(app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name']) as $apartment)
+                            <option value="{{ $apartment->id }}">{{ $apartment->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </section>
+
+            <section class="space-y-3">
+                <div class="flex items-baseline justify-between"><h2 class="text-[19px] font-semibold tracking-[-0.03em]">Кому?</h2><span class="text-[13px] text-[#777]">{{ count($assigneeIds) ?: 'Не выбрано' }}</span></div>
+                <div class="rounded-[24px] bg-white p-3">
+                    <div class="flex items-center gap-2 rounded-full bg-[#F5F5F5] px-3">
+                        <x-heroicon-o-magnifying-glass class="size-5 shrink-0 text-[#888]" />
+                        <input type="search" x-model="peopleSearch" aria-label="Поиск исполнителей" placeholder="Найти сотрудника" class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] focus:ring-0" />
+                    </div>
+                    @if(count($assigneeIds))
+                        <div class="flex flex-wrap gap-1.5 pt-3">
+                            @foreach($this->members->whereIn('id', $assigneeIds) as $person)
+                                <button type="button" wire:click="removeTaskAssignee({{ $person->id }})" class="inline-flex items-center gap-1 rounded-full bg-[#F0F0F0] px-3 py-2 text-[13px]"><span>{{ $person->name }}</span><x-heroicon-o-x-mark class="size-3.5" /></button>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div class="mt-2 max-h-[220px] overflow-y-auto divide-y divide-[#EEEEEE]">
+                        @forelse($this->members as $user)
+                            <label wire:key="task-person-{{ $user->id }}" x-show="!peopleSearch.trim() || @js(mb_strtolower($user->name)).includes(peopleSearch.trim().toLowerCase())" class="flex min-h-14 cursor-pointer items-center gap-3 py-2">
+                                <x-mobile.user-avatar :employee="$user" :show-status="false" />
+                                <span class="min-w-0 flex-1 break-words text-[15px]">{{ $user->name }}</span>
+                                <input type="checkbox" wire:model.live="assigneeIds" value="{{ $user->id }}" class="size-5 rounded-full border-[#CCCCCC] text-[#2A1F1A] focus:ring-[#2A1F1A]" />
+                            </label>
+                        @empty
+                            <p class="py-3 text-[14px] text-[#777]">Нет доступных сотрудников.</p>
+                        @endforelse
+                    </div>
+                </div>
+            </section>
+
+            <section class="space-y-3">
+                <h2 class="text-[19px] font-semibold tracking-[-0.03em]">Когда?</h2>
+                <div class="grid grid-cols-3 gap-2">
+                    @foreach(['setDeadlineToday'=>'Сегодня','setDeadlineTomorrow'=>'Завтра','clearDeadline'=>'Без срока'] as $action => $label)
+                        @php
+                            $active = match($action) {
+                                'setDeadlineToday' => $deadlineAt === now()->setTime(18, 0)->format('Y-m-d\TH:i'),
+                                'setDeadlineTomorrow' => $deadlineAt === now()->addDay()->setTime(18, 0)->format('Y-m-d\TH:i'),
+                                default => blank($deadlineAt),
+                            };
+                        @endphp
+                        <button type="button" wire:click="{{ $action }}" aria-pressed="{{ $active ? 'true' : 'false' }}" @class(['min-h-12 rounded-full px-2 text-[14px] font-medium', 'bg-[#2A1F1A] text-white' => $active, 'bg-white' => !$active])>{{ $label }}</button>
+                    @endforeach
+                </div>
+                <input type="datetime-local" aria-label="Дата и время" wire:model.live="deadlineAt" class="min-h-14 w-full min-w-0 rounded-[22px] border-0 bg-white px-4 text-[15px] focus:ring-0" />
+            </section>
+
+            <details class="rounded-[22px] bg-white p-4">
+                <summary class="cursor-pointer text-[15px] font-medium">Дополнительно</summary>
+                <div class="mt-3 space-y-3">
+                    <label class="block text-[13px] text-[#777]">Приоритет
+                        <select wire:model="priority" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] text-[15px] text-[#2A1F1A]">
+                            <option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option>
+                        </select>
+                    </label>
+                    <label class="block text-[13px] text-[#777]">Доска
+                        <select wire:model.live="boardId" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] text-[15px] text-[#2A1F1A]">
+                            <option value="">Разовые поручения</option>
+                            @foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach
+                        </select>
+                    </label>
+                    <label class="block text-[13px] text-[#777]">Колонка
+                        <select wire:model="columnId" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] text-[15px] text-[#2A1F1A]">
+                            <option value="">По умолчанию</option>
+                            @foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach
+                        </select>
+                    </label>
+                </div>
+            </details>
+            <x-mobile.page-action-bar>
+                <button type="button" wire:click="closeCreateTask" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></button>
+                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>
+            </x-mobile.page-action-bar>
+        </form>
+    </div>
+    @else
     <div class="min-h-0 flex-1 overflow-y-auto rounded-t-[40px] bg-white p-[20px]">
 
         <div>
@@ -611,7 +733,9 @@ public function getMembersProperty()
             </div>
         @endif
 
-        @php($tasksPage = $this->tasks)
+        @php
+            $tasksPage = $this->tasks;
+        @endphp
         <div class="mt-[18px] grid grid-cols-2 gap-[10px]">
             @forelse ($tasksPage as $task)
              <a
@@ -731,233 +855,5 @@ public function getMembersProperty()
         </x-ui.button>
     </div>
 
-    @if ($this->canCreateTasks)
-   <x-ui.bottom-sheet model="createTaskOpen">
-    <div class="p-[20px]">
-        <div class="flex items-start justify-between gap-[14px]">
-            <div>
-                <p class="text-[26px] font-semibold leading-none tracking-[-0.04em]">
-                    Новая задача
-                </p>
-
-                <p class="mt-[8px] text-[14px] leading-[1.25] text-black/45">
-                    Быстро выдайте поручение сотруднику.
-                </p>
-            </div>
-
-            <button
-                type="button"
-                wire:click="closeCreateTask"
-                class="flex h-[38px] min-w-[38px] items-center justify-center rounded-full bg-[#F3F3F3]"
-            >
-                <x-heroicon-o-x-mark class="h-[18px] w-[18px]" />
-            </button>
-        </div>
-
-        <div class="mt-[18px] space-y-[14px]">
-
-            <div class="space-y-2">
-                <p class="text-[13px] font-medium text-[#777777]">Тип задачи</p>
-                <div class="grid grid-cols-2 gap-[6px]">
-                    @foreach(Task::TYPES as $key => $label)
-                        <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press flex min-h-12 min-w-0 items-center gap-2 rounded-[18px] px-3 py-2 text-left text-[13px] leading-tight font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
-                            <x-mobile.task-icon :type="$key" class="size-5" />
-                            <span class="min-w-0 break-words">{{ $label }}</span>
-                        </button>
-                    @endforeach
-                </div>
-                @error('type')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
-            </div>
-
-            <div class="space-y-2">
-                <label for="task-apartment" class="text-[13px] font-medium text-[#777777]">Квартира (необязательно)</label>
-                <select id="task-apartment" wire:model="apartmentId" class="h-[54px] w-full rounded-[24px] bg-[#F6F6F6] px-[15px] text-[16px]">
-                    <option value="">Без квартиры</option>
-                    @foreach(app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name']) as $apartment)
-                        <option value="{{ $apartment->id }}">{{ $apartment->name }}</option>
-                    @endforeach
-                </select>
-                @error('apartmentId')<p class="text-[12px] text-red-500">{{ $message }}</p>@enderror
-            </div>
-
-            {{-- Что сделать --}}
-            <div>
-                <p class="mb-[8px] px-[2px] text-[13px] font-medium text-black/50">
-                    Что нужно сделать?
-                </p>
-
-                <input
-                    type="text"
-                    wire:model.live="title"
-                    placeholder="Например: проверить объект"
-                    class="h-[54px] w-full rounded-[24px] bg-[#F6F6F6] px-[15px] text-[16px] outline-none placeholder:text-black/30 focus:ring-2 focus:ring-black/10"
-                >
-
-                @error('title')
-                    <p class="mt-[7px] px-[4px] text-[12px] text-red-500">
-                        {{ $message }}
-                    </p>
-                @enderror
-            </div>
-
-            {{-- Кому --}}
-            <div>
-                <div class="mb-[8px] flex items-center justify-between">
-                    <p class="px-[2px] text-[13px] font-medium text-black/50">
-                        Кому?
-                    </p>
-
-                    @if (count($assigneeIds) > 0)
-                        <p class="text-[12px] text-black/35">
-                            выбрано: {{ count($assigneeIds) }}
-                        </p>
-                    @endif
-                </div>
-
-                <div class="flex max-h-[108px] flex-wrap gap-[7px] overflow-y-auto">
-                    @forelse ($this->members as $user)
-                        @php
-                            $selected = in_array($user->id, array_map('intval', $assigneeIds), true);
-                        @endphp
-
-                        <label
-                            class="cursor-pointer rounded-full px-[13px] py-[9px] text-[13px] leading-none transition active:scale-[0.98]"
-                            style="
-                                background: {{ $selected ? '#111111' : '#F2F2F2' }};
-                                color: {{ $selected ? '#FFFFFF' : '#111111' }};
-                            "
-                        >
-                            <input
-                                type="checkbox"
-                                wire:model.live="assigneeIds"
-                                value="{{ $user->id }}"
-                                class="hidden"
-                            >
-
-                            {{ $user->name }}
-                        </label>
-                    @empty
-                        <p class="w-full rounded-[22px] bg-[#F6F6F6] p-[12px] text-[13px] leading-[1.25] text-black/45">
-                            Пользователей пока нет.
-                        </p>
-                    @endforelse
-                </div>
-            </div>
-
-            {{-- Срок --}}
-            <div>
-                <p class="mb-[8px] px-[2px] text-[13px] font-medium text-black/50">
-                    Срок
-                </p>
-
-                <div class="grid grid-cols-3 gap-[7px]">
-                    <button
-                        type="button"
-                        wire:click="setDeadlineToday"
-                        class="h-[42px] rounded-full bg-[#F2F2F2] px-[10px] text-[13px] transition active:scale-[0.98]"
-                    >
-                        Сегодня
-                    </button>
-
-                    <button
-                        type="button"
-                        wire:click="setDeadlineTomorrow"
-                        class="h-[42px] rounded-full bg-[#F2F2F2] px-[10px] text-[13px] transition active:scale-[0.98]"
-                    >
-                        Завтра
-                    </button>
-
-                    <button
-                        type="button"
-                        wire:click="clearDeadline"
-                        class="h-[42px] rounded-full bg-[#F2F2F2] px-[10px] text-[13px] transition active:scale-[0.98]"
-                    >
-                        Без срока
-                    </button>
-                </div>
-
-                <input
-                    type="datetime-local"
-                    wire:model.live="deadlineAt"
-                    class="mt-[8px] h-[52px] w-full rounded-[24px] bg-[#F6F6F6] px-[14px] text-[14px] outline-none focus:ring-2 focus:ring-black/10"
-                >
-            </div>
-
-            {{-- Описание --}}
-            <div>
-                <p class="mb-[8px] px-[2px] text-[13px] font-medium text-black/50">
-                    Описание
-                </p>
-
-                <textarea
-                    wire:model.live="description"
-                    placeholder="Детали, адрес, комментарий..."
-                    rows="3"
-                    class="w-full resize-none rounded-[24px] bg-[#F6F6F6] px-[14px] py-[12px] text-[14px] outline-none placeholder:text-black/30 focus:ring-2 focus:ring-black/10"
-                ></textarea>
-            </div>
-
-            {{-- Дополнительно --}}
-            <details class="rounded-[24px] bg-[#F6F6F6] p-[13px]">
-                <summary class="cursor-pointer text-[13px] font-medium leading-none text-black/45">
-                    Дополнительно
-                </summary>
-
-                <div class="mt-[12px] space-y-[8px]">
-                    <select
-                        wire:model.live="priority"
-                        class="h-[50px] w-full rounded-[20px] bg-white px-[14px] text-[14px] outline-none focus:ring-2 focus:ring-black/10"
-                    >
-                        <option value="low">Низкий приоритет</option>
-                        <option value="normal">Обычный приоритет</option>
-                        <option value="high">Высокий приоритет</option>
-                        <option value="urgent">Срочный приоритет</option>
-                    </select>
-
-                    <select
-                        wire:model.live="boardId"
-                        class="h-[50px] w-full rounded-[20px] bg-white px-[14px] text-[14px] outline-none focus:ring-2 focus:ring-black/10"
-                    >
-                        <option value="">Разовые поручения</option>
-
-                        @foreach ($this->createBoards as $board)
-                            <option value="{{ $board->id }}">
-                                {{ $board->title }} · {{ $board->room?->title }}
-                            </option>
-                        @endforeach
-                    </select>
-
-                    <select
-                        wire:model.live="columnId"
-                        class="h-[50px] w-full rounded-[20px] bg-white px-[14px] text-[14px] outline-none focus:ring-2 focus:ring-black/10"
-                    >
-                        <option value="">Колонка по умолчанию</option>
-
-                        @foreach ($this->columns as $column)
-                            <option value="{{ $column->id }}">
-                                {{ $column->title }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-            </details>
-
-            <x-ui.button
-                type="button"
-                wire:click="createTask"
-                wire:loading.attr="disabled"
-                wire:target="createTask"
-            >
-                <span wire:loading.remove wire:target="createTask">
-                    Создать задачу
-                </span>
-
-                <span wire:loading wire:target="createTask">
-                    Создаем...
-                </span>
-            </x-ui.button>
-        </div>
-    </div>
-</x-ui.bottom-sheet>
     @endif
 </div>
