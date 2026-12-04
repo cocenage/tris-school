@@ -110,7 +110,7 @@ new class extends Component
         $this->authorizeCreation();
 
         if ($this->createdCoachingId !== null) {
-            $this->redirectRoute('page-coachings.show', ['coaching' => $this->createdCoachingId] + ($this->sourceControlId ? ['from_control' => $this->sourceControlId] : []));
+            $this->redirectRoute('page-checks', ['type' => 'coaching']);
 
             return;
         }
@@ -147,7 +147,7 @@ new class extends Component
             'apartment_id' => $source?->apartment_id,
         ]);
         $this->createdCoachingId = $record->id;
-        $this->redirectRoute('page-coachings.show', ['coaching' => $record->id] + ($this->sourceControlId ? ['from_control' => $this->sourceControlId] : []));
+        $this->redirectRoute('page-checks', ['type' => 'coaching']);
     }
 };
 ?>
