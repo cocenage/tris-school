@@ -142,8 +142,9 @@ function shiftDay(value, count) {
 }
 const currentPlanner = computed(() => {
     const plan=snapshot.value?.planner;
-    if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
+    // Keep today's tasks on the same data source while the panel opens.
     if (!monthOpen.value && scope.value==='mine' && selected.value===todayKey.value) return snapshot.value?.focus ?? null;
+    if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
     return null;
 });
 const birthdayKey = computed(() => {
@@ -224,7 +225,8 @@ const motionProgress = computed(() => dragTop.value !== null && frame.value?.cli
     ? Math.max(0, Math.min(1,1-dragTop.value/Math.max(1,restingPosition.value)))
     : expanded.value ? 1 : 0);
 const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'56%':restingTop.value+'px');
-watch([expanded,monthOpen,scope],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
+watch([monthOpen,scope,selected],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
+watch(expanded,open=>{if(!open && plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
 function topLimit() { return 0; }
 function closePlanner() {
     expanded.value=false;
@@ -720,6 +722,7 @@ const icons = {
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
+                    <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
                         <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
@@ -737,14 +740,15 @@ const icons = {
                         <a v-if="task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
                         </div>
                     </div>
+                    </TransitionGroup>
             </template>
         </div>
         </div>
-        <div v-if="expanded && !monthOpen && snapshot?.focus?.task_create_url" class="tris-focus-task-actions" aria-label="Действия с задачами">
+        <div v-if="snapshot?.focus?.task_create_url" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && !monthOpen}" :inert="!expanded || monthOpen" :aria-hidden="!expanded || monthOpen"><div class="tris-focus-task-actions" aria-label="Действия с задачами">
             <a class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </a>
-        </div>
+        </div></div>
     </section>
     </div>
 </template>
@@ -1087,4 +1091,21 @@ const icons = {
 .tris-focus-panel.is-expanded .tris-focus-tab-reveal{grid-template-rows:1fr;opacity:1;transform:none;pointer-events:auto}
 .tris-focus-frame.is-focus-dragging .tris-focus-tab-reveal{transition:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-tab-reveal{transition:none}}
+/* Keep the same rows mounted; animate only actual additions/removals. */
+.tris-focus-task-list{position:relative}
+.planner-row-move{transition:transform 300ms cubic-bezier(.22,.75,.22,1)}
+.planner-row-enter-active,.planner-row-leave-active{transition:opacity 220ms ease,transform 260ms cubic-bezier(.22,.75,.22,1)}
+.planner-row-enter-from,.planner-row-leave-to{opacity:0;transform:translateY(7px)}
+.planner-row-leave-active{position:absolute;inset-inline:0;pointer-events:none}
+.tris-focus-task-swipe .tris-focus-task{transition:transform 180ms ease-out,min-height var(--focus-motion),border-color 240ms ease}
+.tris-focus-task-swipe.is-swiping .tris-focus-task{transition:none}
+.tris-focus-task-copy{transition:min-height var(--focus-motion),padding var(--focus-motion),gap var(--focus-motion)}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:grid;width:0;opacity:0;visibility:hidden;pointer-events:none}
+.tris-focus-task-details{transition:width var(--focus-motion),opacity 200ms ease,visibility 200ms}
+.tris-focus-task-action-reveal{display:grid;grid-template-rows:0fr;flex:none;min-height:0;opacity:0;transform:translateY(12px);pointer-events:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease,transform var(--focus-motion)}
+.tris-focus-task-action-reveal>.tris-focus-task-actions{min-height:0;overflow:hidden;padding-bottom:0}
+.tris-focus-task-action-reveal.is-visible{grid-template-rows:1fr;opacity:1;transform:none}
+.tris-focus-task-action-reveal.is-visible>.tris-focus-task-actions{padding-bottom:max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)))}
+.tris-focus-task-action-reveal:not(.is-visible) .tris-focus-create-task{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.planner-row-move,.planner-row-enter-active,.planner-row-leave-active,.tris-focus-task-swipe .tris-focus-task,.tris-focus-task-copy,.tris-focus-task-details,.tris-focus-task-action-reveal{transition:none}}
 </style>
