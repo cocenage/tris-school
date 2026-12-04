@@ -72,7 +72,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 Session session = pending;
                 pending = null;
                 if (session == null || session.finished) return;
-                if (canReadLibrary()) session.show();
+                if (canReadLibrary(session.photoOnly)) session.show();
                 else session.systemPicker();
             });
     }
@@ -103,11 +103,11 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         Session session = new Session(view, callback, photoOnly ? 1 : limit, photoOnly);
         active = session;
         boolean askCamera = !granted(Manifest.permission.CAMERA) && !cameraPermissionAsked;
-        if (canReadLibrary() && !askCamera) session.show();
+        if (canReadLibrary(photoOnly) && !askCamera) session.show();
         else {
             pending = session;
             List<String> permissions = new ArrayList<>();
-            if (!canReadLibrary()) permissions.addAll(Arrays.asList(libraryPermissions()));
+            if (!canReadLibrary(photoOnly)) permissions.addAll(Arrays.asList(libraryPermissions(photoOnly)));
             if (askCamera) {
                 cameraPermissionAsked = true;
                 permissions.add(Manifest.permission.CAMERA);
@@ -121,12 +121,14 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
     private boolean granted(String permission) {
         return activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
-    private boolean canReadLibrary() {
+    private boolean canReadLibrary(boolean photoOnly) {
         if (Build.VERSION.SDK_INT >= 34 && granted("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) return true;
-        if (Build.VERSION.SDK_INT >= 33) return granted("android.permission.READ_MEDIA_IMAGES") || granted("android.permission.READ_MEDIA_VIDEO");
+        if (Build.VERSION.SDK_INT >= 33) return granted("android.permission.READ_MEDIA_IMAGES") || (!photoOnly && granted("android.permission.READ_MEDIA_VIDEO"));
         return granted(Manifest.permission.READ_EXTERNAL_STORAGE);
     }
-    private String[] libraryPermissions() {
+    private String[] libraryPermissions(boolean photoOnly) {
+        if (photoOnly && Build.VERSION.SDK_INT >= 34) return new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"};
+        if (photoOnly && Build.VERSION.SDK_INT >= 33) return new String[]{"android.permission.READ_MEDIA_IMAGES"};
         if (Build.VERSION.SDK_INT >= 34) return new String[]{"android.permission.READ_MEDIA_IMAGES",
             "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"};
         if (Build.VERSION.SDK_INT >= 33) return new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"};
@@ -525,9 +527,15 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                     boolean truncated = false;
                     for (Uri uri : result) {
                         if (uri == null || selected.contains(uri)) continue;
-                        if (photoOnly && !Arrays.asList(PHOTO_MIME).contains(activity.getContentResolver().getType(uri))) {
-                            Toast.makeText(activity,"Выберите фото JPG, PNG или WebP",Toast.LENGTH_SHORT).show();
-                            continue;
+                        if (photoOnly) {
+                            String mime = null;
+                            try { mime = activity.getContentResolver().getType(uri); } catch (RuntimeException ignored) {}
+                            // Some camera/document providers do not supply a MIME type.
+                            // The server still validates the actual image bytes and size.
+                            if (mime != null && !mime.equals("application/octet-stream") && !Arrays.asList(PHOTO_MIME).contains(mime)) {
+                                Toast.makeText(activity,"Выберите фото JPG, PNG или WebP",Toast.LENGTH_SHORT).show();
+                                continue;
+                            }
                         }
                         if (selected.size() >= limit) { truncated = true; continue; }
                         selected.add(uri);
