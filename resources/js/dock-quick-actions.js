@@ -28,6 +28,7 @@ export function installDockQuickActions(root = document) {
     function place() {
         if (!menu || !anchor) return;
         const rect = anchor.getBoundingClientRect();
+        menu.style.maxHeight = Math.max(46, rect.top - 16) + 'px';
         const width = menu.offsetWidth;
         const viewport = document.documentElement.clientWidth;
         menu.style.left = Math.max(8, Math.min(viewport - width - 8, rect.right - width)) + 'px';
@@ -39,8 +40,8 @@ export function installDockQuickActions(root = document) {
         close();
         menu = target; anchor = link;
         menu.hidden = false;
-        place();
         anchor.setAttribute('aria-expanded', 'true');
+        place();
         if (keyboard) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
         return true;
     }
@@ -58,7 +59,8 @@ export function installDockQuickActions(root = document) {
         }
         const link = event.target.closest?.(selector);
         if (!link) return;
-        press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false };
+        const scroller = link.closest('.tris-dock-scroll');
+        press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false, scrolling: false, scroller, scrollLeft: scroller?.scrollLeft ?? 0, touch: event.pointerType === 'touch' };
         timer = setTimeout(() => {
             if (!press || !open(press.link)) return;
             press.opened = true;
@@ -70,7 +72,16 @@ export function installDockQuickActions(root = document) {
         if (!press || press.id !== event.pointerId) return;
         const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE;
         if (!press.opened) {
-            if (moved) clearPress();
+            const dx = event.clientX - press.x, dy = event.clientY - press.y;
+            if (press.scrolling || (moved && press.touch && press.scroller && Math.abs(dx) > Math.abs(dy))) {
+                clearTimeout(timer); timer = null;
+                press.scrolling = true;
+                press.scroller.scrollLeft = press.scrollLeft - dx;
+                if (event.cancelable) event.preventDefault();
+            } else if (moved) {
+                clearTimeout(timer); timer = null;
+                press.moved = true;
+            }
             return;
         }
         press.moved ||= moved;
@@ -80,7 +91,10 @@ export function installDockQuickActions(root = document) {
     root.addEventListener('pointerup', event => {
         if (press?.id !== event.pointerId) return;
         const current = press;
-        if (!current.opened) { clearPress(); return; }
+        if (!current.opened) {
+            if (current.scrolling || current.moved) suppressUntil = performance.now() + 550;
+            clearPress(); return;
+        }
         const item = hit(event.clientX, event.clientY);
         suppressUntil = performance.now() + 550;
         clearPress();
@@ -93,7 +107,8 @@ export function installDockQuickActions(root = document) {
     }, true);
     root.addEventListener('pointercancel', event => {
         if (press?.id !== event.pointerId) return;
-        if (press.opened) { suppressUntil = performance.now() + 550; close(); }
+        if (press.opened || press.scrolling || press.moved) suppressUntil = performance.now() + 550;
+        if (press.opened) close();
         clearPress();
     }, true);
     root.addEventListener('click', event => {
@@ -129,7 +144,7 @@ export function installDockQuickActions(root = document) {
             (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
         items[next].focus({ preventScroll: true });
     }, true);
-    root.addEventListener('scroll', () => { if (!press?.opened && press) clearPress(); }, { capture: true, passive: true });
+    root.addEventListener('scroll', () => { if (press && !press.opened && !press.scrolling) { clearTimeout(timer); timer = null; press.moved = true; } }, { capture: true, passive: true });
     window.addEventListener('resize', place);
     root.addEventListener('visibilitychange', () => { clearPress(); close(); suppressUntil = 0; });
     root.addEventListener('livewire:navigating', () => { clearPress(); close(); suppressUntil = 0; });
