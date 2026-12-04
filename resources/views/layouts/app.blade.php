@@ -44,49 +44,6 @@
         @include('mobile.push-bridge')
     @endunless
 
-        <style>
-            #loader-preview-overlay {
-                position: fixed;
-                inset: 0;
-                z-index: 2147483647;
-                display: grid;
-                place-items: center;
-                padding: max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left));
-                background: transparent;
-                opacity: 0;
-                visibility: hidden;
-                pointer-events: none;
-                transition: opacity 250ms ease, visibility 0s linear 250ms;
-            }
-
-            #loader-preview-overlay.is-active {
-                opacity: 1;
-                visibility: visible;
-                pointer-events: auto;
-                transition: opacity 250ms ease;
-            }
-
-            #loader-preview-overlay.is-dismissing {
-                opacity: 0;
-                visibility: hidden;
-                pointer-events: none;
-                transition: opacity 250ms ease, visibility 0s linear 250ms;
-            }
-
-            #loader-preview-overlay img {
-                display: block;
-                width: min(128px, 40vw);
-                height: auto;
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                #loader-preview-overlay,
-                #loader-preview-overlay.is-active,
-                #loader-preview-overlay.is-dismissing {
-                    transition: none;
-                }
-            }
-        </style>
 </head>
 
 <body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
@@ -96,9 +53,6 @@
     @if($trisWelcomeScreen)
         <main class="tris-auth-viewport">{{ $slot }}</main>
     @else
-        <div id="loader-preview-overlay" aria-hidden="true">
-            <img src="{{ asset('assets/loaders/tris_academy_canvas_preview.gif') }}" alt="" width="128" height="128" fetchpriority="high">
-        </div>
 
     <div class="mx-auto flex h-[100dvh] w-full max-w-[768px] flex-col overflow-hidden bg-[#FAFAFA] {{ $trisMobileShell ? 'tris-app-shell' : '' }}" @if($trisMobileShell) data-dock-autohide="{{ $trisImmersive && !$previewRoleLabel ? 'true' : 'false' }}" @if($previewRoleLabel) data-role-preview @endif @if($trisBottomFade) data-bottom-fade="{{ $trisBottomFade }}" @endif @endif>
 
@@ -192,79 +146,5 @@
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
     @endif
 
-        <script>
-            (() => {
-                const overlay = document.getElementById('loader-preview-overlay');
-                const image = overlay?.querySelector('img');
-
-                @if($trisMobileShell && request()->routeIs('page-home'))
-                try {
-                    const handoff = Number(sessionStorage.getItem('tris-auth-handoff'));
-                    sessionStorage.removeItem('tris-auth-handoff');
-                    if (handoff > Date.now() - 15000 && handoff <= Date.now()
-                        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                        overlay?.remove();
-                        window.__trisLoaderStarted = true;
-                        window.__trisLoaderCompleted = true;
-                        const veil = document.createElement('div');
-                        veil.setAttribute('aria-hidden', 'true');
-                        veil.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:2147483647;pointer-events:none;transition:opacity 420ms ease-out';
-                        document.body.append(veil);
-                        requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '0'; }));
-                        setTimeout(() => veil.remove(), 600);
-                        return;
-                    }
-                } catch (_) {}
-                @endif
-
-                if (!overlay || !image || window.__trisLoaderStarted) {
-                    overlay?.remove();
-                    return;
-                }
-
-                window.__trisLoaderStarted = true;
-
-                let dismissed = false;
-                let revealTimer;
-                let safetyTimer;
-
-                const dismiss = () => {
-                    if (dismissed) {
-                        return;
-                    }
-
-                    dismissed = true;
-                    window.__trisLoaderCompleted = true;
-                    window.clearTimeout(safetyTimer);
-                    window.clearTimeout(revealTimer);
-                    overlay.classList.remove('is-active');
-                    overlay.classList.add('is-dismissing');
-                    overlay.setAttribute('aria-hidden', 'true');
-                    window.setTimeout(() => overlay.remove(), 250);
-                };
-
-                safetyTimer = window.setTimeout(dismiss, 8000);
-
-                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                    dismiss();
-                    return;
-                }
-
-                image.addEventListener('error', dismiss, { once: true });
-                const reveal = () => {
-                    if (!dismissed && image.complete && image.naturalWidth > 0 && document.readyState !== 'complete') {
-                        overlay.classList.add('is-active');
-                    }
-                };
-                image.addEventListener('load', reveal, { once: true });
-                revealTimer = window.setTimeout(reveal, 150);
-                window.addEventListener('load', dismiss, { once: true });
-                document.addEventListener('livewire:navigating', dismiss, { once: true });
-                document.addEventListener('livewire:navigated', () => {
-                    if (window.__trisLoaderCompleted) document.getElementById('loader-preview-overlay')?.remove();
-                });
-                if (document.readyState === 'complete' || (image.complete && image.naturalWidth === 0)) dismiss();
-            })();
-        </script>
 </body>
 </html>
