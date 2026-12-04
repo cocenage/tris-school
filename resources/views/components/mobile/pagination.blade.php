@@ -26,7 +26,7 @@
                 } finally { this.changing = false; }
             } }"
         @endif>
-        <div class="flex max-w-full items-center justify-center gap-1">
+        <div class="flex w-full max-w-[340px] min-w-0 items-center justify-center gap-1.5">
             @foreach($entries as $entry)
                 @php
                     $page = $entry['page'];
@@ -37,14 +37,14 @@
                         'next' => 'Следующая страница',
                         default => 'Страница '.$page,
                     };
-                    $classes = 'grid h-10 min-w-9 shrink-0 place-items-center rounded-full px-1.5 text-[14px] font-medium tabular-nums';
-                    $classes .= $active ? ' bg-[#2A1F1A] text-white' : ' bg-white text-[#2A1F1A]';
+                    $classes = 'grid h-10 w-10 min-w-0 shrink place-items-center rounded-full text-center text-[14px] font-medium leading-none tabular-nums no-underline';
+                    $classes .= $active ? ' bg-[#2A1F1A] text-white' : ($kind === 'number' ? ' bg-transparent text-[#2A1F1A]' : ' bg-white text-[#2A1F1A]');
                 @endphp
                 @if($page === '…')
-                    <span class="grid h-10 min-w-9 shrink-0 place-items-center text-[14px] text-[#858585]" aria-hidden="true">…</span>
+                    <span class="grid h-10 w-4 shrink-0 place-items-center text-[14px] leading-none text-[#858585]" aria-hidden="true">…</span>
                 @else
                     @if($active || $entry['disabled'])
-                        <span class="{{ $classes }} {{ !$active ? 'opacity-40' : '' }}" @if($active) aria-current="page" @else aria-disabled="true" @endif aria-label="{{ $label }}">
+                        <span class="{{ $classes }} {{ !$active ? 'opacity-35' : '' }}" @if($active) aria-current="page" @else aria-disabled="true" @endif aria-label="{{ $label }}">
                     @elseif($livewire)
                         <button type="button" class="{{ $classes }} tris-mobile-press" x-on:click="changePage({{ $page }})" x-bind:disabled="changing" aria-label="{{ $label }}">
                     @else
