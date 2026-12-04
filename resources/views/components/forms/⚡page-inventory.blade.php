@@ -210,15 +210,22 @@ new class extends Component
             ->all();
     }
 
-    public function addToCart(string $key, int $quantity): void
+    public function addToCart(string $key, int $quantity): int
     {
-        $valid = collect($this->catalog)->pluck('variants')->flatten(1)->contains('key', $key);
-        if (! $valid || $quantity < 1 || $quantity > 999) {
-            return;
+        $variant = collect($this->catalog)->pluck('variants')->flatten(1)
+            ->first(fn (array $variant): bool => $variant['key'] === $key);
+        if (! $variant || $quantity < 1 || $quantity > 999) {
+            return $this->totalSelectedLines;
         }
 
-        $this->selected[$key]['requested_qty'] = min(999, (int) ($this->selected[$key]['requested_qty'] ?? 0) + $quantity);
+        // Cart lines are identified by the exact variant, not the parent product.
+        $variantKey = $variant['key'];
+        $this->selected[$variantKey] = [
+            'requested_qty' => min(999, (int) ($this->selected[$variantKey]['requested_qty'] ?? 0) + $quantity),
+        ];
         $this->persistDraft();
+
+        return $this->totalSelectedLines;
     }
 
     public function selectOne(string $key): void
@@ -537,7 +544,7 @@ new class extends Component
                             <div class="tris-inventory-card-title" data-inventory-title>{{ $product['name'] }}</div>
                         </button>
                         <template x-if="isOpen(@js((string) $product['id']))">
-                <div data-inventory-details class="tris-inventory-product-details" x-show="detailsVisible" x-transition.opacity.duration.130ms style="display:none">
+                <div data-inventory-details class="tris-inventory-product-details" :class="{ 'tris-inventory-details-hidden': !detailsVisible }" :inert="!detailsVisible">
                     <p x-show="product.description" class="whitespace-pre-line text-[14px] leading-5 text-[#777777]" x-text="product.description"></p>
                 <div class="mt-5 space-y-4" x-show="groups.length > 0">
                     <template x-for="group in groups" :key="group.key">
