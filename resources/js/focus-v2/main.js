@@ -1,6 +1,14 @@
 import { createApp } from 'vue';
 import Alpine from 'alpinejs';
 import { controlMediaGallery } from '../control-media-gallery';
+import { installDockQuickActions } from '../dock-quick-actions';
+import { installDockReadingResume } from '../dock-reading-resume';
+
+if (document.querySelector('[data-tris-dock]')) {
+    installDockReadingResume();
+    installDockQuickActions();
+}
+
 
 if (document.getElementById('focus-shared-media-viewer')) {
     if (!window.Alpine) {
