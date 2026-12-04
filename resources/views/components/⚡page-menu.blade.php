@@ -104,11 +104,6 @@ new class extends Component {
                     <button type="button" x-cloak x-show="query.length" x-on:pointerdown.prevent x-on:click="clearQuery()" aria-label="Очистить поиск" class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
                         <x-heroicon-o-x-mark class="size-4"/>
                     </button>
-                    <a href="{{ route('page-home') }}" @if(app()->environment('mobiledev')) wire:navigate @endif
-                        x-cloak x-show="!query.length" aria-label="Закрыть поиск"
-                        class="tris-mobile-press grid size-7 shrink-0 place-items-center rounded-full bg-[#EDEDED] text-[#777777]">
-                        <x-heroicon-o-x-mark class="size-4"/>
-                    </a>
                 </div>
             </div>
         </x-mobile.page-action-bar>
