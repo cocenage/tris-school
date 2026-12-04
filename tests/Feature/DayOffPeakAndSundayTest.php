@@ -135,11 +135,11 @@ it('does not restore abandoned session dates into a new DayOff form and keeps cu
 
     Livewire::test('forms.page-weekend')
         ->assertSet('ranges', [])
-        ->call('selectDate', '2026-08-24')
+        ->call('selectDate', '2026-08-25')
         ->set('comment', '')
         ->call('submit')
         ->assertHasErrors('comment')
-        ->assertSet('ranges', [['start' => '2026-08-24', 'end' => '2026-08-24']]);
+        ->assertSet('ranges', [['start' => '2026-08-25', 'end' => '2026-08-25']]);
 });
 
 it('rejects a past DayOff date submitted directly to the server', function () {
@@ -252,13 +252,13 @@ it('keeps separate calendar clicks in one draft without submitting and lets a se
     $this->actingAs(dayOffTestUser());
 
     Livewire::test('forms.page-weekend')
-        ->call('selectDate', '2026-08-24')
+        ->call('selectDate', '2026-08-25')
         ->call('selectDate', '2026-08-27')
         ->assertSet('ranges', [
-            ['start' => '2026-08-24', 'end' => '2026-08-24'],
+            ['start' => '2026-08-25', 'end' => '2026-08-25'],
             ['start' => '2026-08-27', 'end' => '2026-08-27'],
         ])
-        ->call('selectDate', '2026-08-24')
+        ->call('selectDate', '2026-08-25')
         ->assertSet('ranges', [['start' => '2026-08-27', 'end' => '2026-08-27']])
         ->assertDontSee('data-guide-target="selected-dates"', false);
 
@@ -287,58 +287,70 @@ it('rejects a peak date in a direct range submission', function () {
         ->assertSet('successSheetOpen', false);
 });
 
-it('allows Sunday selection but asks for confirmation before submission', function () {
+it('requires administrator contact instead of selecting mandatory workdays', function (string $date) {
     $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
     $this->actingAs(dayOffTestUser());
 
     Livewire::test('forms.page-weekend')
-        ->call('selectDate', '2026-08-23')
-        ->assertSet('ranges', [[
-            'start' => '2026-08-23',
-            'end' => '2026-08-23',
-        ]])
-        ->set('comment', 'Проверка воскресной заявки')
-        ->call('submit')
+        ->call('selectDate', $date)
+        ->assertSet('ranges', [])
         ->assertSet('policyModalOpen', true)
-        ->assertSet('successSheetOpen', false);
-});
+        ->assertSet('policyModalDate', Carbon::parse($date)->format('d.m.Y'))
+        ->call('closePolicyModal')
+        ->assertSet('policyModalOpen', false);
 
-it('does not submit a Sunday request after returning from the warning', function () {
+    expect(DayOffRequest::query()->count())->toBe(0);
+})->with(['2026-08-23', '2026-08-24']);
+
+it('blocks direct submission containing a mandatory workday', function (string $date) {
+    $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
     $this->actingAs(dayOffTestUser());
 
     Livewire::test('forms.page-weekend')
-        ->set('ranges', [[
-            'start' => '2026-08-23',
-            'end' => '2026-08-23',
-        ]])
-        ->set('comment', 'Проверка возврата из предупреждения')
+        ->set('ranges', [['start' => $date, 'end' => $date]])
+        ->set('comment', 'Проверка обязательного рабочего дня')
         ->call('submit')
-        ->call('closePolicyModal')
-        ->assertSet('policyModalOpen', false)
+        ->assertHasErrors('ranges')
+        ->assertSet('policyModalOpen', true)
         ->assertSet('successSheetOpen', false);
+
+    expect(DayOffRequest::query()->count())->toBe(0);
+})->with(['2026-08-23', '2026-08-24']);
+
+it('allows vacation periods to include Sunday and Monday and clears only selected dates', function () {
+    $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
+    $this->actingAs(dayOffTestUser());
+
+    Livewire::test('forms.page-vacation')
+        ->call('selectDate', '2026-08-22')
+        ->assertSet('draftEndDate', null)
+        ->assertSee('Выберите окончание')
+        ->call('selectDate', '2026-08-24')
+        ->assertSet('draftStartDate', '2026-08-22')
+        ->assertSet('draftEndDate', '2026-08-24')
+        ->assertSee('3 дня')
+        ->set('comment', 'Причина отпуска')
+        ->call('clearSelectedDates')
+        ->assertSet('draftStartDate', null)
+        ->assertSet('draftEndDate', null)
+        ->assertSet('comment', 'Причина отпуска');
 });
 
-it('creates a Sunday request after explicit confirmation', function () {
+it('creates an ordinary day off after selecting the date and providing a reason', function () {
     $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
     Http::fake();
     Queue::fake();
     $this->actingAs(dayOffTestUser());
 
     Livewire::test('forms.page-weekend')
-        ->set('ranges', [[
-            'start' => '2026-08-23',
-            'end' => '2026-08-23',
-        ]])
-        ->set('comment', 'Проверка подтверждения воскресной заявки')
+        ->call('selectDate', '2026-08-25')
+        ->set('comment', 'Проверка обычной заявки')
         ->call('submit')
-        ->assertSet('policyModalOpen', true)
-        ->call('confirmSundaySubmission')
-        ->assertSet('policyModalOpen', false)
         ->assertSet('successSheetOpen', true);
 
     expect(DB::table('day_off_requests')->count())->toBe(1)
         ->and(DB::table('day_off_request_days')->count())->toBe(1)
-        ->and(Carbon::parse(DB::table('day_off_request_days')->value('date'))->toDateString())->toBe('2026-08-23');
+        ->and(Carbon::parse(DB::table('day_off_request_days')->value('date'))->toDateString())->toBe('2026-08-25');
 
     Queue::assertPushed(SendTelegramNotificationJob::class, fn (SendTelegramNotificationJob $job): bool => $job->serviceClass === DayOffRequestTelegramService::class
         && $job->method === 'sendCreated'
