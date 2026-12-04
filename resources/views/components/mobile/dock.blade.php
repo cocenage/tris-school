@@ -14,11 +14,15 @@
     $quickSearch = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickPeople = $quickSearch && $quickUser->canViewAllStaffActivity();
     $quickQuality = $quickSearch && !$quickPeople && \App\Services\QualityDepartment::canView($quickUser);
-    $resumeService = app(\App\Services\DockResume::class);
-    $resumeControl = $quickChecks ? $resumeService->control($quickUser) : null;
-    $resumeRequests = $quickRequests ? $resumeService->requests($quickUser) : [];
+    // Quick shortcuts are optional: their data must never block rendering the shell.
+    // Report failures to Laravel's log, while preserving all normal navigation.
+    $resumeControl = $quickChecks
+        ? rescue(fn () => app(\App\Services\DockResume::class)->control($quickUser), null) : null;
+    $resumeRequests = $quickRequests
+        ? rescue(fn () => app(\App\Services\DockResume::class)->requests($quickUser), []) : [];
     $quickBase = $quickSearch;
-    $quickCategories = $quickBase ? $resumeService->categories() : collect();
+    $quickCategories = $quickBase
+        ? rescue(fn () => app(\App\Services\DockResume::class)->categories(), collect()) : collect();
 @endphp
 <nav class="tris-dock" data-tris-dock @if($quickBase) data-dock-resume-user="{{ $quickUser->getKey() }}" @endif aria-label="Основная навигация">
     <div class="tris-dock-scroll">
