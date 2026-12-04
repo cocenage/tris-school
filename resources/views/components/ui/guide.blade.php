@@ -1,4 +1,4 @@
-@props(['steps' => [], 'mode' => 'modal'])
+@props(['steps' => [], 'mode' => 'modal', 'autoStart' => true, 'eventName' => 'open-guide', 'offer' => false])
 
 @php
     $guideKey = $attributes->get('guide-key', 'default-guide');
@@ -22,6 +22,7 @@
         open: false,
         seen: @js($guideSeen),
         guideKey: @js($guideKey),
+        eventName: @js($eventName),
         steps: @js(array_values($steps)),
         current: 0,
         panes: [],
@@ -31,9 +32,9 @@
         reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         init() {
             this.onOpen = () => this.start();
-            this.onClose = event => this.close(event.detail?.save ?? true);
+            this.onClose = event => { if (this.open) this.close(event.detail?.save ?? true); };
             this.onReposition = () => { if (this.open) window.requestAnimationFrame(() => this.measure()); };
-            window.addEventListener('open-guide', this.onOpen);
+            window.addEventListener(this.eventName, this.onOpen);
             window.addEventListener('close-guide', this.onClose);
             window.addEventListener('resize', this.onReposition);
             window.addEventListener('scroll', this.onReposition, true);
@@ -45,10 +46,10 @@
             this.$nextTick(() => {
                 if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
             });
-            if (!this.seen) this.autoTimer = window.setTimeout(() => this.start(), 350);
+            if (@js($autoStart) && !this.seen) this.autoTimer = window.setTimeout(() => this.start(), 350);
         },
         destroy() {
-            window.removeEventListener('open-guide', this.onOpen);
+            window.removeEventListener(this.eventName, this.onOpen);
             window.removeEventListener('close-guide', this.onClose);
             window.removeEventListener('resize', this.onReposition);
             window.removeEventListener('scroll', this.onReposition, true);
@@ -125,12 +126,21 @@
                 body: JSON.stringify({ guide_key: this.guideKey }),
             }).catch(() => {});
         }
-    }" @keydown.escape.window="close(true)">
+    }" @keydown.escape.window="if (open) close(true)">
+        @if($offer)
+            <div x-show="!seen && !open" x-cloak class="pointer-events-none fixed inset-x-0 z-[36] flex justify-center px-4" style="bottom:calc(max(40px, env(safe-area-inset-bottom, 0px)) + 60px)">
+                <div class="pointer-events-auto flex w-full max-w-[340px] items-center gap-3 rounded-[24px] bg-white px-4 py-3 ring-1 ring-black/5">
+                    <div class="min-w-0 flex-1"><p class="text-[15px] font-semibold text-[#2A1F1A]">Знакомство с Академией</p><p class="mt-0.5 text-[12px] leading-4 text-[#777777]">Пять разделов за минуту</p></div>
+                    <button type="button" class="tris-action-primary shrink-0" @click="start()">Начать</button>
+                    <button type="button" class="grid size-8 shrink-0 place-items-center text-[#777777]" aria-label="Пропустить знакомство" @click="close(true)"><x-heroicon-o-x-mark class="size-5" /></button>
+                </div>
+            </div>
+        @endif
         <template x-for="(pane, index) in panes" :key="index">
             <div x-show="open" class="pointer-events-none fixed z-[130] bg-black/40 motion-reduce:transition-none" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
         </template>
         <div x-show="open" x-cloak class="pointer-events-none fixed z-[131] rounded-[20px] ring-2 ring-[#213259]" :style="highlightStyle"></div>
-        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[20px] bg-white p-4 text-[#213259] shadow-[0_16px_48px_rgba(0,0,0,0.22)]" role="dialog" aria-label="Как заполнить заявку">
+        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[20px] bg-white p-4 text-[#213259] shadow-[0_16px_48px_rgba(0,0,0,0.22)]" role="dialog" aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
             <div class="mb-2 flex items-start justify-between gap-3">
                 <h2 class="text-[16px] font-semibold" x-text="steps[current]?.title"></h2>
                 <button type="button" @click="close(true)" class="text-[14px] text-[#52627A]" aria-label="Закрыть обучение">Закрыть</button>
@@ -140,7 +150,7 @@
                 <span class="text-[12px] text-[#7D8CA3]" x-text="(current + 1) + ' / ' + steps.length"></span>
                 <div class="flex gap-2">
                     <button type="button" x-show="current > 0" @click="back()" class="rounded-full bg-[#F1F4F8] px-4 py-2 text-[14px]">Назад</button>
-                    <button type="button" @click="next()" class="rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
+                    <button type="button" @click="next()" class="{{ $eventName === 'open-tris-guide' ? 'tris-action-primary' : 'rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white' }}" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
                 </div>
             </div>
         </div>
