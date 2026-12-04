@@ -256,7 +256,7 @@ function go(event, url) {
     window.Livewire.navigate(url);
 }
 function beginDrag(event) {
-    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value || event.target.closest("button,a,input")) return;
+    if (!event.isPrimary || event.button !== 0 || !frame.value || !panel.value || (event.target.closest("button,a,input") && !event.target.closest(".tris-focus-handle"))) return;
     skipClickUntil = 0;
     gesture = {id:event.pointerId, y:event.clientY, x:event.clientX, top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top, moved:false};
 }
@@ -295,6 +295,7 @@ function openPlanner(showMonth=false) {
     }
 }
 function togglePanel() {
+    if (performance.now()<skipClickUntil) return;
     if (expanded.value) closePlanner();
     else openPlanner();
 }
@@ -549,12 +550,12 @@ const icons = {
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер">
         <div class="tris-focus-panel-header" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)">
-            <div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+            <button v-if="!expanded" type="button" class="tris-focus-handle" aria-label="Раскрыть планер" :aria-expanded="expanded" @click.stop="togglePanel"><span aria-hidden="true"></span></button>
+            <div v-else class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
-                <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Мой график</button>
-                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Общий календарь</button>
+                <button v-if="snapshot?.focus?.calendar" type="button" :class="{active:expanded && monthOpen && scope==='mine'}" :aria-pressed="expanded && monthOpen && scope==='mine'" @click="openCalendar('mine')">Календарь</button>
+                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='mine'}" :aria-pressed="expanded && monthOpen && scope!=='mine'" @click="openCalendar('team')">Команда</button>
             </div>
-            <button type="button" class="tris-focus-return" :aria-label="expanded?'Вернуться к Пульсу':'Раскрыть задачи'" :aria-expanded="expanded" @click.stop="togglePanel"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="expanded?'m6 9 6 6 6-6':'m6 15 6-6 6 6'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
@@ -767,7 +768,7 @@ const icons = {
 .tris-focus-date-clickable{cursor:pointer}
 .tris-focus-panel{transition:top var(--focus-motion),border-radius var(--focus-motion)}
 .tris-focus-panel.is-expanded{border-radius:0}
-.tris-focus-panel-header{padding-top:calc(var(--focus-panel-pad) + (var(--focus-date-bottom) - var(--focus-panel-pad)) * var(--focus-open-progress));transition:padding-top var(--focus-motion)}
+.tris-focus-panel-header{padding-top:calc(2px + (var(--focus-date-bottom) - 2px) * var(--focus-open-progress));transition:padding-top var(--focus-motion)}
 .tris-focus-calendar-reveal{display:grid;grid-template-rows:0fr;opacity:0;flex:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease;min-height:0;overflow:hidden}
 .tris-focus-calendar-reveal.is-open{grid-template-rows:1fr;opacity:1}
 .tris-focus-calendar-reveal>.tris-focus-planner-calendar{min-height:0;max-height:none;overflow:hidden;padding-bottom:0}
@@ -879,9 +880,13 @@ const icons = {
 .tris-focus-regular .tris-focus-shared-icon{color:#222}
 
 .tris-focus-scroll{overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:20px;scroll-padding-bottom:20px}
-.tris-focus-panel-header{touch-action:pan-y}
-.tris-focus-tabs{overflow:visible;flex:1;gap:clamp(8px,2.7vw,16px)}
-.tris-focus-tabs button{touch-action:manipulation;font-size:clamp(12px,3.3vw,15px)}
+.tris-focus-panel-header{touch-action:none;min-height:0;padding-bottom:4px}
+.tris-focus-panel-header .tris-focus-handle{position:static;width:100%;height:34px;flex:1;touch-action:none}
+.tris-focus-panel-header .tris-focus-handle span{width:36px;height:4px;background:#C8C8C8}
+.tris-focus-handle:focus-visible,.tris-focus-tabs button:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
+.tris-focus-tabs{overflow:auto;flex:1;gap:clamp(16px,5.5vw,28px)}
+.tris-focus-tabs button{touch-action:manipulation;font-size:clamp(16px,4.6vw,19px);font-weight:500;min-height:44px}
+.tris-focus-tabs button.active{font-weight:700;text-decoration:none;color:#111}
 .tris-focus-return{flex:0 0 34px;width:34px;min-height:44px;touch-action:manipulation}
 .tris-focus-month-swipe{touch-action:pan-y}
 .tris-focus-month-swipe button{touch-action:pan-y}
