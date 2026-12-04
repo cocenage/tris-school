@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { academySearch } from '../../resources/js/academy-search.js';
 
+// Older Node releases do not expose the browser navigator global.
+if (typeof globalThis.navigator === 'undefined') {
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+}
+
 function setup() {
     const search = academySearch({ allowHistory: false });
     search.scrollToResults = () => {};
