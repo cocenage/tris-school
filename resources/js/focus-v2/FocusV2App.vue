@@ -485,7 +485,10 @@ async function restoreNativeStaged() {
                 || record.run_id !== runId
                 || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
                 || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
-            if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) continue;
+            if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) {
+                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
+                continue;
+            }
             const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
             const local = {
                 native_local: true, native_complete: !!record.local_complete,
@@ -892,6 +895,7 @@ async function attachReadyDraft(record) {
             files.push(attached.media_item);
         }
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
+        void backgroundMediaPlugin()?.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
         if (recoveryKey) void forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
         mediaError.value = focusErrorMessage(error, 'Не удалось прикрепить готовый файл.');
@@ -1739,6 +1743,7 @@ async function sendOne(item) {
         attachQueue = task.catch(() => {});
         await task;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
+        void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf }).catch(() => {});
         if (item.cached && recoveryKey) {
             try {
                 await forgetCachedFocusPhoto(recoveryKey, item.id);
