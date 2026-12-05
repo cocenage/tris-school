@@ -32,8 +32,6 @@ new class extends Component {
 
     #[Locked]
     public ?int $requestApartmentId = null;
-    public string $reasonType = 'cleaning';
-    public string $reason = '';
 
     public function prepareRequest(int $id): void
     {
@@ -42,22 +40,15 @@ new class extends Component {
         $apartment = $service->catalog(auth()->user())->findOrFail($id);
         abort_if(app(ApartmentAccessService::class)->canView(auth()->user(), $apartment), 409);
         $this->requestApartmentId = $id;
-        $this->reset('reasonType', 'reason');
         $this->resetValidation();
         $this->dispatch('apartment-request-open');
     }
 
     public function submitAccessRequest(): void
     {
-        $this->validate(['reasonType' => 'required|in:cleaning,replacement,other', 'reason' => 'required_if:reasonType,other|nullable|string|max:600']);
         abort_unless($this->requestApartmentId !== null, 422);
-        $reason = match ($this->reasonType) {
-            'cleaning' => 'Назначена уборка',
-            'replacement' => 'Подменяю сотрудника',
-            default => $this->reason,
-        };
-        app(ApartmentAccessRequests::class)->submit(auth()->user(), $this->requestApartmentId, $reason);
-        $this->reset('requestApartmentId', 'reasonType', 'reason');
+        app(ApartmentAccessRequests::class)->submit(auth()->user(), $this->requestApartmentId);
+        $this->reset('requestApartmentId');
         $this->dispatch('apartment-request-close');
         $this->dispatch('toast', type: 'success', title: 'Запрос отправлен', message: 'Решение появится в заявках.', duration: 3500);
     }
@@ -252,7 +243,7 @@ new class extends Component {
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
     <x-mobile.page-header :title="$canRequest && !$onlyAccessible ? 'Запрос доступа' : 'Квартиры'" :subtitle="$totalLabel" class="mb-5" />
     @if($canRequest && !$onlyAccessible)
-        <p class="mb-4 text-[14px] leading-5 text-[#777777]">Найдите квартиру и укажите причину. Информация об объекте откроется после одобрения.</p>
+        <p class="mb-4 text-[14px] leading-5 text-[#777777]">Выберите квартиру, к которой нужен доступ.</p>
     @endif
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск квартир" />
@@ -353,25 +344,8 @@ new class extends Component {
                         </div>
                     </div>
                     <p class="text-[14px] leading-5 text-[#777777]">После одобрения будут доступны инструкции по квартире.</p>
-                    <section class="space-y-2" aria-label="Причина запроса">
-                        <h3 class="px-1 text-[16px] font-semibold tracking-[-0.02em]">Причина запроса</h3>
-                        <div class="grid gap-1" role="group" aria-label="Выберите причину">
-                            @foreach(['cleaning' => 'Назначена уборка', 'replacement' => 'Подменяю сотрудника', 'other' => 'Другая причина'] as $value => $label)
-                                <button type="button" wire:click="$set('reasonType', '{{ $value }}')" aria-pressed="{{ $reasonType === $value ? 'true' : 'false' }}"
-                                    class="tris-mobile-press flex min-h-12 w-full items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $reasonType === $value ? 'bg-[#E4E4E4]' : 'bg-transparent' }}">
-                                    <span class="flex-1">{{ $label }}</span>
-                                    @if($reasonType === $value)<x-heroicon-o-check class="size-5 shrink-0" />@endif
-                                </button>
-                            @endforeach
-                        </div>
-                    </section>
-                    @if($reasonType === 'other')
-                        <textarea wire:model="reason" maxlength="600" rows="3" required aria-label="Причина запроса" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none focus:ring-0" placeholder="Написать причину…"></textarea>
-                    @endif
                     @error('reason')<p role="alert" class="text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
-                    @error('reasonType')<p role="alert" class="text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
                     <button type="submit" class="tris-action-primary w-full !min-h-[50px]"
-                        x-bind:disabled="$wire.reasonType === 'other' && !($wire.reason || '').trim()"
                         wire:loading.attr="disabled" wire:target="submitAccessRequest">
                         <span wire:loading.remove wire:target="submitAccessRequest">Запросить доступ</span>
                         <span wire:loading wire:target="submitAccessRequest">Отправляем…</span>
