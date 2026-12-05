@@ -14,7 +14,7 @@ class MobilePushController extends Controller
     {
         abort_unless(PushService::enabled(), 404);
         abort_unless($request->user()?->isApproved(), 403);
-        app(RolePreviewContext::class)->assertWritable();
+        abort_if(app(RolePreviewContext::class)->displayRole() !== null, 403);
         abort_if($admin && $request->user()->role !== 'admin', 403);
     }
 
