@@ -143,6 +143,43 @@ try {
         throw 'Release APK signature does not match registered BotFather fingerprint.'
     }
     $verification | Write-Host
+    # Inspect the signed artifact rather than trusting only the input project.
+    try {
+        $aapt = Join-Path $tools.FullName 'aapt.exe'
+        if (!(Test-Path $aapt)) { throw 'Android aapt is required for release verification.' }
+        $badging = & $aapt dump badging $signed
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
+        $packageLine = $badging | Where-Object { $_ -match '^package:' }
+        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or ($badging | Where-Object { $_ -match '^application-debuggable' })) {
+            throw 'Unexpected package or debuggable release APK.'
+        }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [IO.Compression.ZipFile]::OpenRead($signed)
+        try {
+            $readAsset = {
+                param([string]$Name)
+                $entry = $archive.GetEntry($Name)
+                if (!$entry) { throw "Required APK asset missing: $Name" }
+                $reader = [IO.StreamReader]::new($entry.Open())
+                try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+            }
+            $packagedConfig = (& $readAsset 'assets/capacitor.config.json') | ConvertFrom-Json
+            if ($packagedConfig.appId -ne 'eu.trisservice.academy' -or
+                $packagedConfig.server.url -ne 'https://academy.trisservice.eu/mobile-preview/login' -or
+                $packagedConfig.server.cleartext -ne $false) { throw 'Release APK contains an unexpected Capacitor endpoint.' }
+            $plugins = (& $readAsset 'assets/capacitor.plugins.json') | ConvertFrom-Json
+            $classes = @($plugins | ForEach-Object { $_.classpath })
+            if ($classes -notcontains 'com.capacitorjs.plugins.haptics.HapticsPlugin' -or $classes -notcontains 'com.capacitorjs.plugins.app.AppPlugin') { throw 'Required native plugins are missing from the release.' }
+            if ($classes -match 'PushNotificationsPlugin|TrisWidgetPlugin|\.dev\.') { throw 'Unexpected DEV-only plugin in signed pilot.' }
+        } finally { $archive.Dispose() }
+    } catch {
+        Remove-Item $signed -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    $packageLine | Write-Host
+    $hash = (Get-FileHash $signed -Algorithm SHA256).Hash
+    Write-Host "APK SHA-256: $hash"
+    Write-Host 'Pilot native features: Telegram login, Haptics, media picker. Widgets and push are not enabled in this build.'
     Write-Host "Signed APK: $signed"
     Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
 } finally { Pop-Location }
