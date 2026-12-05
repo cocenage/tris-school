@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -126,6 +126,9 @@ if ($Widgets -or $PersonalMonitor) {
 }
 if ($NativeMediaPicker) {
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
+}
+if ($BackgroundMedia) {
+    & (Join-Path $PSScriptRoot 'background-media\Install-DevBackgroundMedia.ps1') -AndroidRoot (Join-Path $mobile 'android')
 }
 Push-Location $mobile
 try {
