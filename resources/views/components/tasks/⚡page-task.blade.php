@@ -118,6 +118,16 @@ public ?string $description = '';
             );
         }
 
+        // Apartment-linked cleaning assignments confer day-scoped access.
+        // An assignee must not extend or delegate that authorization.
+        if ($this->task->apartment_id && ($this->task->taskType() === 'cleaning' || $this->type === 'cleaning')) {
+            $actor = Auth::user();
+            abort_unless($actor?->isApproved() && $actor->canManageTasks(), 403);
+            app(\App\Services\RolePreviewContext::class)->assertWritable();
+            abort_unless(app(\App\Services\Apartments\ApartmentAccessService::class)
+                ->visibleQuery($actor)->whereKey($this->task->apartment_id)->exists(), 403);
+        }
+
         $oldDeadline = $this->task->deadline_at?->format('Y-m-d H:i:s');
         $oldAssigneeIds = $this->task->assignees()->pluck('users.id')->sort()->values()->all();
 
