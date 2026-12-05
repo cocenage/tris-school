@@ -15,7 +15,11 @@ final class JournalService
 
     public static function recordRequest(int $userId, string $kind, int $requestId, string $status, string $eventKey): void
     {
-        if (! app()->environment('mobiledev', 'testing')) {
+        if (! in_array($kind, \App\Services\MobilePush\RequestNotification::KINDS, true) || $requestId < 1) {
+            return;
+        }
+        if (! app()->environment('mobiledev', 'testing')
+            && ! (\App\Services\MobilePreview::enabled() && \App\Services\MobilePreview::allowed(User::find($userId)))) {
             return;
         }
 
@@ -54,6 +58,25 @@ final class JournalService
         } catch (\Throwable $exception) {
             // Journal failure must not block existing notification delivery.
             Log::warning('Journal request event could not be stored.', ['exception' => class_basename($exception)]);
+        }
+    }
+
+    /** Mark only this employee's already published events for the actually opened request. */
+    public static function markRequestRead(int $userId, string $kind, int $requestId, \DateTimeInterface $through): void
+    {
+        if (! in_array($kind, \App\Services\MobilePush\RequestNotification::KINDS, true) || $requestId < 1) return;
+        try {
+            if (! Schema::hasTable('journal_events') || ! Schema::hasTable('journal_reads')) return;
+            $events = DB::table('journal_events')->where('user_id', $userId)->where('type', 'request')
+                ->where('url', '/applications?request='.rawurlencode($kind.':'.$requestId))
+                ->where('published_at', '<=', $through)->pluck('id');
+            foreach ($events->chunk(100) as $ids) {
+                DB::table('journal_reads')->insertOrIgnore($ids->map(fn ($id) => [
+                    'journal_event_id' => $id, 'user_id' => $userId, 'read_at' => $through,
+                ])->all());
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Journal request read could not be stored.', ['exception' => class_basename($exception)]);
         }
     }
 
