@@ -153,7 +153,7 @@ test('does not retry permission errors or permanently invalid media chunks', asy
         throw new Error('Unexpected request');
     };
     try {
-        await assert.rejects(transfer(fileOfSize(FOCUS_CHUNK_BYTES)), /Access denied/);
+        await assert.rejects(transfer(fileOfSize(FOCUS_CHUNK_BYTES)), { status: 403, message: 'У вас нет доступа к этому действию.' });
         assert.equal(requests, 1);
     } finally {
         globalThis.fetch = original;
