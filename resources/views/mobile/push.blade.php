@@ -1,5 +1,5 @@
 @component('layouts.app', ['title' => 'Уведомления · TRIS Academy'])
-    <section class="tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
+    <section class="tris-push-settings tris-request-form min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#2A1F1A]">
         <x-mobile.page-header title="Уведомления" class="mb-6" />
         <div class="rounded-[24px] bg-white px-4 py-4">
             <div class="flex items-start gap-3">
