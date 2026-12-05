@@ -340,23 +340,42 @@ new class extends Component {
         @endif
     </x-mobile.bottom-sheet>
     @if($canRequest)
-        <x-mobile.bottom-sheet title="Запросить доступ" ref="apartmentAccess" wire:ignore.self
+        <x-mobile.bottom-sheet title="Запросить доступ" ref="apartmentAccess" compact-typography wire:ignore.self
             x-data x-on:apartment-request-open.window="$nextTick(() => { if (!$el.open) $el.showModal() })"
             x-on:apartment-request-close.window="if ($el.open) $el.close()">
             @if($requestApartment)
-                <form wire:submit="submitAccessRequest" class="space-y-4">
-                    <div class="font-semibold">{{ $requestApartment->name }}</div>
-                    <p class="text-sm text-[#777777]">После одобрения будут доступны инструкции по квартире.</p>
-                    @foreach(['cleaning' => 'Назначена уборка', 'replacement' => 'Подменяю сотрудника', 'other' => 'Другая причина'] as $value => $label)
-                        <label class="flex items-center gap-3 text-sm">
-                            <input type="radio" wire:model.live="reasonType" value="{{ $value }}"> {{ $label }}
-                        </label>
-                    @endforeach
+                <form id="apartment-access-form" wire:submit="submitAccessRequest" class="space-y-4 pb-2">
+                    <div class="flex min-h-[72px] items-center gap-3 rounded-[18px] bg-[#F5F5F5] p-3">
+                        <span class="grid size-12 shrink-0 place-items-center rounded-[16px] bg-[#E4E4E4] text-[#777777]"><x-heroicon-o-home-modern class="size-6" /></span>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[12px] text-[#777777]">Квартира</p>
+                            <p class="mt-1 break-words text-[16px] font-medium">{{ $requestApartment->name }}</p>
+                        </div>
+                    </div>
+                    <p class="text-[14px] leading-5 text-[#777777]">После одобрения будут доступны инструкции по квартире.</p>
+                    <section class="space-y-2" aria-label="Причина запроса">
+                        <h3 class="px-1 text-[16px] font-semibold tracking-[-0.02em]">Причина запроса</h3>
+                        <div class="grid gap-1" role="group" aria-label="Выберите причину">
+                            @foreach(['cleaning' => 'Назначена уборка', 'replacement' => 'Подменяю сотрудника', 'other' => 'Другая причина'] as $value => $label)
+                                <button type="button" wire:click="$set('reasonType', '{{ $value }}')" aria-pressed="{{ $reasonType === $value ? 'true' : 'false' }}"
+                                    class="tris-mobile-press flex min-h-12 w-full items-center gap-3 rounded-[15px] px-2.5 py-3 text-left text-[15px] font-medium leading-[1.4] {{ $reasonType === $value ? 'bg-[#E4E4E4]' : 'bg-transparent' }}">
+                                    <span class="flex-1">{{ $label }}</span>
+                                    @if($reasonType === $value)<x-heroicon-o-check class="size-5 shrink-0" />@endif
+                                </button>
+                            @endforeach
+                        </div>
+                    </section>
                     @if($reasonType === 'other')
-                        <textarea wire:model="reason" maxlength="600" rows="3" class="w-full rounded-2xl border-0 bg-[#F2F2F2] p-3 text-sm" placeholder="Причина запроса"></textarea>
+                        <textarea wire:model="reason" maxlength="600" rows="3" required aria-label="Причина запроса" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none focus:ring-0" placeholder="Написать причину…"></textarea>
                     @endif
-                    @error('reason')<p class="text-sm text-red-700">{{ $message }}</p>@enderror
-                    <button type="submit" wire:loading.attr="disabled" class="w-full rounded-full bg-[#2A1F1A] py-3 text-sm font-semibold text-white">Запросить доступ</button>
+                    @error('reason')<p role="alert" class="text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
+                    @error('reasonType')<p role="alert" class="text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
+                    <button type="submit" class="tris-action-primary w-full !min-h-[50px]"
+                        x-bind:disabled="$wire.reasonType === 'other' && !($wire.reason || '').trim()"
+                        wire:loading.attr="disabled" wire:target="submitAccessRequest">
+                        <span wire:loading.remove wire:target="submitAccessRequest">Запросить доступ</span>
+                        <span wire:loading wire:target="submitAccessRequest">Отправляем…</span>
+                    </button>
                 </form>
             @endif
         </x-mobile.bottom-sheet>
