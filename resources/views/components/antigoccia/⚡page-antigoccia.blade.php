@@ -165,6 +165,16 @@ new class extends Component {
         $this->dispatch('antigoccia-scroll-top');
     }
 
+    public function returnToSetup(): void
+    {
+        if ($this->saved || ! in_array($this->stage, ['questions', 'review'], true)) {
+            return;
+        }
+
+        $this->stage = 'setup';
+        $this->dispatch('antigoccia-scroll-top');
+    }
+
     public function previousStep(): void
     {
         if ($this->stage === 'review') {
@@ -448,9 +458,19 @@ new class extends Component {
     x-on:antigoccia-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'}); window.scrollTo({top: 0, behavior: 'instant'})"
     x-on:antigoccia-invalid.window="const field = $event.detail.field; const root = $el; $nextTick(() => requestAnimationFrame(() => { const el = Array.from(root.querySelectorAll('[data-antigoccia-field]')).find(node => node.dataset.antigocciaField === field); if (el) { el.scrollIntoView({behavior: 'smooth', block: 'center'}); (el.querySelector('button') || el).focus({preventScroll: true}); } }))" class="tris-request-form min-h-full w-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
     <div class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-5 pb-8 pt-[42px] sm:px-6">
-        <header>
-            <h1 class="text-[32px] font-semibold leading-tight tracking-[-0.045em]">{{ $stage === 'review' && ! $saved ? 'Сводка' : 'Антикапля' }}</h1>
-            @if($stage !== 'setup' && ! $saved)<p class="mt-1 text-[14px] text-[#777]">{{ $this->apartment?->name }}</p>@endif
+        <header class="min-w-0">
+            @if(in_array($stage, ['questions', 'review'], true) && !$saved)
+                <button type="button" wire:click="returnToSetup" x-bind:disabled="uploading" wire:loading.attr="disabled"
+                    class="inline-flex min-h-8 items-center gap-1 text-[15px] font-medium text-[#858585] active:text-[#2A1F1A] disabled:opacity-50"
+                    aria-label="Антикапля — вернуться к исходным данным">
+                    <span>Антикапля</span>
+                    <x-heroicon-o-chevron-right class="size-4 shrink-0" />
+                </button>
+            @endif
+            <h1 class="break-words text-[32px] font-semibold leading-tight tracking-[-0.045em]">{{ !$saved && $stage === 'questions' ? ($this->apartment?->name ?? 'Антикапля') : (!$saved && $stage === 'review' ? 'Сводка' : 'Антикапля') }}</h1>
+            @if($stage === 'questions' && !$saved)
+                <p class="mt-1 break-words text-[15px] leading-snug text-[#858585]">{{ auth()->user()->name ?: auth()->user()->telegram_username ?: 'Не указано' }}</p>
+            @endif
         </header>
         @if($saved)
             <section role="status" class="flex items-start gap-4 rounded-2xl border border-emerald-200 bg-[#F0FAF4] p-4 text-emerald-900">
