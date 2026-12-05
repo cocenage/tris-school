@@ -1,6 +1,7 @@
 @props(['showBadge' => true])
 @php
-    $badge = $showBadge && !app(\App\Services\RolePreviewContext::class)->isActive() ? app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id()) : null;
+    $notificationPreview = app(\App\Services\RolePreviewContext::class)->displayRole() !== null;
+    $badge = $showBadge && !$notificationPreview ? app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id()) : null;
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
     $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');
@@ -40,7 +41,7 @@
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" @unless($quickRequests) wire:navigate @endunless aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
                 <x-mobile.dock-icon name="clipboard" /><span class="tris-dock-label"><span>Заявки</span></span>
                 @if(count($resumeRequests))<span class="tris-dock-resume-dot" aria-label="Есть черновик заявки"></span>@endif
-                @if($quickEnabled || $badge)<span class="tris-dock-badge" @if($quickEnabled) data-tris-request-badge data-summary-url="{{ route('focus.notifications.summary', [], false) }}" @endif @unless($badge) hidden @endunless aria-label="Непрочитанные заявки: {{ $badge ?? 0 }}">{{ $badge }}</span>@endif
+                @if(!$notificationPreview && ($quickEnabled || $badge))<span class="tris-dock-badge" @if($quickEnabled) data-tris-request-badge data-summary-url="{{ route('focus.notifications.summary', [], false) }}" @endif @unless($badge) hidden @endunless aria-label="Непрочитанные заявки: {{ $badge ?? 0 }}">{{ $badge }}</span>@endif
             </a>
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" @unless($quickChecks) wire:navigate @endunless aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
                 <x-mobile.dock-icon name="approved" /><span class="tris-dock-label"><span>Контроли</span></span>
