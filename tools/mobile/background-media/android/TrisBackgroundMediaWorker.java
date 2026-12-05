@@ -144,7 +144,11 @@ public final class TrisBackgroundMediaWorker extends Worker {
             if (!id.equals(info.optString("upload_id"))) return failure("Invalid server receipt");
             String status = info.getString("status");
             if ("ready".equals(status) || "attached".equals(status)) {
-                bytes.delete(); new File(dir, "job.json").delete();
+                // A ready but unattached server upload can still be pruned.
+                // Keep our original until the server confirms attachment.
+                if ("attached".equals(status)) {
+                    bytes.delete(); new File(dir, "job.json").delete();
+                }
                 return Result.success();
             }
             if (!"pending".equals(status) || !bytes.isFile()) return failure("Upload unavailable");
@@ -178,9 +182,11 @@ public final class TrisBackgroundMediaWorker extends Worker {
             String completed = result.getString("status");
             if (!id.equals(result.optString("upload_id"))) return failure("Invalid server receipt");
             if (!"ready".equals(completed) && !"attached".equals(completed)) return Result.retry();
-            // The server has durably confirmed the whole file. Revision-safe attachment
-            // remains with the existing control client when it next opens.
-            bytes.delete(); new File(dir, "job.json").delete();
+            // Ready is not final acknowledgement. Keep the private copy and
+            // immutable registration until the revision-safe attachment completes.
+            if ("attached".equals(completed)) {
+                bytes.delete(); new File(dir, "job.json").delete();
+            }
             return Result.success();
         } catch (HttpError error) {
             if (error.status == 408 || error.status == 425 || error.status == 429 || error.status >= 500) return Result.retry();
