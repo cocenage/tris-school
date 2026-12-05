@@ -61,11 +61,16 @@ new class extends Component
         } else {
             return;
         }
-        $model::query()->whereKey($id)->where('user_id', auth()->id())->whereNull('answer_seen_at')
+        $seenAt = now();
+        $owned = $model::query()->whereKey($id)->where('user_id', auth()->id());
+        if (! (clone $owned)->exists()) return;
+        (clone $owned)->whereNull('answer_seen_at')
             ->where(function ($query) {
                 $query->whereNotNull('answered_at')->orWhereNotNull('admin_comment')
                     ->orWhereIn('status', ['in_progress', 'approved', 'rejected', 'partially_approved', 'issued', 'partially_issued', 'cancelled', 'reviewed', 'closed']);
-            })->toBase()->update(['answer_seen_at' => now()]);
+            })->toBase()->update(['answer_seen_at' => $seenAt]);
+        \App\Services\Journal\JournalService::markRequestRead((int) auth()->id(), $kind, $id, $seenAt);
+        $this->dispatch('tris-notifications-changed');
     }
 
     public function hasUnreadAnswer(object $request): bool
