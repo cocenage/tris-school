@@ -1077,6 +1077,12 @@ function startQuestions() {
     goRoom(0);
 }
 
+function returnToSetup() {
+    if (submitting.value || resetting.value || setupSwitching.value || !['questions', 'review'].includes(stage.value)) return;
+    stage.value = 'setup';
+    void nextTick(() => scrollFocusTop());
+}
+
 function goRoom(index) {
     if (index >= 0 && index < rooms.value.length) {
         activeRoom.value = index;
@@ -1905,14 +1911,17 @@ onBeforeUnmount(() => {
             @close="galleryViewer = null" @remove="removeGalleryItem" @replace="replaceFromGallery" />
         <div class="focus-page-content mx-auto max-w-2xl px-5 pb-20 pt-[42px] sm:px-6">
             <header class="mb-4 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h1 class="text-[32px] leading-tight font-semibold tracking-[-0.045em]">{{ stage === 'review' ? 'Сводка' : 'Контроль' }}</h1>
-                    <p v-if="stage === 'questions'" class="mt-1 text-[14px] text-[#777]">{{ reviewApartmentName }} · {{ reviewCleanerName }}</p>
+                <div class="min-w-0 flex-1">
+                    <button v-if="(stage === 'questions' || stage === 'review') && !loading && !loadError"
+                        type="button" class="focus-header-link inline-flex min-h-8 items-center gap-1 text-[15px] font-medium text-[#858585]"
+                        aria-label="Контроль — вернуться к исходным данным" :disabled="submitting || resetting || setupSwitching"
+                        @click="returnToSetup">
+                        <span>Контроль</span>
+                        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <h1 class="break-words text-[32px] leading-tight font-semibold tracking-[-0.045em]">{{ stage === 'questions' ? reviewApartmentName : stage === 'review' ? 'Сводка' : 'Контроль' }}</h1>
+                    <p v-if="stage === 'questions'" class="mt-1 break-words text-[15px] leading-snug text-[#858585]">{{ reviewCleanerName }}</p>
                 </div>
-                <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
-                    type="button" :disabled="resetting || busyUploads || submitting || recoveringPhotos || state === 'saving'"
-                    class="ml-auto rounded-full px-3 py-2 text-xs font-medium text-[#555] disabled:opacity-50" :class="stage === 'setup' ? 'bg-white' : 'bg-[#F5F5F5]'"
-                    @click="resetControl">{{ resetting ? 'Сброс…' : 'Сбросить контроль' }}</button>
                 <button v-if="testMode" type="button" :disabled="busyUploads || submitting || state === 'saving'"
                     class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"
                     @click="exitTestMode">Выйти из теста</button>
@@ -2035,6 +2044,12 @@ onBeforeUnmount(() => {
                     <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                         <div class="tris-page-actions-inner">
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
+                            <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
+                                type="button" class="tris-action-back focus-reset-action"
+                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
+                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                            </button>
                             <div class="tris-page-actions-content">
                                 <button type="button" :disabled="!canEdit || setupSwitching" class="tris-action-primary focus-primary" :class="{ 'focus-primary--pending': Object.keys(setupProblems).length > 0 }" @click="startQuestions">{{ setupSwitching ? 'Открываем…' : 'Далее' }}</button>
                             </div>
@@ -2195,6 +2210,12 @@ onBeforeUnmount(() => {
                     <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                         <div class="tris-page-actions-inner">
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
+                            <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
+                                type="button" class="tris-action-back focus-reset-action"
+                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
+                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                            </button>
                             <div class="tris-page-actions-content">
                                 <button type="button" class="tris-action-primary focus-primary" @click="nextQuestion">{{ nextQuestionLabel }}</button>
                             </div>
@@ -2251,6 +2272,12 @@ onBeforeUnmount(() => {
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                             <div class="tris-page-actions-inner">
                                 <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
+                                <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
+                                    type="button" class="tris-action-back focus-reset-action"
+                                    :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                    :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
+                                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                                </button>
                                 <div class="tris-page-actions-content">
                                     <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="tris-action-primary focus-primary" @click="submitControl">{{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}</button>
                                 </div>
@@ -2386,6 +2413,11 @@ onBeforeUnmount(() => {
 .focus-action-row .tris-page-actions-content { margin-left: auto; display: flex; align-items: center; pointer-events: auto; }
 .focus-action-row :is(.tris-action-back,.tris-action-primary) { display: inline-flex; min-height: var(--tris-nav-height, 44px); align-items: center; justify-content: center; border-radius: 999px; padding: 0 16px; font-size: 14px; font-weight: 600; pointer-events: auto; }
 .focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: var(--tris-nav-cell,44px); }
+.focus-action-row .focus-reset-action { flex: 0 0 var(--tris-nav-cell,44px); color: #777; }
+.focus-action-row .focus-reset-action:disabled { opacity: .45; cursor: default; }
+.focus-header-link:active { color: #2A1F1A; }
+.focus-header-link:focus-visible { outline: 2px solid #317ab4; outline-offset: 3px; border-radius: 6px; }
+.focus-header-link:disabled { opacity: .5; }
 /* Native date picker, no secondary frame or overflow on narrow phones. */
 .focus-date { min-height: 28px; }
 .focus-date::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
