@@ -163,10 +163,12 @@ new class extends Component {
         <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
             <div class="grid grid-cols-2 gap-2">
                 @foreach($this->directoryCards as $item)
-                    @php($isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true))
+                    @php
+                        $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
+                    @endphp
                     <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-white px-2 py-4 text-center">
                         <div class="flex h-[48px] items-center justify-center" aria-hidden="true">
-                            @forelse($item['photos'] as $photo)
+                            @foreach($item['photos'] as $photo)
                                 <div @class([
                                     'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
                                     'size-[44px] rounded-full' => $isPeople,
@@ -180,11 +182,12 @@ new class extends Component {
                                     </div>
                                     <img src="{{ $photo }}" alt="" loading="lazy" decoding="async" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
                                 </div>
-                            @empty
+                            @endforeach
+                            @if(empty($item['photos']))
                                 <div class="grid size-[44px] place-items-center text-[#777777]">
                                     <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-8"/>
                                 </div>
-                            @endforelse
+                            @endif
                         </div>
                         <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
                     </a>
