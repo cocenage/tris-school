@@ -5,10 +5,12 @@ namespace App\Services\Apartments;
 use App\Models\Apartment;
 use App\Models\ApartmentUserAccess;
 use App\Models\User;
+use App\Models\Task;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 
 class ApartmentAccessService
 {
@@ -22,12 +24,50 @@ class ApartmentAccessService
             return Apartment::query();
         }
 
+        // A scheduled cleaning grants access only for its local calendar day.
+        // Never create a persistent grant: cancellation, reassignment and expiry
+        // must immediately change the authorization result.
+        $cleaning = $this->cleaningApartmentsToday($user);
+
         return Apartment::query()
             ->where('is_active', true)
             ->where('information_status', 'published')
-            ->whereHas('accessGrants', fn (Builder $grants): Builder => $grants
-                ->where('user_id', $user->id)
-                ->active());
+            ->where(function (Builder $access) use ($user, $cleaning): void {
+                $access->whereHas('accessGrants', fn (Builder $grants): Builder => $grants
+                    ->where('user_id', $user->id)
+                    ->active());
+                if ($cleaning !== null) {
+                    $access->orWhereIn('apartments.id', $cleaning);
+                }
+            });
+    }
+
+    private function cleaningApartmentsToday(User $user): ?Builder
+    {
+        if ($user->role !== 'cleaner' || ! $user->isApproved() || ! $user->is_active
+            || ! Schema::hasColumns('tasks', ['type', 'apartment_id', 'assigned_to', 'status', 'starts_at', 'deadline_at'])) {
+            return null;
+        }
+
+        $start = now('Europe/Rome')->startOfDay();
+        $end = $start->copy()->addDay();
+        $hasAssignees = Schema::hasTable('task_assignees');
+
+        return Task::query()->select('apartment_id')
+            ->whereNotNull('apartment_id')
+            ->where('type', 'cleaning')
+            ->where('status', '!=', 'cancelled')
+            ->where(function (Builder $assigned) use ($user, $hasAssignees): void {
+                $assigned->where('assigned_to', $user->id);
+                if ($hasAssignees) {
+                    $assigned->orWhereHas('assignees', fn (Builder $people) => $people->where('users.id', $user->id));
+                }
+            })
+            ->where(function (Builder $day) use ($start, $end): void {
+                $day->where(fn (Builder $scheduled) => $scheduled->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
+                    ->orWhere(fn (Builder $deadline) => $deadline->whereNull('starts_at')
+                        ->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end));
+            });
     }
 
     public function canView(?User $user, Apartment $apartment): bool
