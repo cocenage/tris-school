@@ -36,8 +36,8 @@ new class extends Component {
         $this->month = now()->startOfMonth();
         $this->adminChatUrl = (string) config('services.vacation.admin_chat_url', '');
 
-        $this->restoreDraft();
         $this->requestStatuses = $this->requestStatusesByDate();
+        $this->restoreDraft();
     }
 
     protected function toast(
@@ -114,12 +114,41 @@ public function getFormButtonTextProperty(): string
         }
 
         $this->comment = (string) ($draft['comment'] ?? '');
+
+        $start = $this->restorableDate($draft['draftStartDate'] ?? null);
+        $end = $this->restorableDate($draft['draftEndDate'] ?? null);
+        if ($start && ! $this->isAlreadyRequested($start)) {
+            $this->draftStartDate = $start;
+            if ($end && $end >= $start && $this->conflictReason($start, $end) === null) {
+                $this->draftEndDate = $end;
+            }
+        }
+        if (($draft['draftStartDate'] ?? null) !== $this->draftStartDate
+            || ($draft['draftEndDate'] ?? null) !== $this->draftEndDate) {
+            $this->toast('warning', 'Проверьте даты', 'Некоторые даты черновика больше недоступны.');
+        }
+
         if (! empty($draft['month'])) {
             try {
                 $this->month = Carbon::parse($draft['month'])->startOfMonth()->max(now()->startOfMonth());
             } catch (\Throwable $e) {
                 $this->month = now()->startOfMonth();
             }
+        }
+        $this->persistDraft();
+    }
+
+    protected function restorableDate(mixed $value): ?string
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+            return null;
+        }
+        try {
+            $date = Carbon::createFromFormat('!Y-m-d', $value);
+            return $date && $date->toDateString() === $value && ! $date->lt(now()->startOfDay())
+                ? $value : null;
+        } catch (\Throwable) {
+            return null;
         }
     }
 
