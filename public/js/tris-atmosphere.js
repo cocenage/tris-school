@@ -29,17 +29,23 @@
         connectedCallback() {
             if (this.started) return;
             this.started = true;
-            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-temp"></span><span class="tris-atmo-condition"></span></div>';
+            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-temp"></span><span class="tris-atmo-condition"></span></div>';
             this.temp = this.querySelector('.tris-atmo-temp');
             this.condition = this.querySelector('.tris-atmo-condition');
             this.particles = this.querySelector('.tris-atmo-particles');
             for (let i=0; i<24; i++) {
                 const particle = document.createElement('i');
+                // Deterministic, irregular depth distribution; no per-frame JS.
+                const near = i % 4 === 0;
+                const far = i % 4 === 1;
+                particle.dataset.depth = near ? 'near' : far ? 'far' : 'mid';
                 particle.style.setProperty('--x', ((i*37+11)%100)+'%');
+                particle.style.setProperty('--y', ((i*29+7)%71)+'%');
                 particle.style.setProperty('--delay', (-i*.71)+'s');
-                particle.style.setProperty('--duration', (3.4+(i%7)*.32)+'s');
-                particle.style.setProperty('--length', (18+(i*13)%26)+'px');
-                particle.style.setProperty('--alpha', String(.18+(i%5)*.11));
+                particle.style.setProperty('--duration', (3.6+(i%7)*.58)+'s');
+                particle.style.setProperty('--length', (near ? 42+(i%5)*12 : far ? 12+(i%5)*5 : 23+(i%6)*7)+'px');
+                particle.style.setProperty('--size', (near ? 6+(i%3)*2 : far ? 1.5+(i%3)*.5 : 3+(i%3))+'px');
+                particle.style.setProperty('--alpha', String(near ? .67 : far ? .30 : .48));
                 this.particles.append(particle);
             }
             this.onState = () => this.update();
@@ -65,6 +71,7 @@
             this.weather = null;
             this.fetchedAt = 0;
             this.removeAttribute('data-scene');
+            this.removeAttribute('data-material');
         }
         attributeChangedCallback() { if (this.started) this.update(); }
         active() {
@@ -103,6 +110,8 @@
         }
         paint(value) {
             this.dataset.scene = value.scene;
+            // Each condition has its own material/motion, not a generic particle overlay.
+            this.dataset.material = ({rain:'wet',snow:'frost',storm:'pressure'})[value.scene] || 'diffusion';
             this.toggleAttribute('data-night', value.night === true);
             this.temp.textContent = value.temperature === null ? '' : value.temperature+'°';
             this.condition.textContent = value.city ? value.city+' · '+value.condition : value.condition;

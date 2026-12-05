@@ -8,7 +8,7 @@ async function runAtmosphereSmoke(source,execute) {
     const events={addEventListener:(name,fn)=>{const a=handlers.get(name)||new Set();a.add(fn);handlers.set(name,a);},
         removeEventListener:(name,fn)=>handlers.get(name)?.delete(fn),
         dispatchEvent:event=>{for(const fn of handlers.get(event.type)||[])fn(event);}};
-    const doc={...events,get hidden(){return hidden;},createElement:()=>({style:{setProperty(){}}})};
+    const doc={...events,get hidden(){return hidden;},createElement:()=>({dataset:{},style:{setProperty(){}}})};
     class Node {
         constructor(){this.dataset={active:'true',endpoint:'/menu/atmosphere'};this.isConnected=true;this.nodes={};}
         querySelector(key){return this.nodes[key]??=( {textContent:'',children:[],append(v){this.children.push(v);}} );}
@@ -25,6 +25,8 @@ async function runAtmosphereSmoke(source,execute) {
     const el=new registered();el.connectedCallback();await flush();
     assert(el.dataset.scene==='rain'&&el.temp.textContent==='9°','live current weather');
     assert(calls===1&&el.particles.children.length===24,'bounded weather request and particles');
+    assert(el.dataset.material==='wet'&&el.innerHTML.includes('tris-atmo-optics'),'rain uses wet optical material');
+    assert(el.particles.children.filter(p=>p.dataset.depth==='near').length===6,'bounded foreground particle depth');
     el.dataset.active='false';el.attributeChangedCallback();
     assert(!('running' in el.dataset),'pause while searching');
     el.dataset.active='true';el.attributeChangedCallback();
@@ -39,7 +41,14 @@ async function runAtmosphereSmoke(source,execute) {
     assert(!('scene' in el.dataset)&&!el.request,'cleanup on SPA removal');
     preview='snow';const demo=new registered();demo.connectedCallback();await flush();
     assert(demo.dataset.scene==='snow'&&demo.condition.textContent.startsWith('Демо')&&demo.temp.textContent===''&&calls===1,'preview clearly labelled and no provider fetch');
+    assert(demo.dataset.material==='frost','snow uses frost material');
     demo.disconnectedCallback();
+    preview='storm';const storm=new registered();storm.connectedCallback();await flush();
+    assert(storm.dataset.material==='pressure'&&calls===1,'storm has separate material without fetch');
+    storm.disconnectedCallback();
+    preview='sun';const sun=new registered();sun.connectedCallback();await flush();
+    assert(sun.dataset.material==='diffusion','clear weather retains diffusion');
+    sun.disconnectedCallback();
     preview='';payload.observed_at-=4*3600;const stale=new registered();stale.connectedCallback();await flush();
     assert(!('scene' in stale.dataset),'reject stale weather');
     stale.disconnectedCallback();
