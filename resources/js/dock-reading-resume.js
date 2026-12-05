@@ -1,8 +1,10 @@
 // Store only the reading pointer, never article contents or form responses.
 export function installDockReadingResume(root = document) {
+    if (root.__trisDockReadingResume) return;
+    root.__trisDockReadingResume = true;
     const nav = () => root.querySelector('[data-dock-resume-user]');
     const key = () => { const user = nav()?.dataset.dockResumeUser; return user ? 'tris.reading.v1.' + user : null; };
-    let active = null, frame = 0, pending = null;
+    let active = null, frame = 0;
     function load(k) {
         try {
             const item = k && JSON.parse(localStorage.getItem(k) || 'null');
@@ -25,7 +27,7 @@ export function installDockReadingResume(root = document) {
         for (const element of root.querySelectorAll('[data-dock-reading-dot], [data-dock-reading-divider]')) element.hidden = !show;
     }
     function save() {
-        if (!active || !active.main.isConnected || active.path !== location.pathname) return;
+        if (!active || active.restoring || !active.main.isConnected || active.path !== location.pathname) return;
         const { main, k, path, title } = active;
         const top = main.scrollTop;
         const range = main.scrollHeight - main.clientHeight;
@@ -52,28 +54,30 @@ export function installDockReadingResume(root = document) {
         const k = key();
         if (main && k && /^\/home\/instructions\/[^/?#]+$/.test(location.pathname)) {
             const title = article.querySelector('h1')?.textContent?.trim() || 'Инструкция';
-            active = {main, k, path:location.pathname, title};
-            const item = pending && pending.path === location.pathname && pending.k === k ? pending : null;
-            pending = null;
+            // The pointer is user-scoped and durable across a real page reload.
+            // A standalone Vue page may navigate to this reader without Livewire.
+            const saved = load(k);
+            const item = saved?.path === location.pathname ? saved : null;
+            active = {main, k, path:location.pathname, title, restoring:!!item};
             if (item) {
                 const state = active;
                 requestAnimationFrame(() => requestAnimationFrame(() => {
-                    if (active === state) main.scrollTop = Math.max(0, item.top);
+                    if (active !== state) return;
+                    main.scrollTo({top:Math.max(0, item.top), behavior:'instant'});
+                    requestAnimationFrame(() => {
+                        if (active === state) state.restoring = false;
+                    });
                 }));
             }
             main.addEventListener('scroll', onScroll, {passive:true});
-        } else pending = null;
+        }
         syncMenu();
     }
-    // Called before navigation, including the continuous hold-and-release path.
-    root.addEventListener('tris-dock-resume-reading', () => {
-        const k = key(), item = load(k);
-        if (item) pending = {...item, k};
-    });
     root.addEventListener('livewire:navigating', detach);
     root.addEventListener('livewire:navigated', mount);
     root.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
     window.addEventListener('pagehide', save);
+    window.addEventListener('pageshow', event => { if (event.persisted) mount(); });
     if (document.readyState === 'loading') root.addEventListener('DOMContentLoaded', mount, {once:true});
     else mount();
 }
