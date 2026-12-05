@@ -206,3 +206,27 @@ test('rejects inconsistent upload parameters and a failed final assembly', async
         globalThis.fetch = original;
     }
 });
+
+test('dock progress retains attached bytes when the queue removes a completed file', async () => {
+    const { createDockTransferProgress } = await import('../../resources/js/focus-v2/dock-transfer-progress.mjs');
+    const tracker = createDockTransferProgress();
+    const a = { id: 'a', status: 'attaching', file: { size: 100 }, progress: 100 };
+    const b = { id: 'b', status: 'uploading', file: { size: 100 }, progress: 20 };
+    assert.deepEqual(tracker.read([a, b]), { count: 2, percent: 60 });
+    tracker.complete(a);
+    assert.deepEqual(tracker.read([b]), { count: 1, percent: 60 });
+    b.progress = 60;
+    assert.deepEqual(tracker.read([b]), { count: 1, percent: 80 });
+    assert.deepEqual(tracker.read([]), { count: 0, percent: 0 });
+    assert.deepEqual(tracker.read([{ ...b, progress: 20 }]), { count: 1, percent: 20 });
+});
+
+test('dock progress excludes cancelled files and never shows 100 before attachment', async () => {
+    const { createDockTransferProgress } = await import('../../resources/js/focus-v2/dock-transfer-progress.mjs');
+    const tracker = createDockTransferProgress();
+    const a = { id: 'a', status: 'attaching', file: { size: 100 }, progress: 100 };
+    const b = { id: 'b', status: 'cancelled', file: { size: 100 }, progress: 0 };
+    assert.deepEqual(tracker.read([a, b]), { count: 1, percent: 99 });
+    tracker.reset();
+    assert.deepEqual(tracker.read([{ ...a, status: 'error', progress: 40 }]), { count: 1, percent: 40 });
+});
