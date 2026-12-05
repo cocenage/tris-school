@@ -19,6 +19,13 @@ final class JournalController extends Controller
         return (int) $request->user()->id;
     }
 
+    public function summary(Request $request, \App\Services\UserApplicationBadgeService $badges)
+    {
+        $userId = $this->guard($request);
+        return response()->json(['requests' => $badges->count($userId)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function index(Request $request, JournalService $journal)
     {
         $userId = $this->guard($request);
