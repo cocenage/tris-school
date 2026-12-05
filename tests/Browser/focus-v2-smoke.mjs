@@ -244,6 +244,18 @@ async function pageFor(context, backend) {
     await backend.wire(page);
     await page.goto(fixture, { waitUntil: 'domcontentloaded' });
     await page.locator('#focus-cleaner').waitFor({ timeout: 15000 });
+    // WebKit can mount the Vue DOM before Vite has applied the imported CSS.
+    // Wait for the real field layout instead of measuring an unstyled form.
+    await page.waitForFunction(() => {
+        const field = document.getElementById('focus-cleaner');
+        if (!field) return false;
+        const style = getComputedStyle(field);
+        return style.display === 'flex' && parseFloat(style.minHeight) >= 64;
+    }, null, {timeout:15000});
+    await page.evaluate(async () => {
+        if (document.fonts) await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     return { page, errors };
 }
 async function selectTestStaff(page) {
