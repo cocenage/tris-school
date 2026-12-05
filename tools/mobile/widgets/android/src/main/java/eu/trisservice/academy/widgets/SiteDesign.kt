@@ -64,8 +64,14 @@ internal class SiteDesign(private val context: Context) {
         val weekday = parsed?.let { java.text.SimpleDateFormat("EEEE", ru).format(it) }.orEmpty()
         val max = tokens.getInt("dateSize").toFloat()
         canvas.line(date.takeLast(2), 0f, 0f, minOf(max, height * .88f), ink, tokens.getInt("dateWeight"))
-        canvas.line(month.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), height * .15f, 22f, ink, 500, true)
-        canvas.line(weekday.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), height * .47f, 16f, muted, 400, true)
+        val metaSize = 21f
+        val metaWeight = 600
+        val metaLineHeight = metaSize * 1.2f
+        val metaTop = (height - metaLineHeight * 2f).coerceAtLeast(0f) / 2f
+        val monthColor = if (dark) Color.rgb(174,174,174) else Color.rgb(133,133,133)
+        val weekdayColor = if (dark) Color.rgb(133,133,133) else Color.rgb(181,181,181)
+        canvas.line(month.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop, metaSize, monthColor, metaWeight, true)
+        canvas.line(weekday.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop + metaLineHeight, metaSize, weekdayColor, metaWeight, true)
         return b
     }
 
