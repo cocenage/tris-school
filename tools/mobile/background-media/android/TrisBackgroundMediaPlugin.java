@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 @CapacitorPlugin(name = "TrisBackgroundMedia")
 public final class TrisBackgroundMediaPlugin extends Plugin {
@@ -61,10 +62,31 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
             File bytes = new File(dir, "media.bin");
             boolean active = running(id);
             if (active && bytes.length() != size) throw new IOException("Incomplete running job");
-            if (bytes.exists() && bytes.length() != size) {
-                if (!bytes.delete()) throw new IOException();
+            File metaFile = new File(dir, "job.json");
+            JSONObject meta = metaFile.isFile()
+                ? new JSONObject(TrisBackgroundMediaWorker.readText(metaFile)) : new JSONObject();
+            if (meta.has("size") && meta.getLong("size") != size) throw new IOException("Changed file identity");
+            if (bytes.length() > size) throw new IOException("Invalid staged bytes");
+            String registrationJson = call.getString("registration");
+            if (registrationJson != null) {
+                JSONObject registration = new JSONObject(registrationJson);
+                String scope = call.getString("scope");
+                if (scope == null || !scope.matches("focus-v2:[1-9][0-9]*:[1-9][0-9]*:[a-fA-F0-9]{64}(:sandbox)?")
+                    || !id.equals(registration.optString("upload_id"))
+                    || !TrisBackgroundMediaWorker.validId(registration.optString("run_id"))
+                    || registration.optLong("draft_id") < 1
+                    || registration.optLong("size") != size
+                    || registration.optLong("control_id") < 1
+                    || registration.optInt("room_index", -1) < 0 || registration.optInt("question_index", -1) < 0
+                    || !scope.split(":")[2].equals(String.valueOf(registration.optLong("control_id")))
+                    || !scope.split(":")[3].equals(registration.optString("schema_version"))
+                    || scope.endsWith(":sandbox") != registration.optBoolean("test_mode")) throw new IOException("Invalid draft identity");
+                JSONObject previous = meta.optJSONObject("registration");
+                if (previous != null && (!scope.equals(meta.optString("scope"))
+                    || !previous.toString().equals(registration.toString()))) throw new IOException("Changed draft identity");
+                meta.put("scope", scope);
+                meta.put("registration", registration);
             }
-            JSONObject meta = new JSONObject();
             meta.put("size", size);
             meta.put("csrf", csrf);
             TrisBackgroundMediaWorker.writeAtomic(new File(dir, "job.json"), meta.toString());
@@ -144,6 +166,35 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
             TrisBackgroundMediaWorker.writeAtomic(metaFile, meta.toString());
             enqueueWork(id);
             result.put("resumed", true);
+            call.resolve(result);
+        });
+    }
+
+    /** List metadata only, for the current authorized control run. Never expose file bytes. */
+    @PluginMethod public void listStaged(PluginCall call) {
+        run(call, () -> {
+            String scope = call.getString("scope");
+            String runId = call.getString("runId");
+            if (scope == null || !TrisBackgroundMediaWorker.validId(runId)) throw new IllegalArgumentException();
+            File root = new File(getContext().getNoBackupFilesDir(), "tris-background-media");
+            JSONArray records = new JSONArray();
+            File[] directories = root.listFiles();
+            if (directories != null) for (File dir : directories) {
+                if (!TrisBackgroundMediaWorker.validId(dir.getName()) || !dir.isDirectory()) continue;
+                File metaFile = new File(dir, "job.json");
+                if (!metaFile.isFile() || new File(dir, "cancelled").exists()) continue;
+                try {
+                    JSONObject meta = new JSONObject(TrisBackgroundMediaWorker.readText(metaFile));
+                    JSONObject registration = meta.optJSONObject("registration");
+                    if (registration == null || !scope.equals(meta.optString("scope"))
+                        || !runId.equals(registration.optString("run_id"))) continue;
+                    JSONObject record = new JSONObject(registration.toString());
+                    record.put("local_complete", completeLocalFile(dir, meta));
+                    records.put(record);
+                } catch (Exception ignored) { /* Another worker may have removed an acknowledged job. */ }
+            }
+            JSObject result = new JSObject();
+            result.put("records", records);
             call.resolve(result);
         });
     }
