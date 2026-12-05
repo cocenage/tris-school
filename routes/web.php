@@ -149,6 +149,9 @@ Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalControl
 Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::class, 'publish'])
     ->middleware(['auth', 'throttle:10,1'])->name('focus.journal.publish');
 
+Route::get('/menu/atmosphere', \App\Http\Controllers\MenuAtmosphereController::class)
+    ->middleware(['auth', 'throttle:20,1'])->name('menu.atmosphere');
+
 Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
     ->middleware(['auth', 'throttle:60,1'])->name('focus.pulse');
 Route::post('/focus/employees/{employee}/day', [\App\Http\Controllers\PulseController::class, 'changeDay'])

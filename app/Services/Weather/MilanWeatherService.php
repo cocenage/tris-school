@@ -100,6 +100,78 @@ class MilanWeatherService
         ];
     }
 
+    /**
+     * Current weather for the optional menu background. Keep the existing
+     * operational forecast contract and request provider unchanged.
+     */
+    public function currentAtmosphere(float $latitude, float $longitude, string $timezone = 'Europe/Rome'): ?array
+    {
+        $forecast = $this->requestForecast($latitude, $longitude, $timezone);
+        $data = $forecast['data'];
+        $current = $data['current'] ?? null;
+        if (! is_array($current)) {
+            return null;
+        }
+
+        $code = $this->nullableInteger(data_get($current, 'condition.code'));
+        $temperature = $this->nullableFloat($current['temp_c'] ?? null);
+        $observed = $this->nullableInteger($current['last_updated_epoch'] ?? null);
+        $day = $this->nullableInteger($current['is_day'] ?? null);
+        $now = CarbonImmutable::now($timezone);
+        if ($code === null || $temperature === null || ! is_finite($temperature) || $temperature < -90 || $temperature > 65
+            || $observed === null || $observed < $now->timestamp - 3 * 3600 || $observed > $now->timestamp + 300
+            || ! in_array($day, [0, 1], true)) {
+            return null;
+        }
+
+        [$condition] = $this->weatherCondition($code);
+        if ($condition === null) {
+            return null;
+        }
+
+        $scene = match (true) {
+            in_array($code, [1087, 1273, 1276, 1279, 1282], true) => 'storm',
+            in_array($code, [1030, 1135, 1147], true) => 'fog',
+            in_array($code, [1066, 1069, 1072, 1114, 1117, 1168, 1171, 1204, 1207, 1210, 1213, 1216, 1219, 1222, 1225, 1237, 1249, 1252, 1255, 1258, 1261, 1264], true) => 'snow',
+            in_array($code, [1063, 1150, 1153, 1180, 1183, 1186, 1189, 1192, 1195, 1198, 1201, 1240, 1243, 1246], true) => 'rain',
+            $day === 0 => 'night',
+            in_array($code, [1003, 1006, 1009], true) => 'cloud',
+            default => 'sun',
+        };
+
+        // Only use provider astronomical times, never a fixed sunset hour.
+        if (in_array($code, [1000, 1003], true)) {
+            foreach (data_get($data, 'forecast.forecastday', []) as $forecastDay) {
+                if (($forecastDay['date'] ?? null) !== $now->toDateString()) {
+                    continue;
+                }
+                foreach (['sunrise' => 'dawn', 'sunset' => 'sunset'] as $field => $twilight) {
+                    $raw = data_get($forecastDay, 'astro.'.$field);
+                    if (! is_string($raw) || ! preg_match('/^(0[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$/i', $raw)) {
+                        continue;
+                    }
+                    try {
+                        $moment = CarbonImmutable::createFromFormat('!Y-m-d h:i A', $now->toDateString().' '.strtoupper($raw), $timezone);
+                        if ($moment && abs($now->timestamp - $moment->timestamp) <= 35 * 60) {
+                            $scene = $twilight;
+                        }
+                    } catch (\Throwable) {
+                        // Missing astro data does not invalidate current conditions.
+                    }
+                }
+                break;
+            }
+        }
+
+        return [
+            'scene' => $scene,
+            'condition' => $condition,
+            'temperature' => (int) round($temperature),
+            'night' => $day === 0,
+            'observed_at' => $observed,
+        ];
+    }
+
     private function forecastForDate(
         CarbonImmutable $date,
         float $latitude,

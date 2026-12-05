@@ -382,6 +382,17 @@ protected function isProfileComplete(): bool
                         <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Тактильная отдача</span><span class="mt-1 block text-[12px] text-[#777777]">Вибрация при действиях</span></span>
                         <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" :class="enabled ? 'bg-[#A7CEF5]' : 'bg-[#E4E4E4]'"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" :class="enabled ? 'translate-x-[20px]' : 'translate-x-0'"></span></span>
                     </button>
+                    @if(app()->environment('mobiledev'))
+                        <div x-data="{ atmosphere: window.TrisAtmosphere?.enabled ?? true }" class="border-t border-[#F2F2F2]">
+                            <button type="button" role="switch" :aria-checked="String(atmosphere)" aria-label="Атмосфера меню"
+                                @click="if(window.TrisAtmosphere) atmosphere = window.TrisAtmosphere.setEnabled(!atmosphere)"
+                                class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+                                <svg viewBox="0 0 24 24" class="size-6 shrink-0" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#222" stroke-width="1.5"/><path d="M4.6 9c4.5-2.7 10.3 2.8 14.8 0M4.6 15c4.5-2.7 10.3 2.8 14.8 0" stroke="#858585" stroke-width="1.5" stroke-linecap="round"/></svg>
+                                <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Атмосфера меню</span><span class="mt-1 block text-[12px] text-[#777777]">Фон по текущей погоде</span></span>
+                                <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" :class="atmosphere ? 'bg-[#A7CEF5]' : 'bg-[#E4E4E4]'"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" :class="atmosphere ? 'translate-x-[20px]' : 'translate-x-0'"></span></span>
+                            </button>
+                        </div>
+                    @endif
                 </div>
             </section>
         @endunless

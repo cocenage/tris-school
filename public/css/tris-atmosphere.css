@@ -1,0 +1,107 @@
+/* Atmosphere is behind the existing Menu. No layout or nav changes. */
+.tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere) { position:relative; }
+.tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere) > div { position:relative; }
+tris-menu-atmosphere {
+    display:block;position:absolute;inset:0;pointer-events:none;overflow:hidden;
+    opacity:0;transition:opacity 550ms cubic-bezier(.22,.75,.22,1);
+    --atmo-base:#F5F5F5;--atmo-text:#303B43;
+    --sky-top:#A4B3BE;--sky-mid:#CDD5DA;--sky-bottom:#ECEFF0;
+    --light-a:#F2F5F5B0;--light-b:#7D94A659;--depth:#5C728A54;
+}
+tris-menu-atmosphere[data-scene][data-active="true"][data-running] { opacity:1; }
+.tris-atmo-art,.tris-atmo-sky,.tris-atmo-depth,.tris-atmo-light,.tris-atmo-particles,.tris-atmo-fade { position:absolute;inset:0;pointer-events:none; }
+.tris-atmo-art { overflow:hidden; }
+.tris-atmo-sky {
+    background:linear-gradient(151deg,var(--sky-top) 0%,var(--sky-mid) 34%,var(--sky-bottom) 65%,var(--atmo-base) 90%);
+}
+.tris-atmo-depth {
+    inset:-18% -45% 8%;
+    background:
+        radial-gradient(ellipse at 68% 28%,var(--light-b) 0%,transparent 40%),
+        radial-gradient(ellipse at 27% 35%,var(--depth) 0%,transparent 43%),
+        radial-gradient(ellipse at 48% 58%,var(--light-a) 0%,transparent 42%);
+    animation:tris-atmo-drift 23s ease-in-out infinite alternate;
+}
+.tris-atmo-light {
+    inset:-8% -30% 16%;
+    background:radial-gradient(ellipse at 76% 18%,var(--light-a) 0%,transparent 37%);
+    animation:tris-atmo-light 29s ease-in-out infinite alternate;
+}
+.tris-atmo-fade {
+    background:linear-gradient(to bottom,transparent 11%,#f5f5f508 34%,#f5f5f570 53%,#f5f5f5 80%);
+}
+.tris-atmo-readout {
+    position:absolute;top:66px;left:25px;right:25px;color:var(--atmo-text);
+    display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+    font-family:Manrope,Akt,sans-serif;letter-spacing:-.02em;
+}
+.tris-atmo-temp { font-size:clamp(48px,14vw,64px);line-height:1;font-weight:400;letter-spacing:-.075em; }
+.tris-atmo-temp:empty { display:none; }
+.tris-atmo-condition { font-size:13px;font-weight:500;line-height:1.35; }
+tris-menu-atmosphere[data-scene="sun"] {
+    --sky-top:#B4C7D1;--sky-mid:#D8E2E4;--sky-bottom:#EDE8DD;
+    --light-a:#FFF4D8;--light-b:#E7D1A35E;--depth:#93B0BF44;
+}
+tris-menu-atmosphere[data-scene="cloud"] {
+    --sky-top:#A4B0BA;--sky-mid:#CDD5DB;--sky-bottom:#E3E7E8;
+    --light-a:#F9FAF8B0;--light-b:#99A6B25A;--depth:#73869B45;
+}
+tris-menu-atmosphere[data-scene="rain"] {
+    --sky-top:#526779;--sky-mid:#91A1AF;--sky-bottom:#D6DDE2;
+    --light-a:#DDE9EF90;--light-b:#354E6765;--depth:#273C5360;--atmo-text:#FFFFFF;
+}
+tris-menu-atmosphere[data-scene="fog"] {
+    --sky-top:#B8BEC4;--sky-mid:#D4D8DB;--sky-bottom:#E9EAEA;
+    --light-a:#FFFFFFCE;--light-b:#F5F5F5A0;--depth:#929FA846;
+}
+tris-menu-atmosphere[data-scene="snow"] {
+    --sky-top:#A8BAC7;--sky-mid:#D4E0E7;--sky-bottom:#EEF1F2;
+    --light-a:#FFFFFFC0;--light-b:#A1B3C45C;--depth:#637F9A40;
+}
+tris-menu-atmosphere[data-scene="storm"] {
+    --sky-top:#344354;--sky-mid:#778796;--sky-bottom:#CED6DE;
+    --light-a:#BCCDD96B;--light-b:#2A344B73;--depth:#1D263E80;--atmo-text:#FFFFFF;
+}
+tris-menu-atmosphere[data-scene="dawn"] {
+    --sky-top:#8295AC;--sky-mid:#C4CAD3;--sky-bottom:#EADBD0;
+    --light-a:#FFF0D7D0;--light-b:#E9B5A46C;--depth:#8599B96A;
+}
+tris-menu-atmosphere[data-scene="sunset"] {
+    --sky-top:#8391A4;--sky-mid:#C3B5B8;--sky-bottom:#F0E2D6;
+    --light-a:#FFD9ABCC;--light-b:#DCA29F80;--depth:#78839D65;
+}
+tris-menu-atmosphere[data-scene="night"] {
+    --sky-top:#273344;--sky-mid:#66758A;--sky-bottom:#CDD3DC;
+    --light-a:#9CAFC671;--light-b:#344E706A;--depth:#19243D6B;--atmo-text:#FFFFFF;
+}
+tris-menu-atmosphere[data-night]:is([data-scene="rain"],[data-scene="storm"],[data-scene="fog"],[data-scene="snow"]) {
+    --sky-top:#344252;--sky-mid:#81909E;--sky-bottom:#D1D8DE;--atmo-text:#FFFFFF;
+}
+.tris-atmo-particles { display:none;overflow:hidden;mask-image:linear-gradient(#000 0%,#0009 36%,transparent 73%); }
+tris-menu-atmosphere:is([data-scene="rain"],[data-scene="storm"],[data-scene="snow"]) .tris-atmo-particles { display:block; }
+.tris-atmo-particles i {
+    position:absolute;left:var(--x);top:-48px;width:1px;height:var(--length);
+    opacity:var(--alpha);background:linear-gradient(transparent,#FFF,transparent);
+    animation:tris-atmo-rain var(--duration) linear infinite;animation-delay:var(--delay);
+}
+tris-menu-atmosphere[data-scene="snow"] .tris-atmo-particles i {
+    width:3px;height:3px;border-radius:50%;background:#FFFFFF;
+    animation-name:tris-atmo-snow;animation-duration:calc(var(--duration) * 2);
+}
+@keyframes tris-atmo-drift { from { transform:translate3d(-4%,-2%,0) rotate(-5deg); } to { transform:translate3d(5%,3%,0) rotate(5deg); } }
+@keyframes tris-atmo-light { from { transform:translate3d(1%,-3%,0) scale(.96); } to { transform:translate3d(-6%,4%,0) scale(1.08); } }
+@keyframes tris-atmo-rain { from { transform:translate3d(40px,0,0) rotate(12deg); } to { transform:translate3d(-120px,650px,0) rotate(12deg); } }
+@keyframes tris-atmo-snow { from { transform:translate3d(-15px,0,0); } to { transform:translate3d(28px,620px,0); } }
+tris-menu-atmosphere:not([data-running]) :is(.tris-atmo-depth,.tris-atmo-light,.tris-atmo-particles i) { animation-play-state:paused; }
+tris-menu-atmosphere[data-static] :is(.tris-atmo-depth,.tris-atmo-light,.tris-atmo-particles i) { animation:none; }
+tris-menu-atmosphere[data-static] .tris-atmo-particles { display:none; }
+@media(prefers-reduced-motion:reduce) {
+    tris-menu-atmosphere { transition:none; }
+    tris-menu-atmosphere :is(.tris-atmo-depth,.tris-atmo-light,.tris-atmo-particles i) { animation:none; }
+    tris-menu-atmosphere .tris-atmo-particles { display:none; }
+}
+@media(max-height:650px) {
+    .tris-atmo-readout { top:36px;gap:5px; }
+    .tris-atmo-temp { font-size:44px; }
+}
+@media(max-height:530px) { .tris-atmo-readout { display:none; } }

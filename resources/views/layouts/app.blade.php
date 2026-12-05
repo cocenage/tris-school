@@ -39,6 +39,9 @@
     @endif
     @if($trisMobileShell)
         <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
+        @if(app()->environment('mobiledev'))
+            <link rel="stylesheet" href="{{ asset('css/tris-atmosphere.css').'?v='.filemtime(public_path('css/tris-atmosphere.css')) }}">
+        @endif
     @endif
     <x-ui.page-link-runtime />
     @unless($previewRoleLabel)
@@ -149,6 +152,7 @@
     @livewireScripts
     @if(app()->environment('mobiledev'))
         <script src="{{ asset('js/tris-dev-widgets.js').'?v='.filemtime(public_path('js/tris-dev-widgets.js')) }}" defer data-navigate-once></script>
+        <script src="{{ asset('js/tris-atmosphere.js').'?v='.filemtime(public_path('js/tris-atmosphere.js')) }}" defer data-navigate-once></script>
     @endif
     @if($trisMobileShell)
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>

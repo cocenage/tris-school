@@ -1,0 +1,49 @@
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+async function runAtmosphereSmoke(source,execute) {
+    const assert=(ok,message)=>{if(!ok)throw Error(message);};
+    let hidden=false,preview='',calls=0,registered,stored=null;
+    const handlers=new Map();
+    const events={addEventListener:(name,fn)=>{const a=handlers.get(name)||new Set();a.add(fn);handlers.set(name,a);},
+        removeEventListener:(name,fn)=>handlers.get(name)?.delete(fn),
+        dispatchEvent:event=>{for(const fn of handlers.get(event.type)||[])fn(event);}};
+    const doc={...events,get hidden(){return hidden;},createElement:()=>({style:{setProperty(){}}})};
+    class Node {
+        constructor(){this.dataset={active:'true',endpoint:'/menu/atmosphere'};this.isConnected=true;this.nodes={};}
+        querySelector(key){return this.nodes[key]??=( {textContent:'',children:[],append(v){this.children.push(v);}} );}
+        toggleAttribute(key,on){const k=key.slice(5);if(on)this.dataset[k]='';else delete this.dataset[k];}
+        removeAttribute(key){delete this.dataset[key.slice(5)];}
+    }
+    class Params{get(){return preview;}}
+    class Abort{constructor(){this.signal={aborted:false};}abort(){this.signal.aborted=true;}}
+    const window={...events};
+    const payload={available:true,city:'Милан',scene:'rain',condition:'Дождь',temperature:9,night:false,observed_at:Math.floor(Date.now()/1000)};
+    const env={window,document:doc,navigator:{connection:{saveData:false}},location:{search:''},HTMLElement:Node,URLSearchParams:Params,AbortController:Abort,Event:class{constructor(type){this.type=type;}},customElements:{get:()=>null,define:(_,c)=>registered=c},localStorage:{getItem:()=>stored,setItem:(_,v)=>stored=v},setTimeout:()=>1,clearTimeout:()=>{},fetch:async()=>{calls++;return {ok:true,json:async()=>payload};}};
+    execute(source,env);
+    const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+    const el=new registered();el.connectedCallback();await flush();
+    assert(el.dataset.scene==='rain'&&el.temp.textContent==='9°','live current weather');
+    assert(calls===1&&el.particles.children.length===24,'bounded weather request and particles');
+    el.dataset.active='false';el.attributeChangedCallback();
+    assert(!('running' in el.dataset),'pause while searching');
+    el.dataset.active='true';el.attributeChangedCallback();
+    assert(calls===1&&'running' in el.dataset,'resume without unnecessary fetch');
+    hidden=true;doc.dispatchEvent({type:'visibilitychange'});
+    assert(!('running' in el.dataset),'pause while hidden');
+    hidden=false;doc.dispatchEvent({type:'visibilitychange'});
+    window.TrisAtmosphere.setEnabled(false);
+    assert(stored==='0'&&!('running' in el.dataset),'profile setting stops rendering');
+    window.TrisAtmosphere.setEnabled(true);
+    el.disconnectedCallback();
+    assert(!('scene' in el.dataset)&&!el.request,'cleanup on SPA removal');
+    preview='snow';const demo=new registered();demo.connectedCallback();await flush();
+    assert(demo.dataset.scene==='snow'&&demo.condition.textContent.startsWith('Демо')&&demo.temp.textContent===''&&calls===1,'preview clearly labelled and no provider fetch');
+    demo.disconnectedCallback();
+    preview='';payload.observed_at-=4*3600;const stale=new registered();stale.connectedCallback();await flush();
+    assert(!('scene' in stale.dataset),'reject stale weather');
+    stale.disconnectedCallback();
+    return 'PASS: live scene, search pause, hidden pause, preference, cleanup, labelled preview, stale weather';
+}
+
+runAtmosphereSmoke(fs.readFileSync(path.resolve(__dirname,'../../../public/js/tris-atmosphere.js'),'utf8'),(source,context)=>vm.runInNewContext(source,context)).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});
