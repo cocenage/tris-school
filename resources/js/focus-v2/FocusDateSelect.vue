@@ -82,7 +82,7 @@ function restore() { void nextTick(() => trigger.value?.focus({preventScroll:tru
     </div>
 </template>
 <style scoped>
-.focus-calendar { font-family: "Manrope", "Akt", sans-serif; }
+.focus-calendar { font-family: "Manrope", system-ui, sans-serif; }
 .calendar-title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .focus-date-trigger.focus-date-invalid { background: #FFF1F0; box-shadow: inset 0 0 0 2px #C53B32; }
 </style>
