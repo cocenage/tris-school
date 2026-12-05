@@ -251,8 +251,10 @@ function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
     if (!indicator) return;
     const pending = currentMediaTransfers.value.length;
-    const failed = failedMediaTransfers.value.length;
-    const { count, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
+    const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id)).length;
+    const failed = failedMediaTransfers.value.length + untracked;
+    const { count: activeCount, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
+    const count = activeCount + untracked;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -275,6 +277,37 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
         && ['queued', 'uploading', 'attaching'].includes(item.status))
     && !(media.value[record.room_index]?.[record.question_index] ?? [])
         .some(file => file.upload_id === record.upload_id)));
+
+function openFirstFailedMedia() {
+    const failed = failedMediaTransfers.value[0];
+    const record = recoveryNeedingInput.value[0];
+    const room = failed ? failed.room : record?.room_index;
+    const question = failed ? failed.question : record?.question_index;
+    if (room == null || question == null) return;
+    goRoom(room);
+    void nextTick(() => focusQuestion(room, question));
+}
+
+async function removeInterruptedMedia(record) {
+    if (!canEdit.value || record.status !== 'pending' || !window.confirm('Убрать незагруженное вложение?')) return;
+    try {
+        const info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+        if (info.status !== 'pending') {
+            if (info.status === 'ready' || info.status === 'attached') {
+                record.status = 'ready';
+                await attachReadyDraft(record);
+                return;
+            }
+            if (info.status !== 'cancelled') throw new Error('Не удалось проверить файл.');
+        } else {
+            await focusMediaRequest(info.urls.cancel, 'DELETE', undefined, csrf);
+        }
+        interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
+        if (recoveryKey) await forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
+    } catch (error) {
+        mediaError.value = focusErrorMessage(error, 'Не удалось убрать вложение.');
+    }
+}
 
 const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
@@ -403,9 +436,10 @@ async function initialize() {
             }
         }
         stage.value = 'setup';
-        if (recoveryKey && !recoveryMode.value && !data.run?.schema_conflict) {
+        if (recoveryMode.value === 'safe') restoreLocalVersion();
+        if (!recoveryMode.value && !data.run?.schema_conflict) {
             await autoAttachReadyDraftFiles();
-            await restoreCachedPhotos();
+            if (recoveryKey) await restoreCachedPhotos();
         }
     } catch (error) {
         loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
@@ -1246,7 +1280,7 @@ async function submitControl() {
     submitError.value = '';
     try {
          if (!canSubmitMedia.value) {
-            throw new Error('Дождитесь загрузки всех фото и видео. Ошибочные файлы повторите или отмените. При восстановлении выберите исходные файлы.');
+            throw new Error('Дождитесь завершения загрузки вложений.');
         }
         if (!(await ensureSynced())) {
             throw new Error(syncError.value || 'Сначала сохраните ответы.');
@@ -1616,6 +1650,13 @@ async function sendOne(item) {
         item.status = 'error';
         item.retryable = isTransientFocusUploadError(error);
         item.error = focusErrorMessage(error, 'Не удалось загрузить файл.');
+        if (item.retryable && connectionOnline.value && (item.autoRetries || 0) < 3) {
+            item.autoRetries = (item.autoRetries || 0) + 1;
+            const retryDelay = 1000 * (2 ** item.autoRetries);
+            item.retryTimer = setTimeout(() => {
+                if (uploads.value.includes(item) && item.status === 'error' && item.retryable && connectionOnline.value) retryFile(item);
+            }, retryDelay);
+        }
         if (error.status === 409 && item.progress === 100) {
             syncError.value = 'Не удалось прикрепить файл из-за изменения черновика. Проверьте ответы перед повтором.';
         }
@@ -1624,6 +1665,7 @@ async function sendOne(item) {
 
 function retryFile(item) {
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
+    clearTimeout(item.retryTimer);
     item.status = 'queued';
     item.error = '';
     item.retryHint = '';
@@ -1647,6 +1689,7 @@ async function cancelFile(item) {
             // A pending session is still eligible for server-side pruning.
         }
     }
+    clearTimeout(item.retryTimer);
     item.controller?.abort();
     item.status = 'cancelled';
     if (!testMode.value || !item.file?.local) {
@@ -1696,7 +1739,7 @@ function dismissFile(item) {
     uploads.value = uploads.value.filter(other => other.id !== item.id);
 }
 function cleanupPreviews() {
-    uploads.value.forEach(item => { if (item.preview_url) URL.revokeObjectURL(item.preview_url); });
+    uploads.value.forEach(item => { clearTimeout(item.retryTimer); if (item.preview_url) URL.revokeObjectURL(item.preview_url); });
     media.value.flat().flat().forEach(file => {
         if (file.local && file.url) URL.revokeObjectURL(file.url);
     });
@@ -1811,7 +1854,7 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
-    watch([transferSnapshot, connectionOnline], syncDockTransfers, {immediate:true, flush:'post'});
+    watch([transferSnapshot, connectionOnline, recoveryNeedingInput], syncDockTransfers, {immediate:true, flush:'post'});
     questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
     questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
     window.addEventListener('beforeunload', warnBeforeUnload);
@@ -1958,25 +2001,7 @@ onBeforeUnmount(() => {
                         </button>
                     </nav>
                 </section>
-                <div v-if="currentMediaTransfers.length && stage !== 'done'" class="mb-3 flex items-center gap-2 px-1 text-[13px] text-[#777]" role="status" aria-live="polite">
-                    <svg v-if="connectionOnline" class="size-4 shrink-0 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                    <span>{{ connectionOnline ? 'Загрузка' : 'Ожидают интернета' }}: <span v-if="uploadingMediaCounts.photos">фото {{ uploadingMediaCounts.photos }}</span><span v-if="uploadingMediaCounts.photos && uploadingMediaCounts.videos"> · </span><span v-if="uploadingMediaCounts.videos">видео {{ uploadingMediaCounts.videos }}</span></span>
-                </div>
-                <div v-if="failedMediaTransfers.length" class="mb-3 flex items-center justify-between gap-2 text-xs" role="status">
-                    <span class="text-[#C53B32]">Не удалось загрузить: {{ failedMediaTransfers.length }}</span>
-                    <button type="button" class="shrink-0 rounded-full bg-[#F5F5F5] px-3 py-2 font-semibold" @click="retryFailedFiles">Повторить</button>
-                </div>
-
                 <p v-if="testMode && stage !== 'done'" class="mb-4 text-xs text-[#8B6B38]" role="status">Тестовый контроль · без статистики</p>
-                <div v-if="!connectionOnline && stage !== 'done'"
-                    class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-                    role="status" aria-live="polite">
-                    <strong>Нет интернета</strong>
-                    <p class="mt-1">Продолжайте отвечать. Локальная копия создаётся, если браузер разрешает хранение. Файлы и ответы считаются сохранёнными только после подтверждения сервера.</p>
-                </div>
-                <div v-if="!localStorageAvailable && stage !== 'done'" role="status" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                    Локальное восстановление недоступно в этом браузере. Дождитесь статуса «Сохранено» перед закрытием Telegram.
-                </div>
                 <section v-if="recoveryMode && recoveryRecord" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
                     <h2 class="font-bold">Найдена локальная копия ответов</h2>
                     <p v-if="recoveryMode === 'safe'" class="mt-2">
@@ -2001,21 +2026,8 @@ onBeforeUnmount(() => {
                             @click="keepServerVersion">Оставить серверную версию</button>
                     </div>
                 </section>
-                <section v-if="recoveryNeedingInput.length" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
-                    <h2 class="font-bold">Восстановим материалы · {{ recoveryNeedingInput.length }}</h2>
-                    <p class="mt-2">Снимки уже есть на сервере частично или полностью, но им нужно завершить сохранение. Выберите исходные файлы, если автоматическое восстановление не сработало.</p>
-                    <label v-if="interruptedUploads.some(item => item.status === 'pending')" class="mt-3 inline-flex cursor-pointer focus-primary min-h-11 items-center rounded-full px-4 font-semibold">
-                        Выбрать исходные фото и видео
-                        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only" @change="resumeDraftFiles">
-                    </label>
-                    <div v-for="record in recoveryNeedingInput" :key="record.upload_id" class="mt-3 flex items-center justify-between gap-2 rounded-lg bg-white p-3">
-                        <span class="min-w-0 truncate text-xs font-semibold">{{ record.original_name }} · {{ record.status === 'ready' ? 'Получено сервером' : 'Нужно продолжить' }}</span>
-                        <button v-if="record.status === 'ready'" type="button" class="shrink-0 rounded-lg bg-[#DDEAF8] px-3 py-2 text-xs font-bold text-[#183C61]" @click="attachReadyDraft(record)">Прикрепить</button>
-                    </div>
-                </section>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
-                <div v-if="cacheWarning && outstandingMedia > 0"
-                    class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">{{ cacheWarning }}</div>
+                <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
 
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
                     {{ syncError }}
@@ -2119,7 +2131,10 @@ onBeforeUnmount(() => {
                                             <span class="relative z-10 grid size-12 place-items-center rounded-full bg-black/60 text-2xl text-white">▶</span>
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
-                                            {{ mediaIsVideo(item) ? 'Видео' : 'Фото' }} · требуется восстановление
+                                            <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
+                                            <span v-if="item.kind === 'interrupted'" class="text-[#C53B32]">Не загружено</span>
+                                            <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
+                                            <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
                                         <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 z-10 grid place-items-center">
                                             <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="!connectionOnline ? 'Ожидает интернета' : item.status === 'queued' ? 'В очереди' : item.status === 'attaching' ? 'Сохранение' : 'Загрузка ' + item.progress + '%'">
@@ -2272,11 +2287,8 @@ onBeforeUnmount(() => {
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                             </div>
                         </section>
-                        <div v-if="!canSubmitMedia" class="rounded-[24px] bg-white p-4 text-[14px]" role="alert">
-                            <strong class="block font-semibold">Вложения ещё загружаются</strong>
-                            <span class="mt-1 block text-[#777]">Осталось: {{ outstandingMedia }}. Отправка станет доступна после подтверждения файлов.</span>
-                        </div>
-                        <div v-else-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
+                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
+                        <div v-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
                         <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
                             <div class="tris-page-actions-inner">
@@ -2312,7 +2324,7 @@ onBeforeUnmount(() => {
                             </p>
                             <p v-if="finalResult?.result_zone_reason" class="mt-1 text-xs text-[#777777]">{{ finalResult.result_zone_reason }}</p>
                         </div>
-                        <div v-if="!testMode" class="rounded-[22px] bg-[#F5F5F5] p-4">
+                        <div v-if="!testMode && finalResult?.media?.state !== 'complete'" class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <div class="flex items-center justify-between gap-3">
                                 <h3 class="text-base font-bold">Фото и видео</h3>
                                 <button type="button" class="rounded-xl bg-[#DDEAF8] px-3 py-2 text-xs font-bold text-[#183C61]" @click="refreshMediaReview">Обновить</button>
