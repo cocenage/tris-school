@@ -46,6 +46,14 @@ Route::get('/', function () {
 })->name('landing');
 
 if (app()->environment('mobiledev')) {
+    // Loopback DEV diagnostics only: no user data, credentials or filesystem paths.
+    Route::get('/__dev-build', function () {
+        $sha = env('TRIS_DEV_BUILD_SHA');
+        return response()->json([
+            'environment' => 'mobiledev',
+            'commit' => is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null,
+        ])->header('Cache-Control', 'no-store');
+    });
     Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
 } else {
     Route::livewire('/login', 'landing')->name('landing.page');

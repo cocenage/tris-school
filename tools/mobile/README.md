@@ -58,3 +58,7 @@ adb logcat -d -s TrisSecure:I '*:S'
 ```
 
 Expect the resumed DEV package and `FLAG_SECURE=true`. Manually test screenshots and screen recording while the article and its image viewer are foregrounded. If capture is still possible, collect the foreground package and log output; do not claim protection based solely on a successful build. This implementation deliberately protects the entire app window, not just articles.
+
+## Verify the unified DEV checkout
+
+Stop the previous Start-Dev server with Ctrl+C before starting a new one. The APK always connects to port 8765. The builder refuses an occupied port and does not fall back to another one or kill a process. It prints the checked-out Git branch and commit, clears its isolated compiled-view cache and stops only the installed DEV app process after updating (no app data or database deletion). Open http://127.0.0.1:8765/__dev-build after the server starts and compare its commit with git rev-parse HEAD. If it is missing or different, do not treat the APK as updated. This endpoint exists only under mobiledev. The actual worktree and phone still need to be checked by the developer. Atmosphere live mode additionally needs the existing DEV weather configuration and a supported declared city; use /menu?atmosphere=rain to verify the visual independently.
