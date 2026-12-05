@@ -8,6 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Existing mobile DEV databases may already have the apartment column.
+        if (Schema::hasColumn('tasks', 'apartment_id')) {
+            return;
+        }
+
         Schema::table('tasks', function (Blueprint $table): void {
             $table->foreignId('apartment_id')->nullable()->constrained('apartments')->nullOnDelete();
         });
