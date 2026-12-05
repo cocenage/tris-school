@@ -647,8 +647,8 @@ const icons = {
                 <span class="tris-pulse-mascot-slot" aria-hidden="true"></span>
             </div>
             <div class="tris-pulse-date-meta">
-                <span>{{ weekday }}</span>
                 <span>{{ month }}</span>
+                <span>{{ weekday }}</span>
             </div>
         </div>
         <div ref="pulseContent" class="tris-pulse-content">
@@ -848,9 +848,9 @@ const icons = {
 .tris-pulse-date { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .tris-pulse-day { display: inline-flex; align-items: flex-start; gap: 6px; font-size: clamp(72px, 23vw, 104px); font-weight: 600; line-height: .84; letter-spacing: -.075em; color: var(--pulse-ink); }
 .tris-pulse-mascot-slot { flex: 0 0 10px; height: 10px; margin-top: 9px; border-radius: 50%; background: #ef655c; }
-.tris-pulse-date-meta { text-align: right; font-size: 16px; line-height: 1.25; color: var(--pulse-muted); }
+.tris-pulse-date-meta { text-align: right; font-size: 21px; font-weight: 600; line-height: 1.2; letter-spacing: -.035em; color: #B5B5B5; }
 .tris-pulse-date-meta span { display: block; text-transform: capitalize; }
-.tris-pulse-date-meta span:first-child { color: var(--pulse-ink); font-weight: 500; }
+.tris-pulse-date-meta span:first-child { color: #858585; font-weight: inherit; }
 .tris-pulse-copy { font-size: clamp(23px, 6.2vw, 32px); line-height: 1.29; letter-spacing: -.035em; font-weight: 500; color: var(--pulse-muted); overflow-wrap: anywhere; }
 .tris-pulse-accent { color: var(--pulse-ink); font-weight: 600; }
 .tris-pulse-copy a { text-decoration: none; border-radius: 4px; transition: color 100ms ease; }
@@ -888,8 +888,8 @@ const icons = {
 .tris-focus-date-meta-button span:first-child{color:#444}
 .tris-focus-date-meta-button span:last-child{color:#858585}
 .tris-focus-shared-date .tris-pulse-mascot-slot {display:none}
-.tris-pulse-mobile .tris-pulse-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em}
-.tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#444}
+.tris-pulse-mobile .tris-pulse-date-meta {font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.035em}
+.tris-pulse-mobile .tris-pulse-date-meta span:first-child{color:#858585}
 .tris-pulse-mobile .tris-pulse-copy{font-size:clamp(26px,7.2vw,36px);line-height:1.25;letter-spacing:-.045em;font-weight:400;overflow-wrap:anywhere}
 .tris-pulse-mobile{scrollbar-width:none}
 .tris-pulse-content{min-width:0}
@@ -991,10 +991,10 @@ const icons = {
 .tris-focus-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-pulse-mobile,.tris-focus-panel-header,.tris-focus-calendar-reveal,.focus-digit-enter-active,.focus-digit-leave-active{transition:none}.tris-pulse-mobile{filter:none;transform:none}}
 
-.tris-focus-month-meta{pointer-events:auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;color:#858585;font-size:clamp(16px,4.3vw,20px);line-height:1.2;text-transform:capitalize}
+.tris-focus-month-meta{pointer-events:auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:0;color:#B5B5B5;font-size:21px;font-weight:600;line-height:1.2;letter-spacing:-.035em;text-transform:capitalize}
 .tris-focus-month-choice{display:flex;align-items:center;gap:5px}
 .tris-focus-month-choice>button:not(.tris-focus-month-name){width:28px;min-height:36px;font-size:26px;color:#888}
-.tris-focus-month-name{overflow:hidden;touch-action:none;font-size:clamp(20px,5.5vw,25px);font-weight:500;letter-spacing:-.04em;color:#111;line-height:1.25;text-transform:capitalize}
+.tris-focus-month-name{overflow:hidden;touch-action:none;font-family:inherit;font-size:inherit;font-weight:inherit;letter-spacing:inherit;color:#858585;line-height:inherit;text-transform:capitalize}
 .tris-focus-month-name span{display:block}
 .tris-focus-tabs{gap:clamp(12px,3.8vw,20px);min-width:0;overflow:auto;scrollbar-width:none;white-space:nowrap;flex:1}
 .tris-focus-tabs button{font-size:clamp(12px,3.45vw,16px);flex:none}
