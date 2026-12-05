@@ -1,19 +1,20 @@
-# Optional DEV-only gallery picker. Does not modify release/preview builds.
-param([Parameter(Mandatory=$true)][string]$AndroidRoot)
+# Install the shared picker into an explicitly selected generated Android flavor.
+param([Parameter(Mandatory=$true)][string]$AndroidRoot, [switch]$ReleasePreview)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $AndroidRoot).Path
-$java = Join-Path $root 'app\src\main\java\eu\trisservice\academy\dev'
+$package = if ($ReleasePreview) { 'eu.trisservice.academy' } else { 'eu.trisservice.academy.dev' }
+$java = Join-Path $root ('app\src\main\java\' + $package.Replace('.', '\'))
 $main = Join-Path $java 'MainActivity.java'
 $manifest = Join-Path $root 'app\src\main\AndroidManifest.xml'
 $gradle = Join-Path $root 'app\build.gradle'
 foreach ($file in @($main,$manifest,$gradle)) {
     if (!(Test-Path $file)) { throw "Missing DEV file: $file" }
 }
-if ([IO.File]::ReadAllText($gradle) -notmatch 'applicationId\s+["'']eu\.trisservice\.academy\.dev["'']') {
-    throw 'Refusing to modify a non-DEV package.'
+if ([IO.File]::ReadAllText($gradle) -notmatch ('applicationId\s+["'']' + [regex]::Escape($package) + '["'']')) {
+    throw 'Generated package does not match the explicitly requested flavor.'
 }
 $old = [IO.File]::ReadAllText($main)
-$anchor = 'super.onCreate(savedInstanceState);'
+$anchor = if ($ReleasePreview) { 'super.onCreate(state);' } else { 'super.onCreate(savedInstanceState);' }
 if ([regex]::Matches($old, [regex]::Escape($anchor)).Count -ne 1) { throw 'Unexpected MainActivity onCreate.' }
 $register = 'registerPlugin(TrisMediaPickerPlugin.class);'
 $install = 'getBridge().getWebView().setWebChromeClient(new TrisMediaChromeClient(getBridge()));'
@@ -42,7 +43,16 @@ foreach ($p in $permissions) {
     if ($p.max) { $node.SetAttribute('maxSdkVersion', $ns, $p.max) | Out-Null }
 }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-Copy-Item (Join-Path $PSScriptRoot 'android\*.java') -Destination $java -Force
+Get-ChildItem (Join-Path $PSScriptRoot 'android') -Filter '*.java' -File | ForEach-Object {
+    $source = [IO.File]::ReadAllText($_.FullName)
+    if ($ReleasePreview) {
+        $source = $source.Replace('package eu.trisservice.academy.dev;', 'package eu.trisservice.academy;')
+        # A release picker may access the library only from the production HTTPS origin.
+        $source = $source.Replace('("http".equals(page.getScheme()) && "127.0.0.1".equals(page.getHost()) && page.getPort() == 8765)', 'false')
+        if ($source.Contains('eu.trisservice.academy.dev') -or $source.Contains('127.0.0.1')) { throw 'Unexpected DEV reference in release picker.' }
+    }
+    [IO.File]::WriteAllText((Join-Path $java $_.Name), $source, $utf8)
+}
 [IO.File]::WriteAllText($main,$old,$utf8)
 $xml.Save($manifest)
-Write-Host 'TRIS DEV native media picker configured.'
+Write-Host "TRIS native media picker configured for $package."
