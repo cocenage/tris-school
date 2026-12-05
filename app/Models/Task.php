@@ -198,6 +198,7 @@ class Task extends Model
 
     public function markAsDone(): void
     {
+        $this->authorizeCleaningReactivation();
         $doneColumn = $this->board?->columns()
             ->where('is_done_column', true)
             ->first();
@@ -223,6 +224,7 @@ class Task extends Model
 
     public function moveToColumn(TaskBoardColumn $column): void
     {
+        $this->authorizeCleaningReactivation();
         $status = match ($column->slug) {
             'new' => 'new',
             'in_progress' => 'in_progress',
@@ -237,6 +239,23 @@ class Task extends Model
             'completed_at' => $column->is_done_column ? now() : null,
             'cancelled_at' => null,
         ]);
+    }
+
+    private function authorizeCleaningReactivation(): void
+    {
+        if (! $this->isCancelled() || $this->taskType() !== 'cleaning' || ! $this->apartment_id) {
+            return;
+        }
+
+        $actor = auth()->user();
+        if ($actor === null) {
+            return; // Trusted CLI and background services.
+        }
+
+        abort_unless($actor->isApproved() && $actor->canManageTasks(), 403);
+        app(\App\Services\RolePreviewContext::class)->assertWritable();
+        abort_unless(app(\App\Services\Apartments\ApartmentAccessService::class)
+            ->visibleQuery($actor)->whereKey($this->apartment_id)->exists(), 403);
     }
 
     public function assigneeNames(): string
