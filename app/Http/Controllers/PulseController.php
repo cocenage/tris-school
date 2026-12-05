@@ -26,7 +26,7 @@ final class PulseController extends Controller
             $snapshot['focus']['calendar_people'] = $snapshot['focus']['can_view_team']
                 ? \App\Models\User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
                     ->where('id', '!=', $request->user()->id)->orderBy('name')->orderBy('id')->get()
-                    ->map(fn ($person) => ['id' => $person->id, 'name' => $person->name, 'role' => $person->role])->values()->all()
+                    ->map(fn ($person) => ['id' => $person->id, 'name' => $person->name, 'role' => $person->role, 'thumbnail' => $person->avatar_url])->values()->all()
                 : [];
             $snapshot['focus']['task_create_url'] = $request->user()->canManageTasks()
                 ? route('page-tasks', ['create' => 1], false) : null;
