@@ -167,39 +167,39 @@ new class extends Component {
         : null;
 @endphp
 
-<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#171717]', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-white' => $resultBackground === 'neutral'])>
-    <div class="mx-auto max-w-2xl space-y-6">
+<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
+    <div class="mx-auto max-w-2xl space-y-4">
         <x-controls.detail-header type="control" title="Контроль"
             :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
             :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor" />
 
-        <section class="space-y-3">
+        <section class="space-y-3 rounded-[24px] bg-white p-4">
             <h2 class="text-[26px] font-semibold leading-8 tracking-[-0.035em] {{ $resultColor }}">{{ $resultText }}</h2>
             <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
-        </section>
-
         @if($manager)
-            <div class="space-y-1 text-[13px] leading-5 text-[#777777]">
+            <div class="space-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] leading-5 text-[#777777]">
                 <p>{{ $this->zoneLabel() }} · Штрафные баллы: {{ (int) $record->penalty_points }}</p>
                 @if(filled($record->result_zone_reason))<p class="break-words">{{ $record->result_zone_reason }}</p>@endif
             </div>
         @endif
+        </section>
 
         @if($highlights->isNotEmpty())
             <section aria-label="Замечания и материалы" class="space-y-5">
                 @foreach($highlights as $roomEntries)
-                    <section class="space-y-4 border-b border-black/10 pb-5 last:border-0 last:pb-0">
-                        <h3 class="text-[14px] font-medium text-[#777777]">{{ $roomEntries->first()['room_title'] }}</h3>
+                    <section class="space-y-3">
+                        <h3 class="text-[20px] font-semibold leading-6 tracking-[-0.02em]">{{ $roomEntries->first()['room_title'] }}</h3>
+                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-3.5 py-1">
                         @foreach($roomEntries as $entry)
                             @php
                                 $finding = $entry['finding'];
                                 $corrective = $entry['corrective'];
                             @endphp
-                            <div class="space-y-2.5" data-control-highlight="{{ $entry['key'] }}">
+                            <div class="space-y-2.5 py-3" data-control-highlight="{{ $entry['key'] }}">
                                 <div>
-                                    <p class="break-words text-[15px] font-semibold leading-5">{{ $entry['question'] }}</p>
+                                    <p class="break-words text-[16px] font-semibold leading-[1.4]">{{ $entry['question'] }}</p>
                                     @if($entry['answer'] !== '—')
-                                        <p class="mt-1 whitespace-pre-wrap break-words text-[14px] leading-5 {{ $finding ? $resultColor : 'text-[#777777]' }}">{{ $entry['answer'] }}</p>
+                                        <p class="mt-2 flex min-h-12 items-center gap-3 whitespace-pre-wrap break-words rounded-[15px] px-2.5 py-3 text-[15px] font-medium leading-[1.4] {{ $finding ? 'bg-[#F5E7CA] '.$resultColor : 'bg-[#F5F5F5] text-[#2A1F1A]' }}"><span class="min-w-0 flex-1">{{ $entry['answer'] }}</span><x-heroicon-o-check class="size-5 shrink-0" /></p>
                                     @endif
                                     @if($entry['custom'] !== '')
                                         <p class="mt-1 whitespace-pre-wrap break-words text-[14px] leading-5 text-[#444444]">{{ $entry['custom'] }}</p>
@@ -228,6 +228,7 @@ new class extends Component {
                                 @endif
                             </div>
                         @endforeach
+                        </div>
                     </section>
                 @endforeach
             </section>
@@ -238,7 +239,7 @@ new class extends Component {
         @endif
 
         @if($hasV2Evidence && $evidenceProgress['state'] !== 'complete')
-            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="tris-mobile-press flex items-center justify-between gap-3 border-y border-[#E5E5E5] py-3 text-[14px]">
+            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="tris-mobile-press flex items-center justify-between gap-3 rounded-[24px] bg-white p-4 text-[14px]">
                 <span>
                     <span class="block font-medium">{{ $evidenceProgress['state'] === 'needs_review' ? 'Вложения требуют проверки' : 'Фото и видео догружаются' }}</span>
                     <span class="mt-1 block text-xs text-[#777777]">Прикреплено: {{ $evidenceProgress['attached'] }}, ожидается: {{ $evidenceProgress['pending'] + $evidenceProgress['ready_to_attach'] }}, отменено: {{ $evidenceProgress['cancelled'] }}</span>
@@ -246,11 +247,11 @@ new class extends Component {
                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
             </a>
         @elseif($hasV2Evidence)
-            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 border-t border-[#E5E5E5] py-3 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
+            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 rounded-[24px] bg-white p-4 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
         @endif
 
         @if($linkedCoachings->isNotEmpty() || $canCreateCoaching)
-            <x-controls.detail-section title="Коучинг" class="border-t border-black/10 pt-5">
+            <x-controls.detail-section title="Коучинг" >
                 @forelse($linkedCoachings as $linkedCoaching)
                     <a href="{{ route('page-coachings.show', ['coaching' => $linkedCoaching, 'from_control' => $record->id]) }}" wire:navigate class="tris-mobile-press flex items-start gap-3 py-2">
                         <span class="min-w-0 flex-1">
@@ -263,7 +264,7 @@ new class extends Component {
                     <p class="text-[14px] leading-5 text-[#777777]">По этому контролю ещё не проводился.</p>
                 @endforelse
                 @if($canCreateCoaching && !app()->environment('mobiledev'))
-                    <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#2A1F1A] px-4 text-[14px] font-medium text-white">Провести коучинг</a>
+                    <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#78B3F5] px-4 text-[14px] font-semibold text-[#183C61]">Провести коучинг</a>
                 @endif
             </x-controls.detail-section>
         @endif
