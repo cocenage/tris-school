@@ -46,6 +46,13 @@ try {
     $appVersion = if (Test-Path $appPackage) { (Get-Content $appPackage -Raw | ConvertFrom-Json).version } else { $appMajor }
     if (($appVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor App major must match Core.' }
     Run { npm.cmd install --save-exact "@capacitor/app@$appVersion" }
+    # Pin the tested DEV Haptics version; do not silently produce a release without it.
+    $hapticsPackage = Join-Path $root 'mobile\node_modules\@capacitor\haptics\package.json'
+    if (!(Test-Path $hapticsPackage)) { throw 'Install and test DEV Haptics first.' }
+    $hapticsVersion = (Get-Content $hapticsPackage -Raw | ConvertFrom-Json).version
+    if (($hapticsVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor Haptics major must match Core.' }
+    Run { npm.cmd install --save-exact "@capacitor/haptics@$hapticsVersion" }
+
     Run { npx.cmd cap add android }
     $android = Join-Path $build 'android'
     $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
