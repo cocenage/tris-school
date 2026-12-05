@@ -436,7 +436,6 @@ async function initialize() {
             }
         }
         stage.value = 'setup';
-        if (recoveryMode.value === 'safe') restoreLocalVersion();
         if (!recoveryMode.value && !data.run?.schema_conflict) {
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
@@ -796,13 +795,17 @@ function resumeDraftFiles(event) {
         mediaError.value = 'Не все файлы совпали с прерванными загрузками. Выберите оригиналы с тем же названием, размером и форматом.';
     }
 }
+let readyDraftRecoveryRunning = false;
 async function autoAttachReadyDraftFiles() {
-    // A "ready" upload already exists in full on the server. Avoid forcing
-    // supervisors to search for an original file or press Attach by hand
-    // after reopening Telegram. Serialize attachment revision updates.
-    for (const record of [...interruptedUploads.value]) {
-        if (!canEdit.value) return;
-        if (record.status === 'ready') await attachReadyDraft(record);
+    if (readyDraftRecoveryRunning || !connectionOnline.value || activeTransfers || attachInFlight) return;
+    readyDraftRecoveryRunning = true;
+    try {
+        for (const record of [...interruptedUploads.value]) {
+            if (!canEdit.value || activeTransfers || attachInFlight) return;
+            if (record.status === 'ready') await attachReadyDraft(record);
+        }
+    } finally {
+        readyDraftRecoveryRunning = false;
     }
 }
 
@@ -1519,6 +1522,7 @@ function pumpTransfers() {
         void sendOne(next).finally(() => {
             activeTransfers--;
             pumpTransfers();
+            if (!activeTransfers && stage.value !== 'done') void autoAttachReadyDraftFiles();
         });
     }
 }
@@ -1844,6 +1848,7 @@ function handleNetworkUpdate() {
             if (item.status === 'error' && item.retryable) retryFile(item);
         }
         pumpTransfers();
+        if (!activeTransfers && stage.value !== 'done') void autoAttachReadyDraftFiles();
     }
 }
 function warnBeforeUnload(event) {
