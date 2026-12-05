@@ -153,7 +153,7 @@ p {
 
 /* TRIS 1.0 mobile controls — scoped to the new mobile UI. */
 :is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory, [data-tris-global-search]) {
-    font-family: "Manrope", "Akt", sans-serif;
+    font-family: "Manrope", system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
 :is(.tris-mobile-requests, .tris-mobile-knowledge, .tris-mobile-instruction, .tris-inventory, [data-tris-global-search]) :is(button, input, select, textarea) {
@@ -331,7 +331,7 @@ body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-b
 /* One document surface at every scale: 3:4, all typography and insets relative to width. */
 .tris-document-sheet {
     container-type: inline-size;
-    font-family: "Manrope", "Akt", sans-serif;
+    font-family: "Manrope", system-ui, sans-serif;
     border-radius: 8% / 6%;
     box-shadow: inset 0 0 0 1px #ebebeb;
     isolation: isolate;
@@ -364,7 +364,7 @@ body:not(:has(.tris-app-shell)) .tris-global-search-actions .tris-preview-exit-b
 .tris-document-flight { position: fixed; z-index: 29; pointer-events: none; transform-origin: center; will-change: transform, opacity; }
 .tris-document-flight > .tris-document-sheet { width: 100%; height: 100%; }
 /* Keep the opening document and the reader in the same typeface. */
-.tris-app-shell .instruction-reader { font-family: "Manrope", "Akt", sans-serif; }
+.tris-app-shell .instruction-reader { font-family: "Manrope", system-ui, sans-serif; }
 .tris-app-shell .instruction-reader .article-title { letter-spacing: -.045em; }
 
 
@@ -414,7 +414,7 @@ body:not(:has(.tris-app-shell)) .tris-inventory-actions :is(.tris-action-back,.t
 
 
 /* Shared request creation form; keep the main scroll and existing mobile dock. */
-.tris-request-form { font-family:"Manrope","Akt",sans-serif; -webkit-tap-highlight-color:transparent; }
+.tris-request-form { font-family:"Manrope",system-ui,sans-serif; -webkit-tap-highlight-color:transparent; }
 .tris-request-form :is(button,input,textarea) { font-family:inherit; }
 .tris-form-textarea { display:block; width:100%; min-height:136px; resize:vertical; border:0; outline:none; border-radius:24px; background:white; padding:16px; color:#2A1F1A; font-size:15px; line-height:1.5; }
 .tris-form-textarea::placeholder { color:#858585; }
@@ -433,7 +433,7 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 
 /* Shared floating context header: no space or touch interception when hidden. */
 .tris-floating-header { position: sticky; top: 0; height: 0; z-index: 16; margin-inline: calc(-1 * var(--article-gutter, 20px)); pointer-events: none; }
-.tris-floating-header-surface { display: flex; align-items: center; gap: 12px; height: 52px; padding-inline: var(--article-gutter, 20px); background: rgba(255,255,255,.97); border-bottom: 1px solid #ECECEC; border-radius: 0 0 16px 16px; color: #2A1F1A; font: 600 15px/1.35 "Manrope", "Akt", sans-serif; opacity: 0; transform: translateY(-5px); visibility: hidden; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s linear 180ms; }
+.tris-floating-header-surface { display: flex; align-items: center; gap: 12px; height: 52px; padding-inline: var(--article-gutter, 20px); background: rgba(255,255,255,.97); border-bottom: 1px solid #ECECEC; border-radius: 0 0 16px 16px; color: #2A1F1A; font: 600 15px/1.35 "Manrope", system-ui, sans-serif; opacity: 0; transform: translateY(-5px); visibility: hidden; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s linear 180ms; }
 .tris-floating-header-surface > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tris-floating-header[data-visible="true"] .tris-floating-header-surface { opacity: 1; transform: none; visibility: visible; transition: opacity 180ms ease-out, transform 180ms cubic-bezier(.22,.75,.22,1), visibility 0s; }
 @media(prefers-reduced-motion: reduce) { .tris-floating-header-surface, .tris-floating-header[data-visible="true"] .tris-floating-header-surface { transition: none; } }
