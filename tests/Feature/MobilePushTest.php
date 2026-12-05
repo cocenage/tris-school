@@ -62,10 +62,17 @@ it('limits test sends to administrators and records acceptance without claiming 
     expect($notice->status)->toBe('accepted')->and($notice->received_at)->toBeNull()->and($notice->opened_at)->toBeNull();
 
     // Another employee cannot submit delivery telemetry for this notification.
-    $this->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk();
+    $this->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
+        ->assertJsonPath('authorized', false)->assertJsonPath('fresh', false);
     expect(DB::table('mobile_push_notifications')->where('id', $notice->id)->value('opened_at'))->toBeNull();
-    $this->actingAs($employee)->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk();
+    $this->actingAs($employee)->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
+        ->assertJsonPath('authorized', true)->assertJsonPath('fresh', true);
     expect(DB::table('mobile_push_notifications')->where('id', $notice->id)->value('opened_at'))->not->toBeNull();
+    $this->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
+        ->assertJsonPath('authorized', true)->assertJsonPath('fresh', false);
+    $this->postJson(route('mobile.push.revoke'))->assertOk();
+    $this->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'received'])->assertOk()
+        ->assertJsonPath('authorized', false)->assertJsonPath('fresh', false);
 });
 
 it('refuses sends to disabled employees', function () {
