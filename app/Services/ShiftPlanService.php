@@ -7,6 +7,10 @@ use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
 use App\Services\Telegram\ScheduledControlTypes;
+use App\Services\Telegram\TelegramBotService;
+use App\Services\Telegram\TelegramOutboundMonitor;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -143,7 +147,7 @@ final class ShiftPlanService
 
         $telegramText = self::formatTelegram($date, $rows);
 
-        return Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision): ShiftPlan {
+        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision): ShiftPlan {
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
@@ -201,5 +205,51 @@ final class ShiftPlanService
 
             return $plan;
         }));
+
+        DB::afterCommit(function () use ($plan, $telegramText, $revision): void {
+            try {
+                $this->notifyTelegram($plan, $telegramText, $revision !== null);
+            } catch (\Throwable $exception) {
+                report($exception);
+                Log::warning('Shift plan saved, but Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
+            }
+        });
+
+        return $plan;
+    }
+
+    private function notifyTelegram(ShiftPlan $plan, string $text, bool $updated): void
+    {
+        $chat = (string) config('services.telegram.shift_plan_chat_id');
+        $thread = (string) config('services.telegram.shift_plan_thread_id');
+        if (! filled(config('services.telegram.bot_token')) || $chat === '' || ! ctype_digit($thread) || (int) $thread < 1) {
+            return;
+        }
+
+        $context = [
+            'operation_key' => 'shift_plan:'.$plan->id.':'.substr(hash('sha256', $chat.'|'.$thread.'|'.$text), 0, 32),
+            'notification_type' => 'shift_plan',
+            'method' => 'sendMessage',
+            'bot' => 'work',
+            'source_type' => 'ShiftPlan',
+            'source_id' => $plan->id,
+            'chat_id' => $chat,
+            'message_thread_id' => $thread,
+        ];
+        $monitor = app(TelegramOutboundMonitor::class);
+        if (! Schema::hasTable('telegram_outbound_operations') || ! $monitor->reserveExpected($context)) {
+            return;
+        }
+
+        $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n".e($text);
+        if (mb_strlen(strip_tags($message)) > 4096) {
+            $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n"
+                .e(mb_substr($text, 0, 3800))."…\n".'<a href="'.e(route('page-shift-plan')).'">Открыть полный план</a>';
+        }
+        $receipt = $monitor->withContext($context, fn () => app(TelegramBotService::class)
+            ->sendMessage($chat, $message, $thread));
+        if (! $receipt) {
+            Log::warning('Shift plan Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
+        }
     }
 }
