@@ -5,7 +5,7 @@
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
     $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');
-    $home = request()->routeIs('page-home') || (request()->routeIs('page-tasks') && request()->boolean('create'));
+    $home = request()->routeIs('page-home', 'page-shift-plan') || (request()->routeIs('page-tasks') && request()->boolean('create'));
     $menu = ! ($base || $checks || $requests || $home);
     $quickUser = auth()->user();
     $quickEnabled = $quickUser?->isApproved() && $quickUser->is_active && !app(\App\Services\RolePreviewContext::class)->isActive();
@@ -36,8 +36,8 @@
                 <x-mobile.dock-icon name="book-3" /><span class="tris-dock-label"><span>База</span></span>
                 @if($quickBase)<span class="tris-dock-resume-dot" data-dock-reading-dot hidden aria-label="Есть недочитанная инструкция"></span>@endif
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" @unless($quickSearch) wire:navigate @endunless aria-label="Поиск" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
-                <x-mobile.dock-icon name="search" /><span class="tris-dock-label"><span>Поиск</span></span>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" data-tris-menu-entry @unless($quickSearch) wire:navigate @endunless aria-label="Меню" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
+                <x-mobile.dock-icon name="app" /><span class="tris-dock-label"><span>Меню</span></span>
             </a>
             <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" @unless($quickHome) wire:navigate @endunless aria-label="Трис" @if($quickHome) data-dock-quick="tris-sheet-dockHome" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>

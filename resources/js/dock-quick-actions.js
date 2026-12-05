@@ -12,6 +12,13 @@ export function installDockQuickActions(root = document) {
         const href = link?.href;
         if (!href) return;
         const destination = new URL(href, location.href);
+        if (link.hasAttribute('data-tris-menu-entry') && destination.origin === location.origin && destination.pathname === '/menu') {
+            if (location.pathname === '/menu' && root.querySelector('[data-tris-global-search]')) {
+                window.dispatchEvent(new Event('tris:menu-entry'));
+                return;
+            }
+            window.__trisFreshMenuEntry = true;
+        }
         const standalone = root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
         if (!standalone && destination.origin === location.origin && window.Livewire?.navigate) window.Livewire.navigate(href);
         else window.location.assign(href);
@@ -146,7 +153,7 @@ export function installDockQuickActions(root = document) {
             event.preventDefault(); event.stopImmediatePropagation(); close(true); return;
         }
         const item = menu?.contains(event.target) ? event.target.closest('[role="menuitem"]') : null;
-        const link = item || event.target.closest?.(selector);
+        const link = item || event.target.closest?.(selector) || event.target.closest?.('[data-tris-menu-entry]');
         if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); event.stopImmediatePropagation();
         close(); navigate(link);

@@ -14,6 +14,8 @@ export function academySearch(options) {
         fadeTop: 1, fadeBottom: 1,
 
         init() {
+            const freshMenu = window.__trisFreshMenuEntry === true;
+            delete window.__trisFreshMenuEntry;
             if (this.allowHistory) {
                 try {
                     const state = JSON.parse(localStorage.getItem(this.historyKey) || '{}');
@@ -21,7 +23,7 @@ export function academySearch(options) {
                     this.opened = Array.isArray(state.opened) ? state.opened.filter(value => value && typeof value.query === 'string' && typeof value.url === 'string').slice(0, 5) : [];
                     const saved = JSON.parse(sessionStorage.getItem(this.historyKey + '-return') || 'null');
                     sessionStorage.removeItem(this.historyKey + '-return');
-                    if (saved && typeof saved.query === 'string' && saved.query.trim().length >= 2) {
+                    if (!freshMenu && saved && typeof saved.query === 'string' && saved.query.trim().length >= 2) {
                         this.query = saved.query.slice(0, 200);
                         this.group = typeof saved.group === 'string' ? saved.group : '';
                         this.runSearch(this.group, Number(saved.scroll) || 0);
@@ -203,6 +205,15 @@ export function academySearch(options) {
         clearQuery() {
             this.queueSearch('');
             this.$refs.searchInput?.focus();
+        },
+        resetMenu() {
+            // A deliberate tap on Menu is not a return to a previous result.
+            // Keep the search history, but leave the search session.
+            try { sessionStorage.removeItem(this.historyKey + '-return'); } catch {}
+            this.focused = false;
+            this.queueSearch('');
+            this.$refs.searchInput?.blur();
+            this.scrollToResults();
         },
         choose(value) {
             this.queueSearch(value); this.runSearch();

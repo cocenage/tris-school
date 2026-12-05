@@ -266,7 +266,7 @@ new class extends Component {
 
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div data-tris-shift-planner class="min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{}"
+<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{}"
     x-on:shift-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'})"
     x-on:shift-invalid.window="const field = $event.detail.field; $nextTick(() => $el.querySelector('[data-shift-field=' + field + ']')?.scrollIntoView({block:'center',behavior:'smooth'}))">
     <form wire:submit="publish" class="mx-auto max-w-2xl">
@@ -274,15 +274,15 @@ new class extends Component {
             $shiftDate = CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru');
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
-        <header class="flex items-center justify-between gap-3" style="margin-bottom:clamp(30px,8vw,42px)" aria-label="{{ $shiftDate->translatedFormat('j F Y, l') }}">
-            <time datetime="{{ $date }}" class="inline-flex text-[72px] font-bold leading-[0.96] tracking-[-0.055em] tabular-nums text-[#111111]" style="font-variant-numeric:lining-nums tabular-nums;font-synthesis:none">
+        <header class="tris-shift-date flex items-center justify-between gap-3" style="margin-bottom:clamp(24px,6vw,32px)" aria-label="{{ $shiftDate->translatedFormat('j F Y, l') }}">
+            <time datetime="{{ $date }}" class="tris-shift-date-number inline-flex text-[72px] font-bold leading-[0.96] tracking-[-0.055em] tabular-nums text-[#111111]" style="font-variant-numeric:lining-nums tabular-nums;font-synthesis:none">
                 @foreach(str_split($shiftDate->format('d')) as $digit)
                     <span class="inline-grid h-[1.04em] w-[0.6em] place-items-center leading-[1.02]">{{ $digit }}</span>
                 @endforeach
             </time>
-            <div class="flex flex-col items-end text-right text-[21px] font-semibold leading-[1.2] tracking-[-0.035em] capitalize">
-                <span class="text-[#858585]">{{ $shiftDate->translatedFormat('F') }}</span>
-                <span class="text-[#B5B5B5]">{{ $shiftDate->translatedFormat('l') }}</span>
+            <div class="tris-shift-date-meta flex flex-col items-end text-right capitalize text-[clamp(18px,4.8vw,24px)] font-medium leading-[1.35] tracking-[-0.035em]">
+                <span class="text-[#444444]">{{ $shiftDate->translatedFormat('F') }}</span>
+                <span class="text-[#858585]">{{ $shiftDate->translatedFormat('l') }}</span>
             </div>
         </header>
 
@@ -311,7 +311,7 @@ new class extends Component {
 
             <section aria-label="Планирование смены">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
-                    <h1 class="text-[clamp(16px,4.6vw,19px)] font-bold leading-[1.3] tracking-[-0.025em]">Планирование смены</h1>
+                    <h1 class="tris-shift-title text-[clamp(16px,4.6vw,19px)] font-bold leading-[1.3] tracking-[-0.025em]">Планирование смены</h1>
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
                 <div>
@@ -324,18 +324,18 @@ new class extends Component {
                             $editablePerson = !$readonly && $status === 'work';
                         @endphp
                         @if($editablePerson)
-                            <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" wire:click="goPerson({{ $index }})" class="tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
+                            <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" wire:click="goPerson({{ $index }})" class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
                         @else
-                            <div wire:key="shift-person-{{ $row['user_id'] }}" class="flex min-h-[60px] items-center gap-[7px] border-b border-dashed border-[#D9D9D9]">
+                            <div wire:key="shift-person-{{ $row['user_id'] }}" class="tris-shift-person flex min-h-[60px] items-center gap-[7px] border-b border-dashed border-[#D9D9D9]">
                         @endif
-                            <span class="relative mr-1 grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E4E4E4] text-[12px] font-semibold text-[#777777]">
+                            <span class="tris-shift-avatar relative mr-1 grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E4E4E4] text-[12px] font-semibold text-[#777777]">
                                 @if($person && filled($person->avatar_url))
                                     <img src="{{ $person->avatar_url }}" alt="" class="absolute inset-0 size-full object-cover" loading="lazy" decoding="async">
                                 @else
                                     {{ collect(preg_split('/\s+/u', trim($row['name']), -1, PREG_SPLIT_NO_EMPTY) ?: [])->take(2)->map(fn ($word) => mb_strtoupper(mb_substr($word, 0, 1)))->implode('') }}
                                 @endif
                             </span>
-                            <span class="grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
+                            <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
                                 <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
                                 <span class="block break-words text-[clamp(13px,3.2vw,15px)] font-normal leading-[1.35] text-[#777777]">{{ $status !== 'work' ? StaffDirectory::statusLabel($status) : ($activities ? ShiftPlanService::assignmentTitle($row) : 'Назначить') }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                 @if(filled($row['note'] ?? null))<span class="block whitespace-pre-wrap break-words text-[13px] leading-[1.35] text-[#777777]">{{ $row['note'] }}</span>@endif

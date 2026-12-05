@@ -66,9 +66,10 @@ new class extends Component {
 };
 ?>
 
-<x-slot:header><span class="sr-only">Поиск</span></x-slot:header>
+<x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search
+<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v2" aria-label="Меню Академии"
+    x-on:tris:menu-entry.window="resetMenu()"
     x-data="academySearch({
         words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : ['Найти супервайзера'], ['Найти нужный файл', 'Поиск по Академии'])),
         historyKey: @js('tris-global-search-v2-' . auth()->id() . '-' . auth()->user()->role),
@@ -82,7 +83,7 @@ new class extends Component {
             x-bind:data-active="!focused && !query.trim() ? 'true' : 'false'"></tris-menu-atmosphere>
     @endif
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
-        <h1 class="sr-only">Поиск по Академии</h1>
+        <h1 class="sr-only">Меню Академии</h1>
         @php
             $groups = mb_strlen(trim($search)) >= 2 ? $this->searchResponse['groups'] : [];
         @endphp
@@ -164,7 +165,7 @@ new class extends Component {
             <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
-        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
+        <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
             <div class="grid grid-cols-2 gap-2">
                 @foreach($this->directoryCards as $item)
                     @php

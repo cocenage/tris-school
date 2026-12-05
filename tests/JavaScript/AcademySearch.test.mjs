@@ -100,3 +100,28 @@ test('expands a category and returns to all results for the same query', async (
     clearTimeout(search.requestTimeout);
     clearTimeout(search.debounce);
 });
+
+
+test('explicit Menu tap exits search without clearing history or focusing the input', async () => {
+    const { search, requests } = setup();
+    search.history = ['контроль'];
+    search.focused = true;
+    search.query = 'контроль';
+    let blurred = false;
+    search.$refs = { searchInput: { blur: () => { blurred = true; } } };
+    search.startTyping = () => {};
+    const inFlight = search.runSearch();
+    search.resetMenu();
+    requests[0].resolve({ ok: true });
+    await inFlight;
+    assert.equal(search.query, '');
+    assert.equal(search.focused, false);
+    assert.equal(search.pending, false);
+    assert.equal(search.canShowResults('контроль', ''), false);
+    assert.equal(blurred, true);
+    assert.deepEqual(search.history, ['контроль']);
+    clearTimeout(search.historyTimer);
+    clearTimeout(search.loadingTimer);
+    clearTimeout(search.requestTimeout);
+    clearTimeout(search.debounce);
+});
