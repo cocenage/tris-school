@@ -21,6 +21,8 @@ import android.provider.MediaStore;
 import android.util.LruCache;
 import android.util.Size;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -182,6 +184,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         volatile boolean finished;
         boolean external;
         int cell;
+        boolean expanded;
         Camera liveCamera;
         TextureView cameraPreview;
 
@@ -189,11 +192,65 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             this.web = web; this.callback = callback; this.limit = limit; this.photoOnly = photoOnly;
         }
 
+        void resizeSheet(boolean full) {
+            expanded = full;
+            if (dialog == null || dialog.getWindow() == null) return;
+            Window window = dialog.getWindow();
+            int available = activity.getWindow().getDecorView().getHeight();
+            if (available <= 0) available = activity.getResources().getDisplayMetrics().heightPixels;
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(-1, full ? -1 : Math.max(dp(300), Math.round(available * .55f)));
+            if (other != null) other.setVisibility(full ? View.VISIBLE : View.GONE);
+            if (full) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setStatusBarColor(Color.WHITE);
+            } else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(.28f);
+            }
+        }
+
         void show() {
             if (finished || activity.isFinishing() || activity.isDestroyed()) { finish(null); return; }
             dialog = new Dialog(activity);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            LinearLayout root = new LinearLayout(activity);
+            LinearLayout root = new LinearLayout(activity) {
+                float startX, startY;
+                boolean beganAtTop, resizeGesture;
+                final int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
+
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    switch (event.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            startX = event.getX();
+                            startY = event.getY();
+                            beganAtTop = grid == null || !grid.canScrollVertically(-1) || startY < dp(72);
+                            resizeGesture = false;
+                            break;
+                        case MotionEvent.ACTION_MOVE:
+                            if (resizeGesture) return true;
+                            float dx = event.getX() - startX;
+                            float dy = event.getY() - startY;
+                            if (Math.abs(dy) > Math.max(slop * 2, dp(36)) && Math.abs(dy) > Math.abs(dx) * 1.4f
+                                && ((!expanded && dy < 0) || (expanded && dy > 0 && beganAtTop))) {
+                                MotionEvent cancel = MotionEvent.obtain(event);
+                                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                                super.dispatchTouchEvent(cancel);
+                                cancel.recycle();
+                                resizeGesture = true;
+                                if (expanded && grid != null) grid.setSelection(0);
+                                resizeSheet(!expanded);
+                                return true;
+                            }
+                            break;
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            if (resizeGesture) { resizeGesture = false; return true; }
+                            break;
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+            };
             root.setOrientation(LinearLayout.VERTICAL);
             LinearLayout sheet = new LinearLayout(activity);
             sheet.setOrientation(LinearLayout.VERTICAL);
@@ -206,6 +263,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             TextView title = text(photoOnly ? "Фото" : "Фото и видео", 22, INK);
             title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            title.setOnClickListener(v -> resizeSheet(!expanded));
+            title.setContentDescription((photoOnly ? "Фото" : "Фото и видео") + " — развернуть или свернуть");
             header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
             other = text("Все фото", 13, INK);
             other.setPadding(dp(12),0,dp(12),0);
@@ -276,20 +335,18 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             updateSelection();
 
             dialog.setContentView(root);
-            dialog.setCanceledOnTouchOutside(false);
+            dialog.setCanceledOnTouchOutside(true);
             dialog.setOnDismissListener(d -> { if (!finished && !external) finish(null); });
             dialog.setOnCancelListener(d -> finish(null));
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 window.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
                 window.setStatusBarColor(Color.WHITE);
                 window.setNavigationBarColor(Color.WHITE);
                 window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-                window.setGravity(Gravity.TOP);
-                window.setLayout(-1, -1);
+                resizeSheet(false);
             }
             executor.execute(this::loadLibrary);
         }
