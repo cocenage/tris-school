@@ -29,7 +29,8 @@ export function focusErrorMessage(error, fallback = 'Не удалось вып�
 }
 export function focusResponseError(status, data = {}, fallback) {
     let message;
-    if (status === 401 || status === 419) message = 'Сессия истекла. Войдите снова.';
+    if (status === 401) message = 'Вход не подтверждён (401). Войдите снова. Не сбрасывайте контроль.';
+    else if (status === 419) message = 'Токен страницы устарел (419). Откройте контроль заново. Не сбрасывайте черновик.';
     else if (status === 403) message = 'У вас нет доступа к этому действию.';
     else if (status === 422) {
         const [key, values] = Object.entries(data.errors ?? {})[0] ?? [];
