@@ -33,6 +33,13 @@
         return result;
     }
     let enabled = meta()?.content === 'enabled';
+    function paintControls() {
+        const registered = meta()?.content === 'enabled';
+        const on = document.getElementById('tris-push-enable');
+        const off = document.getElementById('tris-push-disable');
+        if (on) on.hidden = registered;
+        if (off) off.hidden = !registered;
+    }
     let registering = false;
     let generation = 0;
     let operations = Promise.resolve();
@@ -82,6 +89,7 @@
             if (perm.receive !== 'granted') {
                 status('Уведомления запрещены. Разрешите их в настройках Android.');
                 if (enabled) { enabled = false; await queue(() => post('revoke')); if (meta()) meta().content = 'available'; }
+                paintControls();
                 return;
             }
             enabled = true;
@@ -101,6 +109,7 @@
                     if (!enabled || attempt !== generation || !meta()) return;
                     meta().content = 'enabled';
                     status('Устройство зарегистрировано.');
+                    paintControls();
                 });
             } catch { status('Сервер не принял регистрацию.'); }
         });
@@ -118,10 +127,11 @@
                 off.onclick = async () => {
                     enabled = false;
                     ++generation;
-                    try { await queue(() => post('revoke')); if (meta()) meta().content = 'available'; status('Уведомления отключены на этом устройстве.'); }
+                    try { await queue(() => post('revoke')); if (meta()) meta().content = 'available'; status('Уведомления отключены на этом устройстве.'); paintControls(); }
                     catch { status('Не удалось отключить на сервере. Повторите попытку.'); }
                 };
             }
+            paintControls();
             if (enabled) register();
             else status('Включите уведомления на этом устройстве.');
         };
