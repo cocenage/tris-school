@@ -398,3 +398,37 @@ it('adds only approved dates from a partially approved request to the calendar',
     expect($calendar->getEventsForDay($approvedDate, 'vacation'))->toHaveCount(1)
         ->and($calendar->getEventsForDay($rejectedDate, 'vacation'))->toBeEmpty();
 });
+
+it('restores valid future day-off dates but removes newly unavailable dates', function () {
+    $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
+    $this->actingAs(dayOffTestUser());
+    $this->withSession(['day_off_request_draft_1001' => [
+        'ranges' => [
+            ['start' => '2026-08-04', 'end' => '2026-08-04'],
+            ['start' => '2026-08-03', 'end' => '2026-08-03'],
+            ['start' => '2026-07-28', 'end' => '2026-07-28'],
+        ],
+        'comment' => 'Нужен выходной',
+        'month' => '2026-08-01',
+    ]]);
+    Livewire::test('forms.page-weekend')
+        ->assertSet('ranges', [['start' => '2026-08-04', 'end' => '2026-08-04']])
+        ->assertSet('comment', 'Нужен выходной');
+    expect(DB::table('day_off_requests')->count())->toBe(0);
+});
+
+it('restores a future vacation range without submitting it', function () {
+    $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
+    $this->actingAs(dayOffTestUser());
+    $this->withSession(['vacation_request_draft_1001' => [
+        'draftStartDate' => '2026-08-22',
+        'draftEndDate' => '2026-08-24',
+        'comment' => 'Семейный отпуск',
+        'month' => '2026-08-01',
+    ]]);
+    Livewire::test('forms.page-vacation')
+        ->assertSet('draftStartDate', '2026-08-22')
+        ->assertSet('draftEndDate', '2026-08-24')
+        ->assertSet('comment', 'Семейный отпуск');
+    expect(DB::table('vacation_requests')->count())->toBe(0);
+});
