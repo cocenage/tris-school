@@ -17,6 +17,11 @@ class EnsureUserIsApproved
         }
 
         if (! $user->isApproved()) {
+            // Focus V2 API expects a JSON rejection, not an HTML login redirect
+            // that fetch could follow and misinterpret as a successful response.
+            if ($request->expectsJson() && $request->routeIs('page-checks.control.focus-v2.*')) {
+                return response()->json(['message' => 'У вас нет доступа к этому действию.'], 403);
+            }
             return redirect()->route($user->accessRouteName());
         }
 
