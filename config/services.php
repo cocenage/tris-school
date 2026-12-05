@@ -1,5 +1,10 @@
 <?php
 
+// All new employee applications use one review topic. Keep the existing
+// config keys so senders, attachments and decision handlers agree on routing.
+$requestsChat = env('TELEGRAM_REQUESTS_CHAT_ID', '-1003877800532');
+$requestsThread = env('TELEGRAM_REQUESTS_THREAD_ID', '993');
+
 return [
 
     'weatherapi' => [
@@ -32,18 +37,18 @@ return [
     ],
 
     'staff_forms' => [
-        'chat_id' => env('TELEGRAM_CHAT_ID_STAFF_FORMS'),
+        'chat_id' => $requestsChat,
 
         'day_off_telegram_review_enabled' => env('STAFF_FORMS_DAY_OFF_TELEGRAM_REVIEW_ENABLED', false),
         'vacation_telegram_review_enabled' => env('STAFF_FORMS_VACATION_TELEGRAM_REVIEW_ENABLED', false),
         'inventory_telegram_review_enabled' => env('STAFF_FORMS_INVENTORY_TELEGRAM_REVIEW_ENABLED', false),
-        'inventory_thread_id' => env('STAFF_FORMS_INVENTORY_THREAD_ID'),
-        'salary_thread_id' => env('STAFF_FORMS_SALARY_THREAD_ID'),
+        'inventory_thread_id' => $requestsThread,
+        'salary_thread_id' => $requestsThread,
         'salary_telegram_decisions_enabled' => env('STAFF_FORMS_SALARY_TELEGRAM_DECISIONS_ENABLED', false),
         'schedule_telegram_decisions_enabled' => env('STAFF_FORMS_SCHEDULE_TELEGRAM_DECISIONS_ENABLED', false),
         'feedback_telegram_decisions_enabled' => env('STAFF_FORMS_FEEDBACK_TELEGRAM_DECISIONS_ENABLED', false),
-        'schedule_thread_id' => env('STAFF_FORMS_SCHEDULE_THREAD_ID'),
-        'feedback_thread_id' => env('STAFF_FORMS_FEEDBACK_THREAD_ID'),
+        'schedule_thread_id' => $requestsThread,
+        'feedback_thread_id' => $requestsThread,
     ],
 
     'telegram' => [
@@ -73,18 +78,22 @@ return [
             : 'v6',
         'admin_chat_id' => env('TELEGRAM_ADMIN_CHAT_ID'),
         'admin_thread_id' => env('TELEGRAM_ADMIN_THREAD_ID'),
+        'apartment_access_chat_id' => env('TELEGRAM_APARTMENT_ACCESS_CHAT_ID', '-1002456236139'),
+        'apartment_access_thread_id' => env('TELEGRAM_APARTMENT_ACCESS_THREAD_ID', '31330'),
+        'shift_plan_chat_id' => $requestsChat,
+        'shift_plan_thread_id' => $requestsThread,
 
-        'chat_id_formweekend' => env('TELEGRAM_CHAT_ID_FORMWEEKEND'),
-        'thread_id_formweekend' => env('TELEGRAM_THREAD_ID_FORMWEEKEND'),
+        'chat_id_formweekend' => $requestsChat,
+        'thread_id_formweekend' => $requestsThread,
 
-        'chat_id_vacation' => env('TELEGRAM_CHAT_ID_VACATION'),
-        'thread_id_vacation' => env('TELEGRAM_THREAD_ID_VACATION'),
+        'chat_id_vacation' => $requestsChat,
+        'thread_id_vacation' => $requestsThread,
 
-        'chat_id_inventory' => env('TELEGRAM_CHAT_ID_INVENTORY'),
-        'thread_id_inventory' => env('TELEGRAM_THREAD_ID_INVENTORY'),
+        'chat_id_inventory' => $requestsChat,
+        'thread_id_inventory' => $requestsThread,
 
-        'chat_id_calendar' => env('TELEGRAM_CHAT_ID_CALENDAR'),
-        'thread_id_calendar' => env('TELEGRAM_THREAD_ID_CALENDAR'),
+        'chat_id_calendar' => env('TELEGRAM_TOMORROW_CHAT_ID', '-1002456236139'),
+        'thread_id_calendar' => env('TELEGRAM_TOMORROW_THREAD_ID', '28636'),
         'chat_id_celebrations' => env('TELEGRAM_CHAT_ID_CELEBRATIONS'),
         'thread_id_celebrations' => env('TELEGRAM_THREAD_ID_CELEBRATIONS'),
 
