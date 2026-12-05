@@ -87,3 +87,5 @@ echo "Password: {$password}".PHP_EOL;
 echo "TRIS ID: {$user->tris_id}".PHP_EOL;
 echo "Admin login: http://127.0.0.1:8765/admin/login".PHP_EOL;
 echo "Approve device: http://127.0.0.1:8765/profile/devices".PHP_EOL;
+
+echo 'TRIS_DEV_BOOTSTRAP_OK'.PHP_EOL;
