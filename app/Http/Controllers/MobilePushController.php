@@ -48,10 +48,17 @@ class MobilePushController extends Controller
         $devices = DB::table('mobile_push_devices')->where('user_id', $request->user()->id)
             ->where('session_hash', PushService::sessionHash($request))->whereNull('revoked_at')->select('id');
         $column = $data['event'].'_at';
-        DB::table('mobile_push_notifications')->where('id', $data['id'])
-            ->where('user_id', $request->user()->id)->whereIn('device_id', $devices)
-            ->whereNull($column)->update([$column => now(), 'updated_at' => now()]);
-        return response()->json(['ok' => true]);
+        $notice = DB::table('mobile_push_notifications')->where('id', $data['id'])
+            ->where('user_id', $request->user()->id)->whereIn('device_id', $devices);
+        // Delivery telemetry is also an ownership check for the native callback.
+        // An old account's notification must never display or navigate in a new session.
+        if (! (clone $notice)->exists()) {
+            return response()->json(['ok' => true, 'authorized' => false, 'fresh' => false])
+                ->header('Cache-Control', 'private, no-store');
+        }
+        $fresh = (clone $notice)->whereNull($column)->update([$column => now(), 'updated_at' => now()]) > 0;
+        return response()->json(['ok' => true, 'authorized' => true, 'fresh' => $fresh])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function admin(Request $request)
