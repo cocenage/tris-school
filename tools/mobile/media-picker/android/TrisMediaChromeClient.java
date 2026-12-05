@@ -185,6 +185,8 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         boolean external;
         int cell;
         boolean expanded;
+        LinearLayout sheetRoot;
+        LinearLayout sheetContent;
         Camera liveCamera;
         TextureView cameraPreview;
 
@@ -196,18 +198,21 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             expanded = full;
             if (dialog == null || dialog.getWindow() == null) return;
             Window window = dialog.getWindow();
-            int available = activity.getWindow().getDecorView().getHeight();
+            if (sheetRoot == null || sheetContent == null) return;
+            int available = sheetRoot.getHeight();
+            if (available <= 0) available = activity.getWindow().getDecorView().getHeight();
             if (available <= 0) available = activity.getResources().getDisplayMetrics().heightPixels;
-            window.setGravity(Gravity.BOTTOM);
-            window.setLayout(-1, full ? -1 : Math.max(dp(300), Math.round(available * .55f)));
-            if (other != null) other.setVisibility(full ? View.VISIBLE : View.GONE);
-            if (full) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setStatusBarColor(Color.WHITE);
-            } else {
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.28f);
+            // Keep a full-size transparent window; size the actual content,
+            // not the window (edge-to-edge Android may override dialog bounds).
+            int height = full ? ViewGroup.LayoutParams.MATCH_PARENT
+                : Math.max(1, Math.min(available, Math.round(available * .55f)));
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) sheetContent.getLayoutParams();
+            if (params.height != height) {
+                params.height = height;
+                sheetContent.setLayoutParams(params);
             }
+            sheetRoot.setBackgroundColor(full ? Color.WHITE : 0x47000000);
+            if (other != null) other.setVisibility(full ? View.VISIBLE : View.GONE);
         }
 
         void show() {
@@ -216,7 +221,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout root = new LinearLayout(activity) {
                 float startX, startY;
-                boolean beganAtTop, resizeGesture;
+                boolean beganAtTop, resizeGesture, outsideSheet;
                 final int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
 
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -224,11 +229,14 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                         case MotionEvent.ACTION_DOWN:
                             startX = event.getX();
                             startY = event.getY();
-                            beganAtTop = grid == null || !grid.canScrollVertically(-1) || startY < dp(72);
+                            outsideSheet = sheetContent != null && startY < sheetContent.getTop();
+                            beganAtTop = grid == null || !grid.canScrollVertically(-1)
+                                || (sheetContent != null && startY - sheetContent.getTop() < dp(72));
                             resizeGesture = false;
+                            if (outsideSheet) return true;
                             break;
                         case MotionEvent.ACTION_MOVE:
-                            if (resizeGesture) return true;
+                            if (resizeGesture || outsideSheet) return true;
                             float dx = event.getX() - startX;
                             float dy = event.getY() - startY;
                             if (Math.abs(dy) > Math.max(slop * 2, dp(36)) && Math.abs(dy) > Math.abs(dx) * 1.4f
@@ -245,6 +253,12 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                             break;
                         case MotionEvent.ACTION_UP:
                         case MotionEvent.ACTION_CANCEL:
+                            if (outsideSheet) {
+                                outsideSheet = false;
+                                if (event.getActionMasked() == MotionEvent.ACTION_UP
+                                    && sheetContent != null && event.getY() < sheetContent.getTop()) finish(null);
+                                return true;
+                            }
                             if (resizeGesture) { resizeGesture = false; return true; }
                             break;
                     }
@@ -252,11 +266,17 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 }
             };
             root.setOrientation(LinearLayout.VERTICAL);
+            root.setGravity(Gravity.BOTTOM);
+            sheetRoot = root;
             LinearLayout sheet = new LinearLayout(activity);
+            sheetContent = sheet;
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPadding(dp(16), dp(12), dp(16), dp(16));
             sheet.setBackgroundColor(Color.WHITE);
-            root.addView(sheet, new LinearLayout.LayoutParams(-1, 0, 1));
+            root.addView(sheet, new LinearLayout.LayoutParams(-1, dp(300)));
+            root.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (bottom - top != oldBottom - oldTop) resizeSheet(expanded);
+            });
 
             LinearLayout header = new LinearLayout(activity);
             header.setGravity(Gravity.CENTER_VERTICAL);
@@ -335,15 +355,19 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             updateSelection();
 
             dialog.setContentView(root);
-            dialog.setCanceledOnTouchOutside(true);
+            resizeSheet(false);
+            dialog.setCanceledOnTouchOutside(false);
             dialog.setOnDismissListener(d -> { if (!finished && !external) finish(null); });
             dialog.setOnCancelListener(d -> finish(null));
             dialog.show();
             Window window = dialog.getWindow();
             if (window != null) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                window.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
-                window.setStatusBarColor(Color.WHITE);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setGravity(Gravity.FILL);
+                window.setLayout(-1, -1);
+                window.setStatusBarColor(Color.TRANSPARENT);
                 window.setNavigationBarColor(Color.WHITE);
                 window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
                 resizeSheet(false);
