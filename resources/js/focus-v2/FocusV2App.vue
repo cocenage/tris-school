@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
-import { backgroundMediaPlugin, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
+import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
@@ -446,6 +446,7 @@ async function initialize() {
         // without asking the employee to pick a version before media can upload.
         if (recoveryMode.value === 'safe') restoreLocalVersion(false);
         if (!recoveryMode.value && !data.run?.schema_conflict) {
+            await restoreNativeStaged();
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
         }
@@ -453,6 +454,41 @@ async function initialize() {
         loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
     } finally {
         loading.value = false;
+    }
+}
+
+async function restoreNativeStaged() {
+    const native = backgroundMediaPlugin();
+    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return;
+    const runId = run.value.id, draftId = run.value.draft_id;
+    try {
+        const { records } = await native.listStaged({ scope: recoveryKey, runId });
+        if (run.value?.id !== runId || !canEdit.value) return;
+        for (const record of records ?? []) {
+            if (Number(record.draft_id) !== Number(draftId)
+                || Number(record.control_id) !== Number(control.value.id)
+                || record.schema_version !== control.value.schema_version
+                || record.run_id !== runId
+                || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
+                || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
+            if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) continue;
+            const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
+            const local = {
+                native_local: true, native_complete: !!record.local_complete,
+                native_background: !!record.local_complete,
+            };
+            if (existing) Object.assign(existing, local);
+            else interruptedUploads.value.push({
+                ...record, ...local, status: 'pending',
+                status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
+            });
+            if (record.local_complete) {
+                try { await native.resume({ uploadId: record.upload_id, csrf }); }
+                catch (_) { /* Keep staged bytes discoverable. */ }
+            }
+        }
+    } catch (error) {
+        cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
     }
 }
 
@@ -474,6 +510,7 @@ async function restoreCachedPhotos() {
             }
             if (uploads.value.some(item => item.id === saved.upload_id)) continue;
             const record = interruptedUploads.value.find(item => item.upload_id === saved.upload_id);
+            if (record?.native_complete) continue;
             const file = new File([saved.blob], saved.name, { type: saved.mime });
             if (allowedFocusFile(file)) continue;
             uploads.value.push({
@@ -1475,7 +1512,9 @@ async function addFiles(event, room, question, confirmed = false) {
 async function queueSelectedFiles(selected, room, question, options = {}) {
     if (!canEdit.value) return false;
     mediaError.value = '';
-    // Queue first, create the owned server draft automatically in sendOne.
+    // Prepare the selected batch before competing for foreground upload slots.
+    const native = backgroundMediaPlugin();
+    const batch = [];
     let accepted = 0;
     let reserved = mediaCountAt(room, question);
     for (const original of selected) {
@@ -1499,8 +1538,10 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
             progress: 0, error: '', retryHint: '', controller: null, info: null,
             replaceUploadId: options.replaceUploadId || null,
             preview_url: URL.createObjectURL(file), cached: false, cachePending: false,
+            nativeStaging: !!native, nativeStaged: false,
         });
         const queued = uploads.value[uploads.value.length - 1];
+        batch.push(queued);
         if (canCacheFocusMedia(file)) {
             queued.cachePending = true;
             queued.cachePromise = cacheFocusPhoto({
@@ -1513,11 +1554,49 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
             }).finally(() => {
                 queued.cachePending = false;
             });
-        } else if (mime.startsWith('video/')) {
+        } else if (mime.startsWith('video/') && !native) {
             cacheWarning.value = 'Большое видео нельзя безопасно хранить в памяти Telegram. Дождитесь сохранения на сервере или сохраните исходник для восстановления.';
         }
         reserved++;
         accepted++;
+    }
+    if (native && batch.length) {
+        if (!run.value?.draft_id && connectionOnline.value) {
+            if (!inFlight && changeSerial === acknowledgedSerial) touch();
+            await ensureSynced();
+        }
+        const identity = run.value?.draft_id && recoveryKey && canEdit.value
+            ? {
+                control_id: control.value.id, draft_id: run.value.draft_id,
+                run_id: run.value.id, schema_version: control.value.schema_version,
+                test_mode: testMode.value,
+            } : null;
+        const scope = recoveryKey;
+        for (const item of batch) {
+            try {
+                if (item.status === 'cancelled' || !uploads.value.includes(item)) continue;
+                if (!identity || !canEdit.value || run.value?.id !== identity.run_id) {
+                    if (!canCacheFocusMedia(item.file)) mediaError.value = 'Не удалось сохранить большое видео в постоянную очередь. Сначала сохраните черновик при наличии сети.';
+                    continue;
+                }
+                const registration = {
+                    upload_id: item.id, ...identity, room_index: item.room,
+                    question_index: item.question, original_name: item.file.name,
+                    mime: focusFileMime(item.file), size: item.file.size,
+                };
+                const controller = new AbortController();
+                item.controller = controller;
+                await stageBackgroundFile({
+                    plugin: native, file: item.file, uploadId: item.id, csrf,
+                    signal: controller.signal, scope, registration,
+                });
+                item.nativeStaged = true;
+            } catch (error) {
+                if (item.status !== 'cancelled' && !item.controller?.signal.aborted) {
+                    mediaError.value = 'Не удалось полностью сохранить файл в фоновую очередь. Не закрывайте приложение до подтверждения отправки.';
+                }
+            } finally { item.nativeStaging = false; }
+        }
     }
     pumpTransfers();
     return accepted > 0;
@@ -1526,7 +1605,7 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
 function pumpTransfers() {
     if (!connectionOnline.value) return;
     while (activeTransfers < 2 && (canEdit.value || stage.value === 'done')) {
-        const next = uploads.value.find(item => item.status === 'queued');
+        const next = uploads.value.find(item => item.status === 'queued' && !item.nativeStaging);
         if (!next) break;
         next.status = 'uploading';
         activeTransfers++;
@@ -1584,6 +1663,7 @@ async function sendOne(item) {
             question: item.question,
             csrf,
             signal: controller.signal,
+            nativeStaged: item.nativeStaged === true,
             onProgress: progress => {
                 item.progress = progress;
                 item.retryHint = '';
@@ -1682,6 +1762,7 @@ function retryFile(item) {
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
     clearTimeout(item.retryTimer);
     item.status = 'queued';
+    item.nativeStaged = false;
     item.error = '';
     item.retryHint = '';
     item.retryable = false;
