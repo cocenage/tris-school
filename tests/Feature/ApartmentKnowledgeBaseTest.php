@@ -459,3 +459,83 @@ it('renders structured apartment content while retaining legacy text and scoping
         ->assertOk()->assertSeeInOrder(['Legacy introduction','Area demo','62 m2','Towels demo','Check demo windows','Warning demo'])
         ->assertDontSee('<script>alert(1)</script>', false);
 });
+
+
+it('grants cleaning access only to assigned active approved cleaners on the scheduled Rome day', function () {
+    $schema = Schema::connection('sqlite');
+    $schema->create('tasks', function (Blueprint $table): void {
+        $table->id();
+        $table->string('type');
+        $table->unsignedBigInteger('apartment_id')->nullable();
+        $table->unsignedBigInteger('assigned_to')->nullable();
+        $table->string('status');
+        $table->timestamp('starts_at')->nullable();
+        $table->timestamp('deadline_at')->nullable();
+    });
+    $schema->create('task_assignees', function (Blueprint $table): void {
+        $table->unsignedBigInteger('task_id');
+        $table->unsignedBigInteger('user_id');
+    });
+
+    $cleaner = apartmentTestUser('cleaner', 'Assigned cleaner');
+    $second = apartmentTestUser('cleaner', 'Second assignee');
+    $other = apartmentTestUser('cleaner', 'Other cleaner');
+    $supervisor = apartmentTestUser('supervisor', 'Supervisor');
+    $apartment = apartmentTestRecord('Cleaning home');
+    $draft = apartmentTestRecord('Draft cleaning home', 'draft');
+    $inactive = apartmentTestRecord('Inactive cleaning home', 'published', false);
+    $permanent = apartmentTestRecord('Permanent home');
+    grantApartmentAccess($permanent, $cleaner);
+
+    $access = app(ApartmentAccessService::class);
+    Carbon::setTestNow(Carbon::parse('2026-12-05 08:00:00', 'Europe/Rome'));
+    try {
+        $taskId = DB::table('tasks')->insertGetId([
+            'type' => 'cleaning', 'apartment_id' => $apartment->id, 'assigned_to' => $cleaner->id,
+            'status' => 'new', 'starts_at' => '2026-12-05 14:00:00', 'deadline_at' => '2026-12-05 16:00:00',
+        ]);
+        DB::table('task_assignees')->insert([
+            ['task_id' => $taskId, 'user_id' => $second->id],
+            ['task_id' => $taskId, 'user_id' => $supervisor->id],
+        ]);
+        foreach ([$draft, $inactive] as $unavailable) {
+            DB::table('tasks')->insert([
+                'type' => 'cleaning', 'apartment_id' => $unavailable->id, 'assigned_to' => $cleaner->id,
+                'status' => 'new', 'deadline_at' => '2026-12-05 16:00:00',
+            ]);
+        }
+
+        expect($access->canView($cleaner, $apartment))->toBeTrue()
+            ->and($access->canView($second, $apartment))->toBeTrue()
+            ->and($access->canView($other, $apartment))->toBeFalse()
+            ->and($access->canView($supervisor, $apartment))->toBeFalse()
+            ->and($access->canView($cleaner, $draft))->toBeFalse()
+            ->and($access->canView($cleaner, $inactive))->toBeFalse();
+        $this->actingAs($cleaner)->get(route('page-apartments.show', $apartment))->assertOk();
+
+        DB::table('tasks')->where('id', $taskId)->update(['status' => 'done']);
+        expect($access->canView($cleaner, $apartment))->toBeTrue();
+
+        DB::table('tasks')->where('id', $taskId)->update(['status' => 'cancelled']);
+        expect($access->canView($cleaner, $apartment))->toBeFalse()
+            ->and($access->canView($second, $apartment))->toBeFalse();
+
+        DB::table('tasks')->where('id', $taskId)->update(['status' => 'new', 'assigned_to' => $other->id]);
+        expect($access->canView($cleaner, $apartment))->toBeFalse()
+            ->and($access->canView($other, $apartment))->toBeTrue();
+
+        DB::table('tasks')->where('id', $taskId)->update(['assigned_to' => $cleaner->id, 'type' => 'control']);
+        expect($access->canView($cleaner, $apartment))->toBeFalse();
+        DB::table('tasks')->where('id', $taskId)->update(['type' => 'cleaning', 'starts_at' => null]);
+        expect($access->canView($cleaner, $apartment))->toBeTrue();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-06 00:00:00', 'Europe/Rome'));
+        expect($access->canView($cleaner, $apartment))->toBeFalse()
+            ->and($access->canView($second, $apartment))->toBeFalse()
+            ->and($access->canView($cleaner, $permanent))->toBeTrue()
+            ->and(ApartmentUserAccess::query()->where('apartment_id', $apartment->id)->exists())->toBeFalse();
+        $this->actingAs($cleaner)->get(route('page-apartments.show', $apartment))->assertForbidden();
+    } finally {
+        Carbon::setTestNow();
+    }
+});
