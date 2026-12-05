@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
     </div>
 </template>
 <style scoped>
-.focus-selection { font-family: "Manrope", "Akt", sans-serif; top: 0; height: 100dvh; }
+.focus-selection { font-family: "Manrope", system-ui, sans-serif; top: 0; height: 100dvh; }
 .focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
 .focus-selection .focus-search-input:focus { outline: none; box-shadow: none; border: 0; }
 .focus-select-field button.focus-select-invalid { box-shadow: inset 0 0 0 2px #C53B32; background: #FFF1F0; }
