@@ -15,5 +15,10 @@ test('retains existing Russian validation and conflict codes', () => {
 test('does not expose server exceptions or English network errors', () => {
     assert.match(focusResponseError(500, {message: 'SQLSTATE error'}).message, /Ошибка на сервере/);
     assert.match(focusErrorMessage(new TypeError('Failed to fetch')), /Нет связи/);
-    assert.match(focusResponseError(419, {message:'CSRF token mismatch.'}).message, /Сессия истекла/);
+    assert.match(focusResponseError(419, {message:'CSRF token mismatch.'}).message, /Токен страницы устарел \(419\)/);
+});
+
+test('distinguishes login expiry from stale page credentials', () => {
+    assert.match(focusResponseError(401).message, /Вход не подтверждён \(401\)/);
+    assert.match(focusResponseError(419).message, /Откройте контроль заново/);
 });
