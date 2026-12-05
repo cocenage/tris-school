@@ -10,6 +10,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>Focus Control V2 · TRIS Academy</title>
     <x-ui.page-link-runtime />
+    @include('mobile.push-bridge')
     @vite(['resources/css/app.css', 'resources/js/focus-v2/main.js'])
     @if($trisMobileShell)
         <link rel="stylesheet" href="{{ asset('css/tris-app-shell.css').'?v='.filemtime(public_path('css/tris-app-shell.css')) }}">
@@ -42,6 +43,7 @@
     </div>
     @if($trisMobileShell)
             </main>
+            <x-ui.toast />
             <div class="tris-bottom-fade" aria-hidden="true"></div>
             <footer class="shrink-0"><x-mobile.dock :show-badge="false" /></footer>
         </div>
