@@ -83,6 +83,8 @@ const blockedQuestion = ref(null);
 const highlightedReviewQuestion = ref(null);
 const submitting = ref(false);
 const resetting = ref(false);
+const resetDialog = ref(false);
+const resetCancel = ref(null);
 const submitError = ref('');
 const finalResult = ref(null);
 const uploads = ref([]);
@@ -435,6 +437,9 @@ async function initialize() {
             }
         }
         stage.value = 'setup';
+        // Same run and revision (or an entirely local first draft): safe to resume
+        // without asking the employee to pick a version before media can upload.
+        if (recoveryMode.value === 'safe') restoreLocalVersion();
         if (!recoveryMode.value && !data.run?.schema_conflict) {
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
@@ -1346,7 +1351,14 @@ async function submitControl() {
     }
 }
 
+function requestControlReset() {
+    if (resetting.value || busyUploads.value || recoveringPhotos.value || submitting.value) return;
+    resetDialog.value = true;
+    void nextTick(() => resetCancel.value?.focus({ preventScroll: true }));
+}
+
 async function resetControl() {
+    resetDialog.value = false;
     if (!props.resetUrl || !run.value || testMode.value || stage.value === 'done' || resetting.value) return;
     if (busyUploads.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
         syncError.value = 'Дождитесь сохранения или отмените загрузки перед сбросом.';
@@ -1361,11 +1373,6 @@ async function resetControl() {
         syncError.value = 'Обновите страницу, чтобы получить данные старого черновика.';
         return;
     }
-    const confirmation = run.value.schema_conflict
-        ? 'Шаблон контроля изменился. Начать заново? Старый черновик и его материалы останутся в архивном состоянии.'
-        : 'Сбросить контроль? Все ответы и материалы текущего черновика будут убраны.';
-    if (!window.confirm(confirmation)) return;
-
     resetting.value = true;
     clearTimeout(timer);
     timer = null;
@@ -1850,6 +1857,24 @@ function handleNetworkUpdate() {
         if (!activeTransfers && stage.value !== 'done') void autoAttachReadyDraftFiles();
     }
 }
+let foregroundRecoveryRunning = false;
+async function resumeForegroundTransfers() {
+    if (document.hidden || foregroundRecoveryRunning || loading.value || resetting.value || !run.value || stage.value === 'done') return;
+    connectionOnline.value = navigator.onLine !== false;
+    if (!connectionOnline.value || !canEdit.value) return;
+    foregroundRecoveryRunning = true;
+    try {
+        if (['dirty', 'error'].includes(state.value)) queueSave(0);
+        for (const item of uploads.value) {
+            if (item.status === 'error' && item.retryable) retryFile(item);
+        }
+        if (!activeTransfers) await autoAttachReadyDraftFiles();
+        if (recoveryKey) await restoreCachedPhotos();
+        pumpTransfers();
+    } finally {
+        foregroundRecoveryRunning = false;
+    }
+}
 function warnBeforeUnload(event) {
     if (submitting.value || busyUploads.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
         event.preventDefault();
@@ -1864,6 +1889,9 @@ onMounted(() => {
     window.addEventListener('beforeunload', warnBeforeUnload);
     window.addEventListener('online', handleNetworkUpdate);
     window.addEventListener('offline', handleNetworkUpdate);
+    document.addEventListener('visibilitychange', resumeForegroundTransfers);
+    window.addEventListener('pageshow', resumeForegroundTransfers);
+    window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     void initialize();
 });
@@ -1880,12 +1908,29 @@ onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnBeforeUnload);
     window.removeEventListener('online', handleNetworkUpdate);
     window.removeEventListener('offline', handleNetworkUpdate);
+    document.removeEventListener('visibilitychange', resumeForegroundTransfers);
+    window.removeEventListener('pageshow', resumeForegroundTransfers);
+    window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
 });
 </script>
 
 <template>
     <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : stage === 'questions' ? 'focus-control--work focus-control--questions bg-[#F5F5F5]' : stage === 'review' ? 'focus-control--work bg-[#F5F5F5]' : 'bg-white'">
+        <Teleport to="body">
+            <Transition name="focus-reset-dialog">
+                <div v-if="resetDialog" class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/40 px-[15px] backdrop-blur-[6px]" role="presentation" @click.self="resetDialog = false" @keydown.esc.prevent.stop="resetDialog = false">
+                    <section class="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-[#2A1F1A] [font-family:Manrope,sans-serif]" role="alertdialog" aria-modal="true" aria-labelledby="focus-reset-title" aria-describedby="focus-reset-description">
+                        <h2 id="focus-reset-title" class="text-xl font-semibold tracking-tight">Сбросить контроль?</h2>
+                        <p id="focus-reset-description" class="mt-2 text-[14px] leading-relaxed text-[#777]">{{ run?.schema_conflict ? 'Шаблон изменился. Старый черновик останется в архиве.' : 'Ответы и вложения текущего черновика будут удалены.' }}</p>
+                        <div class="mt-5 grid grid-cols-2 gap-2">
+                            <button ref="resetCancel" type="button" class="min-h-12 rounded-full bg-[#F5F5F5] text-[14px] font-semibold" @click="resetDialog = false">Отмена</button>
+                            <button type="button" class="min-h-12 rounded-full bg-[#F8DEDE] text-[14px] font-semibold text-[#A83C3C]" @click="resetControl">Сбросить</button>
+                        </div>
+                    </section>
+                </div>
+            </Transition>
+        </Teleport>
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
             <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white">
@@ -2072,8 +2117,8 @@ onBeforeUnmount(() => {
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
                                 :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
-                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
-                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
+                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
                             <div class="tris-page-actions-content">
                                 <button type="button" :disabled="!canEdit || setupSwitching" class="tris-action-primary focus-primary" :class="{ 'focus-primary--pending': Object.keys(setupProblems).length > 0 }" @click="startQuestions">{{ setupSwitching ? 'Открываем…' : 'Далее' }}</button>
@@ -2241,8 +2286,8 @@ onBeforeUnmount(() => {
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
                                 :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
-                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
-                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                                :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
+                                <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
                             <div class="tris-page-actions-content">
                                 <button type="button" class="tris-action-primary focus-primary" @click="nextQuestion">{{ nextQuestionLabel }}</button>
@@ -2300,8 +2345,8 @@ onBeforeUnmount(() => {
                                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                     type="button" class="tris-action-back focus-reset-action"
                                     :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
-                                    :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="resetControl">
-                                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M3 12a9 9 0 1 1 2.64 6.36M3 12V5m0 7h7"/></svg>
+                                    :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
+                                    <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                                 </button>
                                 <div class="tris-page-actions-content">
                                     <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="tris-action-primary focus-primary" @click="submitControl">{{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}</button>
@@ -2440,6 +2485,9 @@ onBeforeUnmount(() => {
 .focus-action-row .tris-action-back { background: #f5f5f5; padding: 0; width: var(--tris-nav-cell,44px); }
 .focus-action-row .focus-reset-action { flex: 0 0 var(--tris-nav-cell,44px); color: #777; }
 .focus-action-row .focus-reset-action:disabled { opacity: .45; cursor: default; }
+.focus-reset-dialog-enter-active,.focus-reset-dialog-leave-active{transition:opacity 180ms ease}
+.focus-reset-dialog-enter-from,.focus-reset-dialog-leave-to{opacity:0}
+@media(prefers-reduced-motion:reduce){.focus-reset-dialog-enter-active,.focus-reset-dialog-leave-active{transition:none}}
 .focus-header-link:active { color: #2A1F1A; }
 .focus-header-link:focus-visible { outline: 2px solid #317ab4; outline-offset: 3px; border-radius: 6px; }
 .focus-header-link:disabled { opacity: .5; }
