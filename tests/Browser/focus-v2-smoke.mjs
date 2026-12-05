@@ -727,7 +727,7 @@ async function main() {
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
             await addPhoto(page);
-            await page.getByText('Temporary network error').waitFor({ timeout: 10000 });
+            await page.getByText('Ошибка на сервере (503). Повторите попытку. Если ошибка сохраняется, обратитесь к администратору.', { exact: true }).first().waitFor({ timeout: 10000 });
             const uploadId = [...backend.sessions.keys()][0];
             assert.ok(uploadId, 'No server-side reservation before a chunk failure.');
             await page.reload({ waitUntil: 'domcontentloaded' });
@@ -757,7 +757,7 @@ async function main() {
             });
             await page.getByRole('dialog', { name: 'Подтвердить видео' }).waitFor();
             await page.getByRole('button', { name: 'Оставить видео' }).click();
-            await page.getByText('Temporary network error').waitFor({ timeout: 15000 });
+            await page.getByText('Ошибка на сервере (503). Повторите попытку. Если ошибка сохраняется, обратитесь к администратору.', { exact: true }).first().waitFor({ timeout: 15000 });
             const uploadId = [...backend.sessions.keys()][0];
             assert.ok(uploadId);
             await page.reload({ waitUntil: 'domcontentloaded' });
