@@ -12,6 +12,8 @@ beforeEach(function (): void {
     $migration = require database_path('migrations/2026_11_28_000200_create_mobile_push_tables.php');
     $migration->up();
     config(['mobile_push.enabled' => true]);
+    // JSON requests omit cookies by default in MakesHttpRequests.
+    $this->withCredentials();
 });
 
 it('keeps push endpoints off until explicitly enabled', function () {
