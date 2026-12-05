@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
@@ -85,6 +86,7 @@ const resetting = ref(false);
 const submitError = ref('');
 const finalResult = ref(null);
 const uploads = ref([]);
+const dockTransferProgress = createDockTransferProgress();
 const interruptedUploads = ref([]);
 const viewerRole = ref('');
 const viewerId = ref(null);
@@ -234,21 +236,17 @@ const uploadingMediaCounts = computed(() => {
     const videos = pending.filter(item => focusFileMime(item.file).startsWith('video/')).length;
     return { photos: pending.length - videos, videos };
 });
-const mediaTransferProgress = computed(() => {
-    const pending = currentMediaTransfers.value;
-    const totalBytes = pending.reduce((sum, item) => sum + (item.file?.size || 0), 0);
-    if (totalBytes === 0) return 0;
-    return Math.min(100, Math.round(pending.reduce((sum, item) =>
-        sum + (item.file?.size || 0) * (item.progress || 0) / 100, 0) * 100 / totalBytes));
-});
+// Track all unfinished entries reactively, including failed transfers.
+const transferSnapshot = computed(() => uploads.value.map(item => ({
+    id: item.id, status: item.status, file: item.file, progress: item.progress,
+})));
 // Observe the existing transfer queue. No second upload pipeline or simulated progress.
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
     if (!indicator) return;
     const pending = currentMediaTransfers.value.length;
     const failed = failedMediaTransfers.value.length;
-    const count = pending + failed;
-    const progress = pending ? Math.min(99, mediaTransferProgress.value) : 0;
+    const { count, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -256,7 +254,7 @@ function syncDockTransfers() {
     indicator.querySelector('[data-dock-upload-progress]').setAttribute('stroke-dasharray', progress + ' 100');
     indicator.setAttribute('aria-label', failed ? 'Ошибки загрузки: ' + failed :
         !connectionOnline.value ? 'Ожидают соединения: ' + pending :
-        'Осталось файлов: ' + pending + ', передача оставшихся файлов: ' + progress + '%');
+        'Осталось файлов: ' + pending + ', прогресс загрузки: ' + progress + '%');
 }
 function fileCountLabel(n) {
     const rem100 = n % 100, rem10 = n % 10;
@@ -346,6 +344,7 @@ async function initialize() {
     closeVideoLightbox();
     galleryViewer.value = null;
     cleanupPreviews();
+    dockTransferProgress.reset();
     uploads.value = [];
     try {
         if (props.reviewStatusUrl) {
@@ -656,6 +655,7 @@ async function choosePerson(id) {
             }
             cleanupPreviews();
             testMode.value = true;
+            dockTransferProgress.reset();
             uploads.value = [];
             pickerFor.value = null;
             mediaError.value = '';
@@ -1593,6 +1593,7 @@ async function sendOne(item) {
             }
         }
         if (item.preview_url) URL.revokeObjectURL(item.preview_url);
+        dockTransferProgress.complete(item);
         uploads.value = uploads.value.filter(other => other.id !== item.id);
     } catch (error) {
         if (controller.signal.aborted) {
@@ -1795,7 +1796,7 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
-    watch([currentMediaTransfers, failedMediaTransfers, mediaTransferProgress, connectionOnline], syncDockTransfers, {immediate:true, flush:'post'});
+    watch([transferSnapshot, connectionOnline], syncDockTransfers, {immediate:true, flush:'post'});
     questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
     questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
     window.addEventListener('beforeunload', warnBeforeUnload);
@@ -1825,10 +1826,10 @@ onBeforeUnmount(() => {
     <div class="focus-control min-h-full text-[#2A1F1A]" :class="stage === 'setup' ? 'focus-control--setup bg-[#F5F5F5]' : stage === 'questions' ? 'focus-control--work focus-control--questions bg-[#F5F5F5]' : stage === 'review' ? 'focus-control--work bg-[#F5F5F5]' : 'bg-white'">
         <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
             role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
-            <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white">
                 <div class="flex items-center justify-between p-4">
                     <h2 class="text-lg font-semibold">{{ photoCapture.kind === 'video' ? 'Оставляем видео?' : 'Оставляем снимок?' }}</h2>
-                    <button type="button" :disabled="photoCapture.saving" class="rounded-full p-2 text-slate-600"
+                    <button type="button" :disabled="photoCapture.saving" class="rounded-full p-2 text-[#777777]"
                         aria-label="Закрыть предпросмотр" @click="closePhotoCapture">✕</button>
                 </div>
                 <div class="flex max-h-[56vh] min-h-48 items-center justify-center bg-slate-950">
@@ -1838,16 +1839,16 @@ onBeforeUnmount(() => {
                         class="max-h-[56vh] w-full object-contain">
                 </div>
                 <div class="space-y-3 p-4">
-                    <p v-if="photoCapture.replaceUploadId" class="rounded-lg bg-blue-50 p-2 text-xs font-semibold text-blue-800">
+                    <p v-if="photoCapture.replaceUploadId" class="rounded-lg bg-[#DDEAF8] p-2 text-xs font-semibold text-[#183C61]">
                         Старый файл останется в контроле, пока новый не будет полностью сохранён на сервере.
                     </p>
-                    <p class="text-xs text-slate-600">{{ photoCapture.kind === 'video'
+                    <p class="text-xs text-[#777777]">{{ photoCapture.kind === 'video'
                         ? 'Проверьте ролик. После подтверждения он появится в вопросе, а загрузка продолжится, пока Telegram открыт.'
                         : 'Фото появится в вопросе сразу после подтверждения. Сохранение на сервер продолжится автоматически.' }}</p>
-                    <p v-if="mediaError" class="rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert">{{ mediaError }}</p>
+                    <p v-if="mediaError" class="rounded-xl bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</p>
                     <div class="grid grid-cols-2 gap-3">
                         <button type="button" :disabled="photoCapture.saving"
-                            class="min-h-12 rounded-2xl bg-slate-100 px-3 text-sm font-semibold text-slate-800 disabled:opacity-50"
+                            class="min-h-12 rounded-2xl bg-[#F5F5F5] px-3 text-sm font-semibold text-[#2A1F1A] disabled:opacity-50"
                             @click="retakePhoto">Переснять</button>
                         <button type="button" :disabled="photoCapture.saving"
                             class="min-h-12 focus-primary rounded-full px-3 text-sm font-semibold disabled:opacity-50"
@@ -1858,14 +1859,14 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="batchPreview" class="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-2 sm:items-center"
             role="dialog" aria-modal="true" aria-label="Предпросмотр выбранных файлов">
-            <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl"
+            <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white text-[#2A1F1A]"
                 style="max-height: 92dvh">
                 <header class="flex items-center justify-between gap-3 p-4">
                     <div>
                         <h2 class="text-lg font-bold">Выбранные фото и видео</h2>
-                        <p class="text-xs text-slate-500">{{ batchPreview.items.length }} файлов · сначала проверьте их</p>
+                        <p class="text-xs text-[#777777]">{{ batchPreview.items.length }} файлов · сначала проверьте их</p>
                     </div>
-                    <button type="button" class="grid size-11 place-items-center rounded-full bg-slate-100"
+                    <button type="button" class="grid size-11 place-items-center rounded-full bg-[#F5F5F5]"
                         :disabled="batchPreview.saving" aria-label="Закрыть предпросмотр файлов"
                         @click="closeBatchPreview">✕</button>
                 </header>
@@ -1880,17 +1881,17 @@ onBeforeUnmount(() => {
                 <div class="flex gap-2 overflow-x-auto px-4 py-3">
                     <button v-for="(item, i) in batchPreview.items" :key="item.id" type="button"
                         class="relative size-16 shrink-0 overflow-hidden rounded-xl border-2"
-                        :class="batchPreview.index === i ? 'border-blue-600' : 'border-slate-200'"
+                        :class="batchPreview.index === i ? 'border-blue-600' : 'border-[#EEEEEE]'"
                         :aria-label="'Посмотреть выбранный файл ' + (i + 1)" @click="batchPreview.index = i">
                         <img v-if="item.mime.startsWith('image/')" :src="item.url" alt="" class="size-full object-cover">
                         <span v-else class="grid size-full place-items-center bg-slate-900 text-2xl text-white">▶</span>
                     </button>
                 </div>
                 <div class="space-y-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                    <p class="text-xs text-slate-600">Файлы начнут загружаться только после подтверждения. Можно убрать лишние.</p>
-                    <p v-if="mediaError" class="rounded-xl bg-red-50 p-2 text-xs text-red-700" role="alert">{{ mediaError }}</p>
+                    <p class="text-xs text-[#777777]">Файлы начнут загружаться только после подтверждения. Можно убрать лишние.</p>
+                    <p v-if="mediaError" class="rounded-xl bg-[#F8DEDE] p-2 text-xs text-[#A83C3C]" role="alert">{{ mediaError }}</p>
                     <div class="grid grid-cols-2 gap-2">
-                        <button type="button" :disabled="batchPreview.saving" class="min-h-12 rounded-xl bg-slate-100 px-2 text-sm font-semibold"
+                        <button type="button" :disabled="batchPreview.saving" class="min-h-12 rounded-xl bg-[#F5F5F5] px-2 text-sm font-semibold"
                             @click="dropBatchFile(batchPreviewActive?.id)">Убрать файл</button>
                         <button type="button" :disabled="batchPreview.saving || !batchPreview.items.length"
                             class="min-h-12 focus-primary rounded-full px-2 text-sm font-semibold disabled:opacity-50"
@@ -1925,8 +1926,8 @@ onBeforeUnmount(() => {
                 <div class="h-[126px] animate-pulse rounded-[24px] bg-[#F5F5F5]" aria-hidden="true"></div>
             </div>
             <div v-else-if="loadError" role="alert" class="rounded-xl bg-white p-5">
-                <p class="font-bold text-red-700">{{ loadError }}</p>
-                <button type="button" class="mt-3 rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white" @click="initialize">Повторить</button>
+                <p class="font-bold text-[#A83C3C]">{{ loadError }}</p>
+                <button type="button" class="mt-3 focus-primary min-h-11 rounded-full px-4 font-semibold" @click="initialize">Повторить</button>
             </div>
 
             <template v-else>
@@ -1971,12 +1972,12 @@ onBeforeUnmount(() => {
                     <details v-if="recoveryMode === 'conflict'" class="mt-3 rounded-lg border border-amber-200 bg-white p-3">
                         <summary class="cursor-pointer font-semibold">Показать локальные ответы для копирования</summary>
                         <textarea readonly :value="JSON.stringify({ setup: recoveryRecord.setup, answers: recoveryRecord.answers }, null, 2)"
-                            rows="8" class="mt-2 w-full rounded-lg border border-slate-200 p-2 font-mono text-xs"></textarea>
+                            rows="8" class="mt-2 w-full rounded-lg border border-[#EEEEEE] p-2 font-mono text-xs"></textarea>
                     </details>
-                    <p v-if="recoveryError" role="alert" class="mt-2 font-semibold text-red-700">{{ recoveryError }}</p>
+                    <p v-if="recoveryError" role="alert" class="mt-2 font-semibold text-[#A83C3C]">{{ recoveryError }}</p>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button v-if="recoveryMode === 'safe'" type="button" :disabled="recoveryBusy"
-                            class="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white disabled:opacity-50"
+                            class="focus-primary min-h-11 rounded-full px-4 font-semibold"
                             @click="restoreLocalVersion">Восстановить локальные ответы</button>
                         <button type="button" :disabled="recoveryBusy" class="rounded-xl border border-amber-300 bg-white px-4 py-3 font-bold disabled:opacity-50"
                             @click="keepServerVersion">Оставить серверную версию</button>
@@ -1985,20 +1986,20 @@ onBeforeUnmount(() => {
                 <section v-if="recoveryNeedingInput.length" class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
                     <h2 class="font-bold">Восстановим материалы · {{ recoveryNeedingInput.length }}</h2>
                     <p class="mt-2">Снимки уже есть на сервере частично или полностью, но им нужно завершить сохранение. Выберите исходные файлы, если автоматическое восстановление не сработало.</p>
-                    <label v-if="interruptedUploads.some(item => item.status === 'pending')" class="mt-3 inline-flex cursor-pointer rounded-xl bg-blue-700 px-4 py-3 font-semibold text-white">
+                    <label v-if="interruptedUploads.some(item => item.status === 'pending')" class="mt-3 inline-flex cursor-pointer focus-primary min-h-11 items-center rounded-full px-4 font-semibold">
                         Выбрать исходные фото и видео
                         <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only" @change="resumeDraftFiles">
                     </label>
                     <div v-for="record in recoveryNeedingInput" :key="record.upload_id" class="mt-3 flex items-center justify-between gap-2 rounded-lg bg-white p-3">
                         <span class="min-w-0 truncate text-xs font-semibold">{{ record.original_name }} · {{ record.status === 'ready' ? 'Получено сервером' : 'Нужно продолжить' }}</span>
-                        <button v-if="record.status === 'ready'" type="button" class="shrink-0 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800" @click="attachReadyDraft(record)">Прикрепить</button>
+                        <button v-if="record.status === 'ready'" type="button" class="shrink-0 rounded-lg bg-[#DDEAF8] px-3 py-2 text-xs font-bold text-[#183C61]" @click="attachReadyDraft(record)">Прикрепить</button>
                     </div>
                 </section>
-                <div v-if="mediaError" class="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ mediaError }}</div>
+                <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
                 <div v-if="cacheWarning && outstandingMedia > 0"
                     class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" role="status">{{ cacheWarning }}</div>
 
-                <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
                     {{ syncError }}
                     <p v-if="state === 'conflict'" class="mt-2 font-semibold">Не перезагружайте страницу, если есть несохранённые ответы. Для восстановления сначала разберите конфликт черновика.</p>
                     <button v-if="state === 'error' && canEdit" type="button" class="mt-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#2A1F1A]" @click="flush">Повторить сохранение</button>
@@ -2082,7 +2083,7 @@ onBeforeUnmount(() => {
                                             :aria-label="'Открыть фото ' + (item.name || '')" @click="openGallery(activeRoom, questionIndex, item)">
                                             <img v-if="!item.source.previewFailed" :src="item.url" :alt="item.name || 'Фото'"
                                                 class="size-full object-cover" loading="lazy" @error="item.source.previewFailed = true">
-                                            <span v-else class="grid size-full place-items-center p-2 text-center text-xs font-semibold text-slate-600">
+                                            <span v-else class="grid size-full place-items-center p-2 text-center text-xs font-semibold text-[#777777]">
                                                 {{ ['image/heic','image/heif'].includes(item.mime) ? 'Фото HEIC' : 'Предпросмотр недоступен' }}
                                             </span>
                                         </button>
@@ -2093,7 +2094,7 @@ onBeforeUnmount(() => {
                                             <FocusVideoThumb :src="item.url" :name="item.name || 'Видео'" />
                                             <span class="relative z-10 grid size-12 place-items-center rounded-full bg-black/60 text-2xl text-white">▶</span>
                                         </button>
-                                        <div v-else class="grid aspect-square place-items-center bg-slate-200 p-2 text-center text-xs font-medium text-slate-600">
+                                        <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
                                             {{ mediaIsVideo(item) ? 'Видео' : 'Фото' }} · требуется восстановление
                                         </div>
                                         <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 z-10 grid place-items-center">
@@ -2264,70 +2265,70 @@ onBeforeUnmount(() => {
                         <p v-if="testMode" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                             Тест завершён на сервере. Фото и видео сохранены отдельно, без рабочего контроля, статистики, наград и уведомлений Telegram.
                         </p>
-                        <p v-else-if="finalResult?.media?.state === 'complete'" class="text-sm text-slate-600">Ответы и оценка сохранены. Фото и видео подтверждены сервером.</p>
+                        <p v-else-if="finalResult?.media?.state === 'complete'" class="text-sm text-[#777777]">Ответы и оценка сохранены. Фото и видео подтверждены сервером.</p>
                         <p v-else class="text-sm text-amber-900">Это ранее завершённый контроль. Материалы требуют восстановления.</p>
                         <div class="rounded-[22px] bg-[#F5F5F5] p-4">
-                            <p class="text-sm text-slate-600">Оценка уборки</p>
+                            <p class="text-sm text-[#777777]">Оценка уборки</p>
                             <p class="mt-1 text-[40px] leading-tight font-semibold tracking-[-0.045em]">{{ finalResult?.score_percent }}%</p>
                             <p class="mt-1 text-sm text-[#777]">{{ finalResult?.total_points }} / {{ finalResult?.max_points }} баллов</p>
-                            <p class="mt-2 text-sm font-bold" :class="finalResult?.result_zone === 'green' ? 'text-emerald-700' : finalResult?.result_zone === 'red' ? 'text-red-700' : 'text-amber-700'">
+                            <p class="mt-2 text-sm font-bold" :class="finalResult?.result_zone === 'green' ? 'text-emerald-700' : finalResult?.result_zone === 'red' ? 'text-[#A83C3C]' : 'text-amber-700'">
                                 {{ finalResult?.result_zone === 'green' ? 'Зелёная зона' : finalResult?.result_zone === 'red' ? 'Красная зона' : 'Жёлтая зона' }}
                             </p>
-                            <p v-if="finalResult?.result_zone_reason" class="mt-1 text-xs text-slate-500">{{ finalResult.result_zone_reason }}</p>
+                            <p v-if="finalResult?.result_zone_reason" class="mt-1 text-xs text-[#777777]">{{ finalResult.result_zone_reason }}</p>
                         </div>
                         <div v-if="!testMode" class="rounded-[22px] bg-[#F5F5F5] p-4">
                             <div class="flex items-center justify-between gap-3">
                                 <h3 class="text-base font-bold">Фото и видео</h3>
-                                <button type="button" class="rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700" @click="refreshMediaReview">Обновить</button>
+                                <button type="button" class="rounded-xl bg-[#DDEAF8] px-3 py-2 text-xs font-bold text-[#183C61]" @click="refreshMediaReview">Обновить</button>
                             </div>
                             <p v-if="finalResult?.media?.state === 'complete'" class="mt-2 text-sm font-bold text-emerald-700">✓ Все зарегистрированные материалы получены.</p>
                             <p v-else-if="finalResult?.media?.state === 'awaiting_media'" class="mt-2 text-sm font-bold text-amber-800">⏳ Контроль завершён · Ожидаются материалы.</p>
-                            <p v-else-if="finalResult?.media?.state === 'needs_review'" class="mt-2 text-sm font-bold text-red-700">⚠ Материалы требуют проверки: есть отменённые загрузки.</p>
+                            <p v-else-if="finalResult?.media?.state === 'needs_review'" class="mt-2 text-sm font-bold text-[#A83C3C]">⚠ Материалы требуют проверки: есть отменённые загрузки.</p>
                             <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
                                 <div class="rounded-xl bg-emerald-50 p-2"><strong class="block text-lg">{{ finalResult?.media?.attached ?? 0 }}</strong>Прикреплено</div>
                                 <div class="rounded-xl bg-amber-50 p-2"><strong class="block text-lg">{{ (finalResult?.media?.pending ?? 0) + (finalResult?.media?.ready_to_attach ?? 0) }}</strong>Ожидается</div>
-                                <div class="rounded-xl bg-red-50 p-2"><strong class="block text-lg">{{ finalResult?.media?.cancelled ?? 0 }}</strong>Отменено</div>
+                                <div class="rounded-xl bg-[#F8DEDE] p-2"><strong class="block text-lg">{{ finalResult?.media?.cancelled ?? 0 }}</strong>Отменено</div>
                             </div>
-                            <p v-if="!finalResult?.media?.total" class="mt-3 text-xs text-slate-500">Новых загрузок нет. Вложения из черновика сохранены вместе с результатом.</p>
-                            <label v-if="(finalResult?.media?.pending ?? 0) > 0" class="mt-3 inline-flex cursor-pointer rounded-xl bg-blue-50 px-4 py-3 text-xs font-bold text-blue-700">
+                            <p v-if="!finalResult?.media?.total" class="mt-3 text-xs text-[#777777]">Новых загрузок нет. Вложения из черновика сохранены вместе с результатом.</p>
+                            <label v-if="(finalResult?.media?.pending ?? 0) > 0" class="mt-3 inline-flex cursor-pointer rounded-xl bg-[#DDEAF8] px-4 py-3 text-xs font-bold text-[#183C61]">
                                 Возобновить сразу несколько фото и видео
                                 <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="sr-only" @change="resumeDeferredFiles">
                             </label>
-                            <div v-for="record in finalResult?.media?.uploads ?? []" :key="record.upload_id" class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                            <div v-for="record in finalResult?.media?.uploads ?? []" :key="record.upload_id" class="mt-3 rounded-xl border border-[#EEEEEE] bg-[#F5F5F5] p-3 text-xs">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="truncate font-bold">{{ record.original_name }}</p>
-                                        <p class="text-slate-500">{{ record.mime.startsWith('video/') ? 'Видео' : 'Фото' }} · {{ Math.ceil(record.size / 1024) }} КБ · Комната {{ record.room_index + 1 }}, вопрос {{ record.question_index + 1 }}</p>
+                                        <p class="text-[#777777]">{{ record.mime.startsWith('video/') ? 'Видео' : 'Фото' }} · {{ Math.ceil(record.size / 1024) }} КБ · Комната {{ record.room_index + 1 }}, вопрос {{ record.question_index + 1 }}</p>
                                     </div>
-                                    <span class="shrink-0 font-semibold" :class="record.status === 'attached' ? 'text-emerald-700' : record.status === 'cancelled' ? 'text-red-700' : 'text-amber-800'">
+                                    <span class="shrink-0 font-semibold" :class="record.status === 'attached' ? 'text-emerald-700' : record.status === 'cancelled' ? 'text-[#A83C3C]' : 'text-amber-800'">
                                         {{ record.status === 'attached' ? 'Сохранено' : record.status === 'cancelled' ? 'Не получено' : record.status === 'ready' ? 'Нужно прикрепить' : 'Ожидает загрузки' }}
                                     </span>
                                 </div>
-                                <div v-if="uploads.some(item => item.id === record.upload_id && ['queued','uploading','attaching'].includes(item.status))" class="mt-2 text-blue-700">
+                                <div v-if="uploads.some(item => item.id === record.upload_id && ['queued','uploading','attaching'].includes(item.status))" class="mt-2 text-[#183C61]">
                                     Загружается · {{ uploads.find(item => item.id === record.upload_id)?.progress ?? 0 }}%
                                 </div>
-                                <div v-if="uploads.some(item => item.id === record.upload_id && item.status === 'error')" class="mt-2 space-y-2 text-red-700" role="alert">
+                                <div v-if="uploads.some(item => item.id === record.upload_id && item.status === 'error')" class="mt-2 space-y-2 text-[#A83C3C]" role="alert">
                                     <p>{{ uploads.find(item => item.id === record.upload_id)?.error }}</p>
                                     <button type="button"
-                                        class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white"
+                                        class="focus-primary min-h-11 rounded-full px-3 font-semibold"
                                         @click="retryFile(uploads.find(item => item.id === record.upload_id))">
                                         Повторить загрузку
                                     </button>
                                 </div>
                                 <div v-if="record.status === 'pending'" class="mt-2">
-                                    <label class="inline-flex cursor-pointer rounded-lg bg-blue-50 px-3 py-2 font-bold text-blue-700">
+                                    <label class="inline-flex cursor-pointer rounded-lg bg-[#DDEAF8] px-3 py-2 font-bold text-[#183C61]">
                                         Выбрать исходный файл и продолжить
                                         <input type="file" class="sr-only" :accept="record.mime" @change="resumeDeferredFile($event, record)">
                                     </label>
                                 </div>
-                                <button v-if="record.status === 'ready'" type="button" class="mt-2 rounded-lg bg-blue-50 px-3 py-2 font-bold text-blue-700" @click="attachReadyEvidence(record)">
+                                <button v-if="record.status === 'ready'" type="button" class="mt-2 rounded-lg bg-[#DDEAF8] px-3 py-2 font-bold text-[#183C61]" @click="attachReadyEvidence(record)">
                                     Прикрепить готовый файл
                                 </button>
                             </div>
                             <p v-if="finalResult?.media?.state !== 'complete'" class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
                                 Передача продолжается, пока открыта эта страница. После закрытия Telegram откройте проверку материалов снова и выберите те же фото/видео: ранее полученные сервером части будут пропущены. Исходные файлы остаются на вашем устройстве.
                             </p>
-                            <div v-if="submitError" role="alert" class="mt-3 rounded-xl bg-red-50 p-3 text-xs text-red-700">{{ submitError }}</div>
+                            <div v-if="submitError" role="alert" class="mt-3 rounded-xl bg-[#F8DEDE] p-3 text-xs text-[#A83C3C]">{{ submitError }}</div>
                         </div>
                         <a v-if="finalResult?.media_review_url" :href="finalResult.media_review_url" class="block rounded-full bg-[#F5F5F5] p-3 text-center text-sm font-medium text-[#2A1F1A]">Открыть проверку материалов позже</a>
                         <a v-if="finalResult?.result_url" :href="finalResult.result_url" class="block w-full focus-primary rounded-full p-4 text-center text-sm font-semibold">Открыть результат</a>
@@ -2342,7 +2343,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.focus-control, .focus-media-sheet { font-family: "Manrope", "Akt", sans-serif; -webkit-tap-highlight-color: transparent; }
+.focus-control, .focus-media-sheet { font-family: "Manrope", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }
