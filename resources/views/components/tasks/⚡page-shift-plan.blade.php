@@ -116,6 +116,7 @@ new class extends Component {
         $this->editing = true;
         $this->stage = 'setup';
         $this->activeIndex = null;
+        $this->dispatch('shift-scroll-top');
     }
 
     public function cancelEdit(): void
@@ -170,22 +171,6 @@ new class extends Component {
         return 0;
     }
 
-    public function startPlanning(): void
-    {
-        abort_unless($this->ready, 503);
-        abort_if($this->published !== null && ! $this->editing, 409);
-        $indices = $this->workingIndices;
-        $first = collect($indices)->first(fn ($index) => $this->remainingFor($index) > 0) ?? ($indices[0] ?? null);
-        if ($first === null) {
-            $this->stage = 'review';
-            $this->activeIndex = null;
-            $this->dispatch('shift-scroll-top');
-            return;
-        }
-
-        $this->goPerson($first);
-    }
-
     public function goPerson(int $index): void
     {
         abort_if($this->published !== null && ! $this->editing, 409);
@@ -213,39 +198,12 @@ new class extends Component {
             return;
         }
 
-        $indices = $this->workingIndices;
-        $position = array_search($index, $indices, true);
-        if (isset($indices[$position + 1])) {
-            $this->goPerson($indices[$position + 1]);
-            return;
-        }
-
-        $unfinished = collect($indices)->first(fn ($candidate) => $this->remainingFor($candidate) > 0);
-        if ($unfinished !== null) {
-            $this->goPerson($unfinished);
-            return;
-        }
-
-        $this->stage = 'review';
-        $this->dispatch('shift-scroll-top');
+        $this->previousStep();
     }
 
     public function previousStep(): void
     {
         $this->resetValidation('person');
-        $indices = $this->workingIndices;
-        if ($this->stage === 'review') {
-            if ($indices) {
-                $this->goPerson($this->activeIndex !== null && in_array($this->activeIndex, $indices, true) ? $this->activeIndex : $indices[count($indices) - 1]);
-                return;
-            }
-        } elseif ($this->stage === 'questions') {
-            $position = array_search($this->activeIndex, $indices, true);
-            if ($position !== false && $position > 0) {
-                $this->goPerson($indices[$position - 1]);
-                return;
-            }
-        }
         $this->stage = 'setup';
         $this->activeIndex = null;
         $this->dispatch('shift-scroll-top');
@@ -301,6 +259,7 @@ new class extends Component {
             throw $e;
         }
         $this->loadDay();
+        $this->dispatch('shift-scroll-top');
     }
 };
 ?>
@@ -310,12 +269,9 @@ new class extends Component {
 <div class="tris-request-form tris-shift-control min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]" x-data="{}"
     x-on:shift-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'})"
     x-on:shift-invalid.window="const field = $event.detail.field; $nextTick(() => $el.querySelector('[data-shift-field=' + field + ']')?.scrollIntoView({block:'center',behavior:'smooth'}))"
-    x-on:livewire:navigated.window="$el.closest('main')?.scrollTo({top: 0})">
+    >
     <form wire:submit="publish" class="mx-auto max-w-2xl space-y-4 px-5 pb-8 pt-[42px] sm:px-6">
-        <header class="space-y-1">
-            <h1 class="text-[32px] font-semibold leading-tight tracking-[-0.045em]">{{ $stage === 'review' && (!$this->published || $editing) ? 'Сводка' : 'Планирование смены' }}</h1>
-            <p class="text-[15px] leading-5 text-[#777]">Завтра, {{ CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F · l') }}</p>
-        </header>
+        <x-mobile.page-header title="Планирование смены" :subtitle="'Завтра, '.CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F · l')" class="mb-5" />
 
         @php
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
@@ -337,16 +293,13 @@ new class extends Component {
                 $publishedWorking = $publishedRows->filter(fn ($row) => ($row['calendar_status'] ?? (($row['duty'] ?? '') === 'off' ? 'off' : 'work')) === 'work');
             @endphp
 
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-[20px] font-semibold tracking-[-0.02em]">Состав смены</h2>
-                <span class="flex items-center gap-1 text-[13px] text-[#417850]"><x-heroicon-o-check class="size-4" />Опубликовано</span>
-            </div>
+            <div class="flex items-center gap-1.5 px-1 text-[13px] text-[#417850]"><x-heroicon-o-check class="size-4" />Опубликовано</div>
 
             @foreach([['Работают', $publishedWorking], ['Вне смены', $publishedRows->diffKeys($publishedWorking)]] as [$heading, $group])
                 @continue($group->isEmpty())
                 <section class="space-y-2" aria-label="{{ $heading }}">
                     <div class="flex items-center justify-between px-1">
-                        <h2 class="text-[20px] font-semibold tracking-[-0.02em]">{{ $heading }}</h2>
+                        <h2 class="text-[13px] font-medium text-[#777777]">{{ $heading }}</h2>
                         <span class="text-[13px] tabular-nums text-[#777]">{{ $group->count() }}</span>
                     </div>
                     <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-1 py-1">
@@ -357,25 +310,14 @@ new class extends Component {
                                 $activities = ShiftPlanService::activitiesFor($row);
                                 $zones = array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []);
                             @endphp
-                            <article wire:key="shift-published-{{ $row['user_id'] }}" class="px-3 py-3">
-                                <div class="flex min-h-[48px] items-center gap-3">
-                                    @if($person)<x-mobile.user-avatar :employee="$person" :status="$status" />@else<span class="grid size-12 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-[#777]"><x-heroicon-o-user class="size-6" /></span>@endif
-                                    <div class="min-w-0 flex-1">
-                                        <p class="break-words text-[16px] font-semibold leading-snug">{{ $row['name'] }}</p>
-                                        <p class="mt-0.5 text-[13px] leading-5 text-[#777]">{{ $status === 'work' ? 'В смене' : StaffDirectory::statusLabel($status) }}</p>
-                                    </div>
+                            <article wire:key="shift-published-{{ $row['user_id'] }}" class="flex min-h-[80px] items-start gap-3 px-3 py-3">
+                                @if($person)<x-mobile.user-avatar :employee="$person" :status="$status" />@else<span class="grid size-12 shrink-0 place-items-center rounded-full bg-[#F5F5F5] text-[#777]"><x-heroicon-o-user class="size-6" /></span>@endif
+                                <div class="min-w-0 flex-1">
+                                    <p class="break-words text-[16px] font-semibold leading-[22px]">{{ $row['name'] }}</p>
+                                    <p class="mt-1 break-words text-[14px] leading-5 text-[#777777]">{{ $status === 'work' ? ShiftPlanService::assignmentTitle($row) : StaffDirectory::statusLabel($status) }}</p>
+                                    @if($zones)<p class="mt-1 break-words text-[13px] leading-5 text-[#777777]">{{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}</p>@endif
+                                    @if(filled($row['note'] ?? null))<p class="mt-2 whitespace-pre-wrap break-words text-[14px] leading-5">{{ $row['note'] }}</p>@endif
                                 </div>
-                                @if($activities)
-                                    <div class="mt-3 flex flex-wrap gap-1.5">
-                                        @foreach($activities as $activity)
-                                            <span class="rounded-full bg-[#F0F0F0] px-3 py-1.5 text-[13px] font-medium">{{ ShiftPlanService::ACTIVITIES[$activity] ?? $activity }}</span>
-                                        @endforeach
-                                    </div>
-                                @endif
-                                @if($zones)
-                                    <p class="mt-2 flex items-start gap-2 text-[13px] leading-5 text-[#777]"><x-heroicon-o-map-pin class="mt-0.5 size-4 shrink-0" /><span>{{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}</span></p>
-                                @endif
-                                @if(filled($row['note'] ?? null))<p class="mt-2 whitespace-pre-wrap break-words rounded-[16px] bg-[#F5F5F5] px-3 py-2 text-[14px] leading-5">{{ $row['note'] }}</p>@endif
                             </article>
                         @endforeach
                     </div>
@@ -406,23 +348,10 @@ new class extends Component {
                     $conflicts = array_filter($row['districts'], fn ($district) => in_array('duty', $activities, true) && count($this->districtOwners[$district] ?? []) > 1);
                     $missingActivities = empty($activities);
                 @endphp
-                <section class="sticky top-0 z-20 -mx-5 bg-[#F5F5F5] pb-3 pt-2 sm:-mx-6" aria-label="Навигация по сотрудникам">
-                    <nav class="flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 [scrollbar-width:none] sm:px-6" data-no-page-swipe
-                        x-data="{}" x-init="$nextTick(() => $el.querySelector('[aria-current=step]')?.scrollIntoView({block:'nearest',inline:'nearest'}))"
-                        wire:key="shift-tabs-{{ $activeIndex }}">
-                        @foreach($working as $index => $staff)
-                            <button type="button" wire:click="goPerson({{ $index }})" class="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium {{ $activeIndex === $index ? 'bg-[#2A1F1A] text-white' : 'bg-white text-[#2A1F1A]' }}" aria-current="{{ $activeIndex === $index ? 'step' : 'false' }}">
-                                <span>{{ $staff['name'] }}</span>
-                                <span class="text-[12px] tabular-nums {{ $activeIndex === $index ? 'text-white/65' : 'text-[#777]' }}">{{ $this->remainingFor($index) }}</span>
-                            </button>
-                        @endforeach
-                    </nav>
-                </section>
-
                 <div wire:key="shift-editor-{{ $row['user_id'] }}" class="space-y-4">
-                    <div class="flex items-center gap-3 px-1">
+                    <div class="flex items-center gap-3 rounded-[24px] bg-white p-4">
                         @if($person)<x-mobile.user-avatar :employee="$person" status="work" />@endif
-                        <h2 class="min-w-0 break-words text-[20px] font-semibold leading-[1.3] tracking-[-0.02em]">{{ $row['name'] }}</h2>
+                        <div class="min-w-0 flex-1"><h2 class="break-words text-[20px] font-semibold leading-[1.3] tracking-[-0.02em]">{{ $row['name'] }}</h2><p class="mt-1 text-[13px] text-[#777777]">В смене</p></div>
                     </div>
 
                     <article data-shift-field="activities" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3 {{ $errors->has('person') && $missingActivities ? 'ring-2 ring-inset ring-[#C53B32]' : '' }}">
@@ -474,7 +403,7 @@ new class extends Component {
                     <div class="tris-page-actions-inner">
                         <button type="button" wire:click="previousStep" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></button>
                         <div class="tris-page-actions-content">
-                            <button type="button" wire:click="nextPerson" wire:loading.attr="disabled" class="tris-action-primary" @if($this->remainingFor($activeIndex)) style="background:#E4E4E4;color:#777" @endif>Далее</button>
+                            <button type="button" wire:click="nextPerson" wire:loading.attr="disabled" class="tris-action-primary" @if($this->remainingFor($activeIndex)) style="background:#E4E4E4;color:#777" @endif>Готово</button>
                         </div>
                     </div>
                 </div>
@@ -483,10 +412,10 @@ new class extends Component {
                     @continue($group->isEmpty())
                     <section class="space-y-2" aria-label="{{ $heading }}">
                         <div class="flex items-center justify-between px-1">
-                            <h2 class="text-[20px] font-semibold tracking-[-0.02em]">{{ $heading }}</h2>
+                            <h2 class="text-[13px] font-medium text-[#777777]">{{ $heading }}</h2>
                             <span class="text-[13px] tabular-nums text-[#777]">{{ $group->count() }}</span>
                         </div>
-                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white p-1">
+                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-1 py-1">
                             @foreach($group as $index => $row)
                                 @php
                                     $person = $peopleById->get($row['user_id']);
@@ -497,7 +426,7 @@ new class extends Component {
                                     <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" wire:click="goPerson({{ $index }})" class="flex min-h-[80px] w-full items-center gap-3 rounded-[18px] px-3 py-3 text-left">
                                         @if($person)<x-mobile.user-avatar :employee="$person" :status="$status" />@endif
                                         <span class="min-w-0 flex-1">
-                                            <span class="block break-words text-[15px] font-medium">{{ $row['name'] }}</span>
+                                            <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $row['name'] }}</span>
                                             <span class="mt-1 block break-words text-[13px] leading-5 {{ $this->remainingFor($index) ? 'text-[#A46F37]' : 'text-[#777]' }}">{{ $row['activities'] ? ShiftPlanService::assignmentTitle($row) : 'Назначить обязанности' }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                             @if(filled($row['note']))<span class="mt-1 block break-words text-[13px] text-[#777]">{{ $row['note'] }}</span>@endif
                                         </span>
@@ -508,7 +437,7 @@ new class extends Component {
                                     <div wire:key="shift-person-{{ $row['user_id'] }}" class="flex min-h-[80px] items-center gap-3 px-3 py-3">
                                         @if($person)<x-mobile.user-avatar :employee="$person" :status="$status" />@endif
                                         <div class="min-w-0 flex-1">
-                                            <p class="break-words text-[15px] font-medium">{{ $row['name'] }}</p>
+                                            <p class="break-words text-[16px] font-semibold leading-[22px]">{{ $row['name'] }}</p>
                                             <p class="mt-1 text-[13px] leading-5 text-[#777]">{{ StaffDirectory::statusLabel($status) }}</p>
                                         </div>
                                     </div>
@@ -518,26 +447,18 @@ new class extends Component {
                     </section>
                 @endforeach
 
-                @if($stage === 'review')
-                    <div class="tris-page-actions tris-shift-actions" data-tris-page-actions>
-                        <div class="tris-page-actions-inner">
-                            <button type="button" wire:click="previousStep" class="tris-action-back" aria-label="Назад"><x-heroicon-o-arrow-left class="size-5" /></button>
-                            <div class="tris-page-actions-content">
-                                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения плана?' : 'Опубликовать план на завтра?' }}">
-                                    <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать план' }}</span>
-                                    <span wire:loading wire:target="publish">Сохраняем…</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                @else
-                    @if($editing)
-                        <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
-                    @endif
-                    <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                        <button type="button" wire:click="startPlanning" wire:loading.attr="disabled" class="tris-action-primary">Далее</button>
-                    </x-mobile.page-action-bar>
+                @php
+                    $canPublish = count($assignments) > 0 && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
+                @endphp
+                @if($editing)
+                    <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
+                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения плана?' : 'Опубликовать план на завтра?' }}">
+                        <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать план' }}</span>
+                        <span wire:loading wire:target="publish">Сохраняем…</span>
+                    </button>
+                </x-mobile.page-action-bar>
             @endif
         @endif
     </form>
