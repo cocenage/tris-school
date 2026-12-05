@@ -8,7 +8,7 @@
     x-on:click.self="$el.close()"
     aria-labelledby="{{ $ref }}-title" aria-describedby="{{ $ref }}-message"
     class="fixed inset-0 m-auto max-w-none overflow-y-auto rounded-[24px] border-0 bg-white p-0 text-[#2A1F1A] backdrop:bg-black/20 backdrop:backdrop-blur-[12px]"
-    style="width:min(calc(100% - 32px),360px);max-height:calc(100dvh - 40px);font-family:Manrope,Akt,sans-serif">
+    style="width:min(calc(100% - 32px),360px);max-height:calc(100dvh - 40px);font-family:Manrope,system-ui,sans-serif">
     <div class="p-5">
         <h2 id="{{ $ref }}-title" class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em] text-[#2A1F1A]">{{ $title }}</h2>
         <p id="{{ $ref }}-message" class="mt-3 text-[15px] leading-6 text-[#777777]">{{ $message }}</p>
