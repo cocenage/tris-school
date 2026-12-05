@@ -400,6 +400,13 @@ public ?string $description = '';
                 </p>
             @endif
 
+            @if($task->is_academy_onboarding)
+                <a href="{{ route('page-home.instructions') }}" wire:navigate class="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 text-[15px] font-semibold">
+                    <span>Перейти к обучению</span>
+                    <x-heroicon-o-chevron-right class="size-5 shrink-0" />
+                </a>
+            @endif
+
             <div class="mt-[16px] grid grid-cols-2 gap-[8px]">
                 <div class="rounded-[22px] bg-white/70 p-[12px]">
                     <p class="text-[12px] text-black/40">Исполнители</p>
@@ -452,7 +459,7 @@ public ?string $description = '';
                         wire:click="markDone"
                         class="h-[42px] rounded-full bg-[#111111] px-[15px] text-[14px] text-white"
                     >
-                        Готово
+                        {{ $task->is_academy_onboarding ? 'Завершить обучение' : 'Готово' }}
                     </button>
                 @endif
             </div>
