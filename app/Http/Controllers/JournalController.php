@@ -12,7 +12,7 @@ final class JournalController extends Controller
 {
     private function guard(Request $request): int
     {
-        abort_unless(app()->environment('mobiledev', 'testing') && $request->user()?->isApproved(), 403);
+        abort_unless((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
         abort_if(app(RolePreviewContext::class)->isActive(), 403);
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
@@ -64,7 +64,8 @@ final class JournalController extends Controller
     public function publish(Request $request, JournalService $journal)
     {
         $this->guard($request);
-        abort_unless($request->user()->role === 'admin', 403);
+        // Publication remains a DEV/admin operation until the production admin surface is approved.
+        abort_unless(app()->environment('mobiledev', 'testing') && $request->user()->role === 'admin', 403);
         $data = $request->validate([
             'type' => ['required', 'in:'.implode(',', JournalService::TYPES)],
             'title' => ['required', 'string', 'max:160'],
