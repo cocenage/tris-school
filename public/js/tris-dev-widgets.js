@@ -9,19 +9,6 @@
     const call = (method, args = {}) => plugin?.[method] ? plugin[method](args) : cap.nativePromise('TrisWidgets', method, args);
     let generation = 0, pending, loggingOut = false;
     let consuming = false, navigating = null, navigationTimer = null, pendingHome = null;
-    let arrivalPending = false;
-    function animateArrival() {
-        if (document.hidden) { arrivalPending = true; return; }
-        arrivalPending = false;
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-        const surface = document.querySelector('.tris-app-shell > main');
-        if (!surface?.animate) return;
-        // Real content, never a screenshot or a full-screen loading overlay.
-        surface.animate([
-            { opacity: .94, transform: 'translateY(5px) scale(.99)' },
-            { opacity: 1, transform: 'translateY(0) scale(1)' }
-        ], { duration: 220, easing: 'cubic-bezier(.22,.75,.22,1)' });
-    }
     function applyHome(mode) {
         const accepted = !window.dispatchEvent(new CustomEvent('tris:widget-open-home', {
             detail: { mode }, cancelable: true
@@ -32,11 +19,11 @@
     function requestHome(mode) {
         // Pulse.vue may still be mounting on a cold start. Keep intent until it is ready.
         pendingHome = mode;
-        if (applyHome(mode)) animateArrival();
+        applyHome(mode);
     }
     window.addEventListener('tris:widget-home-ready', () => {
         if (pendingHome && allowed() && location.pathname === '/home') {
-            if (applyHome(pendingHome)) animateArrival();
+            applyHome(pendingHome);
         }
     });
     function clearNavigation() {
@@ -56,7 +43,6 @@
             return;
         }
         if (location.pathname + location.search === path) {
-            animateArrival();
             return;
         }
         if (window.Livewire?.navigate) {
@@ -74,8 +60,9 @@
         // Cold document without the SPA runtime: ordinary authorized navigation.
         location.assign(path);
     }
-    function consumeDestination() {
-        if (!allowed() || document.hidden || consuming || navigating) return;
+    function consumeDestination(nativeLaunch = false) {
+        // A widget intent may arrive before Android marks the existing WebView visible.
+        if (!allowed() || (document.hidden && nativeLaunch !== true) || consuming || navigating) return;
         consuming = true;
         Promise.resolve(call('consumeDestination')).then(openDestination).catch(() => {}).finally(() => { consuming = false; });
     }
@@ -84,7 +71,6 @@
         clearNavigation();
         if (target && allowed()) {
             if (target.home && location.pathname === '/home') requestHome(target.mode);
-            else if (location.pathname === target.path) animateArrival();
         }
         if (pendingHome && location.pathname !== '/home') pendingHome = null;
         consumeDestination();
@@ -141,19 +127,19 @@
     document.addEventListener('submit', event => {
         try {
             const path = new URL(event.target.action, location.origin).pathname;
-            if (path === '/logout') { loggingOut = true; pendingHome = null; arrivalPending = false; clearNavigation(); void clear(); }
+            if (path === '/logout') { loggingOut = true; pendingHome = null; clearNavigation(); void clear(); }
         } catch {}
     }, true);
     document.addEventListener('livewire:navigating', () => { void clear(); });
     document.addEventListener('livewire:navigated', didNavigate);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (arrivalPending) animateArrival(); consumeDestination(); void refresh(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeDestination(); void refresh(); } });
     window.addEventListener('pageshow', () => { consumeDestination(); void refresh(); });
     window.addEventListener('online', () => { void refresh(); });
     window.addEventListener('offline', () => { void clear(); });
     setInterval(refresh, 30_000);
     const init = () => { consumeDestination(); void refresh(); };
-    if (plugin?.addListener) Promise.resolve(plugin.addListener('widgetDestination', consumeDestination)).catch(() => {});
-    else if (cap.addListener) Promise.resolve(cap.addListener('TrisWidgets', 'widgetDestination', consumeDestination)).catch(() => {});
+    if (plugin?.addListener) Promise.resolve(plugin.addListener('widgetDestination', () => consumeDestination(true))).catch(() => {});
+    else if (cap.addListener) Promise.resolve(cap.addListener('TrisWidgets', 'widgetDestination', () => consumeDestination(true))).catch(() => {});
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
     else init();
 })();

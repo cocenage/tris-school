@@ -39,7 +39,7 @@ async function runWidgetNavigationSmoke(source, execute) {
     const tap=async path=>{pending={path};nativeListener();await flush();};
     const emit=async k=>{for(const fn of docListeners.get(k)||[])fn();await flush();};
     await flush();
-    assert(JSON.stringify(calls)==='[["mode","planner"],["animate"]]','warm planner must reuse home');
+    assert(JSON.stringify(calls)==='[["mode","planner"]]','warm planner must reuse home without a second animation');
     await tap('/home');
     assert(calls.some(c=>c[0]==='mode'&&c[1]==='focus'),'second tap must open focus');
     assert(!calls.some(c=>c[0]==='reload'||c[0]==='assign'),'home must not reload');
@@ -59,12 +59,17 @@ async function runWidgetNavigationSmoke(source, execute) {
     const prior=calls.length;
     mounted=true;
     window.dispatchEvent(new CustomEvent('tris:widget-home-ready'));
-    assert(calls.length===prior+2&&calls[prior][1]==='planner','late mount receives requested mode');
+    assert(calls.length===prior+1&&calls[prior][1]==='planner','late mount receives requested mode');
+    document.hidden=true;
+    await tap('/home');
+    assert(calls.at(-1)[0]==='mode'&&calls.at(-1)[1]==='focus','native intent applies before foreground visibility');
+    document.hidden=false;
+    assert(!calls.some(c=>c[0]==='animate'),'launcher is the only arrival animation');
     const previous=calls.length;
     approved=false;
     await tap('/shift-plan');
     assert(calls.length===previous,'unapproved session must not navigate');
-    return 'PASS: repeated widget taps, warm home, SPA task, reduced motion, late mount, role gate';
+    return 'PASS: repeated widget taps, warm home, SPA task, reduced motion, late mount, hidden native intent, no double animation, role gate';
 }
 
 runWidgetNavigationSmoke(fs.readFileSync(path.resolve(__dirname,'../../../../public/js/tris-dev-widgets.js'),'utf8'), (source,context)=>vm.runInNewContext(source,context)).then(console.log).catch(error=>{console.error(error);process.exitCode=1;});

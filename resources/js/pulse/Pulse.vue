@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import BirthdayConfetti from './BirthdayConfetti.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
@@ -570,13 +570,20 @@ function onOffline() {
     clearTimeout(timer);
     phase.value = 'offline';
 }
-function onWidgetOpenHome(event) {
+let widgetArrivalSequence = 0;
+let widgetArrival = false;
+async function onWidgetOpenHome(event) {
     if (!props.focusMode || disposed || location.origin !== 'http://127.0.0.1:8765') return;
     if (!document.querySelector('[data-tris-widget-session]')) return;
     const mode = event.detail?.mode;
     if (mode !== 'focus' && mode !== 'planner') return;
     event.preventDefault();
-    // Reuse the same expanded state and existing panel motion, without remounting.
+    // The launcher already animates the window. Commit the final panel state
+    // without a second 440ms slide or a flash of the previous mode.
+    const arrival = ++widgetArrivalSequence;
+    const element = frame.value;
+    widgetArrival = true;
+    element?.classList.add('is-widget-arrival');
     skipClickUntil = 0;
     dragTop.value = null;
     gesture = null;
@@ -584,6 +591,15 @@ function onWidgetOpenHome(event) {
         selectedDate.value = '';
         openPlanner(false);
     } else closePlanner();
+    await nextTick();
+    if (disposed || arrival !== widgetArrivalSequence) return;
+    // Flush layout while the transition is disabled; works even while hidden,
+    // where requestAnimationFrame may be suspended.
+    if (element) {
+        void element.offsetHeight;
+        element.classList.remove('is-widget-arrival');
+    }
+    widgetArrival = false;
 }
 onMounted(() => {
     // DEV launcher widget uses the existing planner state, not a second planner.
@@ -602,7 +618,7 @@ onMounted(() => {
         window.dispatchEvent(new Event('tris:widget-home-ready'));
     }
     // Register after widget initial state so opening the app itself is silent.
-    watch(expanded, () => { if (!disposed && props.focusMode) trisHaptics.light(); });
+    watch(expanded, () => { if (!disposed && props.focusMode && !widgetArrival) trisHaptics.light(); });
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
         focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
         if(frame.value) focusResizeObserver.observe(frame.value);
@@ -1234,4 +1250,8 @@ const icons = {
 .tris-focus-edit-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tris-focus-edit-options button{background:#F0F0F0;border-radius:12px;min-height:44px;border:1px solid transparent}
 .tris-focus-edit-options button.chosen{border-color:#222;background:#E3F0E5}
+
+/* External widget handoff is one Android window animation, not a second panel animation. */
+.tris-focus-frame.is-widget-arrival,
+.tris-focus-frame.is-widget-arrival * { transition: none !important; animation: none !important; }
 </style>
