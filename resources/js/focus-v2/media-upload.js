@@ -3,6 +3,7 @@
  * The server verifies the entire file before accepting an attachment.
  */
 import { focusResponseError } from './errors.js';
+import { backgroundMediaPlugin, transferRegisteredInBackground } from './background-media.js';
 
 export const FOCUS_CHUNK_BYTES = 1024 * 1024; // New sessions: 100 MiB => 100 requests, not 200.
 
@@ -176,6 +177,10 @@ export async function transferFocusFile({ startUrl, file, uploadId, draft, room,
     if (info.status === 'attached' || info.status === 'ready') {
         onProgress(100);
         return info;
+    }
+    const native = backgroundMediaPlugin();
+    if (native) {
+        return transferRegisteredInBackground({ plugin: native, file, uploadId, csrf, info, signal, request: focusMediaRequest, onProgress });
     }
     const received = new Set(info.received || []);
     const chunkBytes = info.chunk_bytes;
