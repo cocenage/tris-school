@@ -139,6 +139,7 @@ jobs:
           npx playwright install --with-deps chromium webkit
           timeout --signal=SIGTERM --kill-after=5s 240s node tests/Browser/focus-v2-smoke.mjs
           FOCUS_BROWSER=webkit timeout --signal=SIGTERM --kill-after=5s 240s node tests/Browser/focus-v2-smoke.mjs
+          timeout --signal=SIGTERM --kill-after=5s 90s node tests/Browser/dock-resume-smoke.mjs
       - name: Package compiled assets for deployment
         uses: actions/upload-artifact@v4
         with:
