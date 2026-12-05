@@ -42,23 +42,46 @@ export function allowedFocusFile(file) {
 }
 
 export async function focusMediaRequest(url, method, body, csrf, signal) {
-    const response = await fetch(url, {
-        method,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal,
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: {
-            Accept: 'application/json',
-            'X-CSRF-TOKEN': csrf,
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw focusResponseError(response.status, result, 'Загрузка не удалась. Повторите попытку.');
+    // The start/status/complete/attach requests must also time out: otherwise
+    // a suspended WebView can retain an occupied upload slot indefinitely.
+    const local = new AbortController();
+    const abortFromUser = () => local.abort();
+    if (signal?.aborted) throw new DOMException('Отменено', 'AbortError');
+    signal?.addEventListener('abort', abortFromUser, { once: true });
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; local.abort(); }, 90_000);
+    try {
+        const response = await fetch(url, {
+            method,
+            body: body === undefined ? undefined : JSON.stringify(body),
+            signal: local.signal,
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+        });
+        const result = await response.json().catch(error => {
+            if (local.signal.aborted) throw error;
+            return {};
+        });
+        if (!response.ok) {
+            throw focusResponseError(response.status, result, 'Загрузка не удалась. Повторите попытку.');
+        }
+        return result;
+    } catch (error) {
+        if (timedOut && !signal?.aborted) {
+            const timeoutError = new Error('Сервер не ответил вовремя. Повторяем передачу.');
+            timeoutError.name = 'TimeoutError';
+            throw timeoutError;
+        }
+        throw error;
+    } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', abortFromUser);
     }
-    return result;
 }
 
 async function sendChunk(url, bytes, csrf, signal) {
