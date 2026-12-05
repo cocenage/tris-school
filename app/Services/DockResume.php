@@ -69,7 +69,9 @@ final class DockResume
             }
             $hasContent = $type === 'inventory'
                 ? collect($draft['selected'] ?? [])->contains(fn ($item) => (int) ($item['requested_qty'] ?? 0) > 0)
-                : trim((string) ($draft['comment'] ?? '')) !== '';
+                : (trim((string) ($draft['comment'] ?? '')) !== ''
+                    || ($type === 'day_off' && ! empty($draft['ranges']))
+                    || ($type === 'vacation' && ! empty($draft['draftStartDate'])));
             if ($hasContent) {
                 $items[] = ['url' => route($route), 'label' => $label, 'type' => $type];
             }
