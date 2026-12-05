@@ -41,8 +41,8 @@ new class extends Component {
         $this->month = now()->startOfMonth();
         $this->adminChatUrl = (string) (config('services.day_off.admin_chat_url') ?: 'https://t.me/Tris_Admin_Tetiana');
 
-        $this->restoreDraft();
         $this->requestStatuses = $this->requestStatusesByDate();
+        $this->restoreDraft();
     }
 
     protected function toast(
@@ -116,12 +116,56 @@ public function getFormButtonTextProperty(): string
 
         $this->comment = (string) ($draft['comment'] ?? '');
 
+        // Revalidate against current calendar policy and existing requests.
+        $changed = false;
+        foreach ((array) ($draft['ranges'] ?? []) as $range) {
+            $start = $this->restorableDate($range['start'] ?? null);
+            $end = $this->restorableDate($range['end'] ?? null);
+            if (! $start || ! $end || $end < $start || $this->rangeConflictReason($start, $end) !== null) {
+                $changed = true;
+                continue;
+            }
+            $mandatory = false;
+            foreach (CarbonPeriod::create($start, $end) as $day) {
+                if ($this->isMandatoryWorkday($day->toDateString())) {
+                    $mandatory = true;
+                    break;
+                }
+            }
+            if ($mandatory) {
+                $changed = true;
+                continue;
+            }
+            $this->ranges[] = ['start' => $start, 'end' => $end];
+        }
+        // The current weekend picker selects individual dates, not an open range.
+        $this->draftStartDate = null;
+        if ($changed) {
+            $this->toast('warning', 'Проверьте даты', 'Некоторые даты черновика больше недоступны.');
+        }
+
+
         if (! empty($draft['month'])) {
             try {
                 $this->month = Carbon::parse($draft['month'])->startOfMonth()->max(now()->startOfMonth());
             } catch (\Throwable $e) {
                 $this->month = now()->startOfMonth();
             }
+        }
+        $this->persistDraft();
+    }
+
+    protected function restorableDate(mixed $value): ?string
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+            return null;
+        }
+        try {
+            $date = Carbon::createFromFormat('!Y-m-d', $value);
+            return $date && $date->toDateString() === $value && ! $date->lt(now()->startOfDay())
+                ? $value : null;
+        } catch (\Throwable) {
+            return null;
         }
     }
 
