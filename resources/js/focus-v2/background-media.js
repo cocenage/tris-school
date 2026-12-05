@@ -1,0 +1,67 @@
+// DEV-only native transfer. A server reservation is required before enqueue;
+// the native worker deliberately does not own the draft revision.
+export function backgroundMediaPlugin() {
+    const bridge = globalThis.Capacitor;
+    return bridge?.isNativePlatform?.() && bridge?.getPlatform?.() === 'android'
+        && bridge?.isPluginAvailable?.('TrisBackgroundMedia')
+        ? bridge.Plugins?.TrisBackgroundMedia : null;
+}
+
+function checkAbort(signal) {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+}
+function encode(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать файл.'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.readAsDataURL(blob);
+    });
+}
+function pause(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) { reject(new DOMException('Cancelled', 'AbortError')); return; }
+        const abort = () => { clearTimeout(timer); reject(new DOMException('Cancelled', 'AbortError')); };
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, ms);
+        signal?.addEventListener('abort', abort, { once: true });
+    });
+}
+
+export async function transferRegisteredInBackground({ plugin, file, uploadId, csrf, info, signal, request, onProgress }) {
+    const { offset } = await plugin.prepare({ uploadId, size: file.size, csrf });
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > file.size) throw new Error('Не удалось подготовить локальный файл.');
+    for (let position = offset; position < file.size; position += 512 * 1024) {
+        checkAbort(signal);
+        const data = await encode(file.slice(position, Math.min(file.size, position + 512 * 1024)));
+        checkAbort(signal);
+        await plugin.append({ uploadId, offset: position, data });
+    }
+    checkAbort(signal);
+    await plugin.enqueue({ uploadId });
+
+    // Poll the authoritative server receipt. The worker does not need this
+    // loop to be alive, and the next page can inspect the same upload ID.
+    for (;;) {
+        checkAbort(signal);
+        const latest = await request(info.urls.status, 'GET', undefined, csrf, signal);
+        if (latest.status === 'ready' || latest.status === 'attached') {
+            onProgress(100);
+            return latest;
+        }
+        if (latest.status !== 'pending') throw new Error('Загрузка больше не активна.');
+        const received = Array.isArray(latest.received) ? latest.received.length : 0;
+        if (latest.total_chunks > 0) onProgress(Math.min(90, Math.round(85 * received / latest.total_chunks)));
+        const native = await plugin.status({ uploadId });
+        if (native.state === 'failed' || native.state === 'missing') throw new Error('Фоновая загрузка приостановлена. Повторите после восстановления соединения.');
+        await pause(2500, signal);
+    }
+}
+
+export async function cancelBackgroundMedia(uploadId) {
+    const plugin = backgroundMediaPlugin();
+    if (plugin) await plugin.cancel({ uploadId });
+}
+export async function discardCancelledBackgroundMedia(uploadId) {
+    const plugin = backgroundMediaPlugin();
+    if (plugin) await plugin.discardCancelled({ uploadId });
+}
