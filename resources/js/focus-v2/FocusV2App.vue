@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
 import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
@@ -378,6 +379,33 @@ async function fetchJson(url, options = {}) {
     return data;
 }
 
+function rememberWorkPosition() {
+    if (loading.value || !run.value?.draft_id || !recoveryKey || recoveryMode.value || run.value?.schema_conflict || resetting.value) return;
+    try {
+        saveWorkPosition(window.localStorage, recoveryKey, run.value.id, {
+            stage: stage.value, room: activeRoom.value, question: activeQuestion.value,
+        });
+    } catch (_) {}
+}
+
+function restoreWorkPosition() {
+    if (!run.value?.draft_id || !recoveryKey || !canEdit.value || Object.keys(setupProblems.value).length) return;
+    let position;
+    try { position = readWorkPosition(window.localStorage, recoveryKey, run.value.id, rooms.value); }
+    catch (_) { return; }
+    if (!position || position.stage === 'setup') return;
+    if (position.stage === 'review' && !firstMissing()) {
+        stage.value = 'review';
+        return;
+    }
+    goRoom(position.room);
+    activeQuestion.value = position.question;
+    const runId = run.value.id;
+    void nextTick(() => {
+        if (run.value?.id === runId && stage.value === 'questions') focusQuestion(position.room, position.question);
+    });
+}
+
 async function initialize() {
     // The same component can switch between real and test runs.
     // Never retain draft revisions, recovery prompts or old-run timers.
@@ -463,6 +491,7 @@ async function initialize() {
             await restoreNativeStaged();
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
+            restoreWorkPosition();
         }
     } catch (error) {
         loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
@@ -1378,6 +1407,7 @@ async function submitControl() {
             throw new Error('Сервер не подтвердил завершение проверки.');
         }
         finalResult.value = result;
+        try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
         stage.value = 'done';
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
@@ -1452,6 +1482,7 @@ async function resetControl() {
                 }
             }
         }
+        try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
         finalResult.value = null;
         syncError.value = '';
         setupAttempted.value = false;
@@ -2045,6 +2076,7 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
+    watch([stage, activeRoom, activeQuestion], rememberWorkPosition, {flush:'post'});
     watch([transferSnapshot, connectionOnline, recoveryNeedingInput], syncDockTransfers, {immediate:true, flush:'post'});
     questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
     questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
@@ -2059,6 +2091,7 @@ onMounted(() => {
     if (backgroundMediaPlugin()) backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
 onBeforeUnmount(() => {
+    rememberWorkPosition();
     clearInterval(backgroundPollTimer);
     closePhotoCapture();
     closeBatchPreview();
