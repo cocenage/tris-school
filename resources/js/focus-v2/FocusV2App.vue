@@ -92,9 +92,15 @@ const viewerRole = ref('');
 const viewerId = ref(null);
 const testMode = ref(false);
 const pickerFor = ref(null);
-// Only the rebuilt Android DEV shell advertises this native picker.
-// Browsers, Telegram and older APKs keep the working web attachment sheet.
-const nativeMediaPicker = Boolean(window.Capacitor?.isNativePlatform?.() && window.Capacitor?.isPluginAvailable?.('TrisMediaPicker'));
+// Check the Android bridge when the user taps, not only during Vue startup.
+// A marked input lets the installed native Chrome client open the shared gallery.
+function hasNativeMediaPicker() {
+    return Boolean(window.Capacitor?.isPluginAvailable?.('TrisMediaPicker'));
+}
+function useAndroidMediaInput() {
+    const bridge = window.Capacitor;
+    return hasNativeMediaPicker() || (bridge?.isNativePlatform?.() && bridge?.getPlatform?.() === 'android');
+}
 const expandedAlbums = ref({});
 const mediaError = ref('');
 const photoCapture = ref(null);
@@ -1759,10 +1765,13 @@ function toggleAlbum(room, question) {
 }
 function togglePicker(room, question) {
     const key = pickerKey(room, question);
-    if (nativeMediaPicker) {
+    if (useAndroidMediaInput()) {
         const input = document.getElementById('focus-native-gallery-' + room + '-' + question);
-        if (input && !input.disabled) input.click();
-        return;
+        if (input && !input.disabled) {
+            pickerFor.value = null;
+            input.click();
+            return;
+        }
     }
     if (pickerFor.value === key) {
         pickerFor.value = null;
@@ -2146,7 +2155,7 @@ onBeforeUnmount(() => {
                                     </label>
                                     <div class="relative shrink-0">
                                         <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                            class="grid size-11 place-items-center rounded-full bg-transparent text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить"
+                                            class="grid size-11 place-items-center rounded-full bg-transparent text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить фото и видео" title="Добавить фото и видео"
                                             :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
                                             @click="togglePicker(activeRoom, questionIndex)">
                                             <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2188,11 +2197,11 @@ onBeforeUnmount(() => {
                                             </div>
                                         </Teleport>
                                     </div>
-                                    <input v-if="nativeMediaPicker" :id="'focus-native-gallery-' + activeRoom + '-' + questionIndex"
+                                    <input :id="'focus-native-gallery-' + activeRoom + '-' + questionIndex"
                                         type="file" multiple
                                         :accept="'application/x-tris-gallery-' + Math.max(1, 12 - mediaCountAt(activeRoom, questionIndex)) + ',image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm'"
                                         class="sr-only" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                        @change="addFiles($event, activeRoom, questionIndex, true)">
+                                        @change="addFiles($event, activeRoom, questionIndex, hasNativeMediaPicker())">
                                     <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
                                     <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
                                         accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
