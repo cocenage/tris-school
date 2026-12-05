@@ -426,7 +426,7 @@ it('serves the experimental Vue Focus page only to active supervisors and admins
 
     $this->actingAs($cleaner)->get($route)->assertForbidden();
     $supervisor->forceFill(['is_active' => false])->save();
-    $this->actingAs($supervisor)->get($route)->assertForbidden();
+    $this->actingAs($supervisor)->get($route)->assertRedirect(route('access.rejected'));
 });
 
 function focusV2DraftSavePayload(Control $control, User $cleaner, int $apartment): array
@@ -1765,7 +1765,7 @@ it('stores actual PNG and WebP bytes without changing existing Classic answers',
     Livewire::test('forms.page-control')->assertSet('answers.0.0.selected', 'no')->assertCount('answers.0.0.media', 1);
 })->with([['png', 'image/png'], ['webp', 'image/webp']]);
 
-it('preserves loader preview navigation and safely loads the overlay on ordinary pages', function () {
+it('preserves legacy loader preview navigation without showing the removed overlay', function () {
     [$supervisor] = mountControlWorkflow();
 
     auth()->logout();
@@ -1784,14 +1784,12 @@ it('preserves loader preview navigation and safely loads the overlay on ordinary
     $this->actingAs($supervisor)
         ->get('/checks/control?loader_preview=1')
         ->assertOk()
-        ->assertSee('loader-preview-overlay')
-        ->assertSee('background: transparent;', false);
+        ->assertDontSee('loader-preview-overlay');
 
     $this->get('/checks/control')
         ->assertOk()
-        ->assertSee('loader-preview-overlay')
-        ->assertSee('visibility: hidden;', false)
-        ->assertSee('window.setTimeout(dismiss, 8000)', false);
+        ->assertDontSee('loader-preview-overlay')
+        ->assertDontSee('window.setTimeout(dismiss, 8000)', false);
 });
 
 it('moves to the next unanswered required question and opens review only when required answers are complete', function () {
