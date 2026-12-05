@@ -75,6 +75,7 @@ class AccessRegistrationController extends Controller
                 'work_started_at' => $data['work_started_at'] ?? $locked->work_started_at,
                 'registration_data' => $data,
                 'registration_submitted_at' => now(),
+                'academy_onboarding_pending' => true,
                 'status' => 'pending',
             ])->save();
 
