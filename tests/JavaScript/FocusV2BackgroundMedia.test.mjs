@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backgroundMediaPlugin, transferRegisteredInBackground } from '../../resources/js/focus-v2/background-media.js';
+import { backgroundMediaPlugin, stageBackgroundFile, transferRegisteredInBackground } from '../../resources/js/focus-v2/background-media.js';
 
 test('native transfer is opt-in and Android-only', () => {
     const original = globalThis.Capacitor;
@@ -79,4 +79,37 @@ test('abort before enqueue does not schedule an unconfirmed file', async () => {
         request: async () => assert.fail('Aborted'),
         onProgress: () => assert.fail('Aborted'),
     }), error => error.name === 'AbortError');
+});
+
+test('native reservation metadata is staged before the network job is enqueued', async () => {
+    const calls = [];
+    const file = new Blob(['abc']);
+    const registration = {upload_id: 'id', draft_id: 7, run_id: 'run', size: file.size};
+    await stageBackgroundFile({
+        plugin: {
+            prepare: async value => {
+                calls.push('prepare');
+                assert.deepEqual(JSON.parse(value.registration), registration);
+                assert.equal(value.scope, 'scope');
+                return {offset: file.size};
+            },
+            append: async () => assert.fail('Already persisted'),
+            enqueue: async () => { calls.push('enqueue'); },
+        },
+        file, uploadId: 'id', csrf: 'token', scope: 'scope', registration,
+        signal: new AbortController().signal,
+    });
+    assert.deepEqual(calls, ['prepare', 'enqueue']);
+});
+
+test('foreground polling never copies a job that was already staged', async () => {
+    const result = await transferRegisteredInBackground({
+        plugin: { prepare: async () => assert.fail('Duplicate staging') },
+        nativeStaged: true, file: new Blob(['abc']), uploadId: 'id', csrf: 'token',
+        info: {urls: {status: '/status'}},
+        signal: new AbortController().signal,
+        request: async () => ({status: 'attached'}),
+        onProgress: value => assert.equal(value, 100),
+    });
+    assert.equal(result.status, 'attached');
 });
