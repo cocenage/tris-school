@@ -11,6 +11,15 @@ window.TrisHaptics = trisHaptics;
 
 installDockReadingResume();
 installDockQuickActions();
+// Focus Control V2 is a standalone Vue document, not a Livewire page.
+// Keep the full document boundary so Vue/Alpine and upload lifecycles do not mix.
+document.addEventListener('livewire:navigate', event => {
+    const url = event.detail?.url;
+    if (!url || !/^\/checks\/control\/focus-v2(?:\/|$)/.test(url.pathname)) return;
+    event.preventDefault();
+    if (event.detail.history) window.location.replace(url.href);
+    else window.location.assign(url.href);
+});
 installMobileBottomSheets();
 
 document.addEventListener('alpine:init', () => {
