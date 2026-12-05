@@ -382,8 +382,8 @@ class TelegramWorkWebhookController extends Controller
     {
         $data = (string) ($callbackQuery['data'] ?? '');
         $chat = (string) data_get($callbackQuery, 'message.chat.id');
-        $expected = (string) config('services.telegram.admin_chat_id');
-        $thread = (string) config('services.telegram.admin_thread_id');
+        $expected = (string) config('services.telegram.apartment_access_chat_id');
+        $thread = (string) config('services.telegram.apartment_access_thread_id');
         $actorId = data_get($callbackQuery, 'from.id');
         $actor = $actorId ? User::query()->where('telegram_id', (string) $actorId)->first() : null;
         $service = app(\App\Services\Apartments\ApartmentAccessRequests::class);
