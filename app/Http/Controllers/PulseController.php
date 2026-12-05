@@ -19,6 +19,9 @@ final class PulseController extends Controller
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
         $now = CarbonImmutable::now('Europe/Rome');
+        if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
+            app(\App\Services\Tasks\AcademyOnboardingTask::class)->ensureFor($request->user());
+        }
         $snapshot = $pulse->snapshot($request->user(), $now);
         if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
