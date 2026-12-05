@@ -6,11 +6,13 @@ import { installMobileBottomSheets } from './mobile-bottom-sheet';
 import { installDockQuickActions } from './dock-quick-actions';
 import { trisHaptics } from './tris-haptics';
 import { installDockReadingResume } from './dock-reading-resume';
+import { installDockNotifications } from './dock-notifications';
 
 window.TrisHaptics = trisHaptics;
 
 installDockReadingResume();
 installDockQuickActions();
+installDockNotifications();
 // Focus Control V2 is a standalone Vue document, not a Livewire page.
 // Keep the full document boundary so Vue/Alpine and upload lifecycles do not mix.
 document.addEventListener('livewire:navigate', event => {
