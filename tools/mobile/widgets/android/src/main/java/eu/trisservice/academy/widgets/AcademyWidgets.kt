@@ -103,7 +103,9 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return this
     intent.action = WidgetDestination.ACTION
     intent.data = Uri.Builder().scheme("tris-widget").authority("open").appendQueryParameter("path", target).build()
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    // Direct activity launch preserves the launcher's native open transition.
+    // SINGLE_TOP delivers the destination to the existing WebView instead of recreating it.
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return clickable(actionStartActivity(intent))
 }
 

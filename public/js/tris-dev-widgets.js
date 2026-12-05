@@ -8,17 +8,87 @@
     window.__trisDevWidgets = true;
     const call = (method, args = {}) => plugin?.[method] ? plugin[method](args) : cap.nativePromise('TrisWidgets', method, args);
     let generation = 0, pending, loggingOut = false;
-    let opening = false;
+    let consuming = false, navigating = null, navigationTimer = null, pendingHome = null;
+    let arrivalPending = false;
+    function animateArrival() {
+        if (document.hidden) { arrivalPending = true; return; }
+        arrivalPending = false;
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        const surface = document.querySelector('.tris-app-shell > main');
+        if (!surface?.animate) return;
+        // Real content, never a screenshot or a full-screen loading overlay.
+        surface.animate([
+            { opacity: .94, transform: 'translateY(5px) scale(.99)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' }
+        ], { duration: 220, easing: 'cubic-bezier(.22,.75,.22,1)' });
+    }
+    function applyHome(mode) {
+        const accepted = !window.dispatchEvent(new CustomEvent('tris:widget-open-home', {
+            detail: { mode }, cancelable: true
+        }));
+        if (accepted) pendingHome = null;
+        return accepted;
+    }
+    function requestHome(mode) {
+        // Pulse.vue may still be mounting on a cold start. Keep intent until it is ready.
+        pendingHome = mode;
+        if (applyHome(mode)) animateArrival();
+    }
+    window.addEventListener('tris:widget-home-ready', () => {
+        if (pendingHome && allowed() && location.pathname === '/home') {
+            if (applyHome(pendingHome)) animateArrival();
+        }
+    });
+    function clearNavigation() {
+        clearTimeout(navigationTimer);
+        navigationTimer = null;
+        navigating = null;
+        document.documentElement?.classList.remove('tris-widget-navigation');
+    }
     function openDestination(result) {
         const path = result?.path;
-        if (opening || typeof path !== 'string' || !allowed()) return;
+        if (typeof path !== 'string' || !allowed()) return;
         if (!['/home','/home?widget=planner','/shift-plan'].includes(path) && !/^\/tasks\/[1-9][0-9]{0,17}$/.test(path)) return;
-        opening = true;
-        if (location.pathname + location.search === path) location.reload();
-        else location.assign(path);
+        const home = path === '/home' || path === '/home?widget=planner';
+        const mode = path === '/home?widget=planner' ? 'planner' : 'focus';
+        if (home && location.pathname === '/home') {
+            requestHome(mode);
+            return;
+        }
+        if (location.pathname + location.search === path) {
+            animateArrival();
+            return;
+        }
+        if (window.Livewire?.navigate) {
+            navigating = { path, home, mode };
+            document.documentElement?.classList.add('tris-widget-navigation');
+            // No artificial delay; release the navigation lock if an existing route guard cancels it.
+            navigationTimer = setTimeout(clearNavigation, 15000);
+            try {
+                window.Livewire.navigate(path);
+                return;
+            } catch {
+                clearNavigation();
+            }
+        }
+        // Cold document without the SPA runtime: ordinary authorized navigation.
+        location.assign(path);
     }
     function consumeDestination() {
-        if (allowed()) Promise.resolve(call('consumeDestination')).then(openDestination).catch(() => {});
+        if (!allowed() || document.hidden || consuming || navigating) return;
+        consuming = true;
+        Promise.resolve(call('consumeDestination')).then(openDestination).catch(() => {}).finally(() => { consuming = false; });
+    }
+    function didNavigate() {
+        const target = navigating;
+        clearNavigation();
+        if (target && allowed()) {
+            if (target.home && location.pathname === '/home') requestHome(target.mode);
+            else if (location.pathname === target.path) animateArrival();
+        }
+        if (pendingHome && location.pathname !== '/home') pendingHome = null;
+        consumeDestination();
+        void refresh();
     }
     let chain = Promise.resolve();
     const allowed = () => !loggingOut && !!document.querySelector('[data-tris-widget-session]');
@@ -71,12 +141,12 @@
     document.addEventListener('submit', event => {
         try {
             const path = new URL(event.target.action, location.origin).pathname;
-            if (path === '/logout') { loggingOut = true; void clear(); }
+            if (path === '/logout') { loggingOut = true; pendingHome = null; arrivalPending = false; clearNavigation(); void clear(); }
         } catch {}
     }, true);
     document.addEventListener('livewire:navigating', () => { void clear(); });
-    document.addEventListener('livewire:navigated', () => { consumeDestination(); void refresh(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeDestination(); void refresh(); } });
+    document.addEventListener('livewire:navigated', didNavigate);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (arrivalPending) animateArrival(); consumeDestination(); void refresh(); } });
     window.addEventListener('pageshow', () => { consumeDestination(); void refresh(); });
     window.addEventListener('online', () => { void refresh(); });
     window.addEventListener('offline', () => { void clear(); });

@@ -570,6 +570,21 @@ function onOffline() {
     clearTimeout(timer);
     phase.value = 'offline';
 }
+function onWidgetOpenHome(event) {
+    if (!props.focusMode || disposed || location.origin !== 'http://127.0.0.1:8765') return;
+    if (!document.querySelector('[data-tris-widget-session]')) return;
+    const mode = event.detail?.mode;
+    if (mode !== 'focus' && mode !== 'planner') return;
+    event.preventDefault();
+    // Reuse the same expanded state and existing panel motion, without remounting.
+    skipClickUntil = 0;
+    dragTop.value = null;
+    gesture = null;
+    if (mode === 'planner') {
+        selectedDate.value = '';
+        openPlanner(false);
+    } else closePlanner();
+}
 onMounted(() => {
     // DEV launcher widget uses the existing planner state, not a second planner.
     if (props.focusMode && location.origin === 'http://127.0.0.1:8765' &&
@@ -581,6 +596,10 @@ onMounted(() => {
         const url = new URL(location.href);
         url.searchParams.delete('widget');
         history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    }
+    if (props.focusMode && location.origin === 'http://127.0.0.1:8765') {
+        window.addEventListener('tris:widget-open-home', onWidgetOpenHome);
+        window.dispatchEvent(new Event('tris:widget-home-ready'));
     }
     // Register after widget initial state so opening the app itself is silent.
     watch(expanded, () => { if (!disposed && props.focusMode) trisHaptics.light(); });
@@ -602,6 +621,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     disposed = true;
+    window.removeEventListener('tris:widget-open-home', onWidgetOpenHome);
     focusResizeObserver?.disconnect();
     clearTimeout(birthdayTimer);
     clearInterval(birthdayClock);

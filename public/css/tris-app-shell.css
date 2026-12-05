@@ -455,3 +455,6 @@
 .tris-dock-upload[data-offline] .tris-dock-upload-ring{color:#94701F}
 .tris-dock-upload[data-failed] .tris-dock-upload-ring{color:#A83C3C}
 @media(prefers-reduced-motion:reduce){.tris-dock-upload-progress{transition:none}}
+
+/* Widget-origin SPA transitions have no extra progress strip. Real content stays visible. */
+html.tris-widget-navigation #nprogress { display:none!important; }
