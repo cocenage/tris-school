@@ -21,6 +21,10 @@
         ? rescue(fn () => app(\App\Services\DockResume::class)->control($quickUser), null) : null;
     $resumeRequests = $quickRequests
         ? rescue(fn () => app(\App\Services\DockResume::class)->requests($quickUser), []) : [];
+    // Resume indicators are useful only when their destination is not already open.
+    $resumePath = fn ($resume) => trim((string) parse_url($resume['url'], PHP_URL_PATH), '/');
+    $onResumeControl = $resumeControl && $resumePath($resumeControl) === request()->path();
+    $hasOtherResumeRequests = collect($resumeRequests)->contains(fn ($resume) => $resumePath($resume) !== request()->path());
     $quickBase = $quickSearch;
     $quickCategories = $quickBase
         ? rescue(fn () => app(\App\Services\DockResume::class)->categories(), collect()) : collect();
@@ -40,18 +44,17 @@
             </a>
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" @unless($quickRequests) wire:navigate @endunless aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
                 <x-mobile.dock-icon name="clipboard" /><span class="tris-dock-label"><span>Заявки</span></span>
-                @if(count($resumeRequests))<span class="tris-dock-resume-dot" aria-label="Есть черновик заявки"></span>@endif
+                @if($hasOtherResumeRequests)<span class="tris-dock-resume-dot" aria-label="Есть черновик заявки"></span>@endif
                 @if(!$notificationPreview && ($quickEnabled || $badge))<span class="tris-dock-badge" @if($quickEnabled) data-tris-request-badge data-summary-url="{{ route('focus.notifications.summary', [], false) }}" @endif @unless($badge) hidden @endunless aria-label="Непрочитанные заявки: {{ $badge ?? 0 }}">{{ $badge }}</span>@endif
             </a>
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" @unless($quickChecks) wire:navigate @endunless aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
                 <x-mobile.dock-icon name="approved" /><span class="tris-dock-label"><span>Контроли</span></span>
-                @if($resumeControl)<span class="tris-dock-resume-dot" aria-label="Есть черновик контроля"></span>@endif
+                @if($resumeControl && !$onResumeControl)<span class="tris-dock-resume-dot" aria-label="Есть черновик контроля"></span>@endif
                 <span class="tris-dock-upload" data-dock-upload hidden role="status" aria-live="polite">
                     <svg class="tris-dock-upload-ring" viewBox="0 0 40 40" fill="none" aria-hidden="true">
                         <circle class="tris-dock-upload-track" cx="20" cy="20" r="17" stroke-width="2.5"/>
                         <circle class="tris-dock-upload-progress" data-dock-upload-progress cx="20" cy="20" r="17" pathLength="100" stroke-width="2.5" stroke-dasharray="0 100" stroke-linecap="round" transform="rotate(-90 20 20)"/>
                     </svg>
-                    <span class="tris-dock-badge" data-dock-upload-count aria-hidden="true"></span>
                 </span>
             </a>
         </div>
