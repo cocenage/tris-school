@@ -27,8 +27,12 @@ function pause(ms, signal) {
     });
 }
 
-export async function transferRegisteredInBackground({ plugin, file, uploadId, csrf, info, signal, request, onProgress }) {
-    const { offset } = await plugin.prepare({ uploadId, size: file.size, csrf });
+export async function stageBackgroundFile({ plugin, file, uploadId, csrf, signal, scope, registration }) {
+    checkAbort(signal);
+    const { offset } = await plugin.prepare({
+        uploadId, size: file.size, csrf,
+        ...(registration ? { scope, registration: JSON.stringify(registration) } : {}),
+    });
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > file.size) throw new Error('Не удалось подготовить локальный файл.');
     for (let position = offset; position < file.size; position += 512 * 1024) {
         checkAbort(signal);
@@ -38,6 +42,10 @@ export async function transferRegisteredInBackground({ plugin, file, uploadId, c
     }
     checkAbort(signal);
     await plugin.enqueue({ uploadId });
+}
+
+export async function transferRegisteredInBackground({ plugin, file, uploadId, csrf, info, signal, request, onProgress, nativeStaged = false }) {
+    if (!nativeStaged) await stageBackgroundFile({ plugin, file, uploadId, csrf, signal });
 
     // Poll the authoritative server receipt. The worker does not need this
     // loop to be alive, and the next page can inspect the same upload ID.
