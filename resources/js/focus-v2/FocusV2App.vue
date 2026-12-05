@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import { backgroundMediaPlugin, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
@@ -252,11 +253,13 @@ const transferSnapshot = computed(() => uploads.value.map(item => ({
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
     if (!indicator) return;
-    const pending = currentMediaTransfers.value.length;
-    const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id)).length;
-    const failed = failedMediaTransfers.value.length + untracked;
-    const { count: activeCount, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
-    const count = activeCount + untracked;
+    const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id));
+    const nativePending = untracked.filter(record => record.native_background);
+    const pending = currentMediaTransfers.value.length + nativePending.length;
+    const failed = failedMediaTransfers.value.length + untracked.length - nativePending.length;
+    const { count: activeCount, percent } = dockTransferProgress.read(transferSnapshot.value);
+    const count = activeCount + untracked.length;
+    const progress = count ? Math.round((percent * activeCount + nativePending.reduce((sum, record) => sum + (record.native_progress || 0), 0)) / count) : 0;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -281,7 +284,7 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
 
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
-    const record = recoveryNeedingInput.value[0];
+    const record = recoveryNeedingInput.value.find(item => !item.native_background);
     const room = failed ? failed.room : record?.room_index;
     const question = failed ? failed.question : record?.question_index;
     if (room == null || question == null) return;
@@ -301,8 +304,10 @@ async function removeInterruptedMedia(record) {
             }
             if (info.status !== 'cancelled') throw new Error('Не удалось проверить файл.');
         } else {
+            await cancelBackgroundMedia(record.upload_id).catch(() => {});
             await focusMediaRequest(info.urls.cancel, 'DELETE', undefined, csrf);
         }
+        await discardCancelledBackgroundMedia(record.upload_id).catch(() => {});
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
         if (recoveryKey) await forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
@@ -1702,6 +1707,7 @@ async function cancelFile(item) {
     clearTimeout(item.retryTimer);
     item.controller?.abort();
     item.status = 'cancelled';
+    await cancelBackgroundMedia(item.id).catch(() => {});
     if (!testMode.value || !item.file?.local) {
         try {
             // An abort can race a POST /media/start. If the client has not
@@ -1732,6 +1738,7 @@ async function cancelFile(item) {
             return;
         }
     }
+    await discardCancelledBackgroundMedia(item.id).catch(() => {});
     interruptedUploads.value = interruptedUploads.value.filter(record => record.upload_id !== item.id);
     // Cancellation may happen while IndexedDB is still writing a backup.
     // Waiting avoids leaving a stale video/photo blob after server cancellation.
@@ -1858,6 +1865,40 @@ function handleNetworkUpdate() {
     }
 }
 let foregroundRecoveryRunning = false;
+let backgroundPollRunning = false, backgroundPollTimer;
+const backgroundResumeAttempted = new Set();
+async function reconcileBackgroundTransfers() {
+    const native = backgroundMediaPlugin();
+    if (!native || document.hidden || !canEdit.value || !connectionOnline.value || loading.value || backgroundPollRunning || stage.value === 'done') return;
+    backgroundPollRunning = true;
+    const runId = run.value?.id;
+    try {
+        for (const record of [...interruptedUploads.value]) {
+            if (run.value?.id !== runId || !canEdit.value) return;
+            if (uploads.value.some(item => item.id === record.upload_id)) continue;
+            try {
+                const latest = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+                if (run.value?.id !== runId || !interruptedUploads.value.includes(record)) return;
+                if (latest.status === 'ready' || latest.status === 'attached') {
+                    record.status = 'ready';
+                    record.native_background = true;
+                    record.native_progress = 100;
+                } else if (latest.status === 'pending') {
+                    record.native_progress = latest.total_chunks > 0 ? Math.round(85 * (latest.received || []).length / latest.total_chunks) : 0;
+                    const state = await native.status({ uploadId: record.upload_id });
+                    record.native_background = state.state === 'active';
+                    if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
+                        backgroundResumeAttempted.add(record.upload_id);
+                        const result = await native.resume({ uploadId: record.upload_id, csrf });
+                        record.native_background = !!result.resumed;
+                    }
+                }
+            } catch (_) { /* Keep the last known state; next foreground poll checks again. */ }
+        }
+        if (!activeTransfers) await autoAttachReadyDraftFiles();
+        syncDockTransfers();
+    } finally { backgroundPollRunning = false; }
+}
 async function resumeForegroundTransfers() {
     if (document.hidden || foregroundRecoveryRunning || loading.value || resetting.value || !run.value || stage.value === 'done') return;
     connectionOnline.value = navigator.onLine !== false;
@@ -1868,6 +1909,8 @@ async function resumeForegroundTransfers() {
         for (const item of uploads.value) {
             if (item.status === 'error' && item.retryable) retryFile(item);
         }
+        backgroundResumeAttempted.clear();
+        await reconcileBackgroundTransfers();
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         if (recoveryKey) await restoreCachedPhotos();
         pumpTransfers();
@@ -1893,9 +1936,11 @@ onMounted(() => {
     window.addEventListener('pageshow', resumeForegroundTransfers);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
-    void initialize();
+    void initialize().then(() => reconcileBackgroundTransfers());
+    if (backgroundMediaPlugin()) backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
 onBeforeUnmount(() => {
+    clearInterval(backgroundPollTimer);
     closePhotoCapture();
     closeBatchPreview();
     closeLightbox();
@@ -2181,7 +2226,7 @@ onBeforeUnmount(() => {
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
                                             <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
-                                            <span v-if="item.kind === 'interrupted'" class="text-[#C53B32]">Не загружено</span>
+                                            <span v-if="item.kind === 'interrupted'" :class="item.source.native_background ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.source.native_background ? 'Загружается' : 'Не загружено' }}</span>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
@@ -2336,7 +2381,7 @@ onBeforeUnmount(() => {
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                             </div>
                         </section>
-                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
+                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.some(record => !record.native_background)" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
                         <div v-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
                         <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
