@@ -16,7 +16,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DEV-only proof of transport: uploads bytes for an already registered upload.
+ * DEV-only transport for a file staged with an immutable, server-owned draft identity.
  * Does not mutate draft answers/revision or bypass server ownership checks.
  */
 public final class TrisBackgroundMediaWorker extends Worker {
@@ -76,7 +76,8 @@ public final class TrisBackgroundMediaWorker extends Worker {
         if (isStopped() || new File(dir, "cancelled").exists()) throw new InterruptedIOException("Cancelled");
         // Use the active WebView cookie jar, not a copied login cookie or API secret.
         // Never follow redirects or send credentials to a different host.
-        String address = endpoint(id) + suffix;
+        // The only non-upload-specific request is the idempotent reservation.
+        String address = "@start".equals(suffix) ? ORIGIN + PREFIX.substring(0, PREFIX.length() - 1) : endpoint(id) + suffix;
         String cookie = CookieManager.getInstance().getCookie(address);
         if (cookie == null || cookie.isEmpty()) throw new HttpError(401);
         JSONObject meta = new JSONObject(readText(new File(dir, "job.json")));
@@ -122,14 +123,31 @@ public final class TrisBackgroundMediaWorker extends Worker {
         try {
             if (new File(dir, "cancelled").exists()) return failure("Cancelled");
             long started = android.os.SystemClock.elapsedRealtime();
-            JSONObject info = request(dir, id, "", "GET", null, null);
+            JSONObject meta = new JSONObject(readText(new File(dir, "job.json")));
+            JSONObject registration = meta.optJSONObject("registration");
+            JSONObject info;
+            if (registration != null) {
+                if (!id.equals(registration.optString("upload_id"))
+                    || registration.optLong("draft_id") < 1
+                    || !validId(registration.optString("run_id"))
+                    || registration.optLong("size") != meta.optLong("size")) {
+                    return failure("Invalid draft reservation");
+                }
+                // A background job can reserve its own upload, including after
+                // network recovery. The server validates owner/run/schema and
+                // replays the same upload UUID instead of creating duplicates.
+                info = request(dir, id, "@start", "POST",
+                    registration.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+            } else {
+                info = request(dir, id, "", "GET", null, null);
+            }
+            if (!id.equals(info.optString("upload_id"))) return failure("Invalid server receipt");
             String status = info.getString("status");
             if ("ready".equals(status) || "attached".equals(status)) {
                 bytes.delete(); new File(dir, "job.json").delete();
                 return Result.success();
             }
             if (!"pending".equals(status) || !bytes.isFile()) return failure("Upload unavailable");
-            JSONObject meta = new JSONObject(readText(new File(dir, "job.json")));
             long size = meta.getLong("size");
             int chunk = info.getInt("chunk_bytes"), total = info.getInt("total_chunks");
             if (!id.equals(info.getString("upload_id")) || size < 1 || size > MAX_BYTES
@@ -158,6 +176,7 @@ public final class TrisBackgroundMediaWorker extends Worker {
             }
             JSONObject result = request(dir, id, "/complete", "POST", "{}".getBytes(StandardCharsets.UTF_8), "application/json");
             String completed = result.getString("status");
+            if (!id.equals(result.optString("upload_id"))) return failure("Invalid server receipt");
             if (!"ready".equals(completed) && !"attached".equals(completed)) return Result.retry();
             // The server has durably confirmed the whole file. Revision-safe attachment
             // remains with the existing control client when it next opens.
