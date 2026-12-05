@@ -48,6 +48,7 @@ final class FocusDayService
                             $mark->selectRaw('1')->from('focus_task_completions')
                                 ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
                         })))
+                    ->when($carry, fn (Builder $q) => $q->orWhere(fn (Builder $q) => $q->notClosed()->where('is_academy_onboarding', true)))
                     ->orWhere(fn (Builder $q) => $q->where('status', 'done')->where('completed_at', '>=', $start)->where('completed_at', '<', $end))
                     ->orWhereExists(function ($q) use ($user, $start, $end): void {
                         $q->selectRaw('1')->from('focus_task_completions')
@@ -84,10 +85,10 @@ final class FocusDayService
                 'title' => $task->title,
                 'apartment_name' => $apartment?->name,
                 'action_url' => $instructionUrl,
-                'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
-                'sort_at' => $untimedShiftTask ? null : $time?->timestamp,
+                'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
                 'done' => $done,
-                'editable' => $isToday && ! $task->isDone(),
+                'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
                 'url' => route('page-tasks.show', ['task' => $task->id], false),
@@ -333,6 +334,7 @@ final class FocusDayService
         DB::transaction(function () use ($user, $taskId, $done, $now): void {
             $task = self::assigned($user)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
             abort_unless($task && $this->today($user, $now)->whereKey($taskId)->exists(), 404);
+            abort_if($task->is_academy_onboarding, 403);
             $key = ['task_id' => $task->id, 'user_id' => $user->id];
             if ($done) {
                 DB::table('focus_task_completions')->insertOrIgnore($key + ['completed_at' => $now]);
