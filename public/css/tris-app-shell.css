@@ -1,5 +1,5 @@
 /* TRIS Android DEV shell; deliberately scoped, not a production redesign. */
-.tris-app-shell{--tris-dock-lift:60px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
+.tris-app-shell{--tris-font:Manrope,system-ui,sans-serif;--font-sans:var(--tris-font);font-family:var(--tris-font);--tris-dock-lift:60px;--tris-dock-bottom:max(40px,env(safe-area-inset-bottom,0px));--tris-safe-bottom:env(safe-area-inset-bottom,0px);position:relative;isolation:isolate}
 .tris-app-shell[data-dock-hidden="true"]{--tris-dock-lift:0px}
 .tris-app-shell>main{border-radius:0;padding-bottom:calc(60px + var(--tris-dock-bottom));scroll-padding-bottom:calc(60px + var(--tris-dock-bottom))}
 .tris-app-shell>main:has([data-tris-page-actions]),.tris-app-shell:has(>[data-tris-page-actions])>main{padding-bottom:calc(112px + var(--tris-dock-bottom));scroll-padding-bottom:calc(112px + var(--tris-dock-bottom))}
@@ -95,14 +95,14 @@
 
 
 /* Category context stays visible behind the expanding article, below the dock. */
-.tris-app-shell>.tris-document-grid-backdrop{position:absolute;z-index:28;overflow:hidden;pointer-events:none;background:#F5F5F5;font-family:"Manrope","Akt",sans-serif;color:#2A1F1A;transform-origin:center;will-change:transform,opacity}
+.tris-app-shell>.tris-document-grid-backdrop{position:absolute;z-index:28;overflow:hidden;pointer-events:none;background:#F5F5F5;font-family:"Manrope",system-ui,sans-serif;color:#2A1F1A;transform-origin:center;will-change:transform,opacity}
 .tris-app-shell a:has(>[data-tris-doc-mode="card"]){touch-action:manipulation;transition:transform 150ms cubic-bezier(.2,.8,.2,1)}
 .tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:scale(.97)}
 @media(prefers-reduced-motion:reduce){.tris-app-shell>.tris-document-grid-backdrop{display:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]){transition:none}.tris-app-shell a:has(>[data-tris-doc-mode="card"]):active{transform:none}}
 
 
 /* Folder cover and paper grid use one coordinated transition, below the dock. */
-.tris-app-shell>.tris-folder-cover{position:absolute;z-index:29;overflow:hidden;border-radius:24px;pointer-events:none;will-change:transform,opacity;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell>.tris-folder-cover{position:absolute;z-index:29;overflow:hidden;border-radius:24px;pointer-events:none;will-change:transform,opacity;font-family:"Manrope",system-ui,sans-serif}
 .tris-app-shell [data-tris-collection] [data-tris-doc-angle]{transition:translate 180ms cubic-bezier(.22,.75,.22,1)}
 .tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]{translate:0 -3px}
 .tris-app-shell [data-tris-collection]:active [data-tris-doc-angle]:first-of-type{translate:-3px -2px}
@@ -164,7 +164,7 @@
 .tris-app-shell .tris-article-actions .tris-page-actions-content { min-width:0; }
 
 /* Compact in-app feedback using the Academy calendar palette. */
-.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 32px);max-width:430px;font-family:"Manrope","Akt",sans-serif}
+.tris-app-shell [data-tris-toast]{top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;right:auto;transform:translateX(-50%);width:calc(100% - 32px);max-width:430px;font-family:"Manrope",system-ui,sans-serif}
 .tris-app-shell [data-tris-toast-item]{background:#EAEAEA!important;border:0!important;box-shadow:none!important;border-radius:22px;padding:14px 16px;backdrop-filter:none;color:#2A1F1A}
 .tris-app-shell [data-tris-toast-item]>div{gap:12px}
 .tris-app-shell [data-tris-toast-icon]{color:var(--tris-toast-ink,#2A1F1A)!important}
@@ -324,7 +324,7 @@
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) {left:var(--tris-nav-track-center,50%);width:min(calc(100% - 8px),var(--tris-nav-track-width,100%),760px)}
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-inner {padding-inline:0;min-width:0}
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-content {min-width:0;justify-content:flex-end}
-.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary {background:#2A1F1A;color:white;min-width:0;max-width:100%;white-space:normal;text-align:center;line-height:1.25;padding-inline:14px}
+.tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary {background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;min-width:0;max-width:100%;white-space:normal;text-align:center;line-height:1.25;padding-inline:14px}
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary:disabled {background:#E4E4E4;color:#777;cursor:default}
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-action-primary svg {flex-shrink:0}
 .tris-app-shell :is(.tris-form-actions,.tris-inventory-actions) .tris-page-actions-content>.tris-action-back {width:var(--tris-nav-cell);min-width:var(--tris-nav-cell)}
@@ -405,7 +405,7 @@
     max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain;
     padding:5px; background:#fff; color:#2A1F1A; border:1px solid #E8E8E8;
     border-radius:18px; box-shadow:none;
-    font-family:Manrope,Akt,sans-serif; -webkit-touch-callout:none; user-select:none;
+    font-family:Manrope,system-ui,sans-serif; -webkit-touch-callout:none; user-select:none;
 }
 .tris-dock-quick-item {
     display:flex; align-items:center; gap:10px; min-height:46px; padding:7px 12px;
