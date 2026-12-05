@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
+import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
@@ -252,11 +254,13 @@ const transferSnapshot = computed(() => uploads.value.map(item => ({
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
     if (!indicator) return;
-    const pending = currentMediaTransfers.value.length;
-    const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id)).length;
-    const failed = failedMediaTransfers.value.length + untracked;
-    const { count: activeCount, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
-    const count = activeCount + untracked;
+    const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id));
+    const nativePending = untracked.filter(record => record.native_background);
+    const pending = currentMediaTransfers.value.length + nativePending.length;
+    const failed = failedMediaTransfers.value.length + untracked.length - nativePending.length;
+    const { count: activeCount, percent } = dockTransferProgress.read(transferSnapshot.value);
+    const count = activeCount + untracked.length;
+    const progress = count ? Math.round((percent * activeCount + nativePending.reduce((sum, record) => sum + (record.native_progress || 0), 0)) / count) : 0;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -281,7 +285,7 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
 
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
-    const record = recoveryNeedingInput.value[0];
+    const record = recoveryNeedingInput.value.find(item => !item.native_background);
     const room = failed ? failed.room : record?.room_index;
     const question = failed ? failed.question : record?.question_index;
     if (room == null || question == null) return;
@@ -292,7 +296,22 @@ function openFirstFailedMedia() {
 async function removeInterruptedMedia(record) {
     if (!canEdit.value || record.status !== 'pending' || !window.confirm('Убрать незагруженное вложение?')) return;
     try {
-        const info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+        await cancelBackgroundMedia(record.upload_id);
+        let info;
+        try {
+            info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+        } catch (error) {
+            if (error.status !== 404 || !record.native_local) throw error;
+            // Replay the stable ID after stopping the worker, so a racing
+            // reservation cannot leave an invisible pending server upload.
+            info = await focusMediaRequest(props.mediaStartUrl, 'POST', {
+                upload_id: record.upload_id, control_id: record.control_id,
+                draft_id: record.draft_id, run_id: record.run_id,
+                schema_version: record.schema_version, test_mode: !!record.test_mode,
+                room_index: record.room_index, question_index: record.question_index,
+                original_name: record.original_name, mime: record.mime, size: record.size,
+            }, csrf);
+        }
         if (info.status !== 'pending') {
             if (info.status === 'ready' || info.status === 'attached') {
                 record.status = 'ready';
@@ -303,6 +322,7 @@ async function removeInterruptedMedia(record) {
         } else {
             await focusMediaRequest(info.urls.cancel, 'DELETE', undefined, csrf);
         }
+        await discardCancelledBackgroundMedia(record.upload_id).catch(() => {});
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
         if (recoveryKey) await forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
@@ -357,6 +377,33 @@ async function fetchJson(url, options = {}) {
         throw focusResponseError(response.redirected ? 401 : 502, {});
     }
     return data;
+}
+
+function rememberWorkPosition() {
+    if (loading.value || !run.value?.draft_id || !recoveryKey || recoveryMode.value || run.value?.schema_conflict || resetting.value) return;
+    try {
+        saveWorkPosition(window.localStorage, recoveryKey, run.value.id, {
+            stage: stage.value, room: activeRoom.value, question: activeQuestion.value,
+        });
+    } catch (_) {}
+}
+
+function restoreWorkPosition() {
+    if (!run.value?.draft_id || !recoveryKey || !canEdit.value || Object.keys(setupProblems.value).length) return;
+    let position;
+    try { position = readWorkPosition(window.localStorage, recoveryKey, run.value.id, rooms.value); }
+    catch (_) { return; }
+    if (!position || position.stage === 'setup') return;
+    if (position.stage === 'review' && !firstMissing()) {
+        stage.value = 'review';
+        return;
+    }
+    goRoom(position.room);
+    activeQuestion.value = position.question;
+    const runId = run.value.id;
+    void nextTick(() => {
+        if (run.value?.id === runId && stage.value === 'questions') focusQuestion(position.room, position.question);
+    });
 }
 
 async function initialize() {
@@ -441,13 +488,53 @@ async function initialize() {
         // without asking the employee to pick a version before media can upload.
         if (recoveryMode.value === 'safe') restoreLocalVersion(false);
         if (!recoveryMode.value && !data.run?.schema_conflict) {
+            await restoreNativeStaged();
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
+            restoreWorkPosition();
         }
     } catch (error) {
         loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
     } finally {
         loading.value = false;
+    }
+}
+
+async function restoreNativeStaged() {
+    const native = backgroundMediaPlugin();
+    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return;
+    const runId = run.value.id, draftId = run.value.draft_id;
+    try {
+        const { records } = await native.listStaged({ scope: recoveryKey, runId });
+        if (run.value?.id !== runId || !canEdit.value) return;
+        for (const record of records ?? []) {
+            if (Number(record.draft_id) !== Number(draftId)
+                || Number(record.control_id) !== Number(control.value.id)
+                || record.schema_version !== control.value.schema_version
+                || record.run_id !== runId
+                || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
+                || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
+            if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) {
+                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
+                continue;
+            }
+            const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
+            const local = {
+                native_local: true, native_complete: !!record.local_complete,
+                native_background: !!record.local_complete,
+            };
+            if (existing) Object.assign(existing, local);
+            else interruptedUploads.value.push({
+                ...record, ...local, status: 'pending',
+                status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
+            });
+            if (record.local_complete) {
+                try { await native.resume({ uploadId: record.upload_id, csrf }); }
+                catch (_) { /* Keep staged bytes discoverable. */ }
+            }
+        }
+    } catch (error) {
+        cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
     }
 }
 
@@ -469,6 +556,7 @@ async function restoreCachedPhotos() {
             }
             if (uploads.value.some(item => item.id === saved.upload_id)) continue;
             const record = interruptedUploads.value.find(item => item.upload_id === saved.upload_id);
+            if (record?.native_complete) continue;
             const file = new File([saved.blob], saved.name, { type: saved.mime });
             if (allowedFocusFile(file)) continue;
             uploads.value.push({
@@ -836,6 +924,7 @@ async function attachReadyDraft(record) {
             files.push(attached.media_item);
         }
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
+        void backgroundMediaPlugin()?.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
         if (recoveryKey) void forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
         mediaError.value = focusErrorMessage(error, 'Не удалось прикрепить готовый файл.');
@@ -1318,6 +1407,7 @@ async function submitControl() {
             throw new Error('Сервер не подтвердил завершение проверки.');
         }
         finalResult.value = result;
+        try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
         stage.value = 'done';
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
@@ -1360,7 +1450,7 @@ function requestControlReset() {
 async function resetControl() {
     resetDialog.value = false;
     if (!props.resetUrl || !run.value || testMode.value || stage.value === 'done' || resetting.value) return;
-    if (busyUploads.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
+    if (outstandingMedia.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
         syncError.value = 'Дождитесь сохранения или отмените загрузки перед сбросом.';
         return;
     }
@@ -1392,6 +1482,7 @@ async function resetControl() {
                 }
             }
         }
+        try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
         finalResult.value = null;
         syncError.value = '';
         setupAttempted.value = false;
@@ -1470,7 +1561,9 @@ async function addFiles(event, room, question, confirmed = false) {
 async function queueSelectedFiles(selected, room, question, options = {}) {
     if (!canEdit.value) return false;
     mediaError.value = '';
-    // Queue first, create the owned server draft automatically in sendOne.
+    // Prepare the selected batch before competing for foreground upload slots.
+    const native = backgroundMediaPlugin();
+    const batch = [];
     let accepted = 0;
     let reserved = mediaCountAt(room, question);
     for (const original of selected) {
@@ -1494,8 +1587,10 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
             progress: 0, error: '', retryHint: '', controller: null, info: null,
             replaceUploadId: options.replaceUploadId || null,
             preview_url: URL.createObjectURL(file), cached: false, cachePending: false,
+            nativeStaging: !!native, nativeStaged: false,
         });
         const queued = uploads.value[uploads.value.length - 1];
+        batch.push(queued);
         if (canCacheFocusMedia(file)) {
             queued.cachePending = true;
             queued.cachePromise = cacheFocusPhoto({
@@ -1508,11 +1603,49 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
             }).finally(() => {
                 queued.cachePending = false;
             });
-        } else if (mime.startsWith('video/')) {
+        } else if (mime.startsWith('video/') && !native) {
             cacheWarning.value = 'Большое видео нельзя безопасно хранить в памяти Telegram. Дождитесь сохранения на сервере или сохраните исходник для восстановления.';
         }
         reserved++;
         accepted++;
+    }
+    if (native && batch.length) {
+        if (!run.value?.draft_id && connectionOnline.value) {
+            if (!inFlight && changeSerial === acknowledgedSerial) touch();
+            await ensureSynced();
+        }
+        const identity = run.value?.draft_id && recoveryKey && canEdit.value
+            ? {
+                control_id: control.value.id, draft_id: run.value.draft_id,
+                run_id: run.value.id, schema_version: control.value.schema_version,
+                test_mode: testMode.value,
+            } : null;
+        const scope = recoveryKey;
+        for (const item of batch) {
+            try {
+                if (item.status === 'cancelled' || !uploads.value.includes(item)) continue;
+                if (!identity || !canEdit.value || run.value?.id !== identity.run_id) {
+                    if (!canCacheFocusMedia(item.file)) mediaError.value = 'Не удалось сохранить большое видео в постоянную очередь. Сначала сохраните черновик при наличии сети.';
+                    continue;
+                }
+                const registration = {
+                    upload_id: item.id, ...identity, room_index: item.room,
+                    question_index: item.question, original_name: item.file.name,
+                    mime: focusFileMime(item.file), size: item.file.size,
+                };
+                const controller = new AbortController();
+                item.controller = controller;
+                await stageBackgroundFile({
+                    plugin: native, file: item.file, uploadId: item.id, csrf,
+                    signal: controller.signal, scope, registration,
+                });
+                item.nativeStaged = true;
+            } catch (error) {
+                if (item.status !== 'cancelled' && !item.controller?.signal.aborted) {
+                    mediaError.value = 'Не удалось полностью сохранить файл в фоновую очередь. Не закрывайте приложение до подтверждения отправки.';
+                }
+            } finally { item.nativeStaging = false; }
+        }
     }
     pumpTransfers();
     return accepted > 0;
@@ -1521,7 +1654,7 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
 function pumpTransfers() {
     if (!connectionOnline.value) return;
     while (activeTransfers < 2 && (canEdit.value || stage.value === 'done')) {
-        const next = uploads.value.find(item => item.status === 'queued');
+        const next = uploads.value.find(item => item.status === 'queued' && !item.nativeStaging);
         if (!next) break;
         next.status = 'uploading';
         activeTransfers++;
@@ -1579,6 +1712,7 @@ async function sendOne(item) {
             question: item.question,
             csrf,
             signal: controller.signal,
+            nativeStaged: item.nativeStaged === true,
             onProgress: progress => {
                 item.progress = progress;
                 item.retryHint = '';
@@ -1640,6 +1774,7 @@ async function sendOne(item) {
         attachQueue = task.catch(() => {});
         await task;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
+        void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf }).catch(() => {});
         if (item.cached && recoveryKey) {
             try {
                 await forgetCachedFocusPhoto(recoveryKey, item.id);
@@ -1677,6 +1812,7 @@ function retryFile(item) {
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
     clearTimeout(item.retryTimer);
     item.status = 'queued';
+    item.nativeStaged = false;
     item.error = '';
     item.retryHint = '';
     item.retryable = false;
@@ -1702,6 +1838,13 @@ async function cancelFile(item) {
     clearTimeout(item.retryTimer);
     item.controller?.abort();
     item.status = 'cancelled';
+    try {
+        await cancelBackgroundMedia(item.id);
+    } catch (error) {
+        item.status = 'error';
+        item.error = 'Не удалось остановить фоновую отправку. Повторите отмену.';
+        return;
+    }
     if (!testMode.value || !item.file?.local) {
         try {
             // An abort can race a POST /media/start. If the client has not
@@ -1732,6 +1875,7 @@ async function cancelFile(item) {
             return;
         }
     }
+    await discardCancelledBackgroundMedia(item.id).catch(() => {});
     interruptedUploads.value = interruptedUploads.value.filter(record => record.upload_id !== item.id);
     // Cancellation may happen while IndexedDB is still writing a backup.
     // Waiting avoids leaving a stale video/photo blob after server cancellation.
@@ -1858,6 +2002,53 @@ function handleNetworkUpdate() {
     }
 }
 let foregroundRecoveryRunning = false;
+let backgroundPollRunning = false, backgroundPollTimer;
+const backgroundResumeAttempted = new Set();
+async function reconcileBackgroundTransfers() {
+    const native = backgroundMediaPlugin();
+    if (!native || document.hidden || !canEdit.value || !connectionOnline.value || loading.value || backgroundPollRunning || stage.value === 'done') return;
+    backgroundPollRunning = true;
+    const runId = run.value?.id;
+    try {
+        for (const record of [...interruptedUploads.value]) {
+            if (run.value?.id !== runId || !canEdit.value) return;
+            if (uploads.value.some(item => item.id === record.upload_id)) continue;
+            try {
+                const latest = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+                if (run.value?.id !== runId || !interruptedUploads.value.includes(record)) return;
+                if (latest.status === 'ready' || latest.status === 'attached') {
+                    record.status = 'ready';
+                    record.native_background = true;
+                    record.native_progress = 100;
+                } else if (latest.status === 'pending') {
+                    record.native_progress = latest.total_chunks > 0 ? Math.round(85 * (latest.received || []).length / latest.total_chunks) : 0;
+                    const state = await native.status({ uploadId: record.upload_id });
+                    record.native_background = state.state === 'active';
+                    if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
+                        backgroundResumeAttempted.add(record.upload_id);
+                        const result = await native.resume({ uploadId: record.upload_id, csrf });
+                        record.native_background = !!result.resumed;
+                    }
+                }
+            } catch (error) {
+                // A local job may not have reached its initial reservation yet.
+                if (error.status === 404 && record.native_local && record.native_complete) {
+                    try {
+                        const state = await native.status({ uploadId: record.upload_id });
+                        record.native_background = state.state === 'active';
+                        if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
+                            backgroundResumeAttempted.add(record.upload_id);
+                            const result = await native.resume({ uploadId: record.upload_id, csrf });
+                            record.native_background = !!result.resumed;
+                        }
+                    } catch (_) { /* Preserve the pending local record. */ }
+                }
+            }
+        }
+        if (!activeTransfers) await autoAttachReadyDraftFiles();
+        syncDockTransfers();
+    } finally { backgroundPollRunning = false; }
+}
 async function resumeForegroundTransfers() {
     if (document.hidden || foregroundRecoveryRunning || loading.value || resetting.value || !run.value || stage.value === 'done') return;
     connectionOnline.value = navigator.onLine !== false;
@@ -1868,6 +2059,8 @@ async function resumeForegroundTransfers() {
         for (const item of uploads.value) {
             if (item.status === 'error' && item.retryable) retryFile(item);
         }
+        backgroundResumeAttempted.clear();
+        await reconcileBackgroundTransfers();
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         if (recoveryKey) await restoreCachedPhotos();
         pumpTransfers();
@@ -1883,6 +2076,7 @@ function warnBeforeUnload(event) {
 }
 
 onMounted(() => {
+    watch([stage, activeRoom, activeQuestion], rememberWorkPosition, {flush:'post'});
     watch([transferSnapshot, connectionOnline, recoveryNeedingInput], syncDockTransfers, {immediate:true, flush:'post'});
     questionScrollSurface = document.querySelector('[data-focus-scroll]') || window;
     questionScrollSurface.addEventListener('scroll', trackQuestionScroll, { passive: true });
@@ -1893,9 +2087,12 @@ onMounted(() => {
     window.addEventListener('pageshow', resumeForegroundTransfers);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
-    void initialize();
+    void initialize().then(() => reconcileBackgroundTransfers());
+    if (backgroundMediaPlugin()) backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
 onBeforeUnmount(() => {
+    rememberWorkPosition();
+    clearInterval(backgroundPollTimer);
     closePhotoCapture();
     closeBatchPreview();
     closeLightbox();
@@ -2116,7 +2313,7 @@ onBeforeUnmount(() => {
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2181,7 +2378,7 @@ onBeforeUnmount(() => {
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
                                             <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
-                                            <span v-if="item.kind === 'interrupted'" class="text-[#C53B32]">Не загружено</span>
+                                            <span v-if="item.kind === 'interrupted'" :class="item.source.native_background ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.source.native_background ? 'Загружается' : 'Не загружено' }}</span>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
@@ -2285,7 +2482,7 @@ onBeforeUnmount(() => {
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2336,7 +2533,7 @@ onBeforeUnmount(() => {
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                             </div>
                         </section>
-                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
+                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.some(record => !record.native_background)" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
                         <div v-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
                         <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
@@ -2344,7 +2541,7 @@ onBeforeUnmount(() => {
                                 <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                     type="button" class="tris-action-back focus-reset-action"
-                                    :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                    :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                     :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                                 </button>

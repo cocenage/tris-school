@@ -196,3 +196,16 @@ tris-menu-atmosphere[data-static] .tris-atmo-particles { display:none; }
     .tris-atmo-temp { font-size:44px; }
 }
 @media(max-height:530px) { .tris-atmo-readout { display:none; } }
+
+/* Search/news landing is now a compact grid followed by the news feed. Keep
+ * the weather readout outside its scrolling viewport, without covering cards.
+ * No weather data, no spacing change. Search uses the original viewport. */
+.tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll {
+    margin-top: 106px;
+}
+@media(max-height:650px) {
+    .tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll { margin-top: 52px; }
+}
+@media(max-height:530px) {
+    .tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll { margin-top: 0; }
+}

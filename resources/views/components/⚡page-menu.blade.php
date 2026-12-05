@@ -164,44 +164,118 @@ new class extends Component {
             <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
-        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="mt-auto grid gap-2 pt-6">
-            @foreach($this->directoryCards as $item)
-                @php
-                    $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
-                    $count = $item['count'];
-                    $noun = $item['title'] === 'Отдел качества' ? ['супервайзер', 'супервайзера', 'супервайзеров'] : ($isPeople ? ['сотрудник', 'сотрудника', 'сотрудников'] : ['объект', 'объекта', 'объектов']);
-                    $form = $count === null ? 2 : (in_array($count % 100, [11,12,13,14], true) ? 2 : match ($count % 10) { 1 => 0, 2,3,4 => 1, default => 2 });
-                    $subtitle = $count === null ? ($isPeople ? 'Сотрудники Академии' : 'Доступные объекты') : $count.' '.$noun[$form];
-                @endphp
-                <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[80px] min-w-0 items-center gap-4 overflow-hidden rounded-[24px] bg-white px-4 py-4">
-                    <div class="min-w-0 flex-1">
-                        <span class="block break-words text-[16px] font-semibold leading-[22px]">{{ $item['title'] }}</span>
-                        <span class="mt-1 block text-[14px] leading-5 text-[#777777]">{{ $subtitle }}</span>
-                    </div>
-                    <div class="flex w-[106px] shrink-0 items-center justify-end" aria-hidden="true">
-                        @foreach($item['photos'] as $photo)
-                            <div @class([
-                                'relative shrink-0 overflow-hidden border-[2px] border-white bg-[#E4E4E4]',
-                                'size-[44px] rounded-full' => $isPeople,
-                                'h-[48px] w-[42px] rounded-[9px]' => !$isPeople,
-                                '-ml-[15px]' => !$loop->first,
-                                'rotate-[-7deg]' => !$isPeople && $loop->first && $loop->count > 1,
-                                'rotate-[7deg]' => !$isPeople && $loop->last && $loop->count > 1,
-                            ])>
-                                <div class="absolute inset-0 grid place-items-center text-[#858585]">
-                                    <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/>
+        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
+            <div class="grid grid-cols-2 gap-2">
+                @foreach($this->directoryCards as $item)
+                    @php
+                        $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
+                    @endphp
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-white px-2 py-4 text-center">
+                        <div class="flex h-[48px] items-center justify-center" aria-hidden="true">
+                            @foreach($item['photos'] as $photo)
+                                <div @class([
+                                    'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
+                                    'size-[44px] rounded-full' => $isPeople,
+                                    'h-[44px] w-[40px] rounded-[9px]' => !$isPeople,
+                                    '-ml-[13px]' => !$loop->first,
+                                    'rotate-[-7deg]' => !$isPeople && $loop->first && $loop->count > 1,
+                                    'rotate-[7deg]' => !$isPeople && $loop->last && $loop->count > 1,
+                                ])>
+                                    <div class="absolute inset-0 grid place-items-center text-[#858585]">
+                                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/>
+                                    </div>
+                                    <img src="{{ $photo }}" alt="" loading="lazy" decoding="async" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
                                 </div>
-                                <img src="{{ $photo }}" alt="" loading="lazy" decoding="async" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
-                            </div>
-                        @endforeach
-                        @if(empty($item['photos']))
-                            <div class="grid size-[48px] place-items-center text-[#555555]">
-                                <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-8"/>
-                            </div>
-                        @endif
+                            @endforeach
+                            @if(empty($item['photos']))
+                                <div class="grid size-[44px] place-items-center text-[#777777]">
+                                    <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-8"/>
+                                </div>
+                            @endif
+                        </div>
+                        <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
+                    </a>
+                @endforeach
+            </div>
+
+            <div class="min-w-0 space-y-2 rounded-[24px] bg-white p-3" aria-label="Новости и уведомления">
+                <article class="flex min-w-0 items-center gap-3 rounded-[20px] bg-[#F5F5F5] p-4">
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-[17px] font-semibold leading-6">TRIS Academy</h2>
+                        <p class="mt-1 text-[14px] leading-5 text-[#777777]">Новый дизайн, Фокус и Планер.</p>
                     </div>
-                </a>
-            @endforeach
+                    <span class="shrink-0 text-[46px] font-semibold leading-none tracking-[-0.06em] text-[#171717]">1.0</span>
+                </article>
+
+            @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
+                <div wire:ignore class="min-w-0"
+                    data-journal-url="{{ route('focus.journal', [], false) }}"
+                    data-read-url="{{ route('focus.journal.read', ['event' => 0], false) }}"
+                    data-csrf="{{ csrf_token() }}"
+                    x-data="{
+                        items: [], before: null, today: '', yesterday: '', loading: false, failed: false,
+                        async load(more = false) {
+                            if (this.loading || (more && !this.before)) return;
+                            this.loading = true; this.failed = false;
+                            try {
+                                const url = new URL(this.$el.dataset.journalUrl, window.location.origin);
+                                if (more) url.searchParams.set('before', String(this.before));
+                                const response = await fetch(url, {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store'});
+                                if (!response.ok) throw new Error('journal');
+                                const data = await response.json();
+                                const rows = Array.isArray(data.items) ? data.items : [];
+                                this.items = more ? [...this.items, ...rows.filter(row => !this.items.some(item => item.id === row.id))] : rows;
+                                this.before = data.before || null; this.today = data.today; this.yesterday = data.yesterday;
+                            } catch { this.failed = true; }
+                            finally { this.loading = false; }
+                        },
+                        dateLabel(item) {
+                            if (item.date === this.today) return 'Сегодня';
+                            if (item.date === this.yesterday) return 'Вчера';
+                            return new Date(item.date + 'T12:00:00').toLocaleDateString('ru-RU', {day:'numeric', month:'long'});
+                        },
+                        async open(item) {
+                            if (!item.read) {
+                                try {
+                                    const response = await fetch(this.$el.dataset.readUrl.replace('/0/read', '/' + Number(item.id) + '/read'), {
+                                        method: 'POST', credentials: 'same-origin',
+                                        headers: {Accept:'application/json', 'X-CSRF-TOKEN': this.$el.dataset.csrf}
+                                    });
+                                    if (response.ok) item.read = true;
+                                } catch {}
+                            }
+                            if (typeof item.url !== 'string' || !item.url.startsWith('/')) return;
+                            try {
+                                const url = new URL(item.url, window.location.origin);
+                                if (url.origin !== window.location.origin) return;
+                                if (window.Livewire?.navigate) window.Livewire.navigate(url.pathname + url.search + url.hash);
+                                else window.location.assign(url.href);
+                            } catch {}
+                        }
+                    }" x-init="load()">
+                    <div class="space-y-2" aria-label="Уведомления" :aria-busy="loading">
+                        <template x-for="item in items" :key="item.id">
+                            <article class="rounded-[20px] bg-[#F5F5F5] p-4">
+                                <button type="button" class="block w-full text-left" x-on:click="open(item)">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="flex min-w-0 items-center gap-2">
+                                            <span x-show="!item.read" class="size-2 shrink-0 rounded-full bg-[#2878D8]" aria-label="Непрочитанное"></span>
+                                            <span class="text-[12px] text-[#777777]" x-text="dateLabel(item) + ' · ' + item.time"></span>
+                                        </span>
+                                        <x-heroicon-o-chevron-right x-show="item.url" class="size-4 shrink-0 text-[#999999]"/>
+                                    </div>
+                                    <p class="mt-2 break-words text-[16px] font-semibold leading-5" x-text="item.title"></p>
+                                    <p x-show="item.body" class="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-[#777777]" x-text="item.body"></p>
+                                </button>
+                            </article>
+                        </template>
+                    </div>
+                    <p x-show="loading" role="status" class="px-2 py-3 text-center text-[13px] text-[#777777]">Загрузка…</p>
+                    <button x-show="failed" type="button" x-on:click="load(items.length > 0)" class="w-full py-3 text-center text-[14px] font-medium">Не удалось загрузить. Повторить</button>
+                    <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
+                </div>
+            @endif
+            </div>
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>

@@ -3,6 +3,7 @@
  * The server verifies the entire file before accepting an attachment.
  */
 import { focusResponseError } from './errors.js';
+import { backgroundMediaPlugin, transferRegisteredInBackground } from './background-media.js';
 
 export const FOCUS_CHUNK_BYTES = 1024 * 1024; // New sessions: 100 MiB => 100 requests, not 200.
 
@@ -157,7 +158,7 @@ async function retryFocusUpload(operation, signal, onRetry, label) {
  * init is safe to call repeatedly with the same upload ID. The returned
  * received indices allow retries to skip chunks that reached the server.
  */
-export async function transferFocusFile({ startUrl, file, uploadId, draft, room, question, csrf, signal, onProgress, onInit = () => {}, onRetry }) {
+export async function transferFocusFile({ startUrl, file, uploadId, draft, room, question, csrf, signal, onProgress, onInit = () => {}, onRetry, nativeStaged = false }) {
     const info = await retryFocusUpload(() => focusMediaRequest(startUrl, 'POST', {
         upload_id: uploadId,
         test_mode: Boolean(draft.test_mode),
@@ -176,6 +177,10 @@ export async function transferFocusFile({ startUrl, file, uploadId, draft, room,
     if (info.status === 'attached' || info.status === 'ready') {
         onProgress(100);
         return info;
+    }
+    const native = backgroundMediaPlugin();
+    if (native) {
+        return transferRegisteredInBackground({ plugin: native, file, uploadId, csrf, info, signal, request: focusMediaRequest, onProgress, nativeStaged });
     }
     const received = new Set(info.received || []);
     const chunkBytes = info.chunk_bytes;

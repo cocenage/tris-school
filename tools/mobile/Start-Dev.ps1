@@ -1,8 +1,12 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
+$unmerged = @(git ls-files --unmerged)
+if ($LASTEXITCODE -ne 0 -or $unmerged.Count -gt 0) {
+    throw 'DEV build blocked: resolve the Git merge conflicts first.'
+}
 function Run([scriptblock]$Command) {
     & $Command
     if ($LASTEXITCODE -ne 0) { throw "Command failed (exit $LASTEXITCODE): $Command" }
@@ -127,13 +131,24 @@ if ($Widgets -or $PersonalMonitor) {
 if ($NativeMediaPicker) {
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
 }
+if ($BackgroundMedia) {
+    & (Join-Path $PSScriptRoot 'background-media\Install-DevBackgroundMedia.ps1') -AndroidRoot (Join-Path $mobile 'android')
+}
 Push-Location $mobile
 try {
     Run { npm.cmd install @capacitor/haptics@8 --save-exact }
 } finally { Pop-Location }
 Run { npm.cmd ci }
+if ($BackgroundMedia) {
+    Run { node --test tests/JavaScript/FocusV2BackgroundMedia.test.mjs tests/JavaScript/FocusV2WorkPosition.test.mjs }
+}
 Run { npm.cmd run build }
-Run { php tools/mobile/bootstrap-dev.php }
+$bootstrapOutput = @(& php tools/mobile/bootstrap-dev.php 2>&1)
+$bootstrapExit = $LASTEXITCODE
+$bootstrapOutput | ForEach-Object { Write-Host $_ }
+if ($bootstrapExit -ne 0 -or !($bootstrapOutput | Where-Object { "$_" -eq 'TRIS_DEV_BOOTSTRAP_OK' })) {
+    throw 'DEV database bootstrap did not confirm success. Android build stopped.'
+}
 
 # Temporarily configure the existing debug APK to open the local Laravel server.
 # Do not commit this cleartext server URL or use it in release builds.

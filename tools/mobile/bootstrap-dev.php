@@ -65,25 +65,37 @@ foreach ([
 
 // Existing Filament login is used only for the synthetic QA administrator.
 // No new authentication route, bypass, or production account is introduced.
-$password = Str::random(28);
 $user = User::query()->firstOrNew(['email' => 'mobile-qa@example.invalid']);
+$resetPassword = in_array('--reset-qa-password', $argv, true);
+$password = (! $user->exists || $resetPassword) ? Str::random(28) : null;
+
 $user->forceFill([
     'name' => 'TRIS QA Administrator',
     'role' => 'admin',
     'status' => 'approved',
     'is_active' => true,
-    'email_verified_at' => now(),
-    'password' => $password,
+    'email_verified_at' => $user->email_verified_at ?? now(),
 ]);
 
+// Rebuilding the APK must not rotate credentials or invalidate Filament's
+// authenticated session. Explicit password recovery is a separate operation.
+if ($password !== null) {
+    $user->password = $password;
+}
 if ($user->exists) {
-    $user->saveQuietly();
+    if ($user->isDirty()) $user->saveQuietly();
 } else {
     $user->save();
 }
 
 echo PHP_EOL."Local QA admin: mobile-qa@example.invalid".PHP_EOL;
-echo "Password: {$password}".PHP_EOL;
+if ($password !== null) {
+    echo "Password: {$password}".PHP_EOL;
+} else {
+    echo "Password unchanged (use the password from your last successful bootstrap).".PHP_EOL;
+}
 echo "TRIS ID: {$user->tris_id}".PHP_EOL;
 echo "Admin login: http://127.0.0.1:8765/admin/login".PHP_EOL;
 echo "Approve device: http://127.0.0.1:8765/profile/devices".PHP_EOL;
+
+echo 'TRIS_DEV_BOOTSTRAP_OK'.PHP_EOL;
