@@ -12,6 +12,16 @@ on:
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'
       - 'app/Http/Middleware/EnsureUserIsApproved.php'
       - 'app/Services/DockResume.php'
+      - 'app/Http/Controllers/JournalController.php'
+      - 'app/Http/Controllers/MobilePushController.php'
+      - 'app/Services/Journal/**'
+      - 'app/Services/MobilePush/**'
+      - 'public/js/tris-mobile-push.js'
+      - 'resources/js/pulse/**'
+      - 'resources/views/mobile/**'
+      - 'resources/views/layouts/app.blade.php'
+      - 'tests/Feature/JournalTest.php'
+      - 'tests/Feature/MobilePushTest.php'
       - 'resources/js/app.js'
       - 'resources/js/dock-*.js'
       - 'resources/js/tris-haptics.js'
@@ -48,6 +58,16 @@ on:
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'
       - 'app/Http/Middleware/EnsureUserIsApproved.php'
       - 'app/Services/DockResume.php'
+      - 'app/Http/Controllers/JournalController.php'
+      - 'app/Http/Controllers/MobilePushController.php'
+      - 'app/Services/Journal/**'
+      - 'app/Services/MobilePush/**'
+      - 'public/js/tris-mobile-push.js'
+      - 'resources/js/pulse/**'
+      - 'resources/views/mobile/**'
+      - 'resources/views/layouts/app.blade.php'
+      - 'tests/Feature/JournalTest.php'
+      - 'tests/Feature/MobilePushTest.php'
       - 'resources/js/app.js'
       - 'resources/js/dock-*.js'
       - 'resources/js/tris-haptics.js'
@@ -132,6 +152,11 @@ jobs:
       - name: Calendar draft and policy regression tests
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: php artisan test tests/Feature/DayOffPeakAndSundayTest.php
+      - name: Journal and push privacy regression tests
+        if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
+        run: |
+          php artisan test tests/Feature/JournalTest.php
+          php artisan test tests/Feature/MobilePushTest.php
       - name: Browser smoke — real Vue in Android-like Chromium and iOS-like WebKit
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: |
