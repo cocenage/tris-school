@@ -2,24 +2,27 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-const sources = await Promise.all(['dock-reading-resume.js', 'dock-quick-actions.js', 'tris-haptics.js']
+const sources = await Promise.all(['dock-reading-resume.js', 'dock-quick-actions.js', 'tris-haptics.js', 'dock-notifications.js']
     .map(name => readFile(new URL('../../resources/js/' + name, import.meta.url), 'utf8')));
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width:390, height:844 } });
 const articlePath = '/home/instructions/test-reader';
 const origin = 'http://tris-resume.test';
 const article = '<article data-tris-doc-reader="1"><h1>Тестовая инструкция</h1><div style="height:2200px"></div></article>';
-const nav = user => '<nav data-dock-resume-user="' + user + '"><a href="/home/instructions" data-dock-quick="base-menu" id="base">База <span data-dock-reading-dot hidden>•</span></a></nav>'
+let unreadRequests = 12;
+let summaryStatus = 200;
+const nav = user => '<nav data-dock-resume-user="' + user + '"><a href="/home/instructions" data-dock-quick="base-menu" id="base">База <span data-dock-reading-dot hidden>•</span></a><span data-tris-request-badge data-summary-url="/focus/notifications/summary" hidden></span></nav>'
     + '<div id="base-menu" data-dock-quick-menu hidden><a href="/home/instructions" role="menuitem" data-dock-reading-resume hidden>Продолжить чтение <small data-dock-reading-title></small></a><div data-dock-reading-divider hidden></div></div>';
 await context.route(origin + '/**', async route => {
     const url = new URL(route.request().url());
-    const idx = ['/assets/dock-reading-resume.js','/assets/dock-quick-actions.js','/assets/tris-haptics'].indexOf(url.pathname);
+    const idx = ['/assets/dock-reading-resume.js','/assets/dock-quick-actions.js','/assets/tris-haptics','/assets/dock-notifications.js'].indexOf(url.pathname);
     if (idx >= 0) return route.fulfill({ contentType:'text/javascript', body:sources[idx] });
+    if (url.pathname === '/focus/notifications/summary') return route.fulfill({ status:summaryStatus, contentType:'application/json', body:JSON.stringify({requests:unreadRequests}) });
     const standalone = url.pathname.startsWith('/checks/control/focus-v2');
     const main = url.pathname === articlePath ? article : standalone ? '<div id="focus-v2-app">Контроль</div>' : '';
     await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><style>main{height:300px;overflow:auto}#base{display:block;width:60px;height:40px}#base-menu{position:fixed;z-index:65;background:white;padding:10px}</style>'
         + '<main>' + main + '</main>' + nav(url.searchParams.get('user') || '7')
-        + '<script type="module">import {installDockReadingResume} from "/assets/dock-reading-resume.js";import {installDockQuickActions} from "/assets/dock-quick-actions.js";installDockReadingResume();installDockQuickActions();window.ready=true;</script>' });
+        + '<script type="module">import {installDockReadingResume} from "/assets/dock-reading-resume.js";import {installDockQuickActions} from "/assets/dock-quick-actions.js";import {installDockNotifications} from "/assets/dock-notifications.js";installDockReadingResume();installDockQuickActions();installDockNotifications();window.ready=true;</script>' });
 });
 try {
     const page = await context.newPage();
@@ -60,7 +63,22 @@ try {
     await page.goto(origin + '/home?user=8');
     await page.waitForFunction(() => window.ready);
     assert.equal(await page.locator('[data-dock-reading-dot]').isVisible(), false);
+    const badge = page.locator('[data-tris-request-badge]');
+    await page.waitForFunction(() => document.querySelector('[data-tris-request-badge]')?.textContent === '9+');
+    unreadRequests = 2;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tris-notifications-changed')));
+    await page.waitForFunction(() => document.querySelector('[data-tris-request-badge]')?.textContent === '2');
+    unreadRequests = 0;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tris-notifications-changed')));
+    await badge.waitFor({state:'hidden'});
+    unreadRequests = 1;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tris-notifications-changed')));
+    await badge.waitFor({state:'visible'});
+    summaryStatus = 403;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tris-notifications-changed')));
+    await badge.waitFor({state:'hidden'});
     assert.deepEqual(errors, []);
+    console.log('PASS dock notifications: server counter, read event, zero state and denied access');
     console.log('PASS dock Resume: standalone navigation, Livewire lifecycle and account isolation');
 } finally {
     await context.close();
