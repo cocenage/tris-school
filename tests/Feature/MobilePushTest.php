@@ -36,7 +36,11 @@ it('requires an approved active employee and encrypts tokens', function () {
 
 it('rotates tokens and revokes the session registration on logout', function () {
     $user = User::factory()->create(['status' => 'approved', 'is_active' => true]);
-    $this->actingAs($user)->postJson(route('mobile.push.register'), ['token' => str_repeat('b', 80)])->assertOk();
+    $registered = $this->actingAs($user)->postJson(route('mobile.push.register'), ['token' => str_repeat('b', 80)])->assertOk();
+    // Laravel HTTP tests do not automatically persist response cookies.
+    $cookie = config('session.cookie');
+    $sessionId = $registered->getCookie($cookie)->getValue();
+    $this->withCookie($cookie, $sessionId);
     $this->postJson(route('mobile.push.register'), ['token' => str_repeat('c', 80)])->assertOk();
     expect(DB::table('mobile_push_devices')->whereNull('revoked_at')->count())->toBe(1)
         ->and(DB::table('mobile_push_devices')->count())->toBe(2);
@@ -47,7 +51,10 @@ it('rotates tokens and revokes the session registration on logout', function () 
 it('limits test sends to administrators and records acceptance without claiming delivery', function () {
     $token = str_repeat('d', 80);
     $employee = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
-    $this->actingAs($employee)->postJson(route('mobile.push.register'), ['token' => $token])->assertOk();
+    $registered = $this->actingAs($employee)->postJson(route('mobile.push.register'), ['token' => $token])->assertOk();
+    $cookie = config('session.cookie');
+    $employeeSession = $registered->getCookie($cookie)->getValue();
+    $this->withCookie($cookie, $employeeSession);
     $device = DB::table('mobile_push_devices')->first();
     $this->postJson(route('mobile.push.send'), ['device_id' => $device->id])->assertForbidden();
 
@@ -56,7 +63,7 @@ it('limits test sends to administrators and records acceptance without claiming 
         $mock->shouldReceive('send')->once()->with($token, Mockery::on(fn ($id) => Str::isUuid($id)))
             ->andReturn(['status' => 'accepted', 'error' => null]);
     });
-    $this->actingAs($admin)->from(route('mobile.push.admin'))->post(route('mobile.push.send'), ['device_id' => $device->id])
+    $this->withCookie($cookie, Str::random(40))->actingAs($admin)->from(route('mobile.push.admin'))->post(route('mobile.push.send'), ['device_id' => $device->id])
         ->assertRedirect(route('mobile.push.admin'));
     $notice = DB::table('mobile_push_notifications')->first();
     expect($notice->status)->toBe('accepted')->and($notice->received_at)->toBeNull()->and($notice->opened_at)->toBeNull();
@@ -66,6 +73,8 @@ it('limits test sends to administrators and records acceptance without claiming 
         ->assertJsonPath('authorized', false)->assertJsonPath('fresh', false);
     expect(DB::table('mobile_push_notifications')->where('id', $notice->id)->value('opened_at'))->toBeNull();
     $this->actingAs($employee)->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
+        ->assertJsonPath('authorized', false)->assertJsonPath('fresh', false);
+    $this->withCookie($cookie, $employeeSession)->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
         ->assertJsonPath('authorized', true)->assertJsonPath('fresh', true);
     expect(DB::table('mobile_push_notifications')->where('id', $notice->id)->value('opened_at'))->not->toBeNull();
     $this->postJson(route('mobile.push.event'), ['id' => $notice->id, 'event' => 'opened'])->assertOk()
