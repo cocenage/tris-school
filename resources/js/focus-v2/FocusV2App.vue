@@ -258,7 +258,6 @@ function syncDockTransfers() {
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
-    indicator.querySelector('[data-dock-upload-count]').textContent = count > 9 ? '9+' : String(count);
     indicator.querySelector('[data-dock-upload-progress]').setAttribute('stroke-dasharray', progress + ' 100');
     indicator.setAttribute('aria-label', failed ? 'Ошибки загрузки: ' + failed :
         !connectionOnline.value ? 'Ожидают соединения: ' + pending :
