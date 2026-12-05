@@ -171,7 +171,7 @@ async function keepServerVersion() {
         recoveryBusy.value = false;
     }
 }
-function restoreLocalVersion() {
+function restoreLocalVersion(resumeMedia = true) {
     if (recoveryMode.value !== 'safe' || !recoveryRecord.value) return;
     const saved = recoveryRecord.value;
     if (run.value.draft_id == null) {
@@ -184,7 +184,7 @@ function restoreLocalVersion() {
     recoveryRecord.value = null;
     recoveryMode.value = '';
     touch();
-    void restoreCachedPhotos();
+    if (resumeMedia !== false) void restoreCachedPhotos();
 }
 const busyUploads = computed(() => uploads.value.some(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status)));
 let activeTransfers = 0;
@@ -439,7 +439,7 @@ async function initialize() {
         stage.value = 'setup';
         // Same run and revision (or an entirely local first draft): safe to resume
         // without asking the employee to pick a version before media can upload.
-        if (recoveryMode.value === 'safe') restoreLocalVersion();
+        if (recoveryMode.value === 'safe') restoreLocalVersion(false);
         if (!recoveryMode.value && !data.run?.schema_conflict) {
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
