@@ -7,7 +7,7 @@
 @endphp
 @if($isImage)
     <figure id="attachment-{{ $attachment->id }}" class="min-w-0">
-        <button type="button" class="block w-full overflow-hidden rounded-[20px] bg-[#F5F5F5]"
+        <button type="button" class="block w-full overflow-hidden rounded-[24px] bg-[#F5F5F5]"
             data-control-media data-kind="image" data-url="{{ $url }}" data-caption="{{ $label }}"
             @click="open($el)" aria-label="Открыть фотографию: {{ $label }}">
             <img src="{{ $url }}" alt="{{ $label }}" loading="lazy" decoding="async" class="block max-h-[440px] w-full object-contain">
@@ -17,7 +17,7 @@
         @endif
     </figure>
 @else
-    <a id="attachment-{{ $attachment->id }}" href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="tris-mobile-press flex items-center gap-3 rounded-[18px] bg-[#F5F5F5] p-3 text-[#2A1F1A]">
+    <a id="attachment-{{ $attachment->id }}" href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="tris-mobile-press flex items-center gap-3 rounded-[24px] bg-[#F5F5F5] p-3 text-[#2A1F1A]">
         <x-mobile.dock-icon name="book-3" />
         <span class="min-w-0 flex-1">
             <span class="block break-words text-[14px] font-medium">{{ $label }}</span>

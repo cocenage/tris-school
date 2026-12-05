@@ -25,7 +25,7 @@
                         <div class="whitespace-pre-line break-words text-[16px] leading-[26px]">{{ data_get($data, 'content') }}</div>
                         @break
                     @case('facts')
-                        <dl class="divide-y divide-[#E4E4E4] rounded-[20px] bg-[#F5F5F5] px-4">
+                        <dl class="divide-y divide-[#E4E4E4] rounded-[24px] bg-[#F5F5F5] px-4">
                             @foreach($items as $item)
                                 <div class="grid grid-cols-2 items-baseline gap-3 py-3 text-[14px] leading-5">
                                     <dt class="min-w-0 break-words text-[#777777]">{{ data_get($item, 'label') }}</dt>
@@ -63,7 +63,7 @@
                         </ol>
                         @break
                     @case('checklist')
-                        <div x-data class="divide-y divide-[#E8E8E8] rounded-[20px] bg-[#F5F5F5] px-4">
+                        <div x-data class="divide-y divide-[#E8E8E8] rounded-[24px] bg-[#F5F5F5] px-4">
                             @foreach($items as $item)
                                 <label class="flex min-h-12 cursor-pointer items-start gap-3 py-3 text-[15px] leading-6">
                                     <input type="checkbox" class="mt-1 size-4 shrink-0 rounded border-[#AAAAAA] text-[#2A1F1A] focus:ring-[#2A1F1A]">
@@ -73,7 +73,7 @@
                         </div>
                         @break
                     @case('warning')
-                        <div class="flex items-start gap-3 rounded-[20px] bg-[#F5F5F5] p-4">
+                        <div class="flex items-start gap-3 rounded-[24px] bg-[#F5F5F5] p-4">
                             <x-apartments.section-icon type="warnings" class="mt-0.5 size-6 shrink-0" />
                             <div class="min-w-0 flex-1">
                                 @if(filled($title))<h2 class="mb-1 break-words text-[16px] font-semibold">{{ $title }}</h2>@endif

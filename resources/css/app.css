@@ -443,6 +443,11 @@ body:not(:has(.tris-app-shell)) .tris-form-actions .tris-action-primary:disabled
 @media(max-width:360px){.tris-app-shell .instruction-reader h1.article-title{font-size:32px}}
 .tris-mobile-search input::-webkit-search-cancel-button { display:none; -webkit-appearance:none; }
 
+/* The apartment passport is a white reading surface, like the article reader. */
+.tris-apartment-search .tris-mobile-search { background: #F5F5F5; }
+.tris-apartment-search .tris-mobile-search:focus-within { background: #F0F0F0; }
+
+
 /* Horizontal categories extend through the standard 20px page gutter. */
 .tris-edge-tabs { margin-inline:-20px; padding-inline:20px; max-width:none; }
 

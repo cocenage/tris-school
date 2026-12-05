@@ -169,7 +169,9 @@ new class extends Component {
                     @endif
                 </header>
                 @if($view === 'passport')
-                    <x-mobile.search-bar model="query" wire:model.live.debounce.250ms="query" placeholder="Поиск по квартире" maxlength="160" class="mb-1" />
+                    <div class="tris-apartment-search">
+                        <x-mobile.search-bar model="query" wire:model.live.debounce.250ms="query" placeholder="Поиск по квартире" maxlength="160" />
+                    </div>
                     @if($queryText !== '')
                         <div class="mt-5 divide-y divide-[#E8E8E8]" aria-live="polite">
                             @forelse($matchingSections as $section)
@@ -191,7 +193,7 @@ new class extends Component {
                         </button>
                     @endif
                     @if($canOpenHistory)
-                        <div class="mt-5 divide-y divide-[#E8E8E8] rounded-[22px] bg-[#F5F5F5] px-4">
+                        <div class="mt-5 divide-y divide-[#E8E8E8] rounded-[24px] bg-[#F5F5F5] px-4">
                             <a href="{{ route('page-checks', ['apartmentId' => (string) $apartment->id, 'fromApartment' => (string) $apartment->id]) }}" wire:navigate class="tris-mobile-press flex min-h-14 items-center gap-3 py-3">
                                 <x-controls.history-icon type="control" />
                                 <span class="min-w-0 flex-1 text-[15px] font-medium">Контроли</span>
@@ -214,11 +216,11 @@ new class extends Component {
                     @if($pinned->isNotEmpty())
                         <section class="mt-6" data-apartment-pinned aria-label="Закреплённые разделы">
                             <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Быстрый доступ</h2>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2">
                                 @foreach($pinned as $section)
-                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="pinned-{{ $section->id }}" class="tris-mobile-press relative flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-[20px] bg-[#F5F5F5] p-3 text-center">
+                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="pinned-{{ $section->id }}" class="tris-mobile-press relative flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-2 rounded-[24px] bg-[#F5F5F5] p-3 text-center">
                                         <x-apartments.section-icon :type="$section->type" class="size-8" />
-                                        <span class="break-words text-[13px] font-medium leading-[18px]">{{ $section->title }}</span>
+                                        <span class="w-full min-w-0 [overflow-wrap:anywhere] text-[13px] font-medium leading-[18px]">{{ $section->title }}</span>
                                         @if(!$section->is_visible)
                                             <span class="text-[11px] text-[#777777]">Скрыт</span>
                                         @endif
@@ -232,7 +234,7 @@ new class extends Component {
                             <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Обратите внимание</h2>
                             <div class="space-y-2">
                                 @foreach($important as $section)
-                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="important-{{ $section->id }}" class="tris-mobile-press flex items-start gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
+                                    <a href="{{ $sectionUrl($section) }}" wire:navigate wire:key="important-{{ $section->id }}" class="tris-mobile-press flex items-start gap-3 rounded-[24px] bg-[#F5F5F5] p-4">
                                         <x-apartments.section-icon type="warnings" class="mt-0.5 size-6 shrink-0" />
                                         <span class="min-w-0 flex-1">
                                             <span class="block break-words text-[15px] font-semibold">{{ $section->title }}</span>
@@ -252,7 +254,7 @@ new class extends Component {
                     @if($facts->isNotEmpty())
                         <section class="mt-7">
                             <h2 class="mb-3 text-[20px] font-semibold tracking-[-0.02em]">Паспорт</h2>
-                            <dl class="divide-y divide-[#E4E4E4] rounded-[22px] bg-[#F5F5F5] px-4">
+                            <dl class="divide-y divide-[#E4E4E4] rounded-[24px] bg-[#F5F5F5] px-4">
                                 @foreach($facts as $item)
                                     <div class="grid grid-cols-2 items-baseline gap-3 py-3 text-[14px] leading-5">
                                         <dt class="min-w-0 break-words text-[#777777]">{{ data_get($item, 'label') }}</dt>
@@ -295,7 +297,7 @@ new class extends Component {
                         </section>
                     @endif
                     @if($files->isNotEmpty())
-                        <a href="{{ $filesUrl }}" wire:navigate class="mt-5 flex min-h-14 items-center gap-3 rounded-[22px] bg-[#F5F5F5] p-4">
+                        <a href="{{ $filesUrl }}" wire:navigate class="mt-5 flex min-h-14 items-center gap-3 rounded-[24px] bg-[#F5F5F5] p-4">
                             <x-mobile.dock-icon name="book-3" />
                             <span class="flex-1 text-[15px] font-medium">Файлы</span><span class="text-[13px] text-[#777777]">{{ $files->count() }}</span><x-heroicon-o-chevron-right class="size-4 text-[#777777]" />
                         </a>
@@ -324,7 +326,13 @@ new class extends Component {
                             <div class="mt-2 divide-y divide-[#EEEEEE]">
                                 @forelse($relatedStaff[$key] as $employee)
                                     <a href="{{ ($employee->id === auth()->id() ? route('page-profile', ['fromApartment' => $apartment->id]) : route('page-users.show', ['employee' => $employee, 'fromApartment' => $apartment->id])) }}" wire:navigate class="tris-mobile-press flex items-center gap-3 py-2.5">
-                                        <span class="grid size-9 shrink-0 place-items-center rounded-full"><x-mobile.profile-data-icon name="user" /></span>
+                                        <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F0F0F0]">
+                                            @if($employee->avatar_url)
+                                                <img src="{{ $employee->avatar_url }}" alt="" loading="lazy" decoding="async" class="size-full object-cover" />
+                                            @else
+                                                <x-mobile.profile-data-icon name="user" />
+                                            @endif
+                                        </span>
                                         <span class="min-w-0 flex-1">
                                             <span class="block break-words text-[14px] font-medium">{{ $employee->name }}</span>
                                             <span class="block text-[12px] text-[#777777]">{{ \App\Services\StaffDirectory::roleLabel($employee->role) }}</span>
