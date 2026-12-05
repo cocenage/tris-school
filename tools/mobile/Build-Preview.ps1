@@ -124,6 +124,7 @@ try {
             Copy-Item $_.FullName -Destination $releaseRes -Recurse -Force
         }
     }
+    & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
     Run { npx.cmd cap sync android }
     Set-Location $android
     Run { .\gradlew.bat assembleRelease }
