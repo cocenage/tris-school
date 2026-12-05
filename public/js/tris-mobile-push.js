@@ -23,14 +23,20 @@
     async function post(path, body = {}) {
         if (!meta()) throw new Error('No authenticated push page');
         const response = await fetch('/profile/push/' + path, {
-            method: 'POST', credentials: 'same-origin',
+            method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '' },
             body: JSON.stringify(body),
         });
-        if (!response.ok || !(await response.json()).ok) throw new Error('Push request rejected');
+        if (!response.ok) throw new Error('Push request rejected');
+        const result = await response.json();
+        if (!result.ok) throw new Error('Push request rejected');
+        return result;
     }
     let enabled = meta()?.content === 'enabled';
     let registering = false;
+    let generation = 0;
+    let operations = Promise.resolve();
+    const queue = operation => { operations = operations.catch(() => {}).then(operation); return operations; };
     const show = (message, path) => {
         if (document.querySelector('[data-tris-toast]')) {
             window.dispatchEvent(new CustomEvent('toast', {detail:{
@@ -40,7 +46,7 @@
         }
         const toast = document.createElement('button');
         toast.textContent = message;
-        Object.assign(toast.style, { position: 'fixed', top: '20px', left: '16px', right: '16px', zIndex: '999999', padding: '16px', border: '0', borderRadius: '22px', background: '#EAEAEA', color: '#2A1F1A', fontFamily: 'Manrope, Akt, sans-serif' });
+        Object.assign(toast.style, { position: 'fixed', top: '20px', left: '16px', right: '16px', zIndex: '999999', padding: '16px', border: '0', borderRadius: '22px', background: '#EAEAEA', color: '#2A1F1A', fontFamily: 'Manrope, system-ui, sans-serif' });
         toast.onclick = () => location.assign(path);
         document.body.append(toast);
         setTimeout(() => toast.remove(), 6000);
@@ -50,25 +56,32 @@
         if (!meta() || !/^[0-9a-f-]{36}$/i.test(data?.notification_id ?? '')) return;
         const requestKinds = ['inventory', 'salary', 'day_off', 'vacation', 'schedule', 'feedback', 'apartment_access'];
         let path = '/profile/push';
-        let message = 'TRIS DEV · Получено тестовое уведомление';
+        let message = 'Получено тестовое уведомление';
         if (data.kind === 'tris_request') {
             if (!requestKinds.includes(data.request_kind) || !/^[1-9][0-9]{0,17}$/.test(data.request_id ?? '')) return;
             path = '/applications?request=' + encodeURIComponent(data.request_kind + ':' + data.request_id);
-            message = 'TRIS Academy · Новый ответ на заявку';
+            message = 'Новый ответ на заявку';
         } else if (data.kind !== 'tris_test') return;
-        try { await post('event', { id: data.notification_id, event: name }); } catch { /* Delivery telemetry is best effort. */ }
+        // Do not display or follow callbacks from a previous login or revoked device.
+        if (!enabled || meta()?.content !== 'enabled') return;
+        let result;
+        try { result = await post('event', { id: data.notification_id, event: name }); } catch { return; }
+        if (!result.authorized || !enabled || meta()?.content !== 'enabled') return;
+        window.dispatchEvent(new CustomEvent('tris-notifications-changed'));
         if (name === 'opened') location.assign(path);
-        else { status('Уведомление получено. Обновите историю.'); show(message, path); }
+        else if (result.fresh) { status('Уведомление получено.'); show(message, path); }
     }
     async function register(ask = false) {
         if (registering || !meta()) return;
         registering = true;
+        const attempt = ++generation;
         try {
             let perm = await call('checkPermissions');
             if (ask && ['prompt', 'prompt-with-rationale'].includes(perm.receive)) perm = await call('requestPermissions');
+            if (attempt !== generation || !meta()) return;
             if (perm.receive !== 'granted') {
                 status('Уведомления запрещены. Разрешите их в настройках Android.');
-                if (enabled) { await post('revoke'); enabled = false; meta().content = 'available'; }
+                if (enabled) { enabled = false; await queue(() => post('revoke')); if (meta()) meta().content = 'available'; }
                 return;
             }
             enabled = true;
@@ -80,17 +93,22 @@
     async function init() {
         await listen('registration', async ({ value }) => {
             if (!enabled || !meta()) return;
+            const attempt = generation;
             try {
-                await post('register', { token: value });
-                meta().content = 'enabled';
-                status('Устройство зарегистрировано.');
+                await queue(async () => {
+                    if (!enabled || attempt !== generation || !meta()) return;
+                    await post('register', { token: value });
+                    if (!enabled || attempt !== generation || !meta()) return;
+                    meta().content = 'enabled';
+                    status('Устройство зарегистрировано.');
+                });
             } catch { status('Сервер не принял регистрацию.'); }
         });
         await listen('registrationError', () => status('Firebase не зарегистрировал устройство. Проверьте сеть и конфигурацию.'));
         await listen('pushNotificationReceived', notification => event(notification, 'received'));
         await listen('pushNotificationActionPerformed', action => event(action.notification, 'opened'));
         const bind = () => {
-            if (!meta()) { enabled = false; return; }
+            if (!meta()) { enabled = false; ++generation; return; }
             enabled = meta().content === 'enabled';
             const on = document.getElementById('tris-push-enable');
             const off = document.getElementById('tris-push-disable');
@@ -99,7 +117,8 @@
                 off.disabled = false;
                 off.onclick = async () => {
                     enabled = false;
-                    try { await post('revoke'); meta().content = 'available'; status('Уведомления отключены на этом устройстве.'); }
+                    ++generation;
+                    try { await queue(() => post('revoke')); if (meta()) meta().content = 'available'; status('Уведомления отключены на этом устройстве.'); }
                     catch { status('Не удалось отключить на сервере. Повторите попытку.'); }
                 };
             }
