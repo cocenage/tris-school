@@ -96,8 +96,9 @@ function navigateTo(url) {
     else location.assign(target);
 }
 function refreshSummary() { if (!document.hidden && !opened.value) load(false,true); }
-onMounted(() => { load(); timer = setInterval(refreshSummary, 30000); document.addEventListener('visibilitychange', refreshSummary); window.addEventListener('online', refreshSummary); });
-onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pressTimer); abort?.abort(); document.removeEventListener('visibilitychange', refreshSummary); window.removeEventListener('online', refreshSummary); });
+function notificationsChanged() { if (!document.hidden) load(false, !opened.value); }
+onMounted(() => { load(); timer = setInterval(refreshSummary, 30000); document.addEventListener('visibilitychange', refreshSummary); window.addEventListener('online', refreshSummary); window.addEventListener('tris-notifications-changed', notificationsChanged); });
+onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pressTimer); abort?.abort(); document.removeEventListener('visibilitychange', refreshSummary); window.removeEventListener('online', refreshSummary); window.removeEventListener('tris-notifications-changed', notificationsChanged); });
 </script>
 
 <template>
@@ -149,7 +150,7 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pres
 .tris-journal-mascot img{display:block;width:40px;height:40px;object-fit:contain;pointer-events:none}
 .tris-journal-mascot:active,.tris-journal-mascot.squashed{transform:scale(1.09,.82);transition:transform 100ms ease-out}
 .tris-journal-mascot:focus-visible{outline:2px solid #222;outline-offset:3px;border-radius:10px}
-.tris-journal-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:768px;max-height:90dvh;height:90dvh;border:0;border-radius:28px 28px 0 0;padding:0;background:#fff;color:#2a1f1a;font-family:"Manrope","Akt",sans-serif;box-shadow:none;overflow:hidden}
+.tris-journal-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:768px;max-height:90dvh;height:90dvh;border:0;border-radius:28px 28px 0 0;padding:0;background:#fff;color:#2a1f1a;font-family:"Manrope",system-ui,sans-serif;box-shadow:none;overflow:hidden}
 .tris-journal-sheet[open]{display:flex;flex-direction:column}
 .tris-journal-handle{height:32px;flex:none;display:grid;place-items:center;touch-action:none;cursor:grab}
 .tris-journal-handle span{height:4px;width:36px;border-radius:4px;background:#d0d0d0}
@@ -172,6 +173,6 @@ onBeforeUnmount(() => { disposed = true; clearInterval(timer); clearTimeout(pres
 .tris-journal-status button,.tris-journal-more{background:none;border:0;color:#222;font:inherit;text-decoration:underline;cursor:pointer}
 .tris-journal-more{display:block;margin:20px auto;font-size:14px}
 .tris-journal-footer{flex:none;padding:12px 20px max(16px,env(safe-area-inset-bottom));background:#fff;text-align:center}
-.tris-journal-footer button{font:600 16px/1.3 "Manrope","Akt",sans-serif;padding:12px 30px;background:none;border:0;color:#2a1f1a;cursor:pointer}
+.tris-journal-footer button{font:600 16px/1.3 "Manrope",system-ui,sans-serif;padding:12px 30px;background:none;border:0;color:#2a1f1a;cursor:pointer}
 @media(prefers-reduced-motion:reduce){.tris-journal-mascot{transition:none}.tris-journal-mascot:active,.tris-journal-mascot.squashed{transform:none}}
 </style>
