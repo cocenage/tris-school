@@ -10,6 +10,16 @@ on:
     paths:
       - 'app/Http/Controllers/FocusV2*.php'
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'
+      - 'app/Http/Middleware/EnsureUserIsApproved.php'
+      - 'app/Services/DockResume.php'
+      - 'resources/js/app.js'
+      - 'resources/js/dock-*.js'
+      - 'resources/js/tris-haptics.js'
+      - 'resources/css/**'
+      - 'public/css/tris-app-shell.css'
+      - 'resources/views/components/mobile/**'
+      - 'resources/views/components/forms/**'
+      - 'tests/Feature/DayOffPeakAndSundayTest.php'
       - 'config/focus-v2.php'
       - 'app/Models/FocusV2*.php'
       - 'app/Services/Controls/**'
@@ -36,6 +46,16 @@ on:
     paths:
       - 'app/Http/Controllers/FocusV2*.php'
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'
+      - 'app/Http/Middleware/EnsureUserIsApproved.php'
+      - 'app/Services/DockResume.php'
+      - 'resources/js/app.js'
+      - 'resources/js/dock-*.js'
+      - 'resources/js/tris-haptics.js'
+      - 'resources/css/**'
+      - 'public/css/tris-app-shell.css'
+      - 'resources/views/components/mobile/**'
+      - 'resources/views/components/forms/**'
+      - 'tests/Feature/DayOffPeakAndSundayTest.php'
       - 'config/focus-v2.php'
       - 'app/Models/FocusV2*.php'
       - 'app/Services/Controls/**'
@@ -109,6 +129,9 @@ jobs:
           php artisan key:generate --no-interaction
       - name: Focus control feature and media regression tests
         run: php artisan test tests/Feature/ControlWorkflowTest.php tests/Feature/FocusV2StagingCheckTest.php
+      - name: Calendar draft and policy regression tests
+        if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
+        run: php artisan test tests/Feature/DayOffPeakAndSundayTest.php
       - name: Browser smoke — real Vue in Android-like Chromium and iOS-like WebKit
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: |
