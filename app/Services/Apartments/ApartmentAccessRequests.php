@@ -50,12 +50,12 @@ final class ApartmentAccessRequests
         return Apartment::query()->where('is_active', true)->where('information_status', 'published');
     }
 
-    public function submit(User $actor, int $apartmentId, string $reason): ApartmentAccessRequest
+    public function submit(User $actor, int $apartmentId, string $reason = ''): ApartmentAccessRequest
     {
         abort_unless($this->canRequest($actor), 403);
         $reason = trim($reason);
-        if ($reason === '' || mb_strlen($reason) > 600) {
-            throw ValidationException::withMessages(['reason' => 'Укажите причину запроса (до 600 символов).']);
+        if (mb_strlen($reason) > 600) {
+            throw ValidationException::withMessages(['reason' => 'Комментарий должен содержать не более 600 символов.']);
         }
         $created = false;
         $record = DB::transaction(function () use ($actor, $apartmentId, $reason, &$created) {
@@ -148,8 +148,8 @@ final class ApartmentAccessRequests
 
     private function notifyReviewers(ApartmentAccessRequest $record): void
     {
-        $chat = (string) config('services.telegram.admin_chat_id');
-        $thread = (string) config('services.telegram.admin_thread_id');
+        $chat = (string) config('services.telegram.apartment_access_chat_id');
+        $thread = (string) config('services.telegram.apartment_access_thread_id');
         $context = [
             'operation_key' => 'apartment_access:created:'.$record->id,
             'notification_type' => 'apartment_access',
@@ -197,7 +197,7 @@ final class ApartmentAccessRequests
             '',
             '<b>Сотрудник:</b> '.e($record->user?->name ?? '—'),
             '<b>Квартира:</b> '.e($record->apartment_name),
-            '<b>Причина:</b> '.e($record->comment),
+            ...($record->comment !== '' && $record->comment !== null ? ['<b>Причина:</b> '.e($record->comment)] : []),
             '',
             '<b>'.e($status).'</b>',
             ...($record->admin_comment ? ['Комментарий: '.e($record->admin_comment)] : []),
