@@ -54,8 +54,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Поиск</span></x-slot:header>
 
-<section class="flex min-h-full flex-col px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search
-    :class="!focused && !query.trim() ? 'bg-[linear-gradient(180deg,#087eaf_0%,#337e9d_52%,#344d62_100%)]' : 'bg-[#F5F5F5]'"
+<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search
     x-data="academySearch({
         words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : ['Найти супервайзера'], ['Найти нужный файл', 'Поиск по Академии'])),
         historyKey: @js('tris-global-search-v2-' . auth()->id() . '-' . auth()->user()->role),
@@ -133,18 +132,48 @@ new class extends Component {
             <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
-        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-2 pb-4 text-white">
+        <div x-cloak x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
             <div class="grid grid-cols-2 gap-2">
                 @foreach($this->directoryCards as $item)
-                    <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[132px] min-w-0 flex-col items-center justify-center gap-3 rounded-[26px] border border-white/20 bg-white/20 px-2 py-4 text-center backdrop-blur-md">
-                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-[48px] text-white/90" aria-hidden="true"/>
+                    @php($isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true))
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-white px-2 py-4 text-center">
+                        <div class="flex h-[48px] items-center justify-center" aria-hidden="true">
+                            @forelse($item['photos'] as $photo)
+                                <div @class([
+                                    'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
+                                    'size-[44px] rounded-full' => $isPeople,
+                                    'h-[44px] w-[40px] rounded-[9px]' => !$isPeople,
+                                    '-ml-[13px]' => !$loop->first,
+                                    'rotate-[-7deg]' => !$isPeople && $loop->first && $loop->count > 1,
+                                    'rotate-[7deg]' => !$isPeople && $loop->last && $loop->count > 1,
+                                ])>
+                                    <div class="absolute inset-0 grid place-items-center text-[#858585]">
+                                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5"/>
+                                    </div>
+                                    <img src="{{ $photo }}" alt="" loading="lazy" decoding="async" class="relative h-full w-full object-cover" x-on:error="$el.style.display = 'none'">
+                                </div>
+                            @empty
+                                <div class="grid size-[44px] place-items-center text-[#777777]">
+                                    <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-8"/>
+                                </div>
+                            @endforelse
+                        </div>
                         <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
                     </a>
                 @endforeach
             </div>
 
+            <div class="min-w-0 space-y-2 rounded-[24px] bg-white p-3" aria-label="Новости и уведомления">
+                <article class="flex min-w-0 items-center gap-3 rounded-[20px] bg-[#F5F5F5] p-4">
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-[17px] font-semibold leading-6">TRIS Academy</h2>
+                        <p class="mt-1 text-[14px] leading-5 text-[#777777]">Новый дизайн, Фокус и Планер.</p>
+                    </div>
+                    <span class="shrink-0 text-[46px] font-semibold leading-none tracking-[-0.06em] text-[#171717]">1.0</span>
+                </article>
+
             @if(app()->environment('mobiledev', 'testing') && !app(RolePreviewContext::class)->isActive() && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
-                <div wire:ignore class="min-w-0 rounded-[28px] border border-white/20 bg-white/20 p-3 backdrop-blur-lg"
+                <div wire:ignore class="min-w-0"
                     data-journal-url="{{ route('focus.journal', [], false) }}"
                     data-read-url="{{ route('focus.journal.read', ['event' => 0], false) }}"
                     data-csrf="{{ csrf_token() }}"
@@ -189,32 +218,29 @@ new class extends Component {
                             } catch {}
                         }
                     }" x-init="load()">
-                    <div class="px-2 pb-3 pt-1">
-                        <h2 class="text-[17px] font-semibold">Новости и уведомления</h2>
-                    </div>
-                    <div class="space-y-2" role="feed" aria-label="Новости и уведомления" :aria-busy="loading">
+                    <div class="space-y-2" aria-label="Уведомления" :aria-busy="loading">
                         <template x-for="item in items" :key="item.id">
-                            <article class="rounded-[23px] bg-[#173b50]/40 p-4">
+                            <article class="rounded-[20px] bg-[#F5F5F5] p-4">
                                 <button type="button" class="block w-full text-left" x-on:click="open(item)">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="flex min-w-0 items-center gap-2">
-                                            <span x-show="!item.read" class="size-2 shrink-0 rounded-full bg-white" aria-label="Непрочитанное"></span>
-                                            <span class="text-[12px] text-white/75" x-text="dateLabel(item) + ' · ' + item.time"></span>
+                                            <span x-show="!item.read" class="size-2 shrink-0 rounded-full bg-[#2878D8]" aria-label="Непрочитанное"></span>
+                                            <span class="text-[12px] text-[#777777]" x-text="dateLabel(item) + ' · ' + item.time"></span>
                                         </span>
-                                        <x-heroicon-o-chevron-right x-show="item.url" class="size-4 shrink-0 text-white/70"/>
+                                        <x-heroicon-o-chevron-right x-show="item.url" class="size-4 shrink-0 text-[#999999]"/>
                                     </div>
                                     <p class="mt-2 break-words text-[16px] font-semibold leading-5" x-text="item.title"></p>
-                                    <p x-show="item.body" class="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-white/85" x-text="item.body"></p>
+                                    <p x-show="item.body" class="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-[#777777]" x-text="item.body"></p>
                                 </button>
                             </article>
                         </template>
                     </div>
-                    <p x-show="!loading && !failed && !items.length" class="px-2 py-8 text-center text-[14px] text-white/85">Пока нет новых событий.</p>
-                    <p x-show="loading" role="status" class="px-2 py-4 text-center text-[14px] text-white/80">Загрузка…</p>
+                    <p x-show="loading" role="status" class="px-2 py-3 text-center text-[13px] text-[#777777]">Загрузка…</p>
                     <button x-show="failed" type="button" x-on:click="load(items.length > 0)" class="w-full py-3 text-center text-[14px] font-medium">Не удалось загрузить. Повторить</button>
                     <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
                 </div>
             @endif
+            </div>
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>
