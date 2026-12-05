@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import BirthdayConfetti from './BirthdayConfetti.vue';
+import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 
@@ -46,9 +47,7 @@ const scope = ref('mine');
 const employee = ref(null);
 const selectedDate = ref('');
 const monthOpen = ref(false);
-const peopleSearch = ref('');
 const showPeople = ref(false);
-const calendarPicker = ref(null);
 const dayEditor = ref(null);
 const dayReason = ref('');
 const dayState = ref('');
@@ -56,14 +55,18 @@ const dayError = ref('');
 const daySaving = ref(false);
 const calendarPeople = computed(()=>snapshot.value?.focus?.calendar_people??[]);
 const calendarPerson = computed(()=>calendarPeople.value.find(p=>p.id===employee.value));
-const pickerPeople = computed(()=>calendarPeople.value.filter(p=>p.name.toLocaleLowerCase().includes(peopleSearch.value.trim().toLocaleLowerCase())));
-function chooseCalendar(){
-    peopleSearch.value='';
-    calendarPicker.value?.showModal();
-}
+const calendarOptions = computed(() => [
+    ...(snapshot.value?.focus?.calendar ? [{id:'__mine__', name:'Мой график', thumbnail:currentAvatar.value}] : []),
+    ...calendarPeople.value.map(person => ({
+        id: person.id, name: person.name, thumbnail: person.thumbnail || '',
+        searchText: person.role === 'cleaner' ? 'Клинер' : 'Супервайзер',
+    })),
+]);
+const calendarSelection = computed(() => scope.value === 'mine' ? '__mine__' : employee.value);
 function pickCalendar(id){
-    calendarPicker.value?.close();
-    openCalendar(id===null?'mine':'employee',id);
+    if (id === '__mine__') { openCalendar('mine'); return; }
+    const person = calendarPeople.value.find(person => String(person.id) === String(id));
+    if (person) openCalendar('employee', person.id);
 }
 function openPersonalCalendar(){
     if(snapshot.value?.focus?.calendar) openCalendar('mine');
@@ -114,7 +117,7 @@ const weeks = computed(()=>{
     }
     return result;
 });
-function resetCalendarView(){expandedWeeks.value={};showPeople.value=false;showRegular.value=false;peopleSearch.value='';}
+function resetCalendarView(){expandedWeeks.value={};showPeople.value=false;showRegular.value=false;}
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
@@ -237,7 +240,6 @@ const calendarProjection = computed(()=>{
 const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
 const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
 const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
-const filteredPeople = computed(() => (currentPlanner.value?.employees??[]).filter(p=>p.name.toLowerCase().includes(peopleSearch.value.trim().toLowerCase())));
 const dateCells = computed(() => {
     const value=parseDay(selected.value);
     if(monthOpen.value) value.setUTCDate(1);
@@ -258,7 +260,7 @@ function stepDate(direction) {
     selectedDate.value=dateKey(day);
 }
 function setScope(value,id=null) {
-    scope.value=value;employee.value=id;peopleSearch.value='';
+    scope.value=value;employee.value=id;
 }
 watch([expanded,selectedDate,scope,employee,monthOpen],()=>{
     if (!props.focusMode || disposed) return;
@@ -313,7 +315,7 @@ const taskSwipe = ref(null);
 // Both feed one axis-locked gesture and the same commit/cancel path.
 function startPlannerGesture(id,x,y,target) {
     if (!frame.value || !panel.value || gesture) return;
-    if (target.closest('input,textarea,select,.tris-focus-month-swipe')) return;
+    if (target.closest('input,textarea,select,.tris-focus-month-swipe,.tris-focus-calendar-field')) return;
     const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
     const header=!!target.closest('.tris-focus-panel-header');
@@ -731,10 +733,10 @@ const icons = {
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded && !monthOpen && !!snapshot?.focus?.task_create_url}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
-            <button v-if="canViewTeam && scope!=='team'" type="button" class="tris-focus-calendar-picker" @click="chooseCalendar">
-                <span>{{ scope==='mine'?'Мой график':calendarPerson?.name || 'Выбрать сотрудника' }}</span>
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
+            <div v-if="canViewTeam && scope!=='team'" class="tris-focus-calendar-field" data-no-page-swipe>
+                <FocusSearchSelect id="planner-calendar-person" :items="calendarOptions" :model-value="calendarSelection"
+                    label="Рабочий график" placeholder="Выбрать сотрудника" compact @select="pickCalendar" />
+            </div>
             <Transition name="calendar-ready" mode="out-in">
             <div v-if="!calendarProjection" key="waiting" class="tris-focus-calendar-wait" role="status"><span>{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</span></div>
             <div v-else key="calendar">
@@ -850,15 +852,6 @@ const icons = {
     </section>
     </div>
     <Teleport to="body">
-        <dialog ref="calendarPicker" class="tris-focus-sheet" @click.self="calendarPicker?.close()">
-            <div class="tris-focus-sheet-content">
-                <div class="tris-focus-sheet-heading"><strong>Рабочий график</strong><button type="button" aria-label="Закрыть" @click="calendarPicker?.close()">×</button></div>
-                <input v-model="peopleSearch" type="search" placeholder="Поиск сотрудников" aria-label="Поиск сотрудников" />
-                <button v-if="snapshot?.focus?.calendar" type="button" class="tris-focus-picker-person" @click="pickCalendar(null)"><span>Мой график</span><small v-if="scope==='mine'">✓</small></button>
-                <button v-for="person in pickerPeople" :key="person.id" type="button" class="tris-focus-picker-person" @click="pickCalendar(person.id)"><span>{{ person.name }}<small>{{ person.role==='cleaner'?'Клинер':'Супервайзер' }}</small></span><small v-if="scope==='employee'&&employee===person.id">✓</small></button>
-                <p v-if="!pickerPeople.length" class="tris-focus-empty">Сотрудники не найдены</p>
-            </div>
-        </dialog>
         <dialog ref="dayEditor" class="tris-focus-sheet" @cancel.prevent="!daySaving&&dayEditor?.close()" @click.self="!daySaving&&dayEditor?.close()">
             <form class="tris-focus-sheet-content" @submit.prevent="saveDay">
                 <div class="tris-focus-sheet-heading"><strong>{{ selectedLabel }} · {{ calendarPerson?.name }}</strong><button type="button" :disabled="daySaving" aria-label="Закрыть" @click="dayEditor?.close()">×</button></div>
@@ -1239,16 +1232,15 @@ const icons = {
 .calendar-ready-enter-from,.calendar-ready-leave-to{opacity:0}
 .tris-focus-planner-calendar>.tris-focus-all-calendars{margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){.calendar-ready-enter-active,.calendar-ready-leave-active{transition:none}}
-.tris-focus-calendar-picker{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-bottom:12px;padding:8px 0;border-bottom:1px solid #E6E6E6;color:#222;text-align:left;font-size:15px;font-weight:600}
-.tris-focus-calendar-picker svg{width:18px;height:18px;color:#777;flex:none}
+.tris-focus-calendar-field{margin:0 0 12px;border-radius:20px;background:#fff}
 .tris-focus-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:640px;max-height:85dvh;border:0;border-radius:28px 28px 0 0;background:white;color:#222;padding:0;overflow:auto;overscroll-behavior:contain}
 .tris-focus-sheet::backdrop{background:#0005}
 .tris-focus-sheet-content{padding:20px 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .tris-focus-sheet-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:18px}
 .tris-focus-sheet-heading button{font-size:26px;color:#777;width:40px;height:40px}
 .tris-focus-sheet input,.tris-focus-sheet textarea{width:100%;border:0;border-radius:16px;background:#F5F5F5;padding:12px;font:inherit}
-.tris-focus-picker-person{display:flex;align-items:center;justify-content:space-between;text-align:left;min-height:48px;padding:8px 0;border-bottom:1px solid #EEE;font-size:15px}
-.tris-focus-picker-person small{display:block;color:#777;font-size:12px}
+
+
 .tris-focus-edit-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tris-focus-edit-options button{background:#F0F0F0;border-radius:12px;min-height:44px;border:1px solid transparent}
 .tris-focus-edit-options button.chosen{border-color:#222;background:#E3F0E5}
