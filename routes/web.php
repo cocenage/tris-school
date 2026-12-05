@@ -140,6 +140,8 @@ Route::match(['GET', 'HEAD'], '/admin/education/{path?}', function (?string $pat
     return redirect()->to($target.($query ? '?'.$query : ''));
 })->where('path', '.*')->name('education.legacy-redirect');
 
+Route::get('/focus/notifications/summary', [\App\Http\Controllers\JournalController::class, 'summary'])
+    ->middleware(['auth', 'throttle:60,1'])->name('focus.notifications.summary');
 Route::get('/focus/journal', [\App\Http\Controllers\JournalController::class, 'index'])
     ->middleware(['auth', 'throttle:60,1'])->name('focus.journal');
 Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalController::class, 'read'])
