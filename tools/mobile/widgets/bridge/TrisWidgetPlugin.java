@@ -48,7 +48,14 @@ public class TrisWidgetPlugin extends Plugin {
                 && "127.0.0.1".equals(uri.getHost()) && uri.getPort() == 8765
                 && uri.getUserInfo() == null;
             String payload = call.getString("snapshot");
-            if (!trusted || payload == null || !WidgetRuntime.publish(getContext(), payload)) {
+            long startedAt;
+            try {
+                startedAt = Long.parseLong(call.getString("startedAt", ""));
+            } catch (NumberFormatException ignored) {
+                call.reject("Invalid widget publication");
+                return;
+            }
+            if (!trusted || payload == null || !WidgetRuntime.publish(getContext(), payload, call.getString("csrf"), startedAt)) {
                 WidgetRuntime.clear(getContext());
                 call.reject("Widget projection rejected");
                 return;

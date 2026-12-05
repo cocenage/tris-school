@@ -1,4 +1,4 @@
-// DEV-only bridge: same-origin session fetch, no cookies or tokens sent to native.
+// DEV-only bridge: same-origin session fetch; CSRF for task actions stays in native memory, never on disk.
 (() => {
     if (window.__trisDevWidgets || location.origin !== 'http://127.0.0.1:8765') return;
     const cap = window.Capacitor;
@@ -36,11 +36,13 @@
     }
     const pick = (item, done = false) => ({
         title: item.title, time: item.time ?? null, url: item.url ?? null, label: item.label ?? null, type: item.type ?? null,
-        ...(done ? {done: item.done, kind:item.kind, type_label:item.type_label, overdue:item.overdue} : {})
+        ...(done ? {done: item.done, kind:item.kind, type_label:item.type_label, overdue:item.overdue,
+            id:item.id, editable:item.editable === true, completion_url:item.completion_url ?? null} : {})
     });
     async function refresh() {
         if (!allowed()) return clear();
         if (document.hidden || pending) return;
+        const startedAt = String(Date.now());
         const request = new AbortController();
         const token = ++generation;
         pending = request;
@@ -57,7 +59,8 @@
                 segments:data.segments.map(({id,text,accent})=>({id,text,accent})),
                 focus:{birthday_key:data.focus.birthday_key ?? null,tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};
-            await enqueue('publish', {snapshot:JSON.stringify(projection)}, token);
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? null;
+            await enqueue('publish', {snapshot:JSON.stringify(projection), csrf, startedAt}, token);
         } catch {
             if (token === generation) await clear();
         } finally {

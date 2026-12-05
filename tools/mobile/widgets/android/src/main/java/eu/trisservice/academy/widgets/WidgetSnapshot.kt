@@ -6,12 +6,13 @@ import org.json.JSONObject
 /** Presentation adapter for the existing authorized endpoint. */
 internal data class WidgetSnapshot(
     val date: String, val segments: List<WidgetSegment>,
-    val tasks: List<WidgetItem>, val events: List<WidgetItem>
+    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null
 )
 internal data class WidgetSegment(val text: String, val accent: Boolean)
 internal data class WidgetItem(
     val title: String, val typeLabel: String?, val time: String?,
-    val done: Boolean?, val overdue: Boolean, val url: String?, val kind: String
+    val done: Boolean?, val overdue: Boolean, val url: String?, val kind: String,
+    val taskId: Long? = null, val editable: Boolean = false
 )
 
 internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapshot {
@@ -35,7 +36,9 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
             if (shift) "На завтра" else item.getString("title"),
             if (shift) item.getString("title") else item.nullableString("type_label"),
             item.nullableString("time"), item.getBoolean("done"), item.optBoolean("overdue"),
-            WidgetDestination.allowed(item.nullableString("url")), item.optString("kind", "general")
+            WidgetDestination.allowed(item.nullableString("url")), item.optString("kind", "general"),
+            item.optLong("id",0).takeIf { it > 0 && item.optString("completion_url") == completionPath(it) },
+            !shift && item.optBoolean("editable")
         )
     }
     val taskUrls = tasks.mapNotNull { it.url }.toSet()

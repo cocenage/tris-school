@@ -126,16 +126,16 @@ internal class SiteDesign(private val context: Context) {
     fun row(item: WidgetItem, width: Int, height: Int): Bitmap {
         val b = bitmap(width,height)
         val canvas = Canvas(b)
-        icon(canvas, if (item.done == true) "done" else item.kind, 1f, (height-21)/2f,item.done == true)
+        icon(canvas, if (item.done == true) "done" else item.kind, 11f, (height-21)/2f,item.done == true)
         val primary = if (item.done == true) done else ink
         val secondary = if (item.done == true) done else muted
         val right = width.toFloat() - 3
         val timeWidth = if (item.time != null) 50f else 4f
-        val available = (width-34f-timeWidth).coerceAtLeast(1f)
+        val available = (width-47f-timeWidth).coerceAtLeast(1f)
         if (item.typeLabel != null) {
-            canvas.line(item.typeLabel,31f,5f,15f,primary,600,maxWidth=available)
-            canvas.line(item.title,31f,25f,13f,secondary,400,maxWidth=available)
-        } else canvas.line(item.title,31f,13f,15f,primary,500,maxWidth=available)
+            canvas.line(item.typeLabel,44f,5f,15f,primary,600,maxWidth=available)
+            canvas.line(item.title,44f,25f,13f,secondary,400,maxWidth=available)
+        } else canvas.line(item.title,44f,13f,15f,primary,500,maxWidth=available)
         item.time?.let { canvas.line(it,right,13f,13f,secondary,400,true) }
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (dark) Color.rgb(70,70,70) else Color.rgb(217,217,217)
@@ -144,5 +144,11 @@ internal class SiteDesign(private val context: Context) {
         }
         canvas.drawLine(0f,b.height-1f,b.width.toFloat(),b.height-1f,p)
         return b
+    }
+    fun rowParts(item: WidgetItem,width: Int,height: Int): Pair<Bitmap,Bitmap> {
+        val b = row(item,width,height)
+        val split = (44f * scale).roundToInt().coerceIn(1,b.width-1)
+        return Bitmap.createBitmap(b,0,0,split,b.height) to
+            Bitmap.createBitmap(b,split,0,b.width-split,b.height)
     }
 }

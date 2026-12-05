@@ -16,6 +16,8 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -126,7 +128,7 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
         return
     }
     for (item in items.take(capacity)) {
-        PlannerItem(context, item, width, design)
+        PlannerItem(context, item, width, design, snapshot.actionNonce)
     }
 }
 
@@ -141,14 +143,26 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     }
     LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
         items(entries.size) { index ->
-            PlannerItem(context, entries[index], width, design)
+            PlannerItem(context, entries[index], width, design, snapshot.actionNonce)
         }
     }
 }
 
-@Composable private fun PlannerItem(context: Context, item: WidgetItem, width: Int, design: SiteDesign) {
-    Image(ImageProvider(design.row(item,width,50)),
-        listOfNotNull(item.typeLabel,item.title,item.time,if(item.done==true) "Выполнено" else null).joinToString(", "),
-        modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, item.url ?: WidgetDestination.PLANNER),
-        contentScale = ContentScale.Fit)
+@Composable private fun PlannerItem(context: Context, item: WidgetItem, width: Int, design: SiteDesign, nonce: String?) {
+    val description = listOfNotNull(item.typeLabel,item.title,item.time,if(item.done==true) "Выполнено" else null).joinToString(", ")
+    val destination = item.url ?: WidgetDestination.PLANNER
+    if (nonce != null && item.editable && item.taskId != null && item.done != null) {
+        val (icon,body) = design.rowParts(item,width,50)
+        Row(modifier = GlanceModifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(icon),if(item.done) "Снять отметку: ${item.title}" else "Выполнить: ${item.title}",
+                modifier = GlanceModifier.width(44.dp).height(50.dp).clickable(actionRunCallback<WidgetTaskAction>(
+                    actionParametersOf(WidgetTaskAction.NONCE to nonce,WidgetTaskAction.ID to item.taskId,WidgetTaskAction.DONE to item.done))),
+                contentScale = ContentScale.Fit)
+            Image(ImageProvider(body),description,modifier = GlanceModifier.defaultWeight().height(50.dp).open(context,destination),
+                contentScale = ContentScale.Fit)
+        }
+    } else {
+        Image(ImageProvider(design.row(item,width,50)), description,
+            modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context,destination),contentScale = ContentScale.Fit)
+    }
 }

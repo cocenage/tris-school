@@ -2,6 +2,8 @@ package eu.trisservice.academy.widgets
 
 import android.content.Context
 import android.os.SystemClock
+import android.webkit.CookieManager
+import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -16,22 +18,75 @@ object WidgetRuntime {
     private var expiry: Job? = null
     private var deadline = 0L
     private val gate = WidgetSessionGate()
+    private var sessionFingerprint: String? = null
+    private var csrfToken: String? = null
+    private var activeCompletion: Long? = null
+    private var publicationBoundary = 0L
 
     @JvmStatic @Synchronized
-    fun publish(context: Context, source: String): Boolean {
+    fun publish(context: Context, source: String, csrf: String?, startedAt: Long): Boolean {
         if (context.packageName != "eu.trisservice.academy.dev") return false
+        val now = System.currentTimeMillis()
+        if (startedAt <= publicationBoundary || startedAt > now + 5_000L || now - startedAt > 120_000L) return true
+        val fingerprint = widgetCookieFingerprint(CookieManager.getInstance().getCookie(WIDGET_PULSE_URL))
+        if (fingerprint == null) {
+            clear(context)
+            return false
+        }
+        // A foreground request begun before the write must not overwrite its result.
+        if (activeCompletion != null) {
+            if (sessionFingerprint != fingerprint) clear(context)
+            return true
+        }
         val next = decode(source)
         if (next == null) {
             clear(context)
             return false
         }
+        sessionFingerprint = fingerprint
+        csrfToken = csrf?.takeIf { it.length in 20..256 && it.none { c -> c.isISOControl() } }
         gate.authorize()
         show(context, next)
         WidgetSyncWorker.schedule(context)
         return true
     }
 
-    @Synchronized internal fun backgroundTicket(): Long? = gate.ticket()
+    @Synchronized internal fun backgroundTicket(): Long? = if (activeCompletion == null) gate.ticket() else null
+
+    @Synchronized internal fun matchesSession(ticket: Long, cookie: String?): Boolean =
+        gate.accepts(ticket) && sessionFingerprint != null && sessionFingerprint == widgetCookieFingerprint(cookie)
+
+    @Synchronized internal fun beginCompletion(context: Context, nonce: String, id: Long, expectedDone: Boolean): WidgetCompletion? {
+        val current = snapshot.value ?: return null
+        if (activeCompletion != null || current.actionNonce != nonce || current.date != romeDate() ||
+            SystemClock.elapsedRealtime() >= deadline || context.packageName != "eu.trisservice.academy.dev") return null
+        val task = current.tasks.singleOrNull { it.taskId == id } ?: return null
+        val csrf = csrfToken ?: return null
+        if (!task.editable || task.done != expectedDone || sessionFingerprint == null) return null
+        gate.authorize()
+        val ticket = gate.ticket() ?: return null
+        activeCompletion = ticket
+        publicationBoundary = System.currentTimeMillis()
+        snapshot.value = current.copy(actionNonce = null)
+        refresh(context)
+        return WidgetCompletion(ticket,id,!expectedDone,csrf,current.date)
+    }
+
+    @Synchronized internal fun finishCompletion(context: Context, ticket: Long, source: String?, unauthorized: Boolean) {
+        if (activeCompletion != ticket || !gate.accepts(ticket)) return
+        activeCompletion = null
+        publicationBoundary = System.currentTimeMillis()
+        if (unauthorized) { clear(context); return }
+        val next = source?.let(::decode)
+        if (next != null) {
+            gate.authorize()
+            show(context,next)
+        } else {
+            // An uncertain write is never retried automatically or shown as successful.
+            hide(context)
+            WidgetSyncWorker.refreshSoon(context)
+        }
+    }
 
     @Synchronized internal fun clearIfUnauthorized(context: Context) {
         if (gate.ticket() == null) clear(context)
@@ -44,6 +99,7 @@ object WidgetRuntime {
             clear(context)
             return false
         }
+        gate.authorize()
         show(context, next)
         return true
     }
@@ -63,7 +119,7 @@ object WidgetRuntime {
         // This is a maximum age, not a guarantee of OS background execution.
         val ttl = 20 * 60 * 1000L
         deadline = SystemClock.elapsedRealtime() + ttl
-        snapshot.value = next
+        snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null)
         refresh(context)
         expiry = scope.launch {
             delay(ttl)
@@ -78,6 +134,10 @@ object WidgetRuntime {
     @JvmStatic @Synchronized
     fun clear(context: Context) {
         gate.revoke()
+        publicationBoundary = System.currentTimeMillis()
+        activeCompletion = null
+        sessionFingerprint = null
+        csrfToken = null
         hide(context)
         WidgetSyncWorker.cancel(context)
     }

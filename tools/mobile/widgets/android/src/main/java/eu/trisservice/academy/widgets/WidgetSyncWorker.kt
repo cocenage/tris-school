@@ -4,6 +4,8 @@ import android.content.Context
 import android.webkit.CookieManager
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -34,10 +36,10 @@ class WidgetSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             WidgetRuntime.clearIfUnauthorized(app)
             return Result.success()
         }
-        val target = "http://127.0.0.1:8765/focus/pulse?focus=1&planner_date=${romeDate()}&scope=mine"
+        val target = widgetPulseUrl()
         try {
             val cookie = withContext(Dispatchers.Main) { CookieManager.getInstance().getCookie(target) }
-            if (cookie.isNullOrBlank()) {
+            if (cookie.isNullOrBlank() || !WidgetRuntime.matchesSession(ticket,cookie)) {
                 WidgetRuntime.rejectBackground(app, ticket, true)
                 return Result.success()
             }
@@ -102,9 +104,16 @@ class WidgetSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
+        internal fun refreshSoon(context: Context) {
+            if (context.packageName != "eu.trisservice.academy.dev") return
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME + "-now", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<WidgetSyncWorker>().build())
+        }
+
         internal fun cancel(context: Context) {
             if (context.packageName == "eu.trisservice.academy.dev") {
                 WorkManager.getInstance(context).cancelUniqueWork(NAME)
+                WorkManager.getInstance(context).cancelUniqueWork(NAME + "-now")
             }
         }
     }

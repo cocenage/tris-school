@@ -10,11 +10,11 @@ async function scenario() {
     let allowed = true;
     let release;
     let hits = 0;
-    const payload = {schema_version:1,date:'2026-12-03',segments:[{text:'Synthetic greeting'}],focus:{tasks:[{title:'Synthetic task',done:false}]},planner:{date:'2026-12-03',scope:'mine',events:[]}};
-    const document = {hidden:false,readyState:'complete',querySelector:()=>allowed?{}:null,addEventListener:(key,fn)=>{listeners[key]=fn}};
+    const payload = {schema_version:1,date:'2026-12-03',segments:[{text:'Synthetic greeting'}],focus:{tasks:[{title:'Synthetic task',done:false,id:123,editable:true,completion_url:'/focus/tasks/123/completion'}]},planner:{date:'2026-12-03',scope:'mine',events:[]}};
+    const document = {hidden:false,readyState:'complete',querySelector:selector=>selector.includes('csrf-token')?{content:'synthetic-csrf-token-for-test-only'}:(allowed?{}:null),addEventListener:(key,fn)=>{listeners[key]=fn}};
     const location = {origin:'http://127.0.0.1:8765'};
     const window = {Capacitor:{getPlatform:()=> 'android',Plugins:{TrisWidgets:{
-        publish:async args=>calls.push(['publish',JSON.parse(args.snapshot)]),
+        publish:async args=>calls.push(['publish',JSON.parse(args.snapshot),args.csrf,args.startedAt]),
         clear:async()=>calls.push(['clear']),
         consumeDestination:async()=>({})
     }}},addEventListener:()=>{}};
@@ -25,6 +25,11 @@ async function scenario() {
     await flush();
     assert.equal(calls[0][0],'publish');
     assert.equal(calls[0][1].focus.tasks[0].title,'Synthetic task');
+    assert.equal(calls[0][1].focus.tasks[0].id,123);
+    assert.equal(calls[0][1].focus.tasks[0].editable,true);
+    assert.equal(calls[0][1].focus.tasks[0].completion_url,'/focus/tasks/123/completion');
+    assert.equal(calls[0][2],'synthetic-csrf-token-for-test-only');
+    assert.match(calls[0][3],/^\d+$/);
     listeners.visibilitychange();
     await flush();
     assert.equal(hits,2);
