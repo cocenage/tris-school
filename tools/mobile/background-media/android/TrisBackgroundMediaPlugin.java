@@ -218,9 +218,8 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
         run(call, () -> {
             String id = id(call);
             File dir = directory(call);
-            if (dir.isDirectory()) {
-                TrisBackgroundMediaWorker.writeAtomic(new File(dir, "cancelled"), "1");
-            }
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot persist cancellation");
+            TrisBackgroundMediaWorker.writeAtomic(new File(dir, "cancelled"), "1");
             WorkManager.getInstance(getContext()).cancelUniqueWork(TrisBackgroundMediaWorker.workName(id))
                 .getResult().get(15, TimeUnit.SECONDS);
             call.resolve();
