@@ -519,7 +519,7 @@ async function main() {
             for (let i = 0; backend.answers[0][0].custom !== 'Остались разводы' && i < 80; i++) await delay(100);
             assert.equal(backend.answers[0][0].selected, 'no');
             assert.equal(backend.answers[0][0].custom, 'Остались разводы');
-            await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+            await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
             const sheet = page.getByRole('dialog', { name: 'Добавить фото или видео' });
             await sheet.waitFor();
             assert.equal(await sheet.getByText('Сделать фото', { exact: true }).isVisible(), true);
@@ -538,7 +538,7 @@ async function main() {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
-            await page.getByRole('button', { name: 'Добавить' }).click();
+            await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
             const galleryInput = page.locator('input[type=file][multiple]').last();
             await galleryInput.setInputFiles([
                 { name: 'first.png', mimeType: 'image/png', buffer: image },
@@ -576,7 +576,7 @@ async function main() {
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Нет', exact: true }).click();
-            await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+            await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
             await page.locator('input[type=file][multiple]').last().setInputFiles(
                 Array.from({ length: 12 }, (_, i) => ({ name: 'album-' + (i + 1) + '.png', mimeType: 'image/png', buffer: image }))
             );
@@ -584,7 +584,7 @@ async function main() {
             await page.getByRole('button', { name: 'Добавить 12', exact: true }).click();
             await page.waitForFunction(() => document.querySelectorAll('[data-media-status="saved"]').length === 12, null, { timeout: 30000 });
             assert.equal(backend.media[0][0].length, 12);
-            assert.equal(await page.getByRole('button', { name: 'Добавить', exact: true }).isEnabled(), false);
+            assert.equal(await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).isEnabled(), false);
             assert.equal(await page.getByRole('button', { name: /^Открыть фото album-/ }).count(), 12);
             assert.equal(await page.locator('[data-focus-media-grid]').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 3);
             await page.getByRole('button', { name: 'Открыть фото album-12.png' }).click();
@@ -683,7 +683,7 @@ async function main() {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
-            await page.getByRole('button', { name: 'Добавить' }).click();
+            await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
             await page.getByRole('dialog', { name: 'Добавить фото или видео' }).waitFor();
             await page.locator('#focus-video-0-0').setInputFiles({
                 name: 'inspection.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video-fixture'),
