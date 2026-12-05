@@ -5,6 +5,7 @@ namespace App\Services\Pulse;
 use App\Models\Task;
 use App\Models\TelegramTopic;
 use App\Services\Apartments\ApartmentAccessService;
+use App\Services\Apartments\ApartmentAccessRequests;
 use App\Services\Telegram\TelegramTopicPresenter;
 use Illuminate\Support\Facades\Schema;
 use App\Models\User;
@@ -69,10 +70,18 @@ final class FocusDayService
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
+        $allowedIds = collect();
+        $requestableApartments = collect();
         $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
         if ($apartmentIds->isNotEmpty()) {
             try {
                 $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                $requests = app(ApartmentAccessRequests::class);
+                $missingCleaningIds = $tasks->filter(fn (Task $task) => $task->taskType() === 'cleaning')
+                    ->pluck('apartment_id')->filter()->unique()->diff($allowedIds);
+                if ($missingCleaningIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
+                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingCleaningIds)->pluck('name', 'id');
+                }
                 if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
                     $presenter = app(TelegramTopicPresenter::class);
                     $query = TelegramTopic::query()->whereIn('apartment_id', $allowedIds)
@@ -89,10 +98,18 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls): array {
+        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
+            $url = route('page-tasks.show', ['task' => $task->id], false);
+            if ($task->taskType() === 'cleaning' && $task->apartment_id) {
+                if ($allowedIds->contains($task->apartment_id)) {
+                    $url = route('page-apartments.show', ['apartment' => $task->apartment_id], false);
+                } elseif ($requestableApartments->has($task->apartment_id)) {
+                    $url = route('page-apartments', ['onlyAccessible' => 0, 'search' => $requestableApartments->get($task->apartment_id)], false);
+                }
+            }
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             return [
                 'id' => $task->id,
@@ -106,7 +123,7 @@ final class FocusDayService
                 'editable' => $isToday && ! $task->isDone(),
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
-                'url' => route('page-tasks.show', ['task' => $task->id], false),
+                'url' => $url,
                 'completion_url' => route('focus.task.completion', ['task' => $task->id], false),
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
