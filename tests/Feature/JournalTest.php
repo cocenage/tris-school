@@ -67,3 +67,45 @@ it('filters Academy updates independently of other events and restricts destinat
     $this->getJson($url)->assertJsonPath('unread', false);
     $this->getJson(route('focus.journal'))->assertJsonPath('unread', true);
 });
+
+it('marks only already published events for the opened owned request and preserves unrelated unread events', function () {
+    $employee = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $other = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $this->travelTo(\Carbon\Carbon::parse('2026-12-05 10:00:00'));
+    JournalService::recordRequest($employee->id, 'day_off', 42, 'in_progress', 'first');
+    JournalService::recordRequest($employee->id, 'day_off', 42, 'approved', 'second');
+    JournalService::recordRequest($employee->id, 'salary', 42, 'approved', 'other-kind');
+    JournalService::recordRequest($other->id, 'day_off', 42, 'approved', 'other-user');
+    $seenAt = now();
+    $this->travel(1)->minutes();
+    JournalService::recordRequest($employee->id, 'day_off', 42, 'approved', 'later');
+    JournalService::markRequestRead($employee->id, 'day_off', 42, $seenAt);
+    JournalService::markRequestRead($employee->id, 'day_off', 42, $seenAt);
+    expect(DB::table('journal_reads')->count())->toBe(2);
+    $this->actingAs($employee)->getJson(route('focus.journal'))->assertOk()
+        ->assertJsonCount(4, 'items')->assertJsonPath('items.0.read', false)
+        ->assertJsonPath('items.1.read', false)->assertJsonPath('items.2.read', true)
+        ->assertJsonPath('items.3.read', true)->assertJsonPath('unread', true);
+    $this->actingAs($other)->getJson(route('focus.journal'))->assertJsonPath('items.0.read', false);
+});
+
+it('serves journal and badge summary only to an authorized mobile pilot session in production', function () {
+    $employee = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $other = User::factory()->create(['status' => 'approved', 'role' => 'cleaner', 'is_active' => true]);
+    $original = app()->environment();
+    config(['mobile_preview.enabled' => true, 'mobile_preview.user_ids' => (string) $employee->id]);
+    $this->mock(\App\Services\UserApplicationBadgeService::class, fn ($mock) => $mock->shouldReceive('count')->once()->with($employee->id)->andReturn(3));
+    try {
+        app()->detectEnvironment(fn () => 'production');
+        JournalService::recordRequest($employee->id, 'day_off', 42, 'approved', 'pilot');
+        JournalService::recordRequest($other->id, 'day_off', 42, 'approved', 'outside-pilot');
+        $this->actingAs($employee)->getJson(route('focus.journal'))->assertForbidden();
+        $this->withSession([\App\Services\MobilePreview::SESSION_KEY => (string) $employee->id])
+            ->getJson(route('focus.journal'))->assertOk()->assertJsonCount(1, 'items');
+        $this->getJson(route('focus.notifications.summary'))->assertOk()->assertJsonPath('requests', 3);
+        $this->actingAs($other)->getJson(route('focus.notifications.summary'))->assertForbidden();
+        expect(DB::table('journal_events')->count())->toBe(1);
+    } finally {
+        app()->detectEnvironment(fn () => $original);
+    }
+});
