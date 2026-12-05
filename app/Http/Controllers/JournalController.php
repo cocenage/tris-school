@@ -13,7 +13,7 @@ final class JournalController extends Controller
     private function guard(Request $request): int
     {
         abort_unless((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
-        abort_if(app(RolePreviewContext::class)->isActive(), 403);
+        abort_if(app(RolePreviewContext::class)->displayRole() !== null, 403);
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
         return (int) $request->user()->id;
