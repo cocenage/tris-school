@@ -729,7 +729,7 @@ const icons = {
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope==='team'}" :aria-pressed="expanded && monthOpen && scope==='team'" @click="openCalendar('team')">Команда</button>
             </div></div>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
+        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded && !monthOpen && !!snapshot?.focus?.task_create_url}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <button v-if="canViewTeam && scope!=='team'" type="button" class="tris-focus-calendar-picker" @click="chooseCalendar">
                 <span>{{ scope==='mine'?'Мой график':calendarPerson?.name || 'Выбрать сотрудника' }}</span>
@@ -842,7 +842,7 @@ const icons = {
             </template>
         </div>
         </div>
-        <div v-if="snapshot?.focus?.task_create_url" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && !monthOpen}" :inert="!expanded || monthOpen" :aria-hidden="!expanded || monthOpen"><div class="tris-focus-task-actions" aria-label="Действия с задачами">
+        <div v-if="snapshot?.focus?.task_create_url" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && !monthOpen && dragTop===null}" :inert="!expanded || monthOpen || dragTop!==null" :aria-hidden="!expanded || monthOpen || dragTop!==null"><div class="tris-focus-task-actions" aria-label="Действия с задачами">
             <a class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </a>
@@ -1225,10 +1225,12 @@ const icons = {
 .tris-focus-task-copy{transition:min-height var(--focus-motion),padding var(--focus-motion),gap var(--focus-motion)}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:grid;width:0;opacity:0;visibility:hidden;pointer-events:none}
 .tris-focus-task-details{transition:width var(--focus-motion),opacity 200ms ease,visibility 200ms}
-.tris-focus-task-action-reveal{display:grid;grid-template-rows:0fr;flex:none;min-height:0;opacity:0;transform:translateY(12px);pointer-events:none;transition:grid-template-rows var(--focus-motion),opacity 240ms ease,transform var(--focus-motion)}
-.tris-focus-task-action-reveal>.tris-focus-task-actions{min-height:0;overflow:hidden;padding-bottom:0}
-.tris-focus-task-action-reveal.is-visible{grid-template-rows:1fr;opacity:1;transform:none}
-.tris-focus-task-action-reveal.is-visible>.tris-focus-task-actions{padding-bottom:max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)))}
+/* Keep the action in a stable dock-aligned position. Do not animate its height:
+   the old grid reveal clipped the pill and resized the list during the gesture. */
+.tris-focus-scroll.has-task-action{padding-bottom:calc(20px + max(var(--tris-nav-height,50px),var(--tris-dock-lift,60px)));scroll-padding-bottom:calc(20px + max(var(--tris-nav-height,50px),var(--tris-dock-lift,60px)))}
+.tris-focus-task-action-reveal{position:absolute;inset:auto 0 0;z-index:2;opacity:0;visibility:hidden;transform:translateY(8px);pointer-events:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
+.tris-focus-task-action-reveal>.tris-focus-task-actions{padding-bottom:max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)))}
+.tris-focus-task-action-reveal.is-visible{opacity:1;visibility:visible;transform:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s}
 .tris-focus-task-action-reveal:not(.is-visible) .tris-focus-create-task{pointer-events:none}
 @media(prefers-reduced-motion:reduce){.planner-row-move,.planner-row-enter-active,.planner-row-leave-active,.tris-focus-task-swipe .tris-focus-task,.tris-focus-task-copy,.tris-focus-task-details,.tris-focus-task-action-reveal{transition:none}}
 .tris-focus-all-calendars>.tris-focus-shared-icon{width:20px;height:20px;flex:0 0 20px;min-width:0}
