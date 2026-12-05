@@ -295,7 +295,22 @@ function openFirstFailedMedia() {
 async function removeInterruptedMedia(record) {
     if (!canEdit.value || record.status !== 'pending' || !window.confirm('Убрать незагруженное вложение?')) return;
     try {
-        const info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+        await cancelBackgroundMedia(record.upload_id);
+        let info;
+        try {
+            info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
+        } catch (error) {
+            if (error.status !== 404 || !record.native_local) throw error;
+            // Replay the stable ID after stopping the worker, so a racing
+            // reservation cannot leave an invisible pending server upload.
+            info = await focusMediaRequest(props.mediaStartUrl, 'POST', {
+                upload_id: record.upload_id, control_id: record.control_id,
+                draft_id: record.draft_id, run_id: record.run_id,
+                schema_version: record.schema_version, test_mode: !!record.test_mode,
+                room_index: record.room_index, question_index: record.question_index,
+                original_name: record.original_name, mime: record.mime, size: record.size,
+            }, csrf);
+        }
         if (info.status !== 'pending') {
             if (info.status === 'ready' || info.status === 'attached') {
                 record.status = 'ready';
@@ -304,7 +319,6 @@ async function removeInterruptedMedia(record) {
             }
             if (info.status !== 'cancelled') throw new Error('Не удалось проверить файл.');
         } else {
-            await cancelBackgroundMedia(record.upload_id).catch(() => {});
             await focusMediaRequest(info.urls.cancel, 'DELETE', undefined, csrf);
         }
         await discardCancelledBackgroundMedia(record.upload_id).catch(() => {});
@@ -1402,7 +1416,7 @@ function requestControlReset() {
 async function resetControl() {
     resetDialog.value = false;
     if (!props.resetUrl || !run.value || testMode.value || stage.value === 'done' || resetting.value) return;
-    if (busyUploads.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
+    if (outstandingMedia.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
         syncError.value = 'Дождитесь сохранения или отмените загрузки перед сбросом.';
         return;
     }
@@ -1788,7 +1802,13 @@ async function cancelFile(item) {
     clearTimeout(item.retryTimer);
     item.controller?.abort();
     item.status = 'cancelled';
-    await cancelBackgroundMedia(item.id).catch(() => {});
+    try {
+        await cancelBackgroundMedia(item.id);
+    } catch (error) {
+        item.status = 'error';
+        item.error = 'Не удалось остановить фоновую отправку. Повторите отмену.';
+        return;
+    }
     if (!testMode.value || !item.file?.local) {
         try {
             // An abort can race a POST /media/start. If the client has not
@@ -1974,7 +1994,20 @@ async function reconcileBackgroundTransfers() {
                         record.native_background = !!result.resumed;
                     }
                 }
-            } catch (_) { /* Keep the last known state; next foreground poll checks again. */ }
+            } catch (error) {
+                // A local job may not have reached its initial reservation yet.
+                if (error.status === 404 && record.native_local && record.native_complete) {
+                    try {
+                        const state = await native.status({ uploadId: record.upload_id });
+                        record.native_background = state.state === 'active';
+                        if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
+                            backgroundResumeAttempted.add(record.upload_id);
+                            const result = await native.resume({ uploadId: record.upload_id, csrf });
+                            record.native_background = !!result.resumed;
+                        }
+                    } catch (_) { /* Preserve the pending local record. */ }
+                }
+            }
         }
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         syncDockTransfers();
@@ -2242,7 +2275,7 @@ onBeforeUnmount(() => {
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2411,7 +2444,7 @@ onBeforeUnmount(() => {
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2470,7 +2503,7 @@ onBeforeUnmount(() => {
                                 <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                     type="button" class="tris-action-back focus-reset-action"
-                                    :disabled="resetting || busyUploads || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                    :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
                                     :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                                 </button>
