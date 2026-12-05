@@ -2,6 +2,8 @@ import { trisHaptics } from './tris-haptics';
 
 // Tap navigates normally; hold opens the same compact menu for touch, mouse and keyboard.
 export function installDockQuickActions(root = document) {
+    if (root.__trisDockQuickActions) return;
+    root.__trisDockQuickActions = true;
     const selector = '[data-dock-quick]';
     const HOLD = 420, MOVE = 10;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
@@ -9,8 +11,9 @@ export function installDockQuickActions(root = document) {
     function navigate(link) {
         const href = link?.href;
         if (!href) return;
-        if (link.matches('[data-dock-reading-resume]')) root.dispatchEvent(new CustomEvent('tris-dock-resume-reading'));
-        if (window.Livewire?.navigate) window.Livewire.navigate(href);
+        const destination = new URL(href, location.href);
+        const standalone = root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
+        if (!standalone && destination.origin === location.origin && window.Livewire?.navigate) window.Livewire.navigate(href);
         else window.location.assign(href);
     }
     function clearPress() {
