@@ -95,23 +95,56 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
         });
     }
 
+    private void enqueueWork(String id) throws Exception {
+        CookieManager.getInstance().flush();
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(TrisBackgroundMediaWorker.class)
+            .setInputData(new Data.Builder().putString("uploadId", id).build())
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .build();
+        WorkManager.getInstance(getContext())
+            .enqueueUniqueWork(TrisBackgroundMediaWorker.workName(id), ExistingWorkPolicy.KEEP, request)
+            .getResult().get(15, TimeUnit.SECONDS);
+    }
+    private boolean completeLocalFile(File dir, JSONObject meta) throws Exception {
+        long size = meta.getLong("size");
+        return size > 0 && size <= TrisBackgroundMediaWorker.MAX_BYTES
+            && !new File(dir, "cancelled").exists()
+            && new File(dir, "media.bin").isFile()
+            && new File(dir, "media.bin").length() == size;
+    }
     @PluginMethod public void enqueue(PluginCall call) {
         run(call, () -> {
             String id = id(call);
             File dir = directory(call);
             JSONObject meta = new JSONObject(TrisBackgroundMediaWorker.readText(new File(dir, "job.json")));
-            if (new File(dir, "cancelled").exists()
-                || new File(dir, "media.bin").length() != meta.getLong("size")) throw new IOException();
-            CookieManager.getInstance().flush();
-            OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(TrisBackgroundMediaWorker.class)
-                .setInputData(new Data.Builder().putString("uploadId", id).build())
-                .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-                .build();
-            WorkManager.getInstance(getContext())
-                .enqueueUniqueWork(TrisBackgroundMediaWorker.workName(id), ExistingWorkPolicy.KEEP, request)
-                .getResult().get(15, TimeUnit.SECONDS);
+            if (!completeLocalFile(dir, meta)) throw new IOException();
+            enqueueWork(id);
             call.resolve();
+        });
+    }
+
+    /** Reuse already staged bytes when the authorized control opens again. */
+    @PluginMethod public void resume(PluginCall call) {
+        run(call, () -> {
+            String id = id(call);
+            File dir = directory(call);
+            File metaFile = new File(dir, "job.json");
+            String csrf = call.getString("csrf");
+            if (csrf == null || csrf.isEmpty() || csrf.length() > 512) throw new IllegalArgumentException();
+            JSObject result = new JSObject();
+            if (!metaFile.isFile()) {
+                result.put("resumed", false); call.resolve(result); return;
+            }
+            JSONObject meta = new JSONObject(TrisBackgroundMediaWorker.readText(metaFile));
+            if (!completeLocalFile(dir, meta)) {
+                result.put("resumed", false); call.resolve(result); return;
+            }
+            meta.put("csrf", csrf);
+            TrisBackgroundMediaWorker.writeAtomic(metaFile, meta.toString());
+            enqueueWork(id);
+            result.put("resumed", true);
+            call.resolve(result);
         });
     }
 
