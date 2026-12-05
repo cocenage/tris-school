@@ -17,7 +17,7 @@ await context.route(origin + '/**', async route => {
     if (idx >= 0) return route.fulfill({ contentType:'text/javascript', body:sources[idx] });
     const standalone = url.pathname.startsWith('/checks/control/focus-v2');
     const main = url.pathname === articlePath ? article : standalone ? '<div id="focus-v2-app">Контроль</div>' : '';
-    await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><style>main{height:300px;overflow:auto}#base{display:block;width:60px;height:40px}#base-menu{position:fixed;top:380px;background:white;padding:10px}</style>'
+    await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><style>main{height:300px;overflow:auto}#base{display:block;width:60px;height:40px}#base-menu{position:fixed;z-index:65;background:white;padding:10px}</style>'
         + '<main>' + main + '</main>' + nav(url.searchParams.get('user') || '7')
         + '<script type="module">import {installDockReadingResume} from "/assets/dock-reading-resume.js";import {installDockQuickActions} from "/assets/dock-quick-actions.js";installDockReadingResume();installDockQuickActions();window.ready=true;</script>' });
 });
