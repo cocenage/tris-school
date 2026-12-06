@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
-import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
+import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia, armNativeControlPicker, nativeControlPickerAccept } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
@@ -99,6 +99,8 @@ const viewerRole = ref('');
 const viewerId = ref(null);
 const testMode = ref(false);
 const pickerFor = ref(null);
+const nativePickerPending = ref(false);
+let nativePickerRecoveryTimer = null;
 // Check the Android bridge when the user taps, not only during Vue startup.
 // A marked input lets the installed native Chrome client open the shared gallery.
 function hasNativeMediaPicker() {
@@ -253,7 +255,7 @@ const outstandingMedia = computed(() => new Set([
     ...uploads.value.filter(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status))
         .map(item => item.id),
 ]).size);
-const canSubmitMedia = computed(() => outstandingMedia.value === 0);
+const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativePickerPending.value);
 const currentMediaTransfers = computed(() => uploads.value.filter(item =>
     ['queued', 'uploading', 'attaching'].includes(item.status)));
 const failedMediaTransfers = computed(() => uploads.value.filter(item => item.status === 'error'));
@@ -549,13 +551,19 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     }
 }
 
+let nativeQueueRead = null;
 async function restoreNativeStaged() {
+    if (nativeQueueRead) return nativeQueueRead;
+    nativeQueueRead = readNativeStaged().finally(() => { nativeQueueRead = null; });
+    return nativeQueueRead;
+}
+async function readNativeStaged() {
     const native = backgroundMediaPlugin();
     if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return;
     const runId = run.value.id, draftId = run.value.draft_id;
     try {
         const { records } = await native.listStaged({ scope: recoveryKey, runId });
-        if (records?.length && props.sessionUrl) await csrf.refresh().catch(() => {});
+        if (records?.length && props.sessionUrl && connectionOnline.value) await csrf.refresh().catch(() => {});
         if (run.value?.id !== runId || !canEdit.value) return;
         for (const record of records ?? []) {
             if (Number(record.draft_id) !== Number(draftId)
@@ -2053,12 +2061,64 @@ function toggleAlbum(room, question) {
     const key = pickerKey(room, question);
     expandedAlbums.value[key] = !expandedAlbums.value[key];
 }
-function togglePicker(room, question) {
+async function finishNativePicker(event) {
+    clearTimeout(nativePickerRecoveryTimer);
+    nativePickerRecoveryTimer = null;
+    try {
+        // Read private native metadata, not a second selection of File objects.
+        // On restart initialize() discovers the exact same UUIDs independently.
+        await restoreNativeStaged();
+        if (event?.detail?.failed) mediaError.value = 'Не удалось открыть галерею. Попробуйте ещё раз.';
+    } finally {
+        nativePickerPending.value = false;
+    }
+    void reconcileBackgroundTransfers();
+}
+
+async function togglePicker(room, question) {
+    if (nativePickerPending.value || !canEdit.value) return;
     const key = pickerKey(room, question);
     if (useAndroidMediaInput()) {
         const input = document.getElementById('focus-native-gallery-' + room + '-' + question);
         if (input && !input.disabled) {
             pickerFor.value = null;
+            const native = backgroundMediaPlugin();
+            if (native && hasNativeMediaPicker()) {
+                nativePickerPending.value = true;
+                mediaError.value = '';
+                const runId = run.value?.id;
+                try {
+                    if (!run.value?.draft_id) {
+                        if (!connectionOnline.value) throw new Error('Для первого сохранения контроля необходимо соединение. После этого фото и видео можно добавлять без сети.');
+                        if (!(await ensureSynced()) || !run.value?.draft_id) throw new Error('Не удалось сохранить черновик. Повторите попытку.');
+                    }
+                    if (!canEdit.value || run.value?.id !== runId || activeRoom.value !== room || !input.isConnected) {
+                        nativePickerPending.value = false;
+                        return;
+                    }
+                    const limit = 12 - mediaCountAt(room, question);
+                    if (limit < 1) { nativePickerPending.value = false; return; }
+                    const token = await armNativeControlPicker({ plugin: native, scope: recoveryKey,
+                        run: run.value, control: control.value, room, question, limit, csrf, testMode: testMode.value });
+                    if (!canEdit.value || run.value?.id !== runId || activeRoom.value !== room || !input.isConnected) {
+                        nativePickerPending.value = false;
+                        return;
+                    }
+                    input.accept = nativeControlPickerAccept(input.accept, token);
+                    input.click();
+                    // Failsafe for a WebView that never opened the file chooser.
+                    // Native selections may take longer; resuming the page also
+                    // reads durable records independently of the notification.
+                    nativePickerRecoveryTimer = setTimeout(() => {
+                        if (!document.hidden) void finishNativePicker();
+                    }, 120_000);
+                } catch (error) {
+                    nativePickerPending.value = false;
+                    mediaError.value = focusErrorMessage(error, 'Не удалось подготовить безопасную загрузку. Проверьте, что установлен актуальный DEV APK.');
+                }
+                return;
+            }
+            input.accept = input.accept.split(',').filter(value => !value.trim().startsWith('application/x-tris-job-')).join(',');
             input.click();
             return;
         }
@@ -2166,7 +2226,7 @@ async function resumeForegroundTransfers() {
     }
 }
 function warnBeforeUnload(event) {
-    if (submitting.value || unsafeLocalMedia.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
+    if (submitting.value || nativePickerPending.value || unsafeLocalMedia.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -2184,6 +2244,7 @@ onMounted(() => {
     window.addEventListener('pageshow', resumeForegroundTransfers);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
+    window.addEventListener('tris-native-picker-finished', finishNativePicker);
     void initialize().then(() => reconcileBackgroundTransfers());
     backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
@@ -2206,6 +2267,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('pageshow', resumeForegroundTransfers);
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
+    window.removeEventListener('tris-native-picker-finished', finishNativePicker);
+    clearTimeout(nativePickerRecoveryTimer);
 });
 </script>
 
@@ -2535,7 +2598,7 @@ onBeforeUnmount(() => {
                                             class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing: content; max-height: 12rem; box-shadow: none" @input="touch"></textarea>
                                     </label>
                                     <div class="relative shrink-0">
-                                        <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
+                                        <button type="button" :disabled="!canEdit || nativePickerPending || mediaCountAt(activeRoom, questionIndex) >= 12"
                                             class="grid size-11 place-items-center rounded-full bg-transparent text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить фото и видео" title="Добавить фото и видео"
                                             :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
                                             @click="togglePicker(activeRoom, questionIndex)">
