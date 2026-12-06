@@ -76,7 +76,7 @@ abstract class TelegramStaffTextQuestionService
             default => '🟡 '.($question::STATUS_LABELS[$question->status] ?? 'Ожидает решения'),
         };
         $lines = [
-            '<b>'.static::TITLE.' · #'.$question->id.'</b>', '',
+            '<b>'.static::TITLE.'</b>', '',
             '👤 <b>Сотрудник:</b> '.$name,
             '📌 <b>Тема:</b> '.$this->short((string) $question->type, 200), '',
             '💬 <b>Комментарий:</b>',
@@ -196,7 +196,7 @@ abstract class TelegramStaffTextQuestionService
         ];
         $this->monitor->expect($context);
         $text = implode("\n", [
-            '<b>'.static::RESULT_TITLE.' · #'.$question->id.'</b>', '',
+            '<b>'.static::RESULT_TITLE.'</b>', '',
             '<b>Тема:</b> '.$this->short((string) $question->type, 200),
             '<b>Ваше обращение:</b> '.$this->short((string) $question->comment, 800), '',
             '<b>'.$question::STATUS_LABELS[$decision->status].'</b>',

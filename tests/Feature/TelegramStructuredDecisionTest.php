@@ -120,6 +120,7 @@ function createStructuredInventory(User $user): array
 it('reviews all requested dates atomically, includes reasons and sends one final response', function (string $kind): void {
     [$record, $first, $second] = createStructuredAbsence($this->employee, $kind);
     expect((int) $record->telegram_review_version)->toBe(0);
+    Http::assertSent(fn ($r) => str_contains($r['text'], '<b>'.$this->review->label($kind).'</b>') && ! str_contains($r['text'], ' · #'.$record->id));
     Http::assertSent(fn ($r) => str_contains($r['text'], '01.12.2026') && str_contains($r['text'], '02.12.2026')
         && str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=review_'.$kind.'_'.$record->id.'&mode=compact'));
     $start = 'review_'.$kind.'_'.$record->id;
@@ -137,6 +138,7 @@ it('reviews all requested dates atomically, includes reasons and sends one final
         ->and($second->fresh()->status)->toBe('rejected')->and($second->fresh()->admin_comment)->toBe('Недостаточно сотрудников.');
     expect($record->fresh()->approvedDays()->count())->toBe(1);
     $decision = StructuredRequestDecision::query()->sole();
+    expect($decision->result_html)->not->toContain(' · #'.$record->id);
     Queue::assertPushed(DeliverStructuredRequestDecision::class);
     Queue::assertNotPushed(SendRequestResultNotificationJob::class);
     $job = new DeliverStructuredRequestDecision($decision->id);
@@ -165,6 +167,7 @@ it('requires all pending dates and rejects a stale snapshot without modifying pr
 
 it('uses approved quantities, not issued quantities, and links the exact editable office invitation', function (): void {
     [$record, $first, $second] = createStructuredInventory($this->employee);
+    Http::assertSent(fn ($r) => str_contains($r['text'], '<b>📦 Запрос инвентаря</b>') && ! str_contains($r['text'], ' · #'.$record->id));
     $start = 'review_inventory_'.$record->id;
     $this->postJson(route('telegram.auth'), ['init_data' => structuredReviewInitData($this->manager, $start)])->assertOk();
     $url = route('structured.decision.show', ['inventory', $record->id]);
@@ -180,7 +183,8 @@ it('uses approved quantities, not issued quantities, and links the exact editabl
     expect($record->fresh()->status)->toBe('partially_approved')->and((int) $first->fresh()->approved_qty)->toBe(3)
         ->and((int) $first->fresh()->issued_qty)->toBe(0)->and($second->fresh()->status)->toBe('rejected');
     $decision = StructuredRequestDecision::query()->sole();
-    expect($decision->snapshot['comment'])->toBe(StructuredRequestReview::PICKUP_MESSAGE);
+    expect($decision->snapshot['comment'])->toBe(StructuredRequestReview::PICKUP_MESSAGE)
+        ->and($decision->result_html)->not->toContain(' · #'.$record->id);
     (new DeliverStructuredRequestDecision($decision->id))->handle($this->telegram);
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345'
         && str_contains($r['text'], '<a href="'.e(StructuredRequestReview::PICKUP_URL).'">Via Luigi Calamatta 14, Milano</a>')

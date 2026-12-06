@@ -94,7 +94,7 @@ class TelegramOksCardController extends Controller
 
         return view('telegram.oks-card', [
             'card' => $card,
-            'title' => $opening ? 'Открытие смены' : OksControlSchedule::LABELS[$card->control_type],
+            'title' => $opening ? 'Открытие смены' : (OksControlSchedule::usesV3($card) ? OksControlSchedule::headingFor($card) : OksControlSchedule::LABELS[$card->control_type]),
             'districts' => $districts,
             'district' => $district,
             'districtName' => ScheduledControlTypes::DISTRICTS[$district] ?? null,
