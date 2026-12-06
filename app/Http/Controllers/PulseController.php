@@ -49,6 +49,11 @@ final class PulseController extends Controller
             }
         }
 
+        // Synthetic atmosphere is a presentation-only DEV fixture, not operational weather.
+        if ($request->boolean('focus') && ($demo = \App\Services\Weather\DevAtmosphere::snapshot())) {
+            $snapshot['widget_weather_demo'] = $demo;
+        }
+
         return response()->json($snapshot)
             ->header('Cache-Control', 'private, no-store');
     }

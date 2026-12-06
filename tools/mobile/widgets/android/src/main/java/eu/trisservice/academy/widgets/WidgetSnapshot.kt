@@ -6,7 +6,8 @@ import org.json.JSONObject
 /** Presentation adapter for the existing authorized endpoint. */
 internal data class WidgetSnapshot(
     val date: String, val segments: List<WidgetSegment>,
-    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null
+    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null,
+    val weather: WidgetWeather? = null
 )
 internal data class WidgetSegment(val text: String, val accent: Boolean)
 internal data class WidgetItem(
@@ -46,7 +47,9 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
         WidgetItem(item.getString("title"), item.nullableString("label"), item.nullableString("time"),
             null, false, WidgetDestination.allowed(item.nullableString("url")), item.optString("type", "calendar"))
     }.filterNot { it.url != null && it.url in taskUrls }
-    return WidgetSnapshot(requestedDate, segments, tasks, events)
+    val demo = root.optJSONObject("widget_weather_demo")?.toString()?.let(::decodeWidgetWeather)
+        ?.takeIf { it.condition.startsWith("Демо · ") }
+    return WidgetSnapshot(requestedDate, segments, tasks, events, weather = demo)
 }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)

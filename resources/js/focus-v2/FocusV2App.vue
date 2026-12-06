@@ -4,6 +4,7 @@ import FocusSearchSelect from './FocusSearchSelect.vue';
 import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
 import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia, armNativeControlPicker, nativeControlPickerAccept } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
+import { createLiveControlProjection } from './live-control-projection.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import { createFocusSession } from './session.js';
@@ -94,6 +95,8 @@ const submitError = ref('');
 const finalResult = ref(null);
 const uploads = ref([]);
 const dockTransferProgress = createDockTransferProgress();
+const liveControl = createLiveControlProjection();
+const clearLiveControl = () => liveControl.clear();
 const interruptedUploads = ref([]);
 const viewerRole = ref('');
 const viewerId = ref(null);
@@ -272,7 +275,6 @@ const transferSnapshot = computed(() => uploads.value.map(item => ({
 // Observe the existing transfer queue. No second upload pipeline or simulated progress.
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
-    if (!indicator) return;
     const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id));
     const nativePending = untracked.filter(record => record.native_background || record.native_complete || record.status === 'ready');
     const pending = currentMediaTransfers.value.length + nativePending.length;
@@ -280,6 +282,8 @@ function syncDockTransfers() {
     const { count: activeCount, percent } = dockTransferProgress.read(transferSnapshot.value);
     const count = activeCount + untracked.length;
     const progress = count ? Math.round((percent * activeCount + nativePending.reduce((sum, record) => sum + (record.native_progress || 0), 0)) / count) : 0;
+    liveControl.update({pending, failed, percent: progress, online: connectionOnline.value});
+    if (!indicator) return;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -2246,6 +2250,8 @@ onMounted(() => {
     window.addEventListener('offline', handleNetworkUpdate);
     document.addEventListener('visibilitychange', resumeForegroundTransfers);
     window.addEventListener('pageshow', resumeForegroundTransfers);
+    window.addEventListener('pageshow', syncDockTransfers);
+    window.addEventListener('pagehide', clearLiveControl);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     window.addEventListener('tris-native-picker-finished', finishNativePicker);
@@ -2257,6 +2263,7 @@ onMounted(() => {
     }, 4000);
 });
 onBeforeUnmount(() => {
+    clearLiveControl();
     rememberWorkPosition();
     clearInterval(backgroundPollTimer);
     closePhotoCapture();
@@ -2273,6 +2280,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('offline', handleNetworkUpdate);
     document.removeEventListener('visibilitychange', resumeForegroundTransfers);
     window.removeEventListener('pageshow', resumeForegroundTransfers);
+    window.removeEventListener('pageshow', syncDockTransfers);
+    window.removeEventListener('pagehide', clearLiveControl);
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
     window.removeEventListener('tris-native-picker-finished', finishNativePicker);

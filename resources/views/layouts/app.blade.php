@@ -52,7 +52,7 @@
 
 <body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
     @if(app()->environment('mobiledev') && auth()->user()?->isApproved() && !$previewRoleLabel)
-        <span hidden data-tris-widget-session></span>
+        <span hidden data-tris-widget-session data-tris-widget-role="{{ auth()->user()->role }}"></span>
     @endif
     @if($trisWelcomeScreen)
         <main class="tris-auth-viewport">{{ $slot }}</main>

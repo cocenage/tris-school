@@ -8,6 +8,57 @@
     window.__trisDevWidgets = true;
     const call = (method, args = {}) => plugin?.[method] ? plugin[method](args) : cap.nativePromise('TrisWidgets', method, args);
     let generation = 0, pending, loggingOut = false;
+    let shortcutRole = null, shortcutRevision = 0;
+    const supports = method => typeof plugin?.[method] === 'function' || typeof cap.nativePromise === 'function';
+    function syncShortcuts(forceClear = false) {
+        if (!supports('syncShortcuts')) return;
+        const role = forceClear || loggingOut ? '' : (document.querySelector('[data-tris-widget-session]')?.dataset?.trisWidgetRole ?? '');
+        if (role === shortcutRole) return;
+        shortcutRole = role;
+        const revision = ++shortcutRevision;
+        Promise.resolve(call('syncShortcuts', {role})).catch(() => {
+            if (shortcutRevision === revision) shortcutRole = null;
+        });
+    }
+    if (supports('getAtmosphere') && supports('setAtmosphere')) {
+        window.TrisWidgetAppearance = {
+            async getEnabled() { return (await call('getAtmosphere')).enabled === true; },
+            async setEnabled(enabled) { return (await call('setAtmosphere',{enabled:enabled === true})).enabled === true; }
+        };
+    }
+    // Optional native setting must never interfere with mounting the profile.
+    function bindWidgetAppearance() {
+        const panel = document.querySelector('[data-tris-widget-weather-setting]');
+        const bridge = window.TrisWidgetAppearance;
+        if (!panel || !bridge || panel.dataset.bound === '1') return;
+        const button = panel.querySelector('[data-tris-widget-weather-toggle]');
+        const track = panel.querySelector('[data-tris-widget-weather-track]');
+        const thumb = panel.querySelector('[data-tris-widget-weather-thumb]');
+        const error = panel.querySelector('[data-tris-widget-weather-error]');
+        if (!button || !track || !thumb || !error) return;
+        panel.dataset.bound = '1';
+        let enabled = false;
+        const paint = value => {
+            enabled = value === true;
+            button.setAttribute('aria-checked', String(enabled));
+            track.style.background = enabled ? '#A7CEF5' : '#E4E4E4';
+            thumb.style.transform = enabled ? 'translateX(20px)' : 'translateX(0)';
+        };
+        Promise.resolve().then(() => bridge.getEnabled()).then(value => {
+            if (!panel.isConnected) return;
+            paint(value);
+            panel.style.display = '';
+            button.disabled = false;
+            button.addEventListener('click', async () => {
+                if (button.disabled) return;
+                button.disabled = true;
+                error.style.display = 'none';
+                try { paint(await bridge.setEnabled(!enabled)); }
+                catch { error.style.display = ''; }
+                finally { button.disabled = false; }
+            });
+        }).catch(() => { delete panel.dataset.bound; });
+    }
     let consuming = false, navigating = null, navigationTimer = null, pendingHome = null;
     function applyHome(mode) {
         const accepted = !window.dispatchEvent(new CustomEvent('tris:widget-open-home', {
@@ -33,6 +84,11 @@
         document.documentElement?.classList.remove('tris-widget-navigation');
     }
     function openDestination(result) {
+        const shortcut = result?.shortcut;
+        if (['search','control','coaching','supervisor','admin'].includes(shortcut) && allowed()) {
+            location.assign('/mobile/quick-action/' + shortcut);
+            return;
+        }
         const path = result?.path;
         if (typeof path !== 'string' || !allowed()) return;
         if (!['/home','/home?widget=planner','/shift-plan'].includes(path) && !/^\/tasks\/[1-9][0-9]{0,17}$/.test(path)) return;
@@ -69,6 +125,8 @@
     function didNavigate() {
         const target = navigating;
         clearNavigation();
+        bindWidgetAppearance();
+        syncShortcuts();
         if (target && allowed()) {
             if (target.home && location.pathname === '/home') requestHome(target.mode);
         }
@@ -112,6 +170,7 @@
             const data = await response.json();
             if (token !== generation || !allowed()) return;
             const projection = {schema_version:data.schema_version,date:data.date,
+                widget_weather_demo:data.widget_weather_demo ?? null,
                 segments:data.segments.map(({id,text,accent})=>({id,text,accent})),
                 focus:{birthday_key:data.focus.birthday_key ?? null,tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};
@@ -127,17 +186,17 @@
     document.addEventListener('submit', event => {
         try {
             const path = new URL(event.target.action, location.origin).pathname;
-            if (path === '/logout') { loggingOut = true; pendingHome = null; clearNavigation(); void clear(); }
+            if (path === '/logout') { loggingOut = true; syncShortcuts(true); pendingHome = null; clearNavigation(); void clear(); }
         } catch {}
     }, true);
     document.addEventListener('livewire:navigating', () => { void clear(); });
     document.addEventListener('livewire:navigated', didNavigate);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { consumeDestination(); void refresh(); } });
-    window.addEventListener('pageshow', () => { consumeDestination(); void refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncShortcuts(); consumeDestination(); void refresh(); } });
+    window.addEventListener('pageshow', () => { syncShortcuts(); consumeDestination(); void refresh(); });
     window.addEventListener('online', () => { void refresh(); });
     window.addEventListener('offline', () => { void clear(); });
     setInterval(refresh, 30_000);
-    const init = () => { consumeDestination(); void refresh(); };
+    const init = () => { bindWidgetAppearance(); syncShortcuts(); consumeDestination(); void refresh(); };
     if (plugin?.addListener) Promise.resolve(plugin.addListener('widgetDestination', () => consumeDestination(true))).catch(() => {});
     else if (cap.addListener) Promise.resolve(cap.addListener('TrisWidgets', 'widgetDestination', () => consumeDestination(true))).catch(() => {});
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});

@@ -30,6 +30,18 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(origin + articlePath);
     await page.waitForFunction(() => window.ready);
+    const positions = await page.evaluate(async () => {
+        const { dockQuickLeft } = await import('/assets/dock-quick-actions.js');
+        return [
+            dockQuickLeft({left:20,right:64},160,390),
+            dockQuickLeft({left:173,right:217},160,390),
+            dockQuickLeft({left:326,right:370},160,390),
+            dockQuickLeft({left:-12,right:32},160,390),
+            dockQuickLeft({left:365,right:410},160,390),
+            dockQuickLeft({left:173,right:217},374,390),
+        ];
+    });
+    assert.deepEqual(positions,[20,115,210,8,222,8]);
     await page.locator('main').evaluate(el => { el.scrollTop = 850; });
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tris.reading.v1.7') || 'null')?.top === 850);
     // Standalone Vue document has no Livewire object. Holding the dock and
