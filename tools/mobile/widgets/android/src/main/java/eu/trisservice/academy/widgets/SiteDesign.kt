@@ -42,6 +42,7 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
         textSize = size * scale
         this.color = color
         typeface = face(weight)
+        if (atmospheric) setShadowLayer(1.4f*scale,0f,.65f*scale,Color.argb(150,0,0,0))
     }
 
     private fun bitmap(width: Int, height: Int): Bitmap =
