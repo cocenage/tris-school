@@ -10,6 +10,7 @@ const mobile = 'resources/views/components/mobile/';
 const task = read(mobile+'task-icon.blade.php');
 const request = read(mobile+'request-icon.blade.php');
 const dock = read(mobile+'dock-icon.blade.php');
+const profile = read(mobile+'profile-data-icon.blade.php');
 const history = read('resources/views/components/controls/history-icon.blade.php');
 const pulse = read('resources/js/pulse/Pulse.vue');
 const app = read('resources/css/app.css');
@@ -33,6 +34,7 @@ function svg(contents) {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">'+contents.replaceAll('currentColor','#222')+'</svg>';
 }
 const icons = {
+    search:inner(branch(dock,'search')), supervisor:branch(profile,'academic-cap'), admin:branch(profile,'shield-check'),
     general:inner(branch(dock,'clipboard')), done:inner(branch(dock,'approved')),
     cleaning:inner(task), control:branch(history,'control'), coaching:branch(history,'coaching'),
     antigoccia:branch(history,'default'), inventory:branch(request,'inventory'), shift_plan:branch(request,'schedule'),
