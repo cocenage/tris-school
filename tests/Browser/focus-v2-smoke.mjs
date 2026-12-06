@@ -535,26 +535,21 @@ async function main() {
             await context.close();
         }
 
-        // Simulate the native bridge: the confirmed picker writes metadata
-        // locally without delivering a File to the WebView. A paused native
-        // worker must never ask the employee to reselect a saved original.
+        // A broken/older Android background bridge must not prevent normal
+        // photo or video selection and upload. The chooser opens in the
+        // original user gesture, with ordinary File objects and no job token.
         {
             const backend = new FakeFocusBackend();
             backend.draftId = 7;
-            const uploadId = '30000000-0000-4000-8000-000000000001';
-            const token = '40000000-0000-4000-8000-000000000001';
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-            await context.addInitScript(({token}) => {
+            await context.addInitScript(() => {
                 window.Capacitor = {
                     isNativePlatform: () => true, getPlatform: () => 'android',
                     isPluginAvailable: name => ['TrisMediaPicker', 'TrisBackgroundMedia'].includes(name),
                     Plugins: { TrisBackgroundMedia: {
-                        armPicker: async request => { window.__pickerRequest = request; return {token}; },
-                        pickerStatus: async () => ({state: localStorage.getItem('native-fixture') ? 'finished' : 'active'}),
-                        listStaged: async ({scope,runId}) => {
-                            const record = JSON.parse(localStorage.getItem('native-fixture') || 'null');
-                            return {records: record?.scope === scope && record.run_id === runId ? [record] : []};
-                        },
+                        armPicker: async () => { throw Error('Broken native picker'); },
+                        prepare: async () => { throw Error('Broken native staging'); },
+                        listStaged: async () => ({records:[]}),
                         status: async () => ({state:'failed'}),
                         resume: async () => ({resumed:false}),
                     }},
@@ -565,32 +560,54 @@ async function main() {
                         window.__pickerAccept = event.target.accept;
                     }
                 }, true);
-            }, {token});
+            });
             const {page, errors} = await pageFor(context, backend);
             await page.getByRole('button', {name:'Далее', exact:true}).click();
-            const add = page.getByRole('button', {name:'Добавить фото и видео', exact:true});
-            await add.click();
-            await page.waitForFunction(() => !!window.__pickerAccept);
-            assert.equal(await page.evaluate(() => window.__pickerAccept.includes('application/x-tris-job-')), true);
-            assert.equal(await add.isDisabled(), true);
+            await page.getByRole('button', {name:'Добавить фото и видео', exact:true}).click();
+            assert.ok(await page.evaluate(() => window.__pickerAccept?.includes('application/x-tris-gallery-')));
+            assert.equal(await page.evaluate(() => window.__pickerAccept.includes('application/x-tris-job-')), false);
+            await page.locator('#focus-native-gallery-0-0').setInputFiles([
+                {name:'native-photo.png', mimeType:'image/png', buffer:image},
+                {name:'native-video.mp4', mimeType:'video/mp4', buffer:Buffer.from('native-video-fixture')},
+            ]);
+            for (let i=0; backend.media[0][0].length < 2 && i<150; i++) await delay(100);
+            assert.equal(backend.media[0][0].length, 2, 'Both ordinary files must attach without native staging');
+            assert.equal(backend.sessions.size, 2);
+            assert.equal(new Set(backend.media[0][0].map(file=>file.upload_id)).size, 2);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
+        // Preserve previously committed native jobs. A paused native worker
+        // must never ask the employee to reselect a saved original.
+        {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 7;
+            const uploadId = '30000000-0000-4000-8000-000000000001';
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             backend.sessions.set(uploadId, {id:uploadId, room:0, question:0, name:'native.png',
                 size:image.length, mime:'image/png', status:'pending', received:new Set(), sandbox:false});
-            await page.evaluate(({uploadId,token,size}) => {
-                const r = window.__pickerRequest;
-                localStorage.setItem('native-fixture', JSON.stringify({
-                    scope:r.scope, run_id:r.runId, draft_id:r.draftId, control_id:r.controlId,
-                    schema_version:r.schemaVersion, room_index:r.room, question_index:r.question,
-                    upload_id:uploadId, original_name:'native.png', mime:'image/png', size, local_complete:true,
-                }));
-                window.dispatchEvent(new CustomEvent('tris-native-picker-finished', {detail:{token, failed:false}}));
-            }, {uploadId,token,size:image.length});
+            await context.addInitScript(({uploadId,size}) => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => ['TrisMediaPicker', 'TrisBackgroundMedia'].includes(name),
+                    Plugins: { TrisBackgroundMedia: {
+                        listStaged: async ({scope,runId}) => ({records:[{
+                            scope, run_id:runId, draft_id:7, control_id:1,
+                            schema_version:'a'.repeat(64), room_index:0, question_index:0,
+                            upload_id:uploadId, original_name:'native.png', mime:'image/png', size, local_complete:true,
+                        }]}),
+                        status: async () => ({state:'failed'}),
+                        resume: async () => ({resumed:false}),
+                    }},
+                };
+            }, {uploadId,size:image.length});
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
             await page.locator('[data-focus-media-grid] [data-media-status="pending"]').waitFor();
             await page.getByText('Сохранено на устройстве', {exact:true}).waitFor({timeout:15000});
             assert.equal(await page.locator('[data-focus-resume-originals]').count(), 0);
-            assert.equal(await add.isEnabled(), true);
             assert.equal(backend.startRequests, 0, 'WebView must not start a duplicate native upload');
-            // Native worker completes while the control is closed. Reopen
-            // against the server's receipt and attach the same UUID.
             backend.sessions.get(uploadId).status = 'ready';
             await page.reload({waitUntil:'domcontentloaded'});
             await page.locator('#focus-cleaner').or(page.locator('#focus-question-0-0')).first().waitFor({timeout:15000});
