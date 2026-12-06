@@ -66,7 +66,7 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 // Keep the frame engine, but do not send a nested ViewFlipper until host acceptance.
                 val weatherBitmap = remember(weather?.scene, weather?.night, size) {
                     weather?.let { currentWeather ->
-                        runCatching { WidgetAtmosphereScene.still(currentWeather,size.width.value.toInt(),size.height.value.toInt()) }
+                        runCatching { WidgetAtmosphereScene.still(context,currentWeather,size.width.value.toInt(),size.height.value.toInt()) }
                             .onFailure { android.util.Log.w("TrisAtmosphere", "Background render failed: " + it.javaClass.simpleName) }
                             .getOrNull()
                     }
