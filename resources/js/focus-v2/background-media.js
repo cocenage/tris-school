@@ -1,3 +1,5 @@
+import { focusCsrfValue } from './session.js';
+
 // DEV-only native transfer. A server reservation is required before enqueue;
 // the native worker deliberately does not own the draft revision.
 export function backgroundMediaPlugin() {
@@ -30,7 +32,7 @@ function pause(ms, signal) {
 export async function stageBackgroundFile({ plugin, file, uploadId, csrf, signal, scope, registration }) {
     checkAbort(signal);
     const { offset } = await plugin.prepare({
-        uploadId, size: file.size, csrf,
+        uploadId, size: file.size, csrf: focusCsrfValue(csrf),
         ...(registration ? { scope, registration: JSON.stringify(registration) } : {}),
     });
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > file.size) throw new Error('Не удалось подготовить локальный файл.');
@@ -47,6 +49,7 @@ export async function stageBackgroundFile({ plugin, file, uploadId, csrf, signal
 export async function transferRegisteredInBackground({ plugin, file, uploadId, csrf, info, signal, request, onProgress, nativeStaged = false }) {
     if (!nativeStaged) await stageBackgroundFile({ plugin, file, uploadId, csrf, signal });
 
+    let refreshedNative = false;
     // Poll the authoritative server receipt. The worker does not need this
     // loop to be alive, and the next page can inspect the same upload ID.
     for (;;) {
@@ -60,6 +63,13 @@ export async function transferRegisteredInBackground({ plugin, file, uploadId, c
         const received = Array.isArray(latest.received) ? latest.received.length : 0;
         if (latest.total_chunks > 0) onProgress(Math.min(90, Math.round(85 * received / latest.total_chunks)));
         const native = await plugin.status({ uploadId });
+        if (native.state === 'failed' && !refreshedNative && typeof csrf?.refresh === 'function' && typeof plugin.resume === 'function') {
+            refreshedNative = true;
+            await csrf.refresh();
+            checkAbort(signal);
+            const resumed = await plugin.resume({ uploadId, csrf: focusCsrfValue(csrf) });
+            if (resumed?.resumed) { await pause(2500, signal); continue; }
+        }
         if (native.state === 'failed' || native.state === 'missing') throw new Error('Фоновая загрузка приостановлена. Повторите после восстановления соединения.');
         await pause(2500, signal);
     }

@@ -29,6 +29,8 @@ if (root) {
         bootstrapUrl: root.dataset.bootstrapUrl,
         draftUrl: root.dataset.draftUrl,
         resetUrl: root.dataset.resetUrl,
+        sessionUrl: root.dataset.sessionUrl || '',
+        sessionViewerId: root.dataset.sessionViewerId || '',
         submitUrl: root.dataset.submitUrl,
         reviewStatusUrl: root.dataset.reviewStatusUrl || '',
         mediaStartUrl: root.dataset.mediaStartUrl,

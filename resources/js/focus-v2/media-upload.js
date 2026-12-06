@@ -3,6 +3,7 @@
  * The server verifies the entire file before accepting an attachment.
  */
 import { focusResponseError } from './errors.js';
+import { focusSessionFetch } from './session.js';
 import { backgroundMediaPlugin, transferRegisteredInBackground } from './background-media.js';
 
 export const FOCUS_CHUNK_BYTES = 1024 * 1024; // New sessions: 100 MiB => 100 requests, not 200.
@@ -52,7 +53,7 @@ export async function focusMediaRequest(url, method, body, csrf, signal) {
     let timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; local.abort(); }, 90_000);
     try {
-        const response = await fetch(url, {
+        const response = await focusSessionFetch(url, {
             method,
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: local.signal,
@@ -60,10 +61,9 @@ export async function focusMediaRequest(url, method, body, csrf, signal) {
             cache: 'no-store',
             headers: {
                 Accept: 'application/json',
-                'X-CSRF-TOKEN': csrf,
                 ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
             },
-        });
+        }, csrf);
         const result = await response.json().catch(error => {
             if (local.signal.aborted) throw error;
             return {};
@@ -98,7 +98,7 @@ async function sendChunk(url, bytes, csrf, signal) {
         local.abort();
     }, 45_000);
     try {
-        const response = await fetch(url, {
+        const response = await focusSessionFetch(url, {
             method: 'PUT',
             body: bytes,
             signal: local.signal,
@@ -107,9 +107,8 @@ async function sendChunk(url, bytes, csrf, signal) {
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/octet-stream',
-                'X-CSRF-TOKEN': csrf,
             },
-        });
+        }, csrf);
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             throw focusResponseError(response.status, data, 'Часть файла не загрузилась.');

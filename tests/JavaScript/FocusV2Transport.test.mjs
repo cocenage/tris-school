@@ -230,3 +230,40 @@ test('dock progress excludes cancelled files and never shows 100 before attachme
     tracker.reset();
     assert.deepEqual(tracker.read([{ ...a, status: 'error', progress: 40 }]), { count: 1, percent: 40 });
 });
+
+
+test('419 refreshes CSRF once and replays the exact confirmed reset request', async () => {
+    const { createFocusSession } = await import('../../resources/js/focus-v2/session.js');
+    const requests = [];
+    const body = JSON.stringify({ draft_id: 7, run_id: 'same-run', expected_revision: 4 });
+    const csrf = createFocusSession({ token: 'old', endpoint: '/session', viewerId: 42, origin: 'https://academy.test',
+        fetcher: async (url, opts) => {
+            requests.push([url, opts.headers['X-CSRF-TOKEN'], opts.body]);
+            if (url === '/session') return reply({ viewer_id: 42, csrf_token: 'fresh' });
+            return opts.headers['X-CSRF-TOKEN'] === 'fresh' ? reply({ reset: true }) : reply({}, 419);
+        } });
+    assert.equal((await csrf.request('/reset', { method: 'POST', body })).status, 200);
+    assert.deepEqual(requests, [['/reset', 'old', body], ['/session', undefined, undefined], ['/reset', 'fresh', body]]);
+    assert.equal(csrf.value, 'fresh');
+});
+
+test('CSRF recovery never replays a draft after the account changed or logged out', async () => {
+    const { createFocusSession } = await import('../../resources/js/focus-v2/session.js');
+    for (const refreshReply of [reply({viewer_id: 43, csrf_token: 'fresh'}), reply({}, 401)]) {
+        let writes = 0;
+        const csrf = createFocusSession({ token: 'old', endpoint: '/session', viewerId: 42, origin: 'https://academy.test',
+            fetcher: async url => url === '/session' ? refreshReply : (writes++, reply({}, 419)) });
+        await assert.rejects(csrf.request('/reset', {method:'POST', body:'{}'}), {status:401});
+        assert.equal(writes, 1);
+    }
+});
+
+test('CSRF retry is bounded even when the fresh token is rejected', async () => {
+    const { createFocusSession } = await import('../../resources/js/focus-v2/session.js');
+    let writes = 0, refreshes = 0;
+    const csrf = createFocusSession({ token: 'old', endpoint: '/session', viewerId: 42, origin: 'https://academy.test',
+        fetcher: async url => url === '/session' ? (refreshes++, reply({viewer_id:42,csrf_token:'fresh'})) : (writes++,reply({},419)) });
+    assert.equal((await csrf.request('/reset', {method:'POST'})).status,419);
+    assert.equal(writes,2);
+    assert.equal(refreshes,1);
+});

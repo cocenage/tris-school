@@ -251,6 +251,17 @@ Route::middleware(['auth', 'approved'])->group(function () {
         return response()->view('focus-v2')->header('Cache-Control', 'private, no-store');
     })->middleware(SafeguardRolePreviewData::class)->name('page-checks.control.focus-v2');
 
+    Route::get('/checks/control/focus-v2/session', function (\Illuminate\Http\Request $request, \App\Services\RolePreviewContext $preview) {
+        $preview->assertWritable();
+        $user = $request->user();
+        abort_unless($user?->is_active && $user->isApproved() && in_array($user->role, ['admin', 'supervisor'], true), 403);
+
+        return response()->json([
+            'viewer_id' => (int) $user->getKey(),
+            'csrf_token' => $request->session()->token(),
+        ])->header('Cache-Control', 'private, no-store');
+    })->middleware('throttle:60,1')->name('page-checks.control.focus-v2.session');
+
     Route::get('/checks/control/focus-v2/bootstrap', FocusV2BootstrapController::class)
         ->middleware(SafeguardRolePreviewData::class)
         ->name('page-checks.control.focus-v2.bootstrap');

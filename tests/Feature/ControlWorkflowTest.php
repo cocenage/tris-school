@@ -1838,6 +1838,16 @@ it('moves to the next unanswered required question and opens review only when re
         ->assertHasNoErrors();
 });
 
+it('returns the current CSRF token only to an authorized Focus session', function (): void {
+    [$supervisor, $cleaner] = mountControlWorkflow();
+    $route = route('page-checks.control.focus-v2.session');
+    $this->withSession(['_token' => 'current-focus-csrf-token'])
+        ->getJson($route)->assertOk()
+        ->assertJsonPath('viewer_id', $supervisor->id)
+        ->assertJsonPath('csrf_token', 'current-focus-csrf-token');
+    $this->actingAs($cleaner)->getJson($route)->assertForbidden();
+});
+
 it('resets the current control answers, draft, and related UI state', function () {
     [, $cleaner, $apartment] = mountControlWorkflow();
 

@@ -6,6 +6,7 @@ import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, disc
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
+import { createFocusSession } from './session.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
 import FocusVideoThumb from './FocusVideoThumb.vue';
 import { allowedFocusFile, canRetryFocusFile, focusFileMime, focusMediaRequest, isTransientFocusUploadError, transferFocusFile } from './media-upload';
@@ -15,6 +16,8 @@ const props = defineProps({
     bootstrapUrl: { type: String, required: true },
     draftUrl: { type: String, required: true },
     resetUrl: { type: String, default: '' },
+    sessionUrl: { type: String, default: '' },
+    sessionViewerId: { type: String, default: '' },
     submitUrl: { type: String, required: true },
     reviewStatusUrl: { type: String, default: '' },
     mediaStartUrl: { type: String, required: true },
@@ -333,7 +336,12 @@ async function removeInterruptedMedia(record) {
     }
 }
 
-const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+const csrf = createFocusSession({
+    token: document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+    endpoint: props.sessionUrl,
+    viewerId: props.sessionViewerId,
+    onToken: token => document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token),
+});
 
 function newUploadId() {
     // randomUUID is restricted to secure contexts. Local Android development
@@ -357,12 +365,12 @@ async function fetchJson(url, options = {}) {
     const timeout = setTimeout(() => { timeoutFired = true; controller.abort(); }, 25_000);
     let response;
     try {
-        response = await fetch(url, {
+        response = await csrf.request(url, {
             credentials: 'same-origin',
             cache: 'no-store',
             headers: {
                 Accept: 'application/json',
-                ...(options.body ? { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf } : {}),
+                ...(options.body ? { 'Content-Type': 'application/json' } : {}),
             },
             ...options,
             signal: controller.signal,
@@ -444,6 +452,7 @@ async function initialize() {
             return;
         }
         const data = await fetchJson(props.bootstrapUrl);
+        if (props.sessionViewerId && Number(data.viewer?.id) !== Number(props.sessionViewerId)) throw focusResponseError(401);
         viewerRole.value = data.viewer?.role ?? '';
         viewerId.value = data.viewer?.id ?? null;
         interruptedUploads.value = data.pending_uploads ?? [];
@@ -509,6 +518,7 @@ async function restoreNativeStaged() {
     const runId = run.value.id, draftId = run.value.draft_id;
     try {
         const { records } = await native.listStaged({ scope: recoveryKey, runId });
+        if (records?.length && props.sessionUrl) await csrf.refresh();
         if (run.value?.id !== runId || !canEdit.value) return;
         for (const record of records ?? []) {
             if (Number(record.draft_id) !== Number(draftId)
@@ -518,7 +528,7 @@ async function restoreNativeStaged() {
                 || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
                 || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
             if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) {
-                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
+                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
                 continue;
             }
             const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
@@ -532,7 +542,7 @@ async function restoreNativeStaged() {
                 status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
             });
             if (record.local_complete) {
-                try { await native.resume({ uploadId: record.upload_id, csrf }); }
+                try { await native.resume({ uploadId: record.upload_id, csrf: csrf.value }); }
                 catch (_) { /* Keep staged bytes discoverable. */ }
             }
         }
@@ -928,7 +938,7 @@ async function attachReadyDraft(record) {
             files.push(attached.media_item);
         }
         interruptedUploads.value = interruptedUploads.value.filter(item => item.upload_id !== record.upload_id);
-        void backgroundMediaPlugin()?.resume({ uploadId: record.upload_id, csrf }).catch(() => {});
+        void backgroundMediaPlugin()?.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
         if (recoveryKey) void forgetCachedFocusPhoto(recoveryKey, record.upload_id).catch(() => {});
     } catch (error) {
         mediaError.value = focusErrorMessage(error, 'Не удалось прикрепить готовый файл.');
@@ -1839,7 +1849,7 @@ async function sendOne(item) {
         attachQueue = task.catch(() => {});
         await task;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
-        void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf }).catch(() => {});
+        void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf: csrf.value }).catch(() => {});
         if (item.cached && recoveryKey) {
             try {
                 await forgetCachedFocusPhoto(recoveryKey, item.id);
@@ -2091,7 +2101,7 @@ async function reconcileBackgroundTransfers() {
                     record.native_background = state.state === 'active';
                     if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
                         backgroundResumeAttempted.add(record.upload_id);
-                        const result = await native.resume({ uploadId: record.upload_id, csrf });
+                        const result = await native.resume({ uploadId: record.upload_id, csrf: csrf.value });
                         record.native_background = !!result.resumed;
                     }
                 }
@@ -2103,7 +2113,7 @@ async function reconcileBackgroundTransfers() {
                         record.native_background = state.state === 'active';
                         if (!record.native_background && !backgroundResumeAttempted.has(record.upload_id)) {
                             backgroundResumeAttempted.add(record.upload_id);
-                            const result = await native.resume({ uploadId: record.upload_id, csrf });
+                            const result = await native.resume({ uploadId: record.upload_id, csrf: csrf.value });
                             record.native_background = !!result.resumed;
                         }
                     } catch (_) { /* Preserve the pending local record. */ }
