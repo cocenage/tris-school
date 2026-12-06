@@ -4,6 +4,7 @@ import BirthdayConfetti from './BirthdayConfetti.vue';
 import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
+import { actionErrorMessage, networkActionError } from './action-errors.js';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(null);
@@ -141,14 +142,15 @@ async function saveDay(){
     try{
         const token=document.querySelector('meta[name="csrf-token"]')?.content;
         const url=destination({action:{type:'navigate',url:currentPlanner.value.change_day_url}});
-        if(!token||!url)throw new Error('Не удалось сохранить день.');
+        if(!token){dayError.value=actionErrorMessage(419,'Не удалось сохранить день.');return;}
+        if(!url){dayError.value='Не удалось сохранить день.';return;}
         const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({date:selected.value,state:dayState.value,reason:dayReason.value.trim()})});
-        if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(Object.values(data.errors??{}).flat()[0]||'Не удалось сохранить день.');}
+        if(!response.ok){const data=await response.json().catch(()=>({}));dayError.value=actionErrorMessage(response.status,'Не удалось сохранить день.',data.errors);return;}
         calendarCache.value={};
         if(snapshot.value)snapshot.value={...snapshot.value,planner:null};
         dayEditor.value?.close();
         if(controller){refreshPending=true;controller.abort();}else await refresh();
-    }catch(error){dayError.value=error.message||'Не удалось сохранить день.';}finally{daySaving.value=false;}
+    }catch{dayError.value=networkActionError(navigator.onLine,'Не удалось сохранить день. Попробуйте ещё раз.');}finally{daySaving.value=false;}
 }
 const showRegular = ref(false);
 const expandedWeeks = ref({});
@@ -530,9 +532,12 @@ async function mark(task) {
         const url = destination({action:{type:'navigate',url:task.completion_url}});
         if (!url) throw new Error('Invalid task URL');
         const token = document.querySelector('meta[name="csrf-token"]')?.content;
-        if (!token) throw new Error('Missing CSRF token');
+        if (!token) { taskError.value=actionErrorMessage(419,'Не удалось сохранить отметку.'); return; }
         const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({done})});
-        if (!response.ok) throw new Error('Not saved');
+        if (!response.ok) {
+            if (!disposed) { taskError.value=actionErrorMessage(response.status,'Не удалось сохранить отметку. Попробуй ещё раз.'); trisHaptics.error(); }
+            return;
+        }
         if (disposed) return;
         if (done) trisHaptics.success(); else trisHaptics.light();
         // The successful POST is authoritative for this user's mark. Update
@@ -552,7 +557,7 @@ async function mark(task) {
             controller.abort();
         } else await refresh();
     } catch {
-        if (!disposed) { taskError.value='Не удалось сохранить отметку. Попробуй ещё раз.'; trisHaptics.error(); }
+        if (!disposed) { taskError.value=networkActionError(navigator.onLine,'Не удалось сохранить отметку. Попробуй ещё раз.'); trisHaptics.error(); }
     } finally {
         pendingTask.value=null;
     }
