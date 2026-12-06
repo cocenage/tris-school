@@ -21,6 +21,7 @@ beforeEach(function (): void {
         '2026_05_21_104841_add_telegram_keywords_to_instructions_table.php',
         '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
         '2026_12_02_120000_extend_instruction_knowledge_foundation.php',
+        '2026_12_07_000000_add_card_size_to_instruction_categories_table.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }
@@ -57,6 +58,30 @@ it('shows a root collection with articles from its active subcategories', functi
     $this->get(route('page-home.instructions'))->assertOk()
         ->assertSee('Стандарты уборки')->assertSee('Записей: 1')
         ->assertSee(route('page-home.instructions.category', 'standards'), false)
+        ->assertDontSee('Скрытый черновик');
+});
+
+it('renders full and compact root collections in the same grid without reordering them', function (): void {
+    foreach (['inventory', 'antigoccia'] as $index => $slug) {
+        $category = InstructionCategory::create([
+            'title' => $slug,
+            'slug' => $slug,
+            'card_size' => 'compact',
+            'sort_order' => $index + 1,
+        ]);
+        $this->article->additionalCategories()->attach($category->id);
+    }
+
+    $this->get(route('page-home.instructions'))->assertOk()
+        ->assertSee('data-tris-collection-grid', false)
+        ->assertSeeInOrder([
+            'data-tris-collection="standards" data-tris-collection-size="full"',
+            'data-tris-collection="inventory" data-tris-collection-size="compact"',
+            'data-tris-collection="antigoccia" data-tris-collection-size="compact"',
+        ], false)
+        ->assertSee('col-span-1', false)
+        ->assertSee('col-span-2', false)
+        ->assertSee('data-tris-doc-mode="collection"', false)
         ->assertDontSee('Скрытый черновик');
 });
 
