@@ -896,6 +896,7 @@ class TelegramEveningIntelligenceBuilder
             'summary' => $summary,
             'evidence' => $item['evidence'] ?? [],
             'author_name' => $support['author_name'] ?? null,
+            'telegram_display_name' => $support['telegram_display_name'] ?? null,
             'quote' => $support['quote'] ?? null,
             'source_time' => $support['source_time'] ?? null,
             'source_url' => $support['source_url'] ?? null,
@@ -916,6 +917,7 @@ class TelegramEveningIntelligenceBuilder
 
             return $source === null ? null : [
                 'author_name' => $source['author_name'],
+                'telegram_display_name' => $source['telegram_display_name'] ?? null,
                 'quote' => $source['text'],
                 'source_time' => $source['source_time'],
                 'source_url' => $source['source_url'],
@@ -963,6 +965,7 @@ class TelegramEveningIntelligenceBuilder
 
         return [
             'author_name' => $candidate['author_name'] ?? null,
+            'telegram_display_name' => $candidate['telegram_display_name'] ?? null,
             'quote' => mb_strimwidth($candidate['quote'], 0, 140, '…'),
         ];
     }
