@@ -269,3 +269,21 @@ tris-menu-atmosphere[data-scene="neutral"] .tris-atmo-icon {opacity:.72;}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
     [data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) :is(.tris-menu-tile,.tris-menu-feed,.tris-menu-extra) {background:#E5EDF2;color:#202020;}
 }
+
+/* Rain Depth is a full-screen background, scoped to the existing menu.
+   CSS weather art remains the fallback if Canvas is unavailable. */
+.tris-atmo-rain-depth {display:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+[data-menu-layout="v5"] tris-menu-atmosphere[data-rain-depth] .tris-atmo-rain-depth {display:block;}
+[data-menu-layout="v5"] tris-menu-atmosphere[data-rain-depth] :is(.tris-atmo-sky,.tris-atmo-depth,.tris-atmo-light,.tris-atmo-optics,.tris-atmo-particles,.tris-atmo-fade) {display:none;}
+.tris-app-shell:has([data-menu-layout="v5"]>tris-menu-atmosphere[data-rain-depth][data-active="true"][data-running]) {--tris-fade-color:#294c67;background:#294c67;}
+.tris-app-shell:has([data-menu-layout="v5"]>tris-menu-atmosphere[data-rain-depth][data-active="true"][data-running])>main {background:#294c67;}
+.tris-app-shell:has([data-menu-layout="v5"]>tris-menu-atmosphere[data-rain-depth][data-night][data-active="true"][data-running]) {--tris-fade-color:#172d44;background:#172d44;}
+.tris-app-shell:has([data-menu-layout="v5"]>tris-menu-atmosphere[data-rain-depth][data-night][data-active="true"][data-running])>main {background:#172d44;}
+[data-menu-layout="v5"]:has(>tris-menu-atmosphere[data-rain-depth][data-active="true"][data-running]) {
+    --tris-menu-surface:rgba(255,255,255,.15);--tris-menu-text:#fff;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    [data-menu-layout="v5"]:has(>tris-menu-atmosphere[data-rain-depth][data-active="true"][data-running]) :is(.tris-menu-tile,.tris-menu-feed,.tris-menu-extra) {
+        -webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);
+    }
+}

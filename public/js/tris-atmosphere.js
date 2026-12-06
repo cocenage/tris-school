@@ -38,17 +38,110 @@
             typeof value.night === 'boolean' && Number.isInteger(value.observed_at) &&
             value.observed_at >= now - 3*3600 && value.observed_at <= now + 300;
     }
+    // Rain Depth: fixed-resolution composition, cached sprites and cloud layers.
+    // Nothing samples or modifies the UI. Canvas never receives pointer events.
+    class RainDepth {
+        constructor(canvas) {
+            this.canvas = canvas;
+            this.ctx = canvas.getContext('2d', {alpha:false});
+            if (!this.ctx) throw Error('Rain Depth canvas unavailable');
+            this.W = 312; this.H = 552;
+            canvas.width = this.W; canvas.height = this.H;
+            this.time = 0; this.frameId = null; this.last = null; this.seed = 8234;
+            const rnd = () => {
+                this.seed = (1664525*this.seed+1013904223)>>>0;
+                return this.seed/4294967296;
+            };
+            const surface = (w,h) => {
+                const c=document.createElement('canvas'); c.width=w; c.height=h;
+                return c;
+            };
+            this.layers=Array.from({length:5},()=>{
+                const s=surface(240,400),c=s.getContext('2d');
+                for(let j=0;j<90;j++){
+                    const x=rnd()*240,y=rnd()*400,r=12+rnd()*65;
+                    const g=c.createRadialGradient(x,y,0,x,y,r);
+                    g.addColorStop(0,'rgba(232,244,249,'+(rnd()*.18)+')');
+                    g.addColorStop(.4,'rgba(200,218,230,.055)');g.addColorStop(1,'rgba(200,218,230,0)');
+                    c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
+                }
+                return s;
+            });
+            this.drops=Array.from({length:440},()=>({x:rnd()*this.W,y:rnd()*this.H,z:rnd(),s:rnd(),a:rnd(),phase:rnd()*6.28}));
+            this.sprites=Array.from({length:8},(_,i)=>{
+                const s=surface(28,100),c=s.getContext('2d');
+                const g=c.createLinearGradient(0,0,0,100);
+                g.addColorStop(0,'rgba(210,230,246,0)');g.addColorStop(.45,'rgba(210,230,246,.13)');
+                g.addColorStop(.82,'rgba(224,239,250,.7)');g.addColorStop(1,'rgba(238,247,255,0)');
+                c.fillStyle=g;c.filter='blur('+(.5+i*.35)+'px)';
+                c.beginPath();c.ellipse(14,50,1+i*.36,47,0,0,6.283);c.fill();
+                return s;
+            });
+            this.tick=(ms)=>{
+                this.frameId=null;
+                if(!this.running)return;
+                if(this.last===null)this.last=ms;
+                if(ms-this.last>=33){
+                    this.time+=Math.min(.06,(ms-this.last)/1000);this.last=ms;
+                    this.draw();
+                }
+                if(this.running)this.frameId=requestAnimationFrame(this.tick);
+            };
+        }
+        draw() {
+            const c=this.ctx,W=this.W,H=this.H,t=this.time,heavy=this.mode==='heavy',night=this.night;
+            const g=c.createLinearGradient(W*.2,0,W*.8,H);
+            g.addColorStop(0,night?'#192b40':heavy?'#20394f':'#466780');
+            g.addColorStop(.48,night?'#344d65':heavy?'#3f5b73':'#7193a9');
+            g.addColorStop(1,night?'#172d44':'#294c67');
+            c.globalAlpha=1;c.fillStyle=g;c.fillRect(0,0,W,H);
+            c.globalAlpha=night?.34:.72;
+            this.layers.forEach((s,i)=>{
+                const x=Math.sin(t*.035+i*1.9)*42-45,y=Math.cos(t*.023+i*1.4)*42-60;
+                c.drawImage(s,x,y,W+90,H+110);
+            });
+            c.globalAlpha=1;
+            const count=this.mode==='cloud'?0:heavy?440:260;
+            for(let i=0;i<count;i++){
+                const d=this.drops[i],z=d.z,v=(130+z*390)*(heavy?1.32:1),wind=.18+.035*Math.sin(t*.32);
+                const y=(d.y+t*v)%(H+140)-85,x=((d.x-t*v*wind+Math.sin(d.phase+t*.3)*5)%(W+110)+W+110)%(W+110)-55;
+                const len=13+z*z*65+d.s*13;
+                c.save();c.translate(x,y);c.rotate(-wind);
+                c.globalAlpha=(.12+z*.48)*(heavy?.95:.64);
+                c.drawImage(this.sprites[Math.min(7,Math.floor(z*8))],-9,-len,18,len);c.restore();
+            }
+            const fog=c.createRadialGradient(W*.85,H*.55,0,W*.8,H*.55,W*.9);
+            fog.addColorStop(0,'rgba(180,204,220,.19)');fog.addColorStop(1,'rgba(180,204,220,0)');
+            c.fillStyle=fog;c.fillRect(0,0,W,H);
+        }
+        show(mode,night,animate) {
+            this.mode=mode;this.night=night;
+            this.draw();
+            if(!animate){this.stop();return;}
+            if(this.running)return;
+            this.running=true;this.last=null;this.frameId=requestAnimationFrame(this.tick);
+        }
+        stop() {
+            this.running=false;
+            if(this.frameId!==null)cancelAnimationFrame(this.frameId);
+            this.frameId=null;this.last=null;
+        }
+    }
+
     class MenuAtmosphere extends HTMLElement {
         static get observedAttributes() { return ['data-active']; }
         connectedCallback() {
             if (this.started) return;
             this.started = true;
-            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-icon" aria-hidden="true"></span><span class="tris-atmo-heading"><span class="tris-atmo-city"></span><span class="tris-atmo-condition"></span></span><span class="tris-atmo-temp"></span></div>';
+            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div><canvas class="tris-atmo-rain-depth" aria-hidden="true"></canvas></div><div class="tris-atmo-readout"><span class="tris-atmo-icon" aria-hidden="true"></span><span class="tris-atmo-heading"><span class="tris-atmo-city"></span><span class="tris-atmo-condition"></span></span><span class="tris-atmo-temp"></span></div>';
             this.icon = this.querySelector('.tris-atmo-icon');
             this.temp = this.querySelector('.tris-atmo-temp');
             this.condition = this.querySelector('.tris-atmo-condition');
             this.city = this.querySelector('.tris-atmo-city');
             this.particles = this.querySelector('.tris-atmo-particles');
+            this.rainCanvas = this.querySelector('.tris-atmo-rain-depth');
+            this.rainDepth = null;
+            this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
             for (let i=0; i<24; i++) {
                 const particle = document.createElement('i');
                 // Deterministic, irregular depth distribution; no per-frame JS.
@@ -70,10 +163,12 @@
             window.addEventListener('pageshow',this.onState);
             window.addEventListener('online',this.onState);
             navigator.connection?.addEventListener?.('change',this.onState);
+            this.reducedMotion?.addEventListener?.('change',this.onState);
             // Optional explicit DEV art-direction preview, never presented as live weather.
             const preview = new URLSearchParams(location.search).get('atmosphere');
             const defaultPreview = this.dataset.defaultPreview;
-            this.preview = preview === 'live' ? null : Object.hasOwn(scenes,preview) ? preview : Object.hasOwn(scenes,defaultPreview) ? defaultPreview : null;
+            this.heavyPreview = preview === 'heavy-rain';
+            this.preview = preview === 'live' ? null : this.heavyPreview ? 'rain' : Object.hasOwn(scenes,preview) ? preview : Object.hasOwn(scenes,defaultPreview) ? defaultPreview : null;
             this.update();
         }
         disconnectedCallback() {
@@ -84,6 +179,9 @@
             window.removeEventListener('pageshow',this.onState);
             window.removeEventListener('online',this.onState);
             navigator.connection?.removeEventListener?.('change',this.onState);
+            this.reducedMotion?.removeEventListener?.('change',this.onState);
+            this.rainDepth = null;
+            this.removeAttribute('data-rain-depth');
             this.started = false;
             this.weather = null;
             this.fetchedAt = 0;
@@ -100,6 +198,7 @@
             this.request?.abort();
             this.request = null;
             this.removeAttribute('data-running');
+            this.rainDepth?.stop();
         }
         update() {
             if (!this.active()) {
@@ -117,6 +216,7 @@
                 this.weather = null;
             }
             if (!this.weather) this.paintFallback(this.fetchedAt ? 'Погода недоступна' : 'Загружаем погоду…');
+            else this.paint(this.weather);
             if (this.request) return;
             const elapsed = Date.now() - (this.fetchedAt || 0);
             if (elapsed < REFRESH_MS) {
@@ -139,6 +239,25 @@
             this.temp.textContent = value.temperature === null ? '' : value.temperature+'°';
             this.city.textContent = value.city || '';
             this.condition.textContent = value.condition;
+            this.paintRainDepth(value);
+        }
+        paintRainDepth(value) {
+            if (!['rain','cloud'].includes(value.scene) || !this.active()) {
+                this.rainDepth?.stop();
+                this.removeAttribute('data-rain-depth');
+                return;
+            }
+            // Live heavy-rain classification uses the existing provider label;
+            // preview mode is explicit and never changes the weather payload.
+            const mode = value.scene==='cloud'?'cloud':this.heavyPreview||/ливень|сильн.*дожд|heavy rain|torrential/i.test(value.condition)?'heavy':'rain';
+            try {
+                this.rainDepth ??= new RainDepth(this.rainCanvas);
+                this.rainDepth.show(mode,value.night===true,!(this.reducedMotion?.matches||navigator.connection?.saveData));
+                this.dataset.rainDepth = mode;
+            } catch {
+                this.rainDepth?.stop();this.rainDepth=null;
+                this.removeAttribute('data-rain-depth');
+            }
         }
         async load() {
             const endpoint = this.dataset.endpoint;
