@@ -222,3 +222,39 @@ tris-menu-atmosphere[data-scene="neutral"] .tris-atmo-icon {opacity:.72;}
     tris-menu-atmosphere .tris-atmo-temp {font-size:26px;}
     .tris-app-shell [data-menu-layout="v3"][data-menu-idle="true"]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) {padding-top:50px;}
 }
+
+/* V4 rainy material: a cohesive blue surface rather than a gray news box.
+   The weather header and cards share a single background, with no live blur. */
+.tris-app-shell [data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) {padding-top:100px;}
+tris-menu-atmosphere .tris-atmo-readout {top:14px;min-height:66px;gap:10px;}
+.tris-atmo-heading {min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;}
+.tris-atmo-city {display:block;font-size:clamp(28px,8vw,40px);font-weight:650;line-height:1.04;letter-spacing:-.055em;}
+.tris-atmo-city:empty {display:none;}
+tris-menu-atmosphere .tris-atmo-temp {font-size:36px;font-weight:500;}
+tris-menu-atmosphere .tris-atmo-condition {font-size:12px;font-weight:500;}
+[data-menu-layout="v4"] tris-menu-atmosphere[data-scene="rain"] {
+    --sky-top:#28658A;--sky-mid:#367DA3;--sky-bottom:#204F70;--atmo-base:#254A64;
+    --light-a:#B8DEEF75;--light-b:#1A466E80;--depth:#102F4A80;
+    --optic-edge:#C1E8FF85;--optic-shadow:#1F4E7260;--optic-warm:#FFFFFF00;
+}
+[data-menu-layout="v4"] tris-menu-atmosphere[data-scene="rain"] .tris-atmo-fade {background:linear-gradient(to bottom,transparent 0%,#173E5B05 30%,#173E5B28 70%,#254A64 100%);}
+[data-menu-layout="v4"] tris-menu-atmosphere[data-scene="rain"] .tris-atmo-particles {mask-image:none;-webkit-mask-image:none;}
+[data-menu-layout="v4"] tris-menu-atmosphere[data-scene="rain"] .tris-atmo-particles i {background:linear-gradient(to bottom,transparent,#D1EEFFB0);opacity:var(--alpha,.48);}
+[data-menu-layout="v4"] tris-menu-atmosphere[data-scene="rain"] .tris-atmo-particles i[data-depth="near"] {opacity:.72;}
+.tris-app-shell:has([data-menu-layout="v4"] > tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) {
+    background:#254A64;--tris-fade-color:#254A64;
+}
+.tris-app-shell:has([data-menu-layout="v4"] > tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running])>main {background:#254A64;}
+[data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) :is(.tris-menu-tile,.tris-menu-release,.tris-menu-extra,.tris-menu-journal-list) {
+    background:rgba(207,233,248,.19);border:1px solid rgba(232,249,255,.26);color:#fff;
+}
+[data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) :is(.tris-menu-release p,.tris-menu-release-state,.tris-menu-release-details strong,.tris-menu-section-title,.tris-menu-event-button,.tris-menu-journal [x-show]) {color:#F4F9FC;}
+[data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) .tris-menu-release-details {border-color:#FFFFFF36;}
+[data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) .tris-menu-event+.tris-menu-event {border-color:#FFFFFF24;}
+[data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene="rain"][data-active="true"][data-running]) .tris-menu-event-icon {background:#FFFFFF20;color:white;}
+@media(max-height:530px) {
+    .tris-app-shell [data-menu-layout="v4"]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) {padding-top:64px;}
+    tris-menu-atmosphere .tris-atmo-readout {top:5px;min-height:48px;}
+    .tris-atmo-city {font-size:25px;}
+    tris-menu-atmosphere .tris-atmo-temp {font-size:27px;}
+}

@@ -68,7 +68,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v3" aria-label="Меню Академии"
+<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v4" aria-label="Меню Академии"
     x-bind:data-menu-idle="!focused && !query.trim() ? 'true' : null"
     x-on:tris:menu-entry.window="resetMenu()"
     x-data="academySearch({
@@ -80,7 +80,7 @@ new class extends Component {
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     @if(app()->environment('mobiledev') && ! app(RolePreviewContext::class)->isActive())
-        <tris-menu-atmosphere wire:ignore data-endpoint="{{ route('menu.atmosphere', [], false) }}"
+        <tris-menu-atmosphere wire:ignore data-default-preview="rain" data-endpoint="{{ route('menu.atmosphere', [], false) }}"
             x-bind:data-active="!focused && !query.trim() ? 'true' : 'false'"></tris-menu-atmosphere>
     @endif
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
@@ -167,13 +167,20 @@ new class extends Component {
         </div>
 
         <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="tris-menu-landing min-w-0 space-y-5 pb-4">
+            @php
+                $menuCards = collect($this->directoryCards);
+                // Keep the authorized people/quality entry and apartments. No new access grants.
+                $primaryCards = $menuCards->whereIn('title', ['Пользователи', 'Отдел качества'])->take(1)
+                    ->concat($menuCards->where('title', 'Квартиры')->take(1))->values();
+                $otherCards = $menuCards->reject(fn ($item) => $primaryCards->contains('url', $item['url']));
+            @endphp
             <div class="tris-menu-tiles grid grid-cols-2 gap-2">
-                @foreach($this->directoryCards as $item)
+                @foreach($primaryCards as $item)
                     @php
                         $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
                     @endphp
-                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-tile tris-mobile-press flex aspect-square min-w-0 flex-col items-start justify-between overflow-hidden rounded-[24px] bg-white p-4 text-left">
-                        <div class="tris-menu-tile-photos flex h-[48px] max-w-full items-center" aria-hidden="true">
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-tile tris-mobile-press flex aspect-square min-w-0 flex-col items-center justify-between overflow-hidden rounded-[24px] p-4 text-center">
+                        <div class="tris-menu-tile-photos flex h-[48px] max-w-full items-center justify-center" aria-hidden="true">
                             @foreach($item['photos'] as $photo)
                                 <div @class([
                                     'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
@@ -195,24 +202,20 @@ new class extends Component {
                                 </div>
                             @endif
                         </div>
-                        <span class="flex w-full min-w-0 items-end justify-between gap-1">
-                            <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
-                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]"/>
-                        </span>
+                        <span class="tris-menu-tile-title break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
                     </a>
                 @endforeach
             </div>
 
             <section class="tris-menu-news min-w-0 space-y-3" aria-label="Новости и уведомления">
-                <h2 class="tris-menu-section-title">Что нового</h2>
                 <article class="tris-menu-release">
                     <div class="tris-menu-release-top">
-                        <span class="tris-menu-release-kicker">TRIS Academy</span>
+                        <span class="tris-menu-release-kicker">Что нового</span>
                         <span class="tris-menu-release-state">DEV · В разработке</span>
                     </div>
-                    <div class="tris-menu-release-version" aria-label="Версия 1.1">1.1<span>.</span></div>
-                    <h3>Рабочий день.<br>Всё под рукой.</h3>
-                    <p>Планирование, быстрый доступ к рабочим разделам и уведомления в одном интерфейсе.</p>
+                    <div class="tris-menu-release-version" aria-label="TRIS Academy 1.1"><span class="tris-menu-release-brand">TRIS Academy</span>1.1</div>
+                    <h3>Рабочий день. Всё под рукой.</h3>
+                    <p>Новое меню объединяет быстрый доступ к рабочим разделам и уведомлениям. Продолжаем развивать Фокус, Планер, виджеты Android и TRIS Atmosphere, улучшаем контроли и фоновую загрузку медиа.</p>
                     <details class="tris-menu-release-details">
                         <summary>Об обновлении <x-heroicon-o-chevron-down class="size-4 shrink-0"/></summary>
                         <div>
@@ -224,6 +227,13 @@ new class extends Component {
                         </div>
                     </details>
                 </article>
+                @foreach($otherCards as $item)
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-extra tris-mobile-press">
+                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5 shrink-0"/>
+                        <span class="min-w-0 flex-1">{{ $item['title'] }}</span>
+                        <x-heroicon-o-chevron-right class="size-4 shrink-0"/>
+                    </a>
+                @endforeach
 
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
                 <div wire:ignore class="tris-menu-journal min-w-0"

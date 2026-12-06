@@ -24,7 +24,7 @@ async function runAtmosphereSmoke(source,execute) {
     const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
     const el=new registered();el.connectedCallback();await flush();
     assert(el.dataset.scene==='rain'&&el.temp.textContent==='9°','live current weather');
-    assert(el.condition.textContent==='Милан · Дождь'&&el.icon.innerHTML.includes('<svg'),'readable weather and glyph');
+    assert(el.city.textContent==='Милан'&&el.condition.textContent==='Дождь'&&el.icon.innerHTML.includes('<svg'),'readable weather and glyph');
     assert(calls===1&&el.particles.children.length===24,'bounded weather request and particles');
     assert(el.dataset.material==='wet'&&el.innerHTML.includes('tris-atmo-optics'),'rain uses wet optical material');
     assert(el.particles.children.filter(p=>p.dataset.depth==='near').length===6,'bounded foreground particle depth');
@@ -53,6 +53,12 @@ async function runAtmosphereSmoke(source,execute) {
     preview='';payload.observed_at-=4*3600;const stale=new registered();stale.connectedCallback();await flush();
     assert(stale.dataset.scene==='neutral'&&stale.temp.textContent===''&&stale.condition.textContent==='Погода недоступна','stale weather gets explicit neutral fallback');
     stale.disconnectedCallback();
+    const forced=new registered();forced.dataset.defaultPreview='rain';forced.connectedCallback();await flush();
+    assert(forced.dataset.scene==='rain'&&forced.city.textContent==='Милан'&&forced.condition.textContent==='Демо · Дождь'&&forced.temp.textContent==='9°'&&calls===2,'default DEV rain is labelled and never fetches provider');
+    forced.disconnectedCallback();
+    preview='live';const live=new registered();live.dataset.defaultPreview='rain';live.connectedCallback();await flush();
+    assert(live.dataset.scene==='neutral'&&calls===3,'live override still queries provider and rejects stale weather');
+    live.disconnectedCallback();
     return 'PASS: live scene, search pause, hidden pause, preference, cleanup, labelled preview, stale weather';
 }
 

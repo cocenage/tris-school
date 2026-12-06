@@ -43,10 +43,11 @@
         connectedCallback() {
             if (this.started) return;
             this.started = true;
-            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-icon" aria-hidden="true"></span><span class="tris-atmo-condition"></span><span class="tris-atmo-temp"></span></div>';
+            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-icon" aria-hidden="true"></span><span class="tris-atmo-heading"><span class="tris-atmo-city"></span><span class="tris-atmo-condition"></span></span><span class="tris-atmo-temp"></span></div>';
             this.icon = this.querySelector('.tris-atmo-icon');
             this.temp = this.querySelector('.tris-atmo-temp');
             this.condition = this.querySelector('.tris-atmo-condition');
+            this.city = this.querySelector('.tris-atmo-city');
             this.particles = this.querySelector('.tris-atmo-particles');
             for (let i=0; i<24; i++) {
                 const particle = document.createElement('i');
@@ -71,7 +72,8 @@
             navigator.connection?.addEventListener?.('change',this.onState);
             // Optional explicit DEV art-direction preview, never presented as live weather.
             const preview = new URLSearchParams(location.search).get('atmosphere');
-            this.preview = Object.hasOwn(scenes,preview) ? preview : null;
+            const defaultPreview = this.dataset.defaultPreview;
+            this.preview = preview === 'live' ? null : Object.hasOwn(scenes,preview) ? preview : Object.hasOwn(scenes,defaultPreview) ? defaultPreview : null;
             this.update();
         }
         disconnectedCallback() {
@@ -108,7 +110,7 @@
             this.toggleAttribute('data-static', navigator.connection?.saveData === true);
             clearTimeout(this.timer);
             if (this.preview) {
-                this.paint({scene:this.preview,night:this.preview==='night',condition:'Демо · '+scenes[this.preview],temperature:null});
+                this.paint({scene:this.preview,night:this.preview==='night',condition:'Демо · '+scenes[this.preview],city:this.preview==='rain'?'Милан':null,temperature:this.preview==='rain'?9:null,preview:true});
                 return;
             }
             if (this.weather && !validWeather(this.weather)) {
@@ -135,7 +137,8 @@
             this.dataset.material = ({rain:'wet',snow:'frost',storm:'pressure'})[value.scene] || 'diffusion';
             this.toggleAttribute('data-night', value.night === true);
             this.temp.textContent = value.temperature === null ? '' : value.temperature+'°';
-            this.condition.textContent = value.city ? value.city+' · '+value.condition : value.condition;
+            this.city.textContent = value.city || '';
+            this.condition.textContent = value.condition;
         }
         async load() {
             const endpoint = this.dataset.endpoint;
