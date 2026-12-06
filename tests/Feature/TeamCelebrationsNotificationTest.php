@@ -19,6 +19,8 @@ beforeEach(function () {
         'services.telegram.bot_token' => 'work-test-token',
         'services.telegram.chat_id_celebrations' => 'celebrations-test-chat',
         'services.telegram.thread_id_celebrations' => '7',
+        'services.telegram.chat_id_calendar' => '-1002456236139',
+        'services.telegram.thread_id_calendar' => '28636',
     ]);
     Schema::dropIfExists('telegram_outbound_operations');
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
@@ -122,8 +124,8 @@ it('sends one dated no-events notification in the dedicated topic and deduplicat
 
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
-        && $request->data()['chat_id'] === 'celebrations-test-chat'
-        && $request->data()['message_thread_id'] === 7
+        && $request->data()['chat_id'] === '-1002456236139'
+        && $request->data()['message_thread_id'] === 28636
         && $request->data()['text'] === "📅 <b>События на 07.11.2026</b>\n\nℹ️ На завтра событий нет.");
     expect(TelegramOutboundOperation::query()->sole())
         ->toMatchArray([
@@ -133,8 +135,8 @@ it('sends one dated no-events notification in the dedicated topic and deduplicat
         ]);
 });
 
-it('fails closed when the dedicated celebration destination is missing', function () {
-    config(['services.telegram.chat_id_celebrations' => null]);
+it('fails closed when both destinations are missing', function () {
+    config(['services.telegram.chat_id_celebrations' => null, 'services.telegram.chat_id_calendar' => null]);
     teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
 
     $bot = Mockery::mock(TelegramBotService::class);
@@ -160,7 +162,7 @@ it('reports a missing birthday card but still sends the independent no-events di
 });
 
 it('requires a positive forum topic id instead of falling back to the forum root', function () {
-    config(['services.telegram.thread_id_celebrations' => '0']);
+    config(['services.telegram.thread_id_celebrations' => '0', 'services.telegram.thread_id_calendar' => '0']);
     teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
     $bot = Mockery::mock(TelegramBotService::class);
     $bot->shouldNotReceive('sendMessage');
@@ -203,8 +205,8 @@ it('sends today birthday separately from tomorrow events and reuses journal keys
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
             && $request->hasFile('photo'));
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
-            && $request->data()['chat_id'] === 'celebrations-test-chat'
-            && $request->data()['message_thread_id'] === 7
+            && $request->data()['chat_id'] === '-1002456236139'
+            && $request->data()['message_thread_id'] === 28636
             && str_contains($request->data()['text'], 'События на 09.10.2026')
             && str_contains($request->data()['text'], 'отмечает 5 лет')
             && ! str_contains($request->data()['text'], 'С днём рождения'));
@@ -222,7 +224,7 @@ it('sends today birthday separately from tomorrow events and reuses journal keys
             ->and(TelegramOutboundOperation::query()->where('source_type', 'User')->sole()->operation_key)
             ->toBe('team_celebration:birthday:42:2026-10-08:routehash')
             ->and(TelegramOutboundOperation::query()->where('source_type', 'TeamCelebrationNonBirthdayDigest')->sole())
-            ->toMatchArray(['status' => 'sent', 'telegram_message_id' => 72]);
+            ->toMatchArray(['status' => 'sent', 'telegram_message_id' => 72, 'chat_id' => '-1002456236139', 'message_thread_id' => '28636']);
     } finally {
         @unlink($path);
     }
@@ -511,4 +513,23 @@ it('schedules the celebration command at 06:05 after the 06:00 calendar digest i
         ->and($calendarEvent)->not->toBeNull()
         ->and($calendarEvent->timezone)->toBe('Europe/Rome')
         ->and($calendarEvent->expression)->toBe('0 6 * * *');
+});
+
+it('sends the work digest even when the birthday topic is unavailable', function () {
+    config(['services.telegram.chat_id_celebrations' => null]);
+    teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
+    Http::fake(['https://api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200)]);
+    expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
+    Http::assertSentCount(1);
+    expect(TelegramOutboundOperation::query()->sole())->toMatchArray([
+        'source_type' => 'TeamCelebrationNonBirthdayDigest', 'chat_id' => '-1002456236139', 'message_thread_id' => '28636', 'status' => 'sent',
+    ]);
+});
+
+it('does not send the calendar digest to the birthday topic when the work topic is missing', function () {
+    config(['services.telegram.thread_id_calendar' => null]);
+    teamCelebrationServiceReturning([]);
+    expect(Artisan::call('calendar:notify-celebrations'))->toBe(1)
+        ->and(TelegramOutboundOperation::query()->count())->toBe(0);
+    Http::assertNothingSent();
 });

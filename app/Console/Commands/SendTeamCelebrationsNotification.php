@@ -145,21 +145,10 @@ class SendTeamCelebrationsNotification extends Command
             ]);
         }
 
-        $chatId = config('services.telegram.chat_id_celebrations');
-        $threadId = config('services.telegram.thread_id_celebrations');
-        $threadIdValue = is_scalar($threadId) ? (string) $threadId : '';
-        $threadIdDigits = ctype_digit($threadIdValue) ? (ltrim($threadIdValue, '0') ?: '0') : '';
-        $validatedThreadId = $threadIdDigits !== ''
-            ? filter_var($threadIdDigits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
-            : false;
-
-        if (! filled($chatId) || $validatedThreadId === false) {
-            Log::warning('Team celebration delivery skipped: dedicated Telegram forum topic is missing.');
-            $this->error('Не настроен отдельный форумный топик services.telegram.chat_id_celebrations/thread_id_celebrations.');
-
-            return self::FAILURE;
-        }
-        $threadId = (string) $validatedThreadId;
+        $birthdayChatId = config('services.telegram.chat_id_celebrations');
+        $birthdayThreadId = $this->validatedTopic(config('services.telegram.thread_id_celebrations'));
+        $chatId = config('services.telegram.chat_id_calendar');
+        $threadId = $this->validatedTopic(config('services.telegram.thread_id_calendar'));
 
         if (! Schema::hasTable('telegram_outbound_operations')) {
             Log::warning('Team celebration delivery skipped: outbound journal is unavailable.');
@@ -168,23 +157,30 @@ class SendTeamCelebrationsNotification extends Command
             return self::FAILURE;
         }
 
-        $legacyDigestIncludesBirthday = $this->legacyDigestMayContainBirthday(
-            $previews[0]['birthday_date'],
-            (string) $chatId,
-            $threadId,
-        );
-        if ($legacyDigestIncludesBirthday === null) {
-            $this->error('Не удалось проверить прежнюю рассылку; поздравления не отправлены.');
-
-            return self::FAILURE;
-        }
-
-        if ($legacyDigestIncludesBirthday) {
-            $birthdays = collect();
-        }
-
+        $legacyDigestIncludesBirthday = false;
         $birthdaySent = false;
         $birthdayDeliveryFailed = false;
+        if ($birthdays->isNotEmpty()) {
+            if (! filled($birthdayChatId) || $birthdayThreadId === null) {
+                $this->error('Не настроен отдельный форумный топик поздравлений.');
+                $birthdayDeliveryFailed = true;
+                $birthdays = collect();
+            } else {
+                $legacyDigestIncludesBirthday = $this->legacyDigestMayContainBirthday(
+                    $previews[0]['birthday_date'],
+                    (string) $birthdayChatId,
+                    $birthdayThreadId,
+                );
+                if ($legacyDigestIncludesBirthday === null) {
+                    $this->error('Не удалось проверить прежнюю рассылку; поздравления не отправлены.');
+                    $birthdayDeliveryFailed = true;
+                    $birthdays = collect();
+                } elseif ($legacyDigestIncludesBirthday) {
+                    $birthdays = collect();
+                }
+            }
+        }
+
         if ($birthdays->isNotEmpty()) {
             $birthdayCard = $birthdays->first()['photo_path'] ?? null;
             if (! is_string($birthdayCard) || ! is_file($birthdayCard) || ! is_readable($birthdayCard)) {
@@ -198,7 +194,7 @@ class SendTeamCelebrationsNotification extends Command
         }
 
         foreach ($birthdays as $birthday) {
-            $result = $this->sendBirthdayEvent($birthday, $previews[0]['birthday_date'], (string) $chatId, $threadId, $telegramBotService, $monitor);
+            $result = $this->sendBirthdayEvent($birthday, $previews[0]['birthday_date'], (string) $birthdayChatId, $birthdayThreadId, $telegramBotService, $monitor);
 
             if ($result === false) {
                 $birthdayDeliveryFailed = true;
@@ -221,6 +217,13 @@ class SendTeamCelebrationsNotification extends Command
                     : 'Поздравление уже отправлено или ожидает сверки.'));
 
             return self::SUCCESS;
+        }
+
+        if (! filled($chatId) || $threadId === null) {
+            Log::warning('Calendar digest delivery skipped: work calendar forum topic is missing.');
+            $this->error('Не настроен отдельный форумный топик services.telegram.chat_id_calendar/thread_id_calendar.');
+
+            return self::FAILURE;
         }
 
         if ($digestOverLimit) {
@@ -286,6 +289,17 @@ class SendTeamCelebrationsNotification extends Command
         $this->info('Сводка событий отправлена в Telegram.');
 
         return self::SUCCESS;
+    }
+
+    private function validatedTopic(mixed $threadId): ?string
+    {
+        $value = is_scalar($threadId) ? (string) $threadId : '';
+        $digits = ctype_digit($value) ? (ltrim($value, '0') ?: '0') : '';
+        $validated = $digits !== ''
+            ? filter_var($digits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+
+        return $validated === false ? null : (string) $validated;
     }
 
     /** @return array{text: string, photo_path: null, over_limit: false, character_count: int} */
