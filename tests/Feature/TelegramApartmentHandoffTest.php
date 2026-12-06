@@ -54,7 +54,7 @@ it('groups two active attention items into one apartment handoff using editorial
         ->and($preview['handoffs'][0]['destination_thread_id'])->toBe('11')
         ->and($preview['handoffs'][0]['message'])
         ->toContain('У вытяжки не работает свет.')
-        ->toContain('Проблема с доступом: дверь была закрыта, никто не открыл.')
+        ->toContain('Проблема с доступом:', 'Не открывается входная дверь.')
         ->toContain('→ Проверить свет у вытяжки.')
         ->toContain('→ Проверить доступ в квартиру.');
 });
@@ -64,7 +64,7 @@ it('returns no handoff and sends nothing when there are no active attention item
         ->shouldNotReceive('sendMessage'));
 
     expect(app(TelegramApartmentShiftHandoffBuilder::class)->build('2026-06-17')['handoffs'])->toBe([])
-        ->and(Artisan::call('telegram:apartment-handoff-send', ['--date' => '2026-06-17', '--dry-run' => true]))
+        ->and(Artisan::call('telegram:apartment-handoff-send', ['--date' => '2026-06-17', '--dry-run' => true, '--json' => true]))
         ->toBe(0)
         ->and(json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['telegram_actions'])->toBe(0);
 });
@@ -229,7 +229,7 @@ it('previews without Telegram actions or ledger mutations and leaves the central
         ->toContain('Telegram actions = 0')
         ->and(TelegramOperationalEvent::query()->count())->toBe($eventsBefore)
         ->and(TelegramOperationalEventEvidence::query()->count())->toBe($evidenceBefore)
-        ->and($central)->toContain('🔄 Требует внимания:', 'Осталось сделать:')
+        ->and($central)->toContain('проблемы за день', 'У вытяжки не работает свет.')
         ->not->toContain('🔄 На следующую смену');
 });
 
