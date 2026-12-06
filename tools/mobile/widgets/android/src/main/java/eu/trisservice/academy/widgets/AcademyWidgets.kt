@@ -19,6 +19,9 @@ import androidx.glance.action.clickable
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.AndroidRemoteViews
+import androidx.glance.layout.Box
+import androidx.glance.unit.ColorProvider
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -59,13 +62,23 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val size = LocalSize.current
                 val width = (size.width.value.toInt() - 28).coerceIn(120,600)
                 val layout = layoutFor(kind, size.height.value, width)
-                val design = remember(context, context.resources.configuration.uiMode) { SiteDesign(context) }
+                val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && it.fresh() }
+                val motion = weather != null && WidgetAtmosphereScene.motionEnabled(context)
+                val weatherViews = remember(weather?.scene, weather?.night, size, motion) {
+                    weather?.let {
+                        runCatching { WidgetAtmosphereScene.views(context,it,size.width.value.toInt(),size.height.value.toInt(),motion) }
+                            .getOrElse { runCatching { WidgetAtmosphereScene.views(context,it,size.width.value.toInt(),size.height.value.toInt(),false) }.getOrNull() }
+                    }
+                }
+                val atmospheric = weatherViews != null
+                val design = remember(context, context.resources.configuration.uiMode, atmospheric) { SiteDesign(context,atmospheric) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
-                Column(modifier = GlanceModifier.fillMaxSize()
+                Box(modifier = GlanceModifier.fillMaxSize()
                     .background(ImageProvider(R.drawable.tris_widget_surface))
                     .appWidgetBackground()
-                    .cornerRadius(R.dimen.tris_widget_radius)
-                    .padding(14.dp)) {
+                    .cornerRadius(R.dimen.tris_widget_radius)) {
+                    if (weatherViews != null) AndroidRemoteViews(weatherViews, GlanceModifier.fillMaxSize())
+                    Column(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
                             if (kind != WidgetKind.PLANNER) {
@@ -75,7 +88,8 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                         }
                     } else {
                         if (layout.dateHeight > 0) {
-                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)), snapshot.date,
+                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight,weather.takeIf { atmospheric })),
+                                listOfNotNull(snapshot.date,weather?.takeIf { atmospheric }?.let { "${it.temperature}°, ${it.condition}" }).joinToString(", "),
                                 modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
                                 contentScale = ContentScale.Fit)
                         }
@@ -91,6 +105,7 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                         } else if (layout.planner) {
                             Planner(context, snapshot, layout.plannerRows, width, design)
                         }
+                    }
                     }
                 }
             }
@@ -109,11 +124,11 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     return clickable(actionStartActivity(intent))
 }
 
-@Composable private fun ink(size: Int, bold: Boolean = false) =
-    TextStyle(color = GlanceTheme.colors.onSurface, fontSize = size.sp,
+@Composable private fun ink(size: Int, bold: Boolean = false, atmospheric: Boolean = false) =
+    TextStyle(color = if (atmospheric) ColorProvider(androidx.compose.ui.graphics.Color.White) else GlanceTheme.colors.onSurface, fontSize = size.sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
-@Composable private fun muted(size: Int) =
-    TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = size.sp)
+@Composable private fun muted(size: Int, atmospheric: Boolean = false) =
+    TextStyle(color = if (atmospheric) ColorProvider(androidx.compose.ui.graphics.Color(0xFFDFE9F4)) else GlanceTheme.colors.onSurfaceVariant, fontSize = size.sp)
 @Composable private fun Label(text: String) {
     Text(text, style = ink(15, true), maxLines = 1)
 }
@@ -122,11 +137,11 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     val items = snapshot.tasks + snapshot.events
     Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp).open(context, WidgetDestination.PLANNER),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("Планер", modifier = GlanceModifier.defaultWeight(), style = ink(15, true), maxLines = 1)
-        Text("›", style = muted(20), maxLines = 1)
+        Text("Планер", modifier = GlanceModifier.defaultWeight(), style = ink(15, true, design.atmospheric), maxLines = 1)
+        Text("›", style = muted(20, design.atmospheric), maxLines = 1)
     }
     if (items.isEmpty()) {
-        if (capacity > 0) Text("Нет запланированных событий", style = muted(13), maxLines = 1)
+        if (capacity > 0) Text("Нет запланированных событий", style = muted(13, design.atmospheric), maxLines = 1)
         return
     }
     for (item in items.take(capacity)) {
