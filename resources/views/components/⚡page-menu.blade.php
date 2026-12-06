@@ -68,7 +68,7 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v4" aria-label="Меню Академии"
+<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v5" aria-label="Меню Академии"
     x-bind:data-menu-idle="!focused && !query.trim() ? 'true' : null"
     x-on:tris:menu-entry.window="resetMenu()"
     x-data="academySearch({
@@ -101,6 +101,7 @@ new class extends Component {
                     </div>
                 @endif
                 <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
+                    <x-heroicon-o-magnifying-glass class="tris-menu-search-icon size-5 shrink-0" aria-hidden="true"/>
                     <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                         x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
                         x-on:keydown.enter.prevent="enter()"
@@ -166,7 +167,7 @@ new class extends Component {
             <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
-        <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="tris-menu-landing min-w-0 space-y-5 pb-4">
+        <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="tris-menu-landing min-w-0 space-y-2 pb-4">
             @php
                 $menuCards = collect($this->directoryCards);
                 // Keep the authorized people/quality entry and apartments. No new access grants.
@@ -183,7 +184,7 @@ new class extends Component {
                         <div class="tris-menu-tile-photos flex h-[48px] max-w-full items-center justify-center" aria-hidden="true">
                             @foreach($item['photos'] as $photo)
                                 <div @class([
-                                    'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
+                                    'relative shrink-0 overflow-hidden bg-[#E4E4E4]',
                                     'size-[44px] rounded-full' => $isPeople,
                                     'h-[44px] w-[40px] rounded-[9px]' => !$isPeople,
                                     '-ml-[13px]' => !$loop->first,
@@ -207,13 +208,22 @@ new class extends Component {
                 @endforeach
             </div>
 
-            <section class="tris-menu-news min-w-0 space-y-3" aria-label="Новости и уведомления">
+                @foreach($otherCards as $item)
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-extra tris-mobile-press">
+                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5 shrink-0"/>
+                        <span class="min-w-0 flex-1">{{ $item['title'] }}</span>
+                        <x-heroicon-o-chevron-right class="size-4 shrink-0"/>
+                    </a>
+                @endforeach
+
+            <section class="tris-menu-news tris-menu-feed min-w-0" aria-label="Новости и уведомления">
                 <article class="tris-menu-release">
+                    <div class="tris-menu-release-symbol" aria-hidden="true"><x-heroicon-o-megaphone class="size-9"/></div>
                     <div class="tris-menu-release-top">
-                        <span class="tris-menu-release-kicker">Что нового</span>
+                        <span class="tris-menu-release-kicker">Обновление</span>
                         <span class="tris-menu-release-state">DEV · В разработке</span>
                     </div>
-                    <div class="tris-menu-release-version" aria-label="TRIS Academy 1.1"><span class="tris-menu-release-brand">TRIS Academy</span>1.1</div>
+                    <div class="tris-menu-release-version">TRIS Academy 1.1</div>
                     <h3>Рабочий день. Всё под рукой.</h3>
                     <p>Новое меню объединяет быстрый доступ к рабочим разделам и уведомлениям. Продолжаем развивать Фокус, Планер, виджеты Android и TRIS Atmosphere, улучшаем контроли и фоновую загрузку медиа.</p>
                     <details class="tris-menu-release-details">
@@ -227,13 +237,7 @@ new class extends Component {
                         </div>
                     </details>
                 </article>
-                @foreach($otherCards as $item)
-                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-extra tris-mobile-press">
-                        <x-dynamic-component :component="'heroicon-o-'.$item['icon']" class="size-5 shrink-0"/>
-                        <span class="min-w-0 flex-1">{{ $item['title'] }}</span>
-                        <x-heroicon-o-chevron-right class="size-4 shrink-0"/>
-                    </a>
-                @endforeach
+
 
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
                 <div wire:ignore class="tris-menu-journal min-w-0"
@@ -281,7 +285,6 @@ new class extends Component {
                             } catch {}
                         }
                     }" x-init="load()">
-                    <h2 class="tris-menu-section-title mt-5 mb-3">Уведомления</h2>
                     <div class="tris-menu-journal-list" aria-label="Уведомления" :aria-busy="loading">
                         <template x-for="item in items" :key="item.id">
                             <article class="tris-menu-event" :data-unread="!item.read ? 'true' : null">

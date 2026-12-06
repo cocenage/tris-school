@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1000" viewBox="0 0 600 1000">
+<defs>
+<filter id="cloud" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".009 .015" numOctaves="5" seed="41" result="noise"/>
+<feColorMatrix in="noise" type="matrix" values="0 0 0 0 .91  0 0 0 0 .97  0 0 0 0 1  2.4 0 0 0 -1.02" result="cloud"/>
+<feComposite in="cloud" in2="SourceAlpha" operator="in"/>
+</filter>
+<radialGradient id="lobe"><stop offset="0" stop-color="white"/><stop offset=".48" stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+</defs>
+<g fill="url(#lobe)" filter="url(#cloud)">
+<ellipse cx="-35" cy="320" rx="160" ry="80"/>
+<ellipse cx="590" cy="410" rx="210" ry="105"/>
+<ellipse cx="105" cy="655" rx="255" ry="140"/>
+<ellipse cx="465" cy="830" rx="300" ry="160"/>
+</g></svg>
