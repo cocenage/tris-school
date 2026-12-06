@@ -196,3 +196,50 @@ tris-menu-atmosphere[data-static] .tris-atmo-particles { display:none; }
     .tris-atmo-temp { font-size:44px; }
 }
 @media(max-height:530px) { .tris-atmo-readout { display:none; } }
+
+
+/* Atmosphere v2 — soft layered sky artwork, with the original search layout and fade. */
+tris-menu-atmosphere[data-scene] { --atmo-text:#FFFFFF; }
+tris-menu-atmosphere[data-scene] .tris-atmo-sky {
+    inset:-5% -5% 0;
+    background-image:var(--atmo-sky-image,none),linear-gradient(160deg,var(--sky-top),var(--sky-mid),var(--sky-bottom));
+    background-size:cover;
+    background-position:center 25%;
+    background-repeat:no-repeat;
+    animation:tris-atmo-sky-drift 52s ease-in-out infinite alternate;
+}
+tris-menu-atmosphere[data-scene] :is(.tris-atmo-depth,.tris-atmo-light,.tris-atmo-optics) {
+    display:none;
+}
+tris-menu-atmosphere[data-scene] .tris-atmo-fade {
+    background:linear-gradient(to bottom,transparent 16%,#f5f5f508 34%,#f5f5f579 53%,#f5f5f5 80%);
+}
+tris-menu-atmosphere[data-scene] .tris-atmo-readout { text-shadow:0 1px 5px #142b4340; }
+tris-menu-atmosphere:is([data-material="wet"],[data-material="pressure"]) .tris-atmo-particles i {
+    width:1px;
+    background:linear-gradient(to bottom,transparent,#DCEBFF38 30%,#DCEBFFAA 86%,transparent);
+    animation:tris-atmo-rain-v2 var(--duration) linear infinite;
+    animation-delay:var(--delay);
+}
+tris-menu-atmosphere[data-material="wet"] .tris-atmo-particles i[data-depth="near"] {
+    width:1.6px;height:var(--length);
+    background:linear-gradient(to bottom,transparent,#DCEBFF36 30%,#DCEBFFAA 86%,transparent);
+    animation:tris-atmo-rain-v2 var(--duration) linear infinite;
+    animation-delay:var(--delay);
+}
+tris-menu-atmosphere[data-material="pressure"] .tris-atmo-particles i {animation-duration:calc(var(--duration) * .68);}
+@keyframes tris-atmo-sky-drift {
+    from { transform:translate3d(-1.5%,-1%,0) scale(1.035); }
+    to { transform:translate3d(1.5%,1%,0) scale(1.055); }
+}
+@keyframes tris-atmo-rain-v2 {
+    from { transform:translate3d(55px,-30px,0) rotate(13deg); }
+    to { transform:translate3d(-110px,calc(100dvh + 90px),0) rotate(13deg); }
+}
+tris-menu-atmosphere:not([data-running]) .tris-atmo-sky {animation-play-state:paused;}
+tris-menu-atmosphere[data-static] .tris-atmo-sky,
+tris-menu-atmosphere[data-static] .tris-atmo-particles i {animation:none;}
+@media(prefers-reduced-motion:reduce) {
+    tris-menu-atmosphere[data-scene] .tris-atmo-sky,
+    tris-menu-atmosphere[data-scene] .tris-atmo-particles i {animation:none;}
+}
