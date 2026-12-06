@@ -451,6 +451,24 @@ async function main() {
             await context.close();
         }
 
+        // Leaving/reopening an active sandbox must not silently open the real draft.
+        {
+            const backend = new FakeFocusBackend();
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            const { page, errors } = await pageFor(context, backend);
+            await selectTestStaff(page);
+            await page.getByRole('button', { name: 'Нет', exact: true }).click();
+            for (let i=0; backend.test.answers[0][0].selected !== 'no' && i<80; i++) await delay(100);
+            assert.equal(backend.test.answers[0][0].selected,'no');
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.getByText('Тестовый контроль · без статистики').waitFor();
+            if (await page.getByRole('button',{name:'Нет',exact:true}).count() === 0) await page.getByRole('button',{name:'Далее',exact:true}).click();
+            assert.equal(await page.getByRole('button',{name:'Нет',exact:true}).getAttribute('aria-pressed'),'true');
+            assert.equal(backend.realWrites,0);
+            assert.deepEqual(errors,[]);
+            await context.close();
+        }
+
         // The primary action advances one question at a time; missing
         // required answers are still revisitable before submission.
         {
@@ -481,8 +499,9 @@ async function main() {
             await page.getByRole('textbox', { name: 'Резюме контроля' }).fill('Рабочее резюме: все вопросы проверены.');
             for (let i = 0; backend.setup.comment !== 'Рабочее резюме: все вопросы проверены.' && i < 80; i++) await delay(100);
             assert.equal(backend.setup.comment, 'Рабочее резюме: все вопросы проверены.');
+            await page.route('**/result', route => route.fulfill({status:200,contentType:'text/html',body:'<h1>Результат контроля</h1>'}));
             await page.getByRole('button', { name: 'Отправить контроль', exact: true }).click();
-            await page.getByRole('heading', { name: 'Контроль завершён', exact: true }).waitFor({ timeout: 15000 });
+            await page.waitForURL('**/result', { timeout: 15000 });
             assert.equal(backend.setup.comment, 'Рабочее резюме: все вопросы проверены.');
             assert.equal(backend.testWrites, 0);
             console.log('PASS mobile UI: required questions and working control summary persist through submission');

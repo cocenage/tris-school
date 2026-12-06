@@ -15,6 +15,19 @@ export function recoveryScope(userId, controlId, schemaVersion) {
     return ['focus-v2', String(userId), String(controlId), String(schemaVersion)].join(':');
 }
 
+function canonicalForm(value) {
+    if (Array.isArray(value)) return value.map(canonicalForm);
+    if (value && typeof value === 'object') return Object.fromEntries(
+        Object.keys(value).sort().map(key => [key, canonicalForm(value[key])])
+    );
+    return value;
+}
+function sameForm(a, b) {
+    return !!a && !!b
+        && JSON.stringify(canonicalForm(a.setup)) === JSON.stringify(canonicalForm(b.setup))
+        && JSON.stringify(canonicalForm(a.answers)) === JSON.stringify(canonicalForm(b.answers));
+}
+
 export function chooseLocalRecovery(record, server, now = Date.now()) {
     if (!record || record.scope !== server.scope
         || !Number.isFinite(record.saved_at) || record.saved_at > now + 60000
@@ -23,17 +36,23 @@ export function chooseLocalRecovery(record, server, now = Date.now()) {
         || !record.setup || typeof record.setup !== 'object') return 'none';
 
     if (now - record.saved_at > FOCUS_RECOVERY_MAX_AGE_MS) return 'expired';
-    if (JSON.stringify(record.answers) === JSON.stringify(server.answers)
-        && JSON.stringify(record.setup) === JSON.stringify(server.setup)) return 'synced';
+    if (sameForm(record, server)) return 'synced';
 
     // A first, completely local run can continue only when the server has no active draft.
     if (record.draft_id == null && record.base_revision === 0
         && server.run?.draft_id == null && server.run?.revision === 0) return 'safe';
 
-    // If a server draft exists, never silently apply edits based on an older revision.
-    if (record.run_id === server.run?.id
-        && record.draft_id === server.run?.draft_id
-        && record.base_revision === server.run?.revision) return 'safe';
+    const sameRun = record.run_id === server.run?.id
+        && (record.draft_id === server.run?.draft_id
+            || (record.draft_id == null && record.base_revision === 0 && server.run?.draft_id != null));
+    if (sameRun && record.base_revision === server.run?.revision) return 'safe';
+
+    // Attachment and deletion also increment the draft revision, even when
+    // answers are unchanged. A lost save acknowledgement can do the same.
+    // Rebase only when the complete server form matches a known base or the
+    // exact write we issued; never guess from revision numbers alone.
+    if (sameRun && server.run?.revision > record.base_revision
+        && (sameForm(record.base_form, server) || sameForm(record.sent_form, server))) return 'safe';
 
     return 'conflict';
 }

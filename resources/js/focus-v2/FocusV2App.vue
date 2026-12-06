@@ -125,6 +125,17 @@ const recoveryError = ref('');
 const localStorageAvailable = ref(true);
 const connectionOnline = ref(navigator.onLine !== false);
 let recoveryKey = null;
+let acknowledgedForm = null;
+let sentForm = null;
+function formCopy(form) { return JSON.parse(JSON.stringify({ setup: form.setup, answers: form.answers })); }
+function sandboxPreference(id) { return 'tris-focus-v2:sandbox-active:' + id; }
+function rememberSandbox(active) {
+    if (!viewerId.value) return;
+    try {
+        if (active) localStorage.setItem(sandboxPreference(viewerId.value), '1');
+        else localStorage.removeItem(sandboxPreference(viewerId.value));
+    } catch (_) {}
+}
 const localWriter = createLocalRecoveryQueue(async operation => {
     if (operation.type === 'delete') {
         await deleteLocalRecovery(operation.scope);
@@ -148,6 +159,8 @@ function saveLocalSnapshot() {
             run_id: run.value.id,
             draft_id: run.value.draft_id,
             base_revision: run.value.revision,
+            base_form: acknowledgedForm,
+            sent_form: sentForm,
             setup: JSON.parse(JSON.stringify(setup.value)),
             answers: JSON.parse(JSON.stringify(answers.value)),
         },
@@ -417,7 +430,7 @@ function restoreWorkPosition() {
     });
 }
 
-async function initialize() {
+async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     // The same component can switch between real and test runs.
     // Never retain draft revisions, recovery prompts or old-run timers.
     clearTimeout(timer);
@@ -425,6 +438,9 @@ async function initialize() {
     changeSerial = 0;
     acknowledgedSerial = 0;
     uncertainSnapshot = null;
+    acknowledgedForm = null;
+    sentForm = null;
+    syncError.value = '';
     recoveryRecord.value = null;
     recoveryMode.value = '';
     recoveryKey = null;
@@ -451,10 +467,19 @@ async function initialize() {
             state.value = 'synced';
             return;
         }
-        const data = await fetchJson(props.bootstrapUrl);
+        let data = await fetchJson(props.bootstrapUrl);
         if (props.sessionViewerId && Number(data.viewer?.id) !== Number(props.sessionViewerId)) throw focusResponseError(401);
         viewerRole.value = data.viewer?.role ?? '';
         viewerId.value = data.viewer?.id ?? null;
+        let savedSandbox = false;
+        try { savedSandbox = localStorage.getItem(sandboxPreference(viewerId.value)) === '1'; } catch (_) {}
+        if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox))) {
+            const sandbox = await fetchJson(props.bootstrapUrl + '?test_mode=1');
+            if (!sandbox.test_mode || Number(sandbox.viewer?.id) !== Number(viewerId.value)) throw focusResponseError(401);
+            data = sandbox;
+            testMode.value = true;
+            rememberSandbox(true);
+        }
         interruptedUploads.value = data.pending_uploads ?? [];
         control.value = data.control;
         run.value = data.run;
@@ -464,12 +489,14 @@ async function initialize() {
         setup.value = data.setup ?? {};
         answers.value = data.answers ?? [];
         media.value = data.media ?? [];
+        acknowledgedForm = formCopy({setup:setup.value, answers:answers.value});
         if (data.run?.schema_conflict) {
             state.value = 'conflict';
             syncError.value = 'Шаблон контроля изменился. Нажмите «Сбросить контроль», чтобы начать заново. Старый черновик сохранится отдельно.';
         } else {
             state.value = 'idle';
             recoveryKey = recoveryScope(data.viewer?.id, data.control?.id, data.control?.schema_version);
+            if (recoveryKey && testMode.value) recoveryKey += ':sandbox';
             if (recoveryKey) {
                 try {
                     const saved = await readLocalRecovery(recoveryKey);
@@ -504,6 +531,7 @@ async function initialize() {
             await autoAttachReadyDraftFiles();
             if (recoveryKey) await restoreCachedPhotos();
             restoreWorkPosition();
+            if (testMode.value && !run.value?.draft_id && changeSerial === acknowledgedSerial) touch();
         }
     } catch (error) {
         loadError.value = focusErrorMessage(error, 'Не удалось загрузить контроль.');
@@ -542,8 +570,13 @@ async function restoreNativeStaged() {
                 status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
             });
             if (record.local_complete) {
-                try { await native.resume({ uploadId: record.upload_id, csrf: csrf.value }); }
-                catch (_) { /* Keep staged bytes discoverable. */ }
+                const restored = existing ?? interruptedUploads.value.find(item => item.upload_id === record.upload_id);
+                try {
+                    const result = await native.resume({ uploadId: record.upload_id, csrf: csrf.value });
+                    if (restored) restored.native_background = !!result.resumed;
+                } catch (_) {
+                    if (restored) restored.native_background = false;
+                }
             }
         }
     } catch (error) {
@@ -570,14 +603,14 @@ async function restoreCachedPhotos() {
             }
             if (uploads.value.some(item => item.id === saved.upload_id)) continue;
             const record = interruptedUploads.value.find(item => item.upload_id === saved.upload_id);
-            if (record?.native_complete) continue;
+            if (record?.native_complete && record.native_background) continue;
             const file = new File([saved.blob], saved.name, { type: saved.mime });
             if (allowedFocusFile(file)) continue;
             uploads.value.push({
                 id: saved.upload_id, file, room: saved.room, question: saved.question,
                 record: record || null, status: 'queued', progress: 0, error: '',
                 info: null, controller: null, preview_url: URL.createObjectURL(file),
-                cached: true,
+                cached: true, nativeStaged: !!record?.native_complete,
             });
         }
         pumpTransfers();
@@ -791,46 +824,7 @@ async function choosePerson(id) {
             syncError.value = syncError.value || 'Сначала сохраните рабочий черновик.';
             return;
         }
-        try {
-            // New or resumed test draft comes from the same authenticated
-            // backend, but lives in state=sandbox, never in real controls.
-            const data = await fetchJson(props.bootstrapUrl + '?test_mode=1');
-            if (!data.test_mode || data.viewer?.role !== 'admin') {
-                throw new Error('Сервер не подтвердил безопасный тестовый режим.');
-            }
-            cleanupPreviews();
-            testMode.value = true;
-            dockTransferProgress.reset();
-            uploads.value = [];
-            pickerFor.value = null;
-            mediaError.value = '';
-            cacheWarning.value = '';
-            control.value = data.control;
-            rooms.value = data.rooms;
-            people.value = data.people ?? [];
-            apartments.value = data.apartments ?? [];
-            setup.value = data.setup;
-            answers.value = data.answers;
-            media.value = data.media;
-            interruptedUploads.value = data.pending_uploads ?? [];
-            run.value = data.run;
-            recoveryKey = recoveryScope(data.viewer.id, data.control.id, data.control.schema_version) + ':sandbox';
-            changeSerial = 0;
-            acknowledgedSerial = 0;
-            uncertainSnapshot = null;
-            clearTimeout(timer);
-            finalResult.value = null;
-            state.value = data.run?.schema_conflict ? 'conflict' : 'synced';
-            syncError.value = data.run?.schema_conflict ? 'Тестовый шаблон изменился. Завершите старый тест отдельно.' : '';
-            stage.value = 'setup';
-            if (!data.run?.schema_conflict) {
-                await autoAttachReadyDraftFiles();
-                await restoreCachedPhotos();
-                if (!data.run?.draft_id) touch();
-            }
-        } catch (error) {
-            syncError.value = focusErrorMessage(error, 'Не удалось открыть серверный тестовый режим.');
-        }
+        await initialize({ forceSandbox: true });
         return;
     }
     if (testMode.value) return;
@@ -860,13 +854,13 @@ async function exitTestMode() {
         return;
     }
     finalResult.value = null;
-    await initialize(); // Restore the real server-owned draft, never test values.
+    rememberSandbox(false);
+    await initialize({ resumeSandbox: false }); // Restore real data only.
 }
 async function startNewSandboxTest() {
     if (!testMode.value || stage.value !== 'done' || submitting.value || busyUploads.value) return;
     finalResult.value = null;
-    await initialize();
-    if (!loadError.value) await choosePerson('__test__');
+    await initialize({ forceSandbox: true });
 }
 function resumeDraftFiles(event) {
     const selected = Array.from(event.target.files ?? []);
@@ -1093,6 +1087,8 @@ async function flush() {
     const serial = uncertainSnapshot ? uncertainSnapshot.serial : changeSerial;
     const body = uncertainSnapshot ? uncertainSnapshot.body : snapshot;
     state.value = 'saving';
+    sentForm = formCopy(body);
+    saveLocalSnapshot();
 
     inFlight = (async () => {
         try {
@@ -1102,6 +1098,8 @@ async function flush() {
             });
             run.value = { ...run.value, ...result.run };
             uncertainSnapshot = null;
+            acknowledgedForm = formCopy(body);
+            sentForm = null;
             acknowledgedSerial = Math.max(acknowledgedSerial, serial);
             state.value = changeSerial === acknowledgedSerial ? 'synced' : 'dirty';
             syncError.value = '';
@@ -1111,6 +1109,8 @@ async function flush() {
             // Retry the identical body before sending any newer edits. The backend
             // detects a lost acknowledgement and returns the original revision.
             uncertainSnapshot = error.status === 422 ? null : { body, serial };
+            if (error.status === 422) sentForm = null;
+            saveLocalSnapshot();
             state.value = error.status === 409 ? 'conflict' : 'error';
             syncError.value = focusErrorMessage(error, 'Не удалось сохранить изменения.');
             return false;
@@ -2121,6 +2121,7 @@ async function reconcileBackgroundTransfers() {
             }
         }
         if (!activeTransfers) await autoAttachReadyDraftFiles();
+        if (interruptedUploads.value.some(record => record.native_complete && !record.native_background)) await restoreCachedPhotos();
         syncDockTransfers();
     } finally { backgroundPollRunning = false; }
 }
@@ -2135,6 +2136,7 @@ async function resumeForegroundTransfers() {
             if (item.status === 'error' && item.retryable) retryFile(item);
         }
         backgroundResumeAttempted.clear();
+        if (backgroundMediaPlugin() && props.sessionUrl) await csrf.refresh().catch(() => {});
         await reconcileBackgroundTransfers();
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         if (recoveryKey) await restoreCachedPhotos();

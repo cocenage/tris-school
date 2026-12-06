@@ -80,3 +80,13 @@ test('coalesces typing but commits a final delete after any older write', async 
         'start:delete:', 'done:delete:',
     ]);
 });
+
+
+test('a media revision increment or lost save acknowledgement does not strand newer local answers', () => {
+    const base = {setup, answers: serverAnswers};
+    const newerServer = {...server,run:{...server.run,revision:9}};
+    assert.equal(chooseLocalRecovery({...local,base_form:base},newerServer,savedAt+100),'safe');
+    assert.equal(chooseLocalRecovery({...local,sent_form:base},newerServer,savedAt+100),'safe');
+    assert.equal(chooseLocalRecovery({...local,base_form:base}, {...newerServer,answers:[[{selected:'another'}]]},savedAt+100),'conflict');
+    assert.equal(chooseLocalRecovery({...local,base_form:base}, {...newerServer,run:{...newerServer.run,id:'another'}},savedAt+100),'conflict');
+});
