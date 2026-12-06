@@ -48,7 +48,7 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
             null, false, WidgetDestination.allowed(item.nullableString("url")), item.optString("type", "calendar"))
     }.filterNot { it.url != null && it.url in taskUrls }
     val demo = root.optJSONObject("widget_weather_demo")?.toString()?.let(::decodeWidgetWeather)
-        ?.takeIf { it.scene == "rain" && it.condition == "Демо · Дождь" }
+        ?.takeIf { it.condition.startsWith("Демо · ") }
     return WidgetSnapshot(requestedDate, segments, tasks, events, weather = demo)
 }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
