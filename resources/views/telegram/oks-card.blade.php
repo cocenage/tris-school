@@ -67,7 +67,7 @@
                 <fieldset>
                     <legend>{{ $question['title'] }}</legend>
                     @if (!empty($question['details']))
-                        <p class="hint">{{ $question['details'] }}</p>
+                        <p class="hint">{!! nl2br(\App\Services\Telegram\OksControlSchedule::copyHtml($question['details'])) !!}</p>
                     @endif
                     @isset($question['version'])
                         <input type="hidden" name="answers[{{ $key }}][version]" value="{{ old("answers.$key.version", $question['version']) }}">

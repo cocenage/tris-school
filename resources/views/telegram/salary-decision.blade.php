@@ -26,7 +26,7 @@
     <header>
         <div class="mark" aria-hidden="true">{{ $decisionAction === 'approve' ? '✓' : ($decisionAction === 'reject' ? '×' : '◷') }}</div>
         <h1>{{ $savedComment !== null ? 'Решение сохранено' : $title }}</h1>
-        <span class="hint">{{ $requestLabel }} · #{{ $question->id }}</span>
+        <span class="hint">{{ $requestLabel }}</span>
     </header>
     @if ($savedComment !== null)
         <div class="card" role="status">

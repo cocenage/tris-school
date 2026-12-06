@@ -73,7 +73,7 @@ class TelegramStructuredRequestService
     {
         $record->loadMissing('user');
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
+            '<b>'.$this->review->label($kind).'</b>',
             '',
             '👤 <b>Сотрудник:</b> '.e(Str::limit($this->name($record->user), 120)),
             '',
@@ -105,7 +105,7 @@ class TelegramStructuredRequestService
     public function result(string $kind, Model $record, array $items): string
     {
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
+            '<b>'.$this->review->label($kind).'</b>',
             '',
             '<b>'.$this->status((string) $record->status).'</b>',
             '',

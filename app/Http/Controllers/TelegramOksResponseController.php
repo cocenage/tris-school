@@ -35,7 +35,7 @@ class TelegramOksResponseController extends Controller
     private function page(TelegramScheduledMessageDelivery $delivery, string $key, string $district, TelegramOksControlCards $cards, ?bool $synced = null): View
     {
         return view('telegram.oks-response', [
-            'title' => OksControlSchedule::LABELS[$delivery->control_type],
+            'title' => OksControlSchedule::usesV3($delivery) ? OksControlSchedule::questionsFor($delivery)[$key]['title'] : OksControlSchedule::LABELS[$delivery->control_type],
             'districtName' => ScheduledControlTypes::DISTRICTS[$district],
             'question' => OksControlSchedule::questionsFor($delivery)[$key],
             'answer' => $cards->latestAnswer($delivery, $key, $district),

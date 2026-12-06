@@ -241,7 +241,7 @@ class TelegramScheduledMessageDeliveryService
             $delivery->update([
                 'chat_id' => $anchor->telegramChat->telegram_chat_id,
                 'message_thread_id' => $anchor->telegramTopic->telegram_thread_id,
-                ...($currentAnchor === null ? [] : ['sequence_context' => ['opening_quick' => true]]),
+                ...($currentAnchor === null ? [] : ['sequence_context' => ['opening_quick' => true, ...($opening->toDateString() >= OksControlSchedule::COPY_V3_START_DATE ? [OksControlSchedule::COPY_VERSION => OksControlSchedule::CURRENT_COPY_VERSION] : [])]]),
             ]);
             if (config('queue.connections.'.config('queue.default').'.driver') === 'sync') {
                 $this->fail($delivery, 'queue_connection_sync');
@@ -549,7 +549,7 @@ class TelegramScheduledMessageDeliveryService
                 'scheduled_for' => $scheduledFor,
                 'status' => 'pending',
                 ...(isset(OksControlSchedule::LABELS[$type]) ? ['sequence_context' => $scheduledFor->toDateString() >= OksControlSchedule::COPY_V2_START_DATE
-                    ? [OksControlSchedule::COPY_VERSION => OksControlSchedule::CURRENT_COPY_VERSION]
+                    ? [OksControlSchedule::COPY_VERSION => $scheduledFor->toDateString() >= OksControlSchedule::COPY_V3_START_DATE ? OksControlSchedule::CURRENT_COPY_VERSION : 2]
                     : ($type === 'oks_first_finish' ? [OksControlSchedule::SPLIT_FIRST_FINISH => true] : [])] : []),
             ]);
         } catch (QueryException $exception) {
