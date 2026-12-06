@@ -455,6 +455,7 @@ it('shows personal activity, applications and learning while keeping the retired
         '2026_06_09_215456_add_control_score_details_to_control_responses_table.php',
         '2026_10_24_000000_create_coachings_table.php',
         '2026_04_27_033156_create_instruction_categories_table.php',
+        '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
         '2026_04_27_033240_create_instructions_table.php',
         '2026_11_15_000100_create_learning_lesson_progress_table.php',
         '2026_06_12_210833_create_tris_mare_snapshots_table.php',
