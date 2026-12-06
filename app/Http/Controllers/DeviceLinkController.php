@@ -59,7 +59,7 @@ class DeviceLinkController extends Controller
         return $this->renderRequests($request);
     }
 
-    private function renderRequests(Request $request, ?int $wrongCodeLink = null)
+    private function renderRequests(Request $request, ?string $wrongCodeLink = null)
     {
         $links = DeviceLinkRequest::query()
             ->where('user_id', $request->user()->id)
