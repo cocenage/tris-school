@@ -38,6 +38,7 @@ object WidgetRuntime {
             refresh(context, combinedOnly = true)
         } else {
             weatherOwner = sessionFingerprint
+            refresh(context, combinedOnly = true)
             refreshWeather(context)
         }
     }
@@ -140,9 +141,9 @@ object WidgetRuntime {
         deadline = SystemClock.elapsedRealtime() + ttl
         if (weatherOwner != sessionFingerprint) resetWeather()
         weatherOwner = sessionFingerprint
-        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null }
+        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null && it.condition != "Демо · Дождь" }
         snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null,
-            weather = priorWeather)
+            weather = next.weather ?: priorWeather)
         refresh(context)
         refreshWeather(context)
         expiry = scope.launch {
@@ -190,6 +191,7 @@ object WidgetRuntime {
         val app = context.applicationContext
         val owner = sessionFingerprint ?: return
         if (!atmosphereEnabled(app) || weatherOwner != owner || gate.ticket() == null ||
+            snapshot.value?.weather?.let { it.condition == "Демо · Дождь" && it.fresh() } == true ||
             weatherJob?.isActive == true || SystemClock.elapsedRealtime() < weatherRetryAt) return
         val installed = runCatching {
             android.appwidget.AppWidgetManager.getInstance(app).getAppWidgetIds(
@@ -203,11 +205,17 @@ object WidgetRuntime {
                 val cookie = withContext(Dispatchers.Main) {
                     CookieManager.getInstance().getCookie(WIDGET_WEATHER_URL)
                 }
-                if (cookie.isNullOrBlank() || widgetCookieFingerprint(cookie) != owner) null
+                if (cookie.isNullOrBlank() || widgetCookieFingerprint(cookie) != owner) {
+                    android.util.Log.i("TrisAtmosphere", "Weather session fingerprint changed")
+                    null
+                }
                 else withContext(Dispatchers.IO) { fetchWidgetWeather(cookie) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) { null }
+            } catch (error: Exception) {
+                android.util.Log.w("TrisAtmosphere", "Weather fetch failed: " + error.javaClass.simpleName)
+                null
+            }
             val current = withContext(Dispatchers.Main) {
                 CookieManager.getInstance().getCookie(WIDGET_PULSE_URL)
             }
