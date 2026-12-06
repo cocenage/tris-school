@@ -54,8 +54,10 @@ internal object WidgetAtmosphereScene {
         val suffix = if (weather.night && weather.scene in setOf("rain","storm","snow","fog","cloud")) "-night" else ""
         val key = "v2:${weather.scene}:$suffix:$w:$h"
         cache.get(key)?.firstOrNull()?.let { return it }
+        val approvedRain = weather.scene == "rain" && !weather.night
+        val asset = if (approvedRain) "rain-approved.jpg" else "${weather.scene}$suffix.png"
         val sky = runCatching {
-            context.assets.open("tris-design/atmosphere-v2/${weather.scene}$suffix.png").use {
+            context.assets.open("tris-design/atmosphere-v2/$asset").use {
                 requireNotNull(BitmapFactory.decodeStream(it))
             }
         }.getOrElse { return frames(weather,width,height,false).first() }
@@ -67,7 +69,10 @@ internal object WidgetAtmosphereScene {
         val left=(w-sw)/2f; val top=(h-sh)*.25f
         canvas.drawBitmap(sky,null,RectF(left,top,left+sw,top+sh),paint)
         sky.recycle()
-        if (weather.scene in setOf("rain","storm","snow")) {
+        if (approvedRain) {
+            // Subtle scrim for the existing white text, without adding artificial rain.
+            canvas.drawColor(Color.argb(26,12,25,42))
+        } else if (weather.scene in setOf("rain","storm","snow")) {
             val snow=weather.scene=="snow"
             val count=if(snow) 52 else if(weather.scene=="storm") 90 else 64
             for (i in 0 until count) {
