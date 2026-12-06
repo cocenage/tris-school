@@ -3378,6 +3378,26 @@ it('resets only the current owned Focus V2 draft and rejects stale writes', func
 });
 
 
+it('allows resetting a Focus V2 draft with an unfinished media upload', function (): void {
+    [, , $control, $draft] = focusV2MediaFixture();
+    $upload = focusV2MediaStartPayload($control, $draft, focusV2SamplePng());
+    $this->postJson(route('page-checks.control.focus-v2.media.start'), $upload)->assertOk();
+    $this->getJson(route('page-checks.control.focus-v2.bootstrap'))->assertOk()
+        ->assertJsonPath('pending_uploads.0.upload_id', $upload['upload_id']);
+
+    $this->postJson(route('page-checks.control.focus-v2.reset'), [
+        'control_id' => $control->id, 'draft_id' => $draft->id,
+        'run_id' => $draft->run_id, 'expected_revision' => $draft->revision,
+    ])->assertOk()->assertJsonPath('reset', true);
+
+    expect($draft->fresh()->state)->toBe('discarded');
+    $this->getJson(route('page-checks.control.focus-v2.bootstrap'))->assertOk()
+        ->assertJsonPath('run.draft_id', null)->assertJsonCount(0, 'pending_uploads');
+    $this->postJson(route('page-checks.control.focus-v2.media.start'), [
+        ...$upload, 'upload_id' => (string) Str::uuid(),
+    ])->assertConflict();
+});
+
 it('resets an owned conflicting Focus V2 draft without deleting old answers', function (?string $runId): void {
     [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
     $oldAnswers = [[['selected' => 'yes', 'media' => [['path' => 'old.jpg']]]]];

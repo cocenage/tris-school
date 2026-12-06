@@ -284,7 +284,7 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
         .some(file => file.upload_id === record.upload_id)));
 
 const originalsNeeded = computed(() => recoveryNeedingInput.value.filter(record =>
-    record.status === 'pending' && !uploads.value.some(item => item.id === record.upload_id)));
+    record.status === 'pending' && !record.native_background && !uploads.value.some(item => item.id === record.upload_id)));
 
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
@@ -542,11 +542,12 @@ async function restoreNativeStaged() {
 }
 
 async function restoreCachedPhotos() {
-    if (!recoveryKey || recoveryMode.value || !run.value || recoveringPhotos.value) return;
+    if (!recoveryKey || recoveryMode.value || !run.value || recoveringPhotos.value || resetting.value) return;
     recoveringPhotos.value = true;
     try {
         const cached = await readCachedFocusPhotos(recoveryKey);
         for (const saved of cached) {
+            if (resetting.value) return;
             // Never attach a cached file to a different draft/run.
             if (saved.run_id !== run.value.id) {
                 cacheWarning.value = 'На устройстве остались материалы другой проверки. Они не будут загружены в этот контроль.';
@@ -887,12 +888,12 @@ function resumeDraftFiles(event) {
     }
     if (restored) pumpTransfers();
     if (restored !== selected.length) {
-        mediaError.value = 'Не все файлы совпали с прерванными загрузками. Выберите оригиналы с тем же названием, размером и форматом.';
+        mediaError.value = 'Не все файлы удалось сопоставить. Откройте нужный вопрос, уберите потерянное вложение и добавьте новое.';
     }
 }
 let readyDraftRecoveryRunning = false;
 async function autoAttachReadyDraftFiles() {
-    if (readyDraftRecoveryRunning || !connectionOnline.value || activeTransfers || attachInFlight) return;
+    if (resetting.value || readyDraftRecoveryRunning || !connectionOnline.value || activeTransfers || attachInFlight) return;
     readyDraftRecoveryRunning = true;
     try {
         for (const record of [...interruptedUploads.value]) {
@@ -912,7 +913,7 @@ async function attachReadyDraft(record) {
     }
     mediaError.value = '';
     try {
-        if (!(await ensureSynced())) throw new Error('Не удалось сохранить ответы.');
+        if (!(await ensureSynced()) || resetting.value) throw new Error('Не удалось сохранить ответы.');
         attachInFlight = true;
         const info = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
         if (info.status !== 'ready' && info.status !== 'attached') {
@@ -1445,7 +1446,7 @@ async function submitControl() {
 }
 
 function requestControlReset() {
-    if (resetting.value || busyUploads.value || recoveringPhotos.value || submitting.value) return;
+    if (resetting.value || submitting.value) return;
     resetDialog.value = true;
     void nextTick(() => resetCancel.value?.focus({ preventScroll: true }));
 }
@@ -1453,11 +1454,12 @@ function requestControlReset() {
 async function resetControl() {
     resetDialog.value = false;
     if (!props.resetUrl || !run.value || testMode.value || stage.value === 'done' || resetting.value) return;
-    if (outstandingMedia.value || recoveringPhotos.value || attachInFlight || inFlight || submitting.value || uncertainSnapshot) {
-        syncError.value = 'Дождитесь сохранения или отмените загрузки перед сбросом.';
+    if (submitting.value) return;
+    if (!connectionOnline.value) {
+        syncError.value = 'Для сброса нужно подключение к интернету. Черновик пока сохранён.';
         return;
     }
-    const resetIdentity = run.value.schema_conflict ? run.value.reset_identity : {
+    let resetIdentity = run.value.schema_conflict ? run.value.reset_identity : {
         run_id: run.value.id,
         draft_id: run.value.draft_id,
         expected_revision: run.value.revision,
@@ -1469,32 +1471,91 @@ async function resetControl() {
     resetting.value = true;
     clearTimeout(timer);
     timer = null;
+    const oldRun = run.value.id;
+    const oldScope = recoveryKey;
+    const oldControl = control.value.id;
+    const oldRecoveryRun = recoveryRecord.value?.run_id;
+    let resetConfirmed = false;
     try {
-        await fetchJson(props.resetUrl, {
-            method: 'POST',
-            body: JSON.stringify({
-                control_id: control.value.id,
-                ...resetIdentity,
-            }),
-        });
-        if (recoveryKey) {
-            await queueLocalWrite({ type: 'delete', scope: recoveryKey });
-            for (const photo of await readCachedFocusPhotos(recoveryKey)) {
-                if (photo.run_id === run.value.id || photo.run_id === recoveryRecord.value?.run_id) {
-                    await forgetCachedFocusPhoto(recoveryKey, photo.upload_id);
-                }
-            }
+        // Allow an already-issued save/attach to settle. No new writes are
+        // permitted while resetting is true. Failed uploads are not a lock.
+        if (inFlight) await inFlight;
+        await attachQueue;
+        if (run.value?.id !== oldRun || control.value?.id !== oldControl) {
+            throw new Error('Контроль изменился. Откройте его заново.');
         }
-        try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
-        finalResult.value = null;
+        if (!run.value.schema_conflict) {
+            resetIdentity = {
+                run_id: oldRun, draft_id: run.value.draft_id,
+                expected_revision: run.value.revision,
+            };
+        }
+        const resetOnServer = identity => fetchJson(props.resetUrl, {
+            method: 'POST',
+            body: JSON.stringify({ control_id: oldControl, ...identity }),
+        });
+        let result;
+        try {
+            result = await resetOnServer(resetIdentity);
+        } catch (error) {
+            if (error.status !== 409) throw error;
+            // A lost save acknowledgement may have advanced the revision.
+            // Never reset a different run opened by another device.
+            const fresh = await fetchJson(props.bootstrapUrl);
+            const current = fresh.run?.schema_conflict ? fresh.run.reset_identity : {
+                run_id: fresh.run?.id, draft_id: fresh.run?.draft_id,
+                expected_revision: fresh.run?.revision,
+            };
+            if (Number(fresh.control?.id) !== Number(oldControl) || !current
+                || !current.draft_id || current.run_id !== resetIdentity.run_id
+                || (resetIdentity.draft_id != null && Number(current.draft_id) !== Number(resetIdentity.draft_id))) {
+                throw error;
+            }
+            result = await resetOnServer(current);
+        }
+        if (!result?.reset) throw new Error('Сервер не подтвердил сброс.');
+        resetConfirmed = true;
+        // The server tombstone now prevents old uploads from attaching to
+        // this or any later control. Only now discard the local queue.
+        const items = [...uploads.value];
+        const ids = new Set([...items.map(item => item.id), ...interruptedUploads.value.map(item => item.upload_id)]);
+        for (const item of items) {
+            clearTimeout(item.retryTimer);
+            item.controller?.abort();
+            item.status = 'cancelled';
+        }
+        await Promise.allSettled([...ids].map(async id => {
+            await cancelBackgroundMedia(id);
+            await discardCancelledBackgroundMedia(id);
+        }));
+        await Promise.allSettled(items.map(item => item.cachePromise).filter(Boolean));
+        if (oldScope) {
+            await queueLocalWrite({ type: 'delete', scope: oldScope }).catch(() => {});
+            try {
+                for (const photo of await readCachedFocusPhotos(oldScope)) {
+                    if (photo.run_id === oldRun || photo.run_id === oldRecoveryRun) {
+                        await forgetCachedFocusPhoto(oldScope, photo.upload_id).catch(() => {});
+                    }
+                }
+            } catch (_) {}
+        }
+        try { clearWorkPosition(window.localStorage, oldScope, oldRun); } catch (_) {}
+        clearTimeout(timer);
+        cleanupPreviews();
+        uploads.value = [];
+        interruptedUploads.value = [];
+        state.value = 'synced';
         syncError.value = '';
-        setupAttempted.value = false;
-        await initialize();
-        scrollFocusTop('smooth');
+        // Reload after server confirmation rather than allowing old async
+        // callbacks to mutate a freshly initialized run in the same Vue tree.
+        window.location.reload();
     } catch (error) {
         syncError.value = focusErrorMessage(error, 'Не удалось сбросить контроль.');
     } finally {
-        resetting.value = false;
+        if (!resetConfirmed) {
+            resetting.value = false;
+            pumpTransfers();
+        }
     }
 }
 
@@ -1655,7 +1716,7 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
 }
 
 function pumpTransfers() {
-    if (!connectionOnline.value) return;
+    if (!connectionOnline.value || resetting.value) return;
     while (activeTransfers < 2 && (canEdit.value || stage.value === 'done')) {
         const next = uploads.value.find(item => item.status === 'queued' && !item.nativeStaging);
         if (!next) break;
@@ -1729,6 +1790,7 @@ async function sendOne(item) {
         item.status = 'attaching';
 
         const task = attachQueue.catch(() => {}).then(async () => {
+            if (resetting.value || controller.signal.aborted) throw new Error('Прикрепление приостановлено до окончания сброса.');
             if (!finalResult.value && !(await ensureSynced())) {
                 throw new Error(syncError.value || 'Не удалось прикрепить файл. Повторите загрузку.');
             }
@@ -2009,7 +2071,7 @@ let backgroundPollRunning = false, backgroundPollTimer;
 const backgroundResumeAttempted = new Set();
 async function reconcileBackgroundTransfers() {
     const native = backgroundMediaPlugin();
-    if (!native || document.hidden || !canEdit.value || !connectionOnline.value || loading.value || backgroundPollRunning || stage.value === 'done') return;
+    if (document.hidden || !canEdit.value || !connectionOnline.value || loading.value || backgroundPollRunning || stage.value === 'done' || !interruptedUploads.value.length) return;
     backgroundPollRunning = true;
     const runId = run.value?.id;
     try {
@@ -2018,12 +2080,12 @@ async function reconcileBackgroundTransfers() {
             if (uploads.value.some(item => item.id === record.upload_id)) continue;
             try {
                 const latest = await focusMediaRequest(record.status_url, 'GET', undefined, csrf);
-                if (run.value?.id !== runId || !interruptedUploads.value.includes(record)) return;
+                if (resetting.value || run.value?.id !== runId || !interruptedUploads.value.includes(record)) return;
                 if (latest.status === 'ready' || latest.status === 'attached') {
                     record.status = 'ready';
                     record.native_background = true;
                     record.native_progress = 100;
-                } else if (latest.status === 'pending') {
+                } else if (latest.status === 'pending' && native) {
                     record.native_progress = latest.total_chunks > 0 ? Math.round(85 * (latest.received || []).length / latest.total_chunks) : 0;
                     const state = await native.status({ uploadId: record.upload_id });
                     record.native_background = state.state === 'active';
@@ -2035,7 +2097,7 @@ async function reconcileBackgroundTransfers() {
                 }
             } catch (error) {
                 // A local job may not have reached its initial reservation yet.
-                if (error.status === 404 && record.native_local && record.native_complete) {
+                if (native && error.status === 404 && record.native_local && record.native_complete) {
                     try {
                         const state = await native.status({ uploadId: record.upload_id });
                         record.native_background = state.state === 'active';
@@ -2091,7 +2153,7 @@ onMounted(() => {
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     void initialize().then(() => reconcileBackgroundTransfers());
-    if (backgroundMediaPlugin()) backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
+    backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
 onBeforeUnmount(() => {
     rememberWorkPosition();
@@ -2122,7 +2184,7 @@ onBeforeUnmount(() => {
                 <div v-if="resetDialog" class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/40 px-[15px] backdrop-blur-[6px]" role="presentation" @click.self="resetDialog = false" @keydown.esc.prevent.stop="resetDialog = false">
                     <section class="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-[#2A1F1A] [font-family:Manrope,sans-serif]" role="alertdialog" aria-modal="true" aria-labelledby="focus-reset-title" aria-describedby="focus-reset-description">
                         <h2 id="focus-reset-title" class="text-xl font-semibold tracking-tight">Сбросить контроль?</h2>
-                        <p id="focus-reset-description" class="mt-2 text-[14px] leading-relaxed text-[#777]">{{ run?.schema_conflict ? 'Шаблон изменился. Старый черновик останется в архиве.' : 'Ответы и вложения текущего черновика будут удалены.' }}</p>
+                        <p id="focus-reset-description" class="mt-2 text-[14px] leading-relaxed text-[#777]">{{ run?.schema_conflict ? 'Шаблон изменился. Старый черновик останется в архиве.' : 'Ответы и вложения текущего черновика будут сброшены. Незавершённые загрузки остановятся.' }}</p>
                         <div class="mt-5 grid grid-cols-2 gap-2">
                             <button ref="resetCancel" type="button" class="min-h-12 rounded-full bg-[#F5F5F5] text-[14px] font-semibold" @click="resetDialog = false">Отмена</button>
                             <button type="button" class="min-h-12 rounded-full bg-[#F8DEDE] text-[14px] font-semibold text-[#A83C3C]" @click="resetControl">Сбросить</button>
@@ -2290,11 +2352,18 @@ onBeforeUnmount(() => {
                 </div>
 
                 <section v-if="stage !== 'done' && originalsNeeded.length" class="mb-4 rounded-[24px] bg-[#F5F5F5] p-4 text-sm text-[#2A1F1A]" aria-label="Восстановление вложений">
-                    <h2 class="font-semibold">Восстановим материалы</h2>
-                    <p class="mt-1 text-[#777]">Выберите исходные фото или видео. Уже полученные сервером части не будут загружены заново.</p>
-                    <p v-for="record in originalsNeeded" :key="record.upload_id" class="mt-2 break-all text-xs text-[#777]">{{ record.original_name }}</p>
+                    <h2 class="font-semibold">Не удалось восстановить некоторые вложения</h2>
+                    <p class="mt-1 text-[#777]">Откройте нужный вопрос, уберите потерянное вложение и добавьте новое фото или видео. Остальные ответы и материалы сохранятся.</p>
+                    <div v-for="record in originalsNeeded" :key="record.upload_id" class="mt-3 flex items-center justify-between gap-3 rounded-[15px] bg-white p-3">
+                        <button type="button" class="min-w-0 flex-1 text-left" @click="goRoom(record.room_index); nextTick(() => focusQuestion(record.room_index, record.question_index))">
+                            <span class="block text-xs text-[#777]">{{ rooms[record.room_index]?.title || ('Комната ' + (record.room_index + 1)) }}</span>
+                            <span class="block break-words font-medium">{{ rooms[record.room_index]?.items?.[record.question_index]?.title || rooms[record.room_index]?.items?.[record.question_index]?.question || ('Вопрос ' + (record.question_index + 1)) }}</span>
+                            <span class="text-xs text-[#C53B32]">{{ record.mime.startsWith('video/') ? 'Видео' : 'Фото' }} не сохранено</span>
+                        </button>
+                        <button type="button" class="shrink-0 rounded-full bg-[#F8DEDE] px-3 py-2 text-xs font-medium text-[#A83C3C]" :disabled="!canEdit" @click="removeInterruptedMedia(record)">Убрать</button>
+                    </div>
                     <label class="relative mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-white px-4 font-medium text-[#183C61] focus-within:outline focus-within:outline-2 focus-within:outline-[#317AB4]">
-                        Выбрать оригиналы
+                        Добавить исходные файлы (если сохранились)
                         <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="absolute inset-0 size-full cursor-pointer opacity-0" aria-label="Выбрать оригиналы незагруженных материалов" data-focus-resume-originals :disabled="!canEdit" @change="resumeDraftFiles">
                     </label>
                 </section>
@@ -2331,7 +2400,7 @@ onBeforeUnmount(() => {
                             <a href="/checks" class="tris-action-back" aria-label="Назад"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></a>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || submitting || setupSwitching"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2500,7 +2569,7 @@ onBeforeUnmount(() => {
                             <button type="button" class="tris-action-back" aria-label="Назад" @click="activeRoom === 0 ? (stage = 'setup', scrollFocusTop()) : goRoom(activeRoom - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                             <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                 type="button" class="tris-action-back focus-reset-action"
-                                :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                :disabled="resetting || submitting || setupSwitching"
                                 :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                 <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                             </button>
@@ -2559,7 +2628,7 @@ onBeforeUnmount(() => {
                                 <button type="button" class="tris-action-back" aria-label="Назад" :disabled="submitting" @click="goRoom(rooms.length - 1)"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg></button>
                                 <button v-if="resetUrl && run && !testMode && stage !== 'done' && !loading && !loadError"
                                     type="button" class="tris-action-back focus-reset-action"
-                                    :disabled="resetting || outstandingMedia > 0 || submitting || recoveringPhotos || setupSwitching || state === 'saving'"
+                                    :disabled="resetting || submitting || setupSwitching"
                                     :aria-label="resetting ? 'Сбрасываем контроль' : 'Сбросить контроль'" title="Сбросить контроль" @click="requestControlReset">
                                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                                 </button>
@@ -2638,7 +2707,7 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                             <p v-if="finalResult?.media?.state !== 'complete'" class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-                                Передача продолжается, пока открыта эта страница. После закрытия Telegram откройте проверку материалов снова и выберите те же фото/видео: ранее полученные сервером части будут пропущены. Исходные файлы остаются на вашем устройстве.
+                                Это архивная запись с неполной загрузкой. Если оригиналы сохранились, их можно добавить повторно. Уже полученные сервером части будут пропущены.
                             </p>
                             <div v-if="submitError" role="alert" class="mt-3 rounded-xl bg-[#F8DEDE] p-3 text-xs text-[#A83C3C]">{{ submitError }}</div>
                         </div>
