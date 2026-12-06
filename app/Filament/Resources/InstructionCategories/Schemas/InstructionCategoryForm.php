@@ -45,7 +45,17 @@ class InstructionCategoryForm
                             ->all())
                         ->disabled(fn (?InstructionCategory $record): bool => $record?->exists && $record->children()->exists())
                         ->searchable()
+                        ->live()
                         ->helperText('Оставьте пустым для основной категории. Вложенность ограничена одним уровнем.')
+                        ->columnSpanFull(),
+
+                    Select::make('card_size')
+                        ->label('Размер карточки')
+                        ->options(['full' => 'На всю ширину', 'compact' => 'Половина ширины'])
+                        ->default('full')
+                        ->required()
+                        ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get): bool => blank($get('parent_id')))
+                        ->helperText('Размер карточки на главной странице базы знаний.')
                         ->columnSpanFull(),
 
                     Textarea::make('description')
