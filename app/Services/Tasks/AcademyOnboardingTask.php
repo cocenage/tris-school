@@ -17,19 +17,32 @@ final class AcademyOnboardingTask
 
     public function ensureFor(User $user): void
     {
-        if (! $user->academy_onboarding_pending || ! $user->isApproved() || ! in_array($user->role, ['cleaner', 'supervisor'], true)) {
+        if ((! $user->academy_onboarding_pending && $user->role !== 'admin') || ! $user->isApproved() || ! in_array($user->role, ['cleaner', 'supervisor', 'admin'], true)) {
+            return;
+        }
+
+        if (! Schema::hasColumn('tasks', 'is_academy_onboarding') || ! Schema::hasColumn('users', 'academy_onboarding_pending')) {
             return;
         }
 
         DB::transaction(function () use ($user): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
-            if (! $locked->academy_onboarding_pending || ! $locked->isApproved() || ! in_array($locked->role, ['cleaner', 'supervisor'], true)) {
+            if ((! $locked->academy_onboarding_pending && $locked->role !== 'admin') || ! $locked->isApproved() || ! in_array($locked->role, ['cleaner', 'supervisor', 'admin'], true)) {
                 return;
             }
 
             // The user lock serializes creation, including retries after login.
             if (Task::query()->where('assigned_to', $locked->id)->where('is_academy_onboarding', true)->exists()) {
-                $locked->forceFill(['academy_onboarding_pending' => false])->save();
+                if ($locked->academy_onboarding_pending) {
+                    $locked->forceFill(['academy_onboarding_pending' => false])->save();
+                }
+                return;
+            }
+
+            if ($this->guideProgress($locked) >= self::GUIDE_STEPS) {
+                if ($locked->academy_onboarding_pending) {
+                    $locked->forceFill(['academy_onboarding_pending' => false])->save();
+                }
                 return;
             }
 
@@ -43,7 +56,7 @@ final class AcademyOnboardingTask
                 'created_by' => $locked->approved_by,
                 'assigned_to' => $locked->id,
                 'title' => 'Обучение · Знакомство с Академией',
-                'description' => $locked->role === 'supervisor'
+                'description' => in_array($locked->role, ['supervisor', 'admin'], true)
                     ? 'Познакомься с Фокусом, Планером, заявками, контролями и материалами для супервайзеров в Базе знаний.'
                     : 'Познакомься с Фокусом, Планером, заявками, квартирами и рабочими инструкциями в Базе знаний.',
                 'status' => 'new',
@@ -72,11 +85,11 @@ final class AcademyOnboardingTask
 
     public function acknowledgeGuideStep(User $user, int $step): int
     {
-        abort_unless($user->isApproved() && in_array($user->role, ['cleaner', 'supervisor'], true), 403);
+        abort_unless($user->isApproved() && in_array($user->role, ['cleaner', 'supervisor', 'admin'], true), 403);
         $this->ensureFor($user);
         return DB::transaction(function () use ($user, $step): int {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
-            abort_unless($locked->isApproved() && in_array($locked->role, ['cleaner', 'supervisor'], true), 403);
+            abort_unless($locked->isApproved() && in_array($locked->role, ['cleaner', 'supervisor', 'admin'], true), 403);
             $progress = $this->guideProgress($locked);
             abort_if($step < 1 || $step > self::GUIDE_STEPS || $step > $progress + 1, 422);
             if ($step === $progress + 1) {

@@ -16,25 +16,25 @@ beforeEach(function (): void {
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_04_27_033240_create_instructions_table.php'))->up();
     (require database_path('migrations/2026_11_15_000100_create_learning_lesson_progress_table.php'))->up();
-    Schema::create('tasks', function (Blueprint $table): void {
-        $table->id();
-        $table->foreignId('assigned_to');
-        $table->unsignedBigInteger('task_board_id')->nullable();
-        $table->unsignedBigInteger('task_board_column_id')->nullable();
-        $table->string('title');
+    foreach ([
+        '2026_05_16_102210_create_task_rooms_table.php',
+        '2026_05_16_113125_create_task_boards_table.php',
+        '2026_05_16_113126_create_task_board_columns_table.php',
+        '2026_05_16_102211_create_tasks_table.php',
+        '2026_05_16_115025_create_task_assignees_table.php',
+    ] as $migration) {
+        (require database_path('migrations/'.$migration))->up();
+    }
+    Schema::table('tasks', function (Blueprint $table): void {
         $table->string('type')->default('general');
-        $table->string('status')->default('new');
-        $table->timestamp('completed_at')->nullable();
-        $table->timestamp('cancelled_at')->nullable();
-        $table->timestamps();
     });
-    Schema::create('task_boards', function (Blueprint $table): void { $table->id(); });
     (require database_path('migrations/2026_12_05_230000_add_academy_onboarding_task_flags.php'))->up();
     $this->employee = User::factory()->create(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     $this->other = User::factory()->create(['role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $this->first = Instruction::create(['title' => 'Первый урок', 'slug' => 'first', 'status' => 'published', 'is_public' => true]);
     $this->second = Instruction::create(['title' => 'Второй урок', 'slug' => 'second', 'status' => 'published', 'is_public' => true]);
-    $this->task = Task::forceCreate(['assigned_to' => $this->employee->id, 'title' => 'Обучение', 'status' => 'new', 'is_academy_onboarding' => true]);
+    $board = app(\App\Services\Tasks\DefaultTaskBoardService::class)->board();
+    $this->task = Task::forceCreate(['task_room_id' => $board->task_room_id, 'task_board_id' => $board->id, 'assigned_to' => $this->employee->id, 'title' => 'Обучение', 'status' => 'new', 'is_academy_onboarding' => true]);
     $this->actingAs($this->employee);
 });
 
@@ -64,4 +64,21 @@ it('does not close the onboarding task by completing professional learning', fun
     $this->post(route('learning.complete', ['instructions', 'first']))->assertRedirect();
     $this->post(route('learning.complete', ['instructions', 'second']))->assertRedirect();
     expect($this->task->fresh()->status)->toBe('new');
+});
+
+it('assigns the guide to an existing admin once and closes it only after all steps', function (): void {
+    $admin = User::factory()->create(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin);
+    $service = app(AcademyOnboardingTask::class);
+    $service->ensureFor($admin);
+    $service->ensureFor($admin->fresh());
+    $query = fn () => Task::query()->where('assigned_to', $admin->id)->where('is_academy_onboarding', true);
+    expect($query()->count())->toBe(1);
+    expect($query()->sole()->status)->toBe('new');
+    for ($step = 1; $step <= AcademyOnboardingTask::GUIDE_STEPS; $step++) {
+        $this->postJson(route('form-guides.academy'), ['step' => $step])->assertOk();
+    }
+    expect($query()->sole()->status)->toBe('done');
+    $service->ensureFor($admin->fresh());
+    expect($query()->count())->toBe(1);
 });

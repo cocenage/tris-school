@@ -131,13 +131,13 @@
         <footer class="shrink-0">
             @if($trisMobileShell)
                 <x-mobile.dock />
-                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor'], true) && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile'))
+                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile'))
                     <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v2" event-name="open-tris-guide" :mandatory="true" :auto-start="request()->routeIs('page-home') && request()->boolean('guide')" :offer="false" :steps="[
                         ['target' => 'academy-focus', 'title' => 'Твой рабочий день', 'text' => 'Фокус показывает важную информацию и задачи на сегодня. Сюда всегда можно вернуться кнопкой Трис.'],
-                        ['target' => 'academy-planner', 'title' => 'Планер', 'text' => 'Нажми на дату, чтобы открыть Планер. Здесь твои задачи и рабочий календарь.'],
+                        ['target' => 'academy-planner', 'title' => 'Планер', 'text' => auth()->user()->role === 'admin' ? 'Нажми на дату, чтобы открыть Планер. Здесь задачи, календарь команды и планирование смены.' : 'Нажми на дату, чтобы открыть Планер. Здесь твои задачи и рабочий календарь.'],
                         ['target' => 'academy-search', 'title' => 'Поиск', 'text' => 'Здесь можно найти квартиру, инструкцию или профиль сотрудника.'],
                         ['target' => 'academy-requests', 'title' => 'Заявки', 'text' => 'Запрашивай инвентарь, выходные и отпуск, задавай вопросы по зарплате и графику. Решения тоже будут здесь.'],
-                        ['target' => 'academy-checks', 'title' => 'Контроли', 'text' => auth()->user()->role === 'supervisor' ? 'Здесь контроли, коучинги и Антикапля. Открывай результаты и проводи проверки.' : 'Здесь результаты твоих контролей и коучингов. Здесь же можно заполнить Антикаплю.'],
+                        ['target' => 'academy-checks', 'title' => 'Контроли', 'text' => in_array(auth()->user()->role, ['supervisor', 'admin'], true) ? 'Здесь контроли, коучинги и Антикапля. Открывай результаты и проводи проверки.' : 'Здесь результаты твоих контролей и коучингов. Здесь же можно заполнить Антикаплю.'],
                         ['target' => 'academy-base', 'title' => 'База знаний', 'text' => 'Здесь собраны рабочие инструкции и стандарты уборки. Возвращайся к ним, когда нужно что-то уточнить.'],
                     ]" />
                 @endif
