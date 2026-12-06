@@ -111,7 +111,8 @@
         paint(value) {
             this.dataset.scene = value.scene;
             const variant = value.night && ['rain','storm','snow','fog','cloud'].includes(value.scene) ? '-night' : '';
-            this.style.setProperty('--atmo-sky-image', 'url("/images/atmosphere-v2/' + value.scene + variant + '.png")');
+            const art = value.scene === 'rain' && !variant ? 'rain-approved.jpg' : value.scene + variant + '.png';
+            this.style.setProperty('--atmo-sky-image', 'url("/images/atmosphere-v2/' + art + '")');
             // Each condition has its own material/motion, not a generic particle overlay.
             this.dataset.material = ({rain:'wet',snow:'frost',storm:'pressure'})[value.scene] || 'diffusion';
             this.toggleAttribute('data-night', value.night === true);
