@@ -848,6 +848,25 @@ it('switches newly scheduled OKS controls to the revised single-question format 
     Queue::assertPushed(DeliverScheduledTelegramMessage::class, 2);
 });
 
+it('queues each V3 OKS card at its exact Rome slot once, independently of previous answers', function (): void {
+    config(['services.telegram.oks_current_controls_enabled' => true]);
+    makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Queue::fake();
+    foreach (OksControlSchedule::TIMES as $time => $type) {
+        $slot = Carbon::parse('2026-12-07 '.$time, 'Europe/Rome');
+        Carbon::setTestNow($slot->copy()->subSecond());
+        $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+        expect(TelegramScheduledMessageDelivery::query()->where('control_type', $type)->count())->toBe(0);
+        Carbon::setTestNow($slot);
+        $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+        $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+        $delivery = TelegramScheduledMessageDelivery::query()->where('control_type', $type)->sole();
+        expect($delivery->sequence_context[OksControlSchedule::COPY_VERSION])->toBe(3)
+            ->and($delivery->getRawOriginal('scheduled_for'))->toBe($slot->format('Y-m-d H:i:s'));
+    }
+    Queue::assertPushed(DeliverScheduledTelegramMessage::class, count(OksControlSchedule::TIMES));
+});
+
 it('keeps the two OKS questions independent and saves a reason in the original public card', function (): void {
     (require database_path('migrations/2026_10_03_000000_allow_replyless_scheduled_control_responses.php'))->up();
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
@@ -1104,12 +1123,12 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     $failNoteEdit = true;
     Http::fake(function ($request) use (&$sent, &$finishAttempts, &$failNoteEdit) {
         $html = $request['rich_message']['html'] ?? '';
-        if (str_contains($html, 'Проверка доставок постельного белья')) {
+        if (str_contains($html, 'ПРОВЕРКА ДОСТАВОК ПОСТЕЛЬНОГО БЕЛЬЯ')) {
             return Http::response(['ok' => false, 'description' => 'Bad Request: rich messages are disabled'], 400);
         }
         if (str_ends_with($request->url(), '/sendRichMessage')) {
             $title = explode('</h2>', $html, 2)[0];
-            if (str_contains($title, '12:30') && ++$finishAttempts === 1) {
+            if (str_contains($title, 'ПОВТОРНЫЙ КОНТРОЛЬ ЗАВЕРШЕНИЯ ПЕРВЫХ УБОРОК') && ++$finishAttempts === 1) {
                 return Http::response(['ok' => false], 503);
             }
         }
@@ -1159,15 +1178,18 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     foreach ($posts as [$request]) {
         expect($request['message_thread_id'])->toBe(134)
             ->and(substr_count($request['rich_message']['html'], '<details>'))->toBe(1)
-            ->and(explode('<details>', $request['rich_message']['html'], 2)[0])->not->toContain('EXTRA TIME')
+            ->and(explode('</h2>', $request['rich_message']['html'], 2)[0])->not->toMatch('/^<h2>ТЕСТ ОКС · \\d{2}:\\d{2} · /u')
             ->and(isset($request['reply_markup']))->toBeFalse();
     }
     $fallback = Http::recorded(fn ($request): bool => str_ends_with($request->url(), '/sendMessage'))->sole()[0];
     expect($fallback['message_thread_id'])->toBe(134)
-        ->and($fallback['text'])->toContain('Проверка доставок постельного белья')
+        ->and($fallback['text'])->toContain('ПРОВЕРКА ДОСТАВОК ПОСТЕЛЬНОГО БЕЛЬЯ', 'Постельное бельё доставлено в приоритетные квартиры?')
         ->and($fallback['reply_markup']['inline_keyboard'][0][0]['text'])->toBe('Открыть контроль');
 
     $card = TelegramScheduledMessageDelivery::query()->withOksTests()->where('control_type', 'oks_start_eleven')->sole();
+    $cardPost = $posts->first(fn ($pair) => $pair[1]->json('result.message_id') === $card->telegram_message_id)[0]['rich_message']['html'];
+    expect(explode('<details>', $cardPost, 2)[0])->toContain('ГОСТИ С ПОЗДНИМ ВЫЕЗДОМ ОСВОБОДИЛИ КВАРТИРЫ?', 'EXTRA TIME')
+        ->and($cardPost)->toContain('<h2>ТЕСТ ОКС · ⏰ ВСЕ УБОРКИ, ЗАПЛАНИРОВАННЫЕ ДО 11:00, НАЧАЛИСЬ?</h2>');
     $this->get(route('oks.card.show', $card))->assertRedirect(route('oks.card.show', [$card, 'como']));
     $this->get(route('oks.card.show', [$card, 'certosa']))->assertForbidden();
     $this->postJson(route('telegram.auth'), ['init_data' => $initData($card, 102)])->assertOk()
