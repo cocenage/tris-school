@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backgroundMediaPlugin, stageBackgroundFile, transferRegisteredInBackground } from '../../resources/js/focus-v2/background-media.js';
+import { backgroundMediaPlugin, stageBackgroundFile, transferRegisteredInBackground, armNativeControlPicker, nativeControlPickerAccept } from '../../resources/js/focus-v2/background-media.js';
 
 test('native transfer is opt-in and Android-only', () => {
     const original = globalThis.Capacitor;
@@ -112,4 +112,28 @@ test('foreground polling never copies a job that was already staged', async () =
         onProgress: value => assert.equal(value, 100),
     });
     assert.equal(result.status, 'attached');
+});
+
+
+test('direct picker authorizes the exact run and question without exposing session metadata in accept', async () => {
+    const token = '10000000-0000-4000-8000-000000000001';
+    const run = {id: '20000000-0000-4000-8000-000000000001', draft_id: 7};
+    const control = {id: 3, schema_version: 'a'.repeat(64)};
+    const scope = 'focus-v2:1:3:' + control.schema_version;
+    const value = await armNativeControlPicker({
+        plugin: {armPicker: async request => {
+            assert.deepEqual(request, {scope, runId: run.id, draftId: 7, controlId: 3,
+                schemaVersion: control.schema_version, room: 2, question: 1, limit: 6,
+                csrf: 'session-token', testMode: false});
+            return {token};
+        }}, scope, run, control, room: 2, question: 1, limit: 6, csrf: 'session-token', testMode: false,
+    });
+    const accept = nativeControlPickerAccept('application/x-tris-gallery-6,image/jpeg,application/x-tris-job-stale', value);
+    assert.equal(accept, 'application/x-tris-gallery-6,image/jpeg,application/x-tris-job-' + token);
+    assert.ok(!accept.includes('session-token'));
+    assert.ok(!accept.includes(run.id));
+    await assert.rejects(armNativeControlPicker({
+        plugin: {armPicker: async () => ({token: 'invalid'})},
+        scope, run, control, room: 2, question: 1, limit: 6, csrf: 'session-token',
+    }), /подготовить/);
 });
