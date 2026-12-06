@@ -238,9 +238,12 @@ new class extends Component {
                 @endforelse
             </div>
         @else
-            @foreach ($knowledgePage as $group)
-                <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}" />
-            @endforeach
+            <div class="grid grid-cols-2 gap-3" data-tris-collection-grid>
+                @foreach ($knowledgePage as $group)
+                    <x-knowledge.collection-card :group="$group" wire:key="collection-{{ $group['category']->id }}"
+                        :class="$group['category']->card_size === 'compact' ? 'col-span-1' : 'col-span-2'" />
+                @endforeach
+            </div>
             <x-mobile.pagination :paginator="$knowledgePage" class="mt-5" />
             @php
                 $uncategorized = $this->articles->filter(fn ($article) => $article->instruction_category_id === null && $article->additionalCategories->isEmpty());
