@@ -3045,7 +3045,8 @@ it('keeps early silence and explicit no second cleanings out of unanswered and n
     $html = app(TelegramScheduledControlSummaryRichFormatter::class)->fallbackHtml($final);
     expect($final['totals']['districts_without_answer'])->toBe(4)
         ->and($html)->toContain('Проверка не требовалась', 'Lodi — вторые уборки', 'Без ответа · точек: 4')
-        ->and($html)->not->toContain('Требует внимания');
+        ->and($html)->toContain('Требует внимания: 0')
+        ->not->toContain('<b>Требует внимания</b>');
 });
 
 it('counts missing follow-up responses only for districts that received the repeat question', function (): void {
