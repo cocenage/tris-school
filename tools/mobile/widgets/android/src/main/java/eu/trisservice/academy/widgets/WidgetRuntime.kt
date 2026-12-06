@@ -141,7 +141,7 @@ object WidgetRuntime {
         deadline = SystemClock.elapsedRealtime() + ttl
         if (weatherOwner != sessionFingerprint) resetWeather()
         weatherOwner = sessionFingerprint
-        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null && it.condition != "Демо · Дождь" }
+        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null && !it.condition.startsWith("Демо · ") }
         snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null,
             weather = next.weather ?: priorWeather)
         refresh(context)
@@ -191,7 +191,7 @@ object WidgetRuntime {
         val app = context.applicationContext
         val owner = sessionFingerprint ?: return
         if (!atmosphereEnabled(app) || weatherOwner != owner || gate.ticket() == null ||
-            snapshot.value?.weather?.let { it.condition == "Демо · Дождь" && it.fresh() } == true ||
+            snapshot.value?.weather?.let { it.condition.startsWith("Демо · ") && it.fresh() } == true ||
             weatherJob?.isActive == true || SystemClock.elapsedRealtime() < weatherRetryAt) return
         val installed = runCatching {
             android.appwidget.AppWidgetManager.getInstance(app).getAppWidgetIds(
@@ -229,7 +229,7 @@ object WidgetRuntime {
             SystemClock.elapsedRealtime() >= deadline) return
         val current = snapshot.value ?: return
         weatherJob = null
-        if (current.weather?.let { it.condition == "Демо · Дождь" && it.fresh() } == true) return
+        if (current.weather?.let { it.condition.startsWith("Демо · ") && it.fresh() } == true) return
         val weather = result?.takeIf { it.fresh() }
         weatherRetryAt = SystemClock.elapsedRealtime() + if (weather != null) 600_000L else 120_000L
         if (weather != current.weather) {
