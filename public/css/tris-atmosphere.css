@@ -243,3 +243,11 @@ tris-menu-atmosphere[data-static] .tris-atmo-particles i {animation:none;}
     tris-menu-atmosphere[data-scene] .tris-atmo-sky,
     tris-menu-atmosphere[data-scene] .tris-atmo-particles i {animation:none;}
 }
+
+
+/* Approved daytime rain already contains fine rain streaks. Avoid drawing a
+   second layer over it; keep the subtle sky motion and original lower fade. */
+tris-menu-atmosphere[data-scene="rain"]:not([data-night]) .tris-atmo-particles { display:none; }
+tris-menu-atmosphere[data-scene="rain"]:not([data-night]) .tris-atmo-sky {
+    background-position:center 25%;
+}
