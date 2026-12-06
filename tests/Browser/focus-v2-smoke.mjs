@@ -509,6 +509,32 @@ async function main() {
             await context.close();
         }
 
+        // Entering another room must not accuse the employee of missing
+        // an answer before they have had a chance to work in that room.
+        {
+            const backend = new FakeFocusBackend();
+            backend.answers = [...initialAnswers(), ...initialAnswers()];
+            backend.media = [[[]], [[]]];
+            const bootstrap = backend.bootstrap.bind(backend);
+            backend.bootstrap = (...args) => ({
+                ...bootstrap(...args),
+                rooms: [rooms[0], { ...rooms[0], title: 'Ванная' }],
+            });
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.locator('#focus-question-0-0').getByRole('button', { name: 'Да', exact: true }).click();
+            await page.getByRole('button', { name: 'Следующая комната', exact: true }).click();
+            const question = page.locator('#focus-question-1-0');
+            await question.waitFor();
+            assert.equal(await question.getByText('Без ответа', { exact: true }).count(), 0);
+            assert.equal(await question.evaluate(el => el.classList.contains('focus-question-invalid')), false);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await question.getByText('Без ответа', { exact: true }).waitFor();
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Room navigation remains compact and horizontally scrollable.
         {
             const backend = new FakeFocusBackend();
