@@ -16,6 +16,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import eu.trisservice.academy.widgets.WidgetRuntime;
+import eu.trisservice.academy.widgets.ShortcutArtwork;
 
 @CapacitorPlugin(name = "TrisWidgets")
 public class TrisWidgetPlugin extends Plugin {
@@ -54,8 +55,9 @@ public class TrisWidgetPlugin extends Plugin {
         Intent intent = new Intent(getContext(), MainActivity.class).setAction(SHORTCUT_ACTION)
             .setData(Uri.parse("tris-shortcut://open/" + id))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Icon artwork = ShortcutArtwork.icon(getContext(), id);
         return new ShortcutInfo.Builder(getContext(), id).setShortLabel(label).setLongLabel(label)
-            .setIcon(Icon.createWithResource(getContext(), icon)).setIntent(intent).build();
+            .setIcon(artwork != null ? artwork : Icon.createWithResource(getContext(), icon)).setIntent(intent).build();
     }
 
     @PluginMethod public void syncShortcuts(PluginCall call) {
