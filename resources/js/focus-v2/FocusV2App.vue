@@ -2042,6 +2042,11 @@ onBeforeUnmount(() => {
 
             <template v-else>
                 <span v-if="state !== 'idle'" class="sr-only" role="status" aria-live="polite">{{ statusLabel }}</span>
+                <div v-if="!connectionOnline && stage !== 'done'" role="status" class="mb-3 rounded-[20px] bg-[#F5F5F5] px-4 py-3 text-sm text-[#2A1F1A]">
+                    <p class="font-semibold">Нет интернета</p>
+                    <p v-if="state === 'dirty' || state === 'saving'" class="mt-1 text-[#777]">Изменения ещё не подтверждены сервером. Не закрывайте приложение до восстановления связи.</p>
+                    <p v-else class="mt-1 text-[#777]">Сохранение продолжится после восстановления связи.</p>
+                </div>
                 <section v-if="stage === 'questions'" data-focus-room-header class="focus-room-header sticky top-0 z-20 -mx-5 mb-4 pb-3 sm:-mx-6" aria-label="Навигация по контролю">
                     <nav ref="roomTabs" class="focus-room-tabs flex gap-1.5 overflow-x-auto overscroll-x-contain px-5 pb-1 sm:px-6" aria-label="Комнаты" data-no-page-swipe>
                         <button v-for="(room, index) in rooms" :key="index" type="button" class="flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-[14px] font-medium whitespace-nowrap" :class="activeRoom === index ? 'bg-[#2A1F1A] text-white' : 'bg-white text-[#2A1F1A]'" :aria-current="activeRoom === index ? 'step' : undefined" :aria-label="(room.title || 'Комната ' + (index + 1)) + ', осталось вопросов: ' + (roomRequired(index) - roomCompleted(index))" @click="goRoom(index)">

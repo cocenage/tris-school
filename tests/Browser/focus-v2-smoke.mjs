@@ -642,6 +642,7 @@ async function main() {
             assert.equal(await page.getByText('Сохранено', { exact: true }).count(), 0);
             await context.setOffline(false);
             await page.evaluate(() => window.dispatchEvent(new Event('online')));
+            await page.getByText('Нет интернета', { exact: true }).waitFor({ state: 'hidden' });
             for (let i = 0; backend.setup.previous_cleaner !== 'Настоящий сотрудник' && i < 80; i++) {
                 await delay(100);
             }
