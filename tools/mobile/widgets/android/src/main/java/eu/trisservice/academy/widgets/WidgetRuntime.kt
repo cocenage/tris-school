@@ -210,11 +210,11 @@ object WidgetRuntime {
         weatherRetryAt = SystemClock.elapsedRealtime() + if (weather != null) 600_000L else 120_000L
         if (weather != current.weather) {
             snapshot.value = current.copy(weather = weather)
-            refresh(context)
+            refresh(context, combinedOnly = true)
         }
     }
 
-    private fun refresh(context: Context) {
+    private fun refresh(context: Context, combinedOnly: Boolean = false) {
         val app = context.applicationContext
         scope.launch {
             renderLock.withLock {
@@ -225,6 +225,7 @@ object WidgetRuntime {
                     CombinedReceiver::class.java to WidgetKind.COMBINED
                 )
                 for ((receiver, kind) in providers) {
+                    if (combinedOnly && kind != WidgetKind.COMBINED) continue
                     runCatching {
                         val ids = android.appwidget.AppWidgetManager.getInstance(app)
                             .getAppWidgetIds(android.content.ComponentName(app, receiver))
