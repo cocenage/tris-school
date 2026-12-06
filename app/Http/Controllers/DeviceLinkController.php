@@ -56,12 +56,17 @@ class DeviceLinkController extends Controller
     public function requests(Request $request)
     {
         app(RolePreviewContext::class)->assertWritable();
+        return $this->renderRequests($request);
+    }
+
+    private function renderRequests(Request $request, ?int $wrongCodeLink = null)
+    {
         $links = DeviceLinkRequest::query()
             ->where('user_id', $request->user()->id)
             ->where('status', 'pending')->where('expires_at', '>', now())
             ->latest()->limit(20)->get();
 
-        return response()->view('auth.devices', ['links' => $links, 'user' => $request->user()])
+        return response()->view('auth.devices', ['links' => $links, 'user' => $request->user(), 'wrongCodeLink' => $wrongCodeLink], $wrongCodeLink === null ? 200 : 422)
             ->header('Cache-Control', 'no-store');
     }
 
@@ -73,7 +78,7 @@ class DeviceLinkController extends Controller
             'comparison_code' => ['required_if:decision,approve', 'nullable', 'digits:6'],
         ]);
 
-        DB::transaction(function () use ($request, $link, $data): void {
+        $accepted = DB::transaction(function () use ($request, $link, $data): bool {
             $locked = DeviceLinkRequest::query()->lockForUpdate()->findOrFail($link->id);
             abort_unless((int) $locked->user_id === (int) $request->user()->id, 404);
             abort_unless($locked->status === 'pending' && $locked->expires_at->isFuture(), 409);
@@ -81,12 +86,23 @@ class DeviceLinkController extends Controller
             abort_unless($user->isApproved(), 403);
 
             if ($data['decision'] === 'approve') {
-                abort_unless(hash_equals($locked->comparison_code, (string) $data['comparison_code']), 422, 'Код не совпадает.');
+                if (! hash_equals($locked->comparison_code, (string) $data['comparison_code'])) {
+                    return false;
+                }
             }
             $locked->update(['status' => $data['decision'] === 'approve' ? 'approved' : 'rejected']);
+
+            return true;
         });
 
-        return redirect()->route('profile.devices');
+        if (! $accepted) {
+            abort_if($request->expectsJson(), 422, 'Код не совпадает.');
+
+            return $this->renderRequests($request, $link->id);
+        }
+
+        return redirect()->route('profile.devices')->with('tris_device_notice',
+            $data['decision'] === 'approve' ? 'Устройство подтверждено.' : 'Запрос отклонён.');
     }
 
     public function claim(Request $request)

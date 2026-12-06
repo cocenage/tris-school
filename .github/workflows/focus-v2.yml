@@ -13,6 +13,12 @@ on:
       - 'app/Http/Middleware/EnsureUserIsApproved.php'
       - 'app/Services/DockResume.php'
       - 'app/Http/Controllers/JournalController.php'
+      - 'app/Http/Controllers/DeviceLinkController.php'
+      - 'resources/views/auth/devices.blade.php'
+      - 'resources/views/errors/**'
+      - 'resources/views/layouts/tris-recovery.blade.php'
+      - 'tests/Feature/DeviceLinkTest.php'
+      - 'tests/Feature/RecoveryPagesTest.php'
       - 'app/Http/Controllers/MobilePushController.php'
       - 'app/Services/Journal/**'
       - 'app/Services/MobilePush/**'
@@ -59,6 +65,12 @@ on:
       - 'app/Http/Middleware/EnsureUserIsApproved.php'
       - 'app/Services/DockResume.php'
       - 'app/Http/Controllers/JournalController.php'
+      - 'app/Http/Controllers/DeviceLinkController.php'
+      - 'resources/views/auth/devices.blade.php'
+      - 'resources/views/errors/**'
+      - 'resources/views/layouts/tris-recovery.blade.php'
+      - 'tests/Feature/DeviceLinkTest.php'
+      - 'tests/Feature/RecoveryPagesTest.php'
       - 'app/Http/Controllers/MobilePushController.php'
       - 'app/Services/Journal/**'
       - 'app/Services/MobilePush/**'
@@ -157,6 +169,9 @@ jobs:
         run: |
           php artisan test tests/Feature/JournalTest.php
           php artisan test tests/Feature/MobilePushTest.php
+      - name: Device linking and error page regression tests
+        if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
+        run: php artisan test tests/Feature/DeviceLinkTest.php tests/Feature/RecoveryPagesTest.php
       - name: Browser smoke — real Vue in Android-like Chromium and iOS-like WebKit
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: |
