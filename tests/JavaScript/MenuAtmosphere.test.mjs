@@ -17,6 +17,7 @@ function element() {
     node.dataset = { active: 'true' };
     node.isConnected = true;
     node.icon = { innerHTML: '' };
+    node.city = { textContent: '' };
     node.temp = { textContent: '' };
     node.condition = { textContent: '' };
     node.toggleAttribute = () => {};

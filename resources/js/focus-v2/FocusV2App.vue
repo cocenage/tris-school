@@ -518,7 +518,7 @@ async function restoreNativeStaged() {
     const runId = run.value.id, draftId = run.value.draft_id;
     try {
         const { records } = await native.listStaged({ scope: recoveryKey, runId });
-        if (records?.length && props.sessionUrl) await csrf.refresh();
+        if (records?.length && props.sessionUrl) await csrf.refresh().catch(() => {});
         if (run.value?.id !== runId || !canEdit.value) return;
         for (const record of records ?? []) {
             if (Number(record.draft_id) !== Number(draftId)
@@ -2436,7 +2436,7 @@ onBeforeUnmount(() => {
                                 <h3 class="focus-question-title">{{ question.question || 'Вопрос' }}</h3>
                                 <span v-if="currentRoom.is_optional || question.is_optional" class="block text-xs text-[#858585]">Необязательно</span>
                             </div>
-                            <p v-if="blockedQuestion === questionIndex && !filled(activeRoom, questionIndex)" role="alert" class="mt-2 text-[13px] font-medium text-[#C53B32]">Нужно ответить на этот вопрос.</p>
+                            <p v-if="blockedQuestion === questionIndex && !filled(activeRoom, questionIndex)" role="alert" class="mt-2 flex items-center gap-1.5 px-1 text-[13px] font-medium text-[#B64D4D]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4h.01" stroke-linecap="round"/></svg>Без ответа</p>
                             <img v-if="question.question_image_url" :src="question.question_image_url" alt="" class="mt-3 max-h-48 rounded-xl object-contain">
 
                             <div v-if="['options', 'both'].includes(question.answer_type ?? 'options')" class="mt-3 grid gap-1">
@@ -2741,7 +2741,10 @@ onBeforeUnmount(() => {
 .focus-action-row .focus-primary--pending { background: #E4E4E4; color: #777; }
 .focus-setup-invalid { box-shadow: inset 0 0 0 1px #C53B32; background: #FFF7F6; }
 .focus-room-header { background: transparent; isolation: isolate; top: 0; padding-top: 12px; }
-.focus-question-invalid { box-shadow: inset 0 0 0 2px #C53B32; }
+.focus-control article { transition: background-color 200ms ease, box-shadow 200ms ease; }
+.focus-control .focus-question-invalid { background-color: #FCEDED; box-shadow: inset 0 0 0 1px #F0CACA; }
+.focus-question-invalid button[aria-pressed=false] { background-color: white; }
+@media(prefers-reduced-motion:reduce){.focus-control article{transition:none}}
 .focus-control--questions > .focus-page-content { padding-top: 8px; }
 :global(.tris-focus-shell:has(.focus-control--questions) > main) { margin-top: max(36px, env(safe-area-inset-top, 0px)); }
 :global(body:not(:has(.tris-focus-shell)) .focus-control--questions) { padding-top: env(safe-area-inset-top, 0px); }

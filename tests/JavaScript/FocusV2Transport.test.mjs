@@ -267,3 +267,57 @@ test('CSRF retry is bounded even when the fresh token is rejected', async () => 
     assert.equal(writes,2);
     assert.equal(refreshes,1);
 });
+
+
+test('failed Android worker falls back to the same reserved upload and only sends missing bytes', async () => {
+    const originalFetch = globalThis.fetch;
+    const originalBridge = globalThis.Capacitor;
+    let reservations = 0;
+    const chunks = [];
+    globalThis.Capacitor = {
+        isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => true,
+        Plugins: { TrisBackgroundMedia: { status: async () => ({state:'failed'}) } },
+    };
+    globalThis.fetch = async (url, options) => {
+        if (url === '/upload/start') {
+            reservations++;
+            assert.equal(JSON.parse(options.body).upload_id, 'upload-17');
+            return reply({status:'pending', received: reservations > 1 ? [0] : [], chunk_bytes: FOCUS_CHUNK_BYTES,
+                total_chunks:2, urls:{...urls,status:'/upload/status'}});
+        }
+        if (url === '/upload/status') return reply({status:'pending',received:[0],total_chunks:2});
+        if (String(url).startsWith('/upload/chunks/')) { chunks.push(url); return reply({}); }
+        if (url === '/upload/complete') return reply({status:'ready',urls});
+        throw new Error('Unexpected request '+url);
+    };
+    try {
+        const result = await transfer(fileOfSize(FOCUS_CHUNK_BYTES+7), {nativeStaged:true});
+        assert.equal(result.status,'ready');
+        assert.equal(reservations,2);
+        assert.deepEqual(chunks,['/upload/chunks/1']);
+    } finally {
+        globalThis.fetch = originalFetch;
+        if (originalBridge === undefined) delete globalThis.Capacitor; else globalThis.Capacitor = originalBridge;
+    }
+});
+
+test('native transfer does not fall back after server permission failure', async () => {
+    const originalFetch = globalThis.fetch;
+    const originalBridge = globalThis.Capacitor;
+    let reservations=0;
+    globalThis.Capacitor = {
+        isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => true,
+        Plugins: {TrisBackgroundMedia:{status:async()=>({state:'failed'})}},
+    };
+    globalThis.fetch = async url => {
+        if(url==='/upload/start') { reservations++; return reply({status:'pending',urls:{...urls,status:'/upload/status'}}); }
+        return reply({},403);
+    };
+    try {
+        await assert.rejects(transfer(fileOfSize(100),{nativeStaged:true}),{status:403});
+        assert.equal(reservations,1);
+    } finally {
+        globalThis.fetch=originalFetch;
+        if(originalBridge===undefined) delete globalThis.Capacitor; else globalThis.Capacitor=originalBridge;
+    }
+});

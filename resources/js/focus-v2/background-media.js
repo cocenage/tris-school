@@ -47,7 +47,21 @@ export async function stageBackgroundFile({ plugin, file, uploadId, csrf, signal
 }
 
 export async function transferRegisteredInBackground({ plugin, file, uploadId, csrf, info, signal, request, onProgress, nativeStaged = false }) {
-    if (!nativeStaged) await stageBackgroundFile({ plugin, file, uploadId, csrf, signal });
+    if (!nativeStaged) {
+        try {
+            await stageBackgroundFile({ plugin, file, uploadId, csrf, signal });
+        } catch (error) {
+            checkAbort(signal);
+            // An enqueue acknowledgement may have been lost. Only fall back
+            // when the worker is known not to be active.
+            const state = await plugin.status({ uploadId }).catch(() => null);
+            if (!state || state.state === 'active') throw error;
+            if (!['failed', 'missing', 'ready'].includes(state.state)) throw error;
+            const unavailable = new Error('Фоновый модуль недоступен. Продолжаем загрузку в приложении.');
+            unavailable.code = 'native_transport_unavailable';
+            throw unavailable;
+        }
+    }
 
     let refreshedNative = false;
     // Poll the authoritative server receipt. The worker does not need this
@@ -70,7 +84,11 @@ export async function transferRegisteredInBackground({ plugin, file, uploadId, c
             const resumed = await plugin.resume({ uploadId, csrf: focusCsrfValue(csrf) });
             if (resumed?.resumed) { await pause(2500, signal); continue; }
         }
-        if (native.state === 'failed' || native.state === 'missing') throw new Error('Фоновая загрузка приостановлена. Повторите после восстановления соединения.');
+        if (['failed', 'missing', 'ready'].includes(native.state)) {
+            const error = new Error('Фоновая загрузка приостановлена. Продолжаем в приложении.');
+            error.code = 'native_transport_unavailable';
+            throw error;
+        }
         await pause(2500, signal);
     }
 }

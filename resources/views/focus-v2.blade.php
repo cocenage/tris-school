@@ -26,14 +26,14 @@
     @endif
     <div
         id="focus-v2-app"
-        data-bootstrap-url="{{ route('page-checks.control.focus-v2.bootstrap') }}"
-        data-draft-url="{{ route('page-checks.control.focus-v2.draft') }}"
-        data-reset-url="{{ route('page-checks.control.focus-v2.reset') }}"
+        data-bootstrap-url="{{ route('page-checks.control.focus-v2.bootstrap', [], false) }}"
+        data-draft-url="{{ route('page-checks.control.focus-v2.draft', [], false) }}"
+        data-reset-url="{{ route('page-checks.control.focus-v2.reset', [], false) }}"
         data-session-url="{{ route('page-checks.control.focus-v2.session', [], false) }}"
         data-session-viewer-id="{{ auth()->id() }}"
-        data-submit-url="{{ route('page-checks.control.focus-v2.submit') }}"
-        data-review-status-url="{{ isset($reviewResponse) ? route('page-checks.control.focus-v2.result-media-status', $reviewResponse) : '' }}"
-        data-media-start-url="{{ route('page-checks.control.focus-v2.media.start') }}"
+        data-submit-url="{{ route('page-checks.control.focus-v2.submit', [], false) }}"
+        data-review-status-url="{{ isset($reviewResponse) ? route('page-checks.control.focus-v2.result-media-status', $reviewResponse, false) : '' }}"
+        data-media-start-url="{{ route('page-checks.control.focus-v2.media.start', [], false) }}"
         data-classic-url="{{ route('page-checks.control.focus') }}"
     >
         <div class="mx-auto max-w-2xl p-6 text-center text-sm text-slate-600">

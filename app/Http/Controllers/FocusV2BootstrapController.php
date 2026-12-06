@@ -176,7 +176,7 @@ final class FocusV2BootstrapController extends Controller
                     ->map(static fn (FocusV2MediaUpload $upload): array => [
                         'upload_id' => $upload->id,
                         'status' => $upload->status,
-                        'status_url' => route('page-checks.control.focus-v2.media.status', $upload->id),
+                        'status_url' => route('page-checks.control.focus-v2.media.status', $upload->id, false),
                         'control_id' => $upload->control_id,
                         'draft_id' => $upload->draft_id,
                         'run_id' => $upload->run_id,

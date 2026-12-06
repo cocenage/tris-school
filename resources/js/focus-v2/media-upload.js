@@ -158,7 +158,7 @@ async function retryFocusUpload(operation, signal, onRetry, label) {
  * received indices allow retries to skip chunks that reached the server.
  */
 export async function transferFocusFile({ startUrl, file, uploadId, draft, room, question, csrf, signal, onProgress, onInit = () => {}, onRetry, nativeStaged = false }) {
-    const info = await retryFocusUpload(() => focusMediaRequest(startUrl, 'POST', {
+    const reserve = () => retryFocusUpload(() => focusMediaRequest(startUrl, 'POST', {
         upload_id: uploadId,
         test_mode: Boolean(draft.test_mode),
         control_id: draft.control_id,
@@ -172,6 +172,7 @@ export async function transferFocusFile({ startUrl, file, uploadId, draft, room,
         size: file.size,
     }, csrf, signal), signal, onRetry, 'Подключение');
 
+    let info = await reserve();
     onInit(info);
     if (info.status === 'attached' || info.status === 'ready') {
         onProgress(100);
@@ -179,7 +180,20 @@ export async function transferFocusFile({ startUrl, file, uploadId, draft, room,
     }
     const native = backgroundMediaPlugin();
     if (native) {
-        return transferRegisteredInBackground({ plugin: native, file, uploadId, csrf, info, signal, request: focusMediaRequest, onProgress, nativeStaged });
+        try {
+            return await transferRegisteredInBackground({ plugin: native, file, uploadId, csrf, info, signal, request: focusMediaRequest, onProgress, nativeStaged });
+        } catch (error) {
+            // Fall back only for a native transport failure, not for denied
+            // server access, a cancelled upload, or an expired login.
+            if (signal?.aborted || error?.code !== 'native_transport_unavailable') throw error;
+            info = await reserve();
+            onInit(info);
+            if (info.status === 'ready' || info.status === 'attached') {
+                onProgress(100);
+                return info;
+            }
+            if (info.status !== 'pending') throw new Error('Загрузка больше не активна.');
+        }
     }
     const received = new Set(info.received || []);
     const chunkBytes = info.chunk_bytes;
