@@ -18,6 +18,7 @@ beforeEach(function (): void {
         $table->id();
     });
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
+    (require database_path('migrations/2026_11_29_180000_add_parent_id_to_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_04_27_033240_create_instructions_table.php'))->up();
     (require database_path('migrations/2026_11_15_000100_create_learning_lesson_progress_table.php'))->up();
     DB::table('users')->insert([['id' => 1], ['id' => 2]]);
