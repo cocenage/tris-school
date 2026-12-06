@@ -127,13 +127,13 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             } catch (Exception ignored) {}
             if (direct == null) {
                 callback.onReceiveValue(null);
-                notifyControlPicker(view, true);
+                notifyControlPicker(view, jobToken, true);
                 return true;
             }
             limit = Math.min(limit, direct.optInt("limit", 0));
             if (limit < 1) {
                 callback.onReceiveValue(null);
-                notifyControlPicker(view, true);
+                notifyControlPicker(view, jobToken, true);
                 return true;
             }
         }
@@ -161,12 +161,12 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         return Class.forName(getClass().getPackage().getName() + ".TrisNativePickerHandoff");
     }
 
-    private void notifyControlPicker(WebView view, boolean failed) {
+    private void notifyControlPicker(WebView view, String token, boolean failed) {
         try {
             if (!Boolean.TRUE.equals(handoffClass().getMethod("trustedPage", String.class).invoke(null, view.getUrl()))) return;
         } catch (Exception ignored) { return; }
-        view.evaluateJavascript("window.dispatchEvent(new CustomEvent('tris-native-picker-finished', {detail:{failed:"
-            + failed + "}}))", null);
+        view.evaluateJavascript("window.dispatchEvent(new CustomEvent('tris-native-picker-finished', {detail:{token:"
+            + JSONObject.quote(token) + ",failed:" + failed + "}}))", null);
     }
 
     private boolean granted(String permission) {
@@ -778,7 +778,10 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 }
                 activity.runOnUiThread(() -> {
                     persisting = false;
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (activity.isFinishing() || activity.isDestroyed()) {
+                        completeDirect();
+                        return;
+                    }
                     progress.dismiss();
                     if (failed.isEmpty()) {
                         finish(null);
@@ -800,6 +803,13 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             }, "tris-native-picker-copy").start();
         }
 
+        void completeDirect() {
+            if (direct == null) return;
+            String token = direct.optString("token");
+            try { handoffClass().getMethod("complete", String.class).invoke(null, token); }
+            catch (Exception ignored) {}
+        }
+
         void finish(Uri[] result) {
             if (finished || persisting || awaitingRetry) return;
             if (direct != null && result != null && result.length > 0) {
@@ -815,7 +825,10 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             executor.shutdownNow();
             thumbs.evictAll();
             callback.onReceiveValue(result);
-            if (direct != null) notifyControlPicker(web, false);
+            if (direct != null) {
+                completeDirect();
+                notifyControlPicker(web, direct.optString("token"), false);
+            }
         }
     }
 
