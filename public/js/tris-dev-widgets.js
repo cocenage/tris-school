@@ -26,6 +26,39 @@
             async setEnabled(enabled) { return (await call('setAtmosphere',{enabled:enabled === true})).enabled === true; }
         };
     }
+    // Optional native setting must never interfere with mounting the profile.
+    function bindWidgetAppearance() {
+        const panel = document.querySelector('[data-tris-widget-weather-setting]');
+        const bridge = window.TrisWidgetAppearance;
+        if (!panel || !bridge || panel.dataset.bound === '1') return;
+        const button = panel.querySelector('[data-tris-widget-weather-toggle]');
+        const track = panel.querySelector('[data-tris-widget-weather-track]');
+        const thumb = panel.querySelector('[data-tris-widget-weather-thumb]');
+        const error = panel.querySelector('[data-tris-widget-weather-error]');
+        if (!button || !track || !thumb || !error) return;
+        panel.dataset.bound = '1';
+        let enabled = false;
+        const paint = value => {
+            enabled = value === true;
+            button.setAttribute('aria-checked', String(enabled));
+            track.style.background = enabled ? '#A7CEF5' : '#E4E4E4';
+            thumb.style.transform = enabled ? 'translateX(20px)' : 'translateX(0)';
+        };
+        Promise.resolve().then(() => bridge.getEnabled()).then(value => {
+            if (!panel.isConnected) return;
+            paint(value);
+            panel.style.display = '';
+            button.disabled = false;
+            button.addEventListener('click', async () => {
+                if (button.disabled) return;
+                button.disabled = true;
+                error.style.display = 'none';
+                try { paint(await bridge.setEnabled(!enabled)); }
+                catch { error.style.display = ''; }
+                finally { button.disabled = false; }
+            });
+        }).catch(() => { delete panel.dataset.bound; });
+    }
     let consuming = false, navigating = null, navigationTimer = null, pendingHome = null;
     function applyHome(mode) {
         const accepted = !window.dispatchEvent(new CustomEvent('tris:widget-open-home', {
@@ -92,6 +125,7 @@
     function didNavigate() {
         const target = navigating;
         clearNavigation();
+        bindWidgetAppearance();
         syncShortcuts();
         if (target && allowed()) {
             if (target.home && location.pathname === '/home') requestHome(target.mode);
@@ -161,7 +195,7 @@
     window.addEventListener('online', () => { void refresh(); });
     window.addEventListener('offline', () => { void clear(); });
     setInterval(refresh, 30_000);
-    const init = () => { syncShortcuts(); consumeDestination(); void refresh(); };
+    const init = () => { bindWidgetAppearance(); syncShortcuts(); consumeDestination(); void refresh(); };
     if (plugin?.addListener) Promise.resolve(plugin.addListener('widgetDestination', () => consumeDestination(true))).catch(() => {});
     else if (cap.addListener) Promise.resolve(cap.addListener('TrisWidgets', 'widgetDestination', () => consumeDestination(true))).catch(() => {});
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
