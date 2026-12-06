@@ -33,19 +33,19 @@
             this.temp = this.querySelector('.tris-atmo-temp');
             this.condition = this.querySelector('.tris-atmo-condition');
             this.particles = this.querySelector('.tris-atmo-particles');
-            for (let i=0; i<24; i++) {
+            for (let i=0; i<46; i++) {
                 const particle = document.createElement('i');
                 // Deterministic, irregular depth distribution; no per-frame JS.
                 const near = i % 4 === 0;
                 const far = i % 4 === 1;
                 particle.dataset.depth = near ? 'near' : far ? 'far' : 'mid';
-                particle.style.setProperty('--x', ((i*37+11)%100)+'%');
+                particle.style.setProperty('--x', ((i*37+11)%103)+'%');
                 particle.style.setProperty('--y', ((i*29+7)%71)+'%');
                 particle.style.setProperty('--delay', (-i*.71)+'s');
-                particle.style.setProperty('--duration', (3.6+(i%7)*.58)+'s');
-                particle.style.setProperty('--length', (near ? 42+(i%5)*12 : far ? 12+(i%5)*5 : 23+(i%6)*7)+'px');
+                particle.style.setProperty('--duration', (1.7+(i%7)*.38)+'s');
+                particle.style.setProperty('--length', (near ? 36+(i%5)*9 : far ? 13+(i%5)*4 : 22+(i%6)*6)+'px');
                 particle.style.setProperty('--size', (near ? 6+(i%3)*2 : far ? 1.5+(i%3)*.5 : 3+(i%3))+'px');
-                particle.style.setProperty('--alpha', String(near ? .67 : far ? .30 : .48));
+                particle.style.setProperty('--alpha', String(near ? .49 : far ? .15 : .31));
                 this.particles.append(particle);
             }
             this.onState = () => this.update();
@@ -110,6 +110,8 @@
         }
         paint(value) {
             this.dataset.scene = value.scene;
+            const variant = value.night && ['rain','storm','snow','fog','cloud'].includes(value.scene) ? '-night' : '';
+            this.style.setProperty('--atmo-sky-image', 'url("/images/atmosphere-v2/' + value.scene + variant + '.png")');
             // Each condition has its own material/motion, not a generic particle overlay.
             this.dataset.material = ({rain:'wet',snow:'frost',storm:'pressure'})[value.scene] || 'diffusion';
             this.toggleAttribute('data-night', value.night === true);
