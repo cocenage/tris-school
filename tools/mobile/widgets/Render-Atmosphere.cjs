@@ -78,8 +78,12 @@ function sky(scene,night) {
 }
 function render(output){
     fs.mkdirSync(output,{recursive:true});
+    const approvedRain=Buffer.from(fs.readFileSync(path.join(__dirname,'artwork/rain-approved.jpg.b64'),'utf8').trim(),'base64');
+    const checksum=require('node:crypto').createHash('sha256').update(approvedRain).digest('hex');
+    if(checksum!=='0094d10a3048b9a6dc51135081d772136aac40ce70a7d7538c4e931cee72959e') throw new Error('Approved rain artwork checksum mismatch');
+    fs.writeFileSync(path.join(output,'rain-approved.jpg'),approvedRain);
     for(const scene of Object.keys(scenes)){
-        fs.writeFileSync(path.join(output,scene+'.png'),sky(scene,false));
+        if(scene!=='rain') fs.writeFileSync(path.join(output,scene+'.png'),sky(scene,false));
         if(variants.includes(scene))fs.writeFileSync(path.join(output,scene+'-night.png'),sky(scene,true));
     }
 }
