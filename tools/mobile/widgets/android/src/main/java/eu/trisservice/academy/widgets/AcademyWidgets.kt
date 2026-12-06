@@ -62,7 +62,7 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val size = LocalSize.current
                 val width = (size.width.value.toInt() - 28).coerceIn(120,600)
                 val layout = layoutFor(kind, size.height.value, width)
-                val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && it.fresh() }
+                val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && WidgetRuntime.atmosphereEnabled(context) && it.fresh() }
                 val motion = weather != null && WidgetAtmosphereScene.motionEnabled(context)
                 val weatherViews = remember(weather?.scene, weather?.night, size, motion) {
                     weather?.let { currentWeather ->
