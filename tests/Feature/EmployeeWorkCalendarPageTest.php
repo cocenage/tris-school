@@ -209,7 +209,7 @@ it('requires an approved authenticated employee', function () {
         'name' => 'Ожидающий доступ',
         'role' => 'cleaner',
         'status' => 'pending',
-        'is_active' => false,
+        'is_active' => true,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
