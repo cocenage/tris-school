@@ -116,9 +116,9 @@ it('protects learning from guests pending and inactive accounts', function (): v
     $this->actingAs($this->reader)->get(route('learning.index'))->assertRedirect(route('access.pending'));
     $this->reader->status = 'approved';
     $this->reader->is_active = false;
-    $this->actingAs($this->reader)->get(route('learning.index'))->assertForbidden();
-    $this->get(route('learning.lesson', ['instructions', 'first']))->assertNotFound();
-    $this->post(route('learning.complete', ['instructions', 'first']))->assertNotFound();
+    $this->actingAs($this->reader)->get(route('learning.index'))->assertRedirect(route('access.rejected'));
+    $this->get(route('learning.lesson', ['instructions', 'first']))->assertRedirect(route('access.rejected'));
+    $this->post(route('learning.complete', ['instructions', 'first']))->assertRedirect(route('access.rejected'));
     expect(DB::table('learning_lesson_progress')->count())->toBe(0);
 });
 
