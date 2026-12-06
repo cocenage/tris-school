@@ -10,7 +10,7 @@ import { createFocusSession } from './session.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
 import FocusVideoThumb from './FocusVideoThumb.vue';
 import { allowedFocusFile, canRetryFocusFile, focusFileMime, focusMediaRequest, isTransientFocusUploadError, transferFocusFile } from './media-upload';
-import { cacheFocusPhoto, canCacheFocusMedia, chooseLocalRecovery, createLocalRecoveryQueue, deleteLocalRecovery, forgetCachedFocusPhoto, readCachedFocusPhotos, readLocalRecovery, recoveryScope, writeLocalRecovery } from './local-recovery';
+import { cacheFocusPhoto, canCacheFocusMedia, chooseLocalRecovery, createLocalRecoveryQueue, deleteLocalRecovery, forgetCachedFocusPhoto, readCachedFocusPhotos, readLocalRecovery, recoveryScope, writeLocalRecovery, writeRecoveryJournal } from './local-recovery';
 
 const props = defineProps({
     bootstrapUrl: { type: String, required: true },
@@ -125,6 +125,8 @@ const recoveryError = ref('');
 const localStorageAvailable = ref(true);
 const connectionOnline = ref(navigator.onLine !== false);
 let recoveryKey = null;
+let disposed = false;
+let durableSerial = -1;
 let acknowledgedForm = null;
 let sentForm = null;
 function formCopy(form) { return JSON.parse(JSON.stringify({ setup: form.setup, answers: form.answers })); }
@@ -144,14 +146,19 @@ const localWriter = createLocalRecoveryQueue(async operation => {
     }
 });
 function queueLocalWrite(operation) {
+    const journaled = writeRecoveryJournal(operation);
     const pending = localWriter(operation);
-    pending.catch(() => { localStorageAvailable.value = false; });
-    return pending;
+    const result = pending.catch(error => {
+        if (!journaled) throw error;
+    });
+    result.catch(() => { if (!disposed) localStorageAvailable.value = false; });
+    return { journaled, result };
 }
 
 function saveLocalSnapshot() {
-    if (!recoveryKey || !run.value || !control.value || recoveryMode.value || state.value === 'conflict') return;
-    void queueLocalWrite({
+    if (disposed || !recoveryKey || !run.value || !control.value || recoveryMode.value || state.value === 'conflict') return;
+    const serial = changeSerial, scope = recoveryKey, runId = run.value.id;
+    const { journaled, result } = queueLocalWrite({
         type: 'write',
         record: {
             scope: recoveryKey,
@@ -165,9 +172,14 @@ function saveLocalSnapshot() {
             answers: JSON.parse(JSON.stringify(answers.value)),
         },
     });
+    if (journaled) durableSerial = Math.max(durableSerial, serial);
+    result.then(() => {
+        if (!disposed && recoveryKey === scope && run.value?.id === runId) durableSerial = Math.max(durableSerial, serial);
+    }).catch(() => {});
+    return result;
 }
 function settleLocalSnapshot() {
-    if (!recoveryKey) return;
+    if (disposed || !recoveryKey) return;
     if (changeSerial === acknowledgedSerial) {
         void queueLocalWrite({ type: 'delete', scope: recoveryKey });
     } else {
@@ -179,7 +191,7 @@ async function keepServerVersion() {
     recoveryBusy.value = true;
     recoveryError.value = '';
     try {
-        await queueLocalWrite({ type: 'delete', scope: recoveryKey });
+        await queueLocalWrite({ type: 'delete', scope: recoveryKey }).result;
         recoveryRecord.value = null;
         recoveryMode.value = '';
         void restoreCachedPhotos();
@@ -437,6 +449,7 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     timer = null;
     changeSerial = 0;
     acknowledgedSerial = 0;
+    durableSerial = -1;
     uncertainSnapshot = null;
     acknowledgedForm = null;
     sentForm = null;
@@ -513,7 +526,7 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
                         recoveryRecord.value = saved;
                         recoveryMode.value = decision;
                     } else if (saved && (decision === 'synced' || decision === 'expired')) {
-                        await queueLocalWrite({ type: 'delete', scope: recoveryKey });
+                        await queueLocalWrite({ type: 'delete', scope: recoveryKey }).result;
                     }
                 } catch (ignored) {
                     localStorageAvailable.value = false;
@@ -1071,7 +1084,7 @@ function takeSnapshot() {
 async function flush() {
     clearTimeout(timer);
     timer = null;
-    if (!canEdit.value) return false;
+    if (disposed || !canEdit.value) return false;
     if (!connectionOnline.value) {
         state.value = 'dirty';
         syncError.value = localStorageAvailable.value
@@ -1092,10 +1105,45 @@ async function flush() {
 
     inFlight = (async () => {
         try {
-            const result = await fetchJson(props.draftUrl, {
-                method: 'POST',
-                body: JSON.stringify(body),
-            });
+            // One bounded rebase for a changed revision, only if the
+            // server still contains this run and an exactly known form.
+            let requestBody = body;
+            let result;
+            try {
+                result = await fetchJson(props.draftUrl, {
+                    method: 'POST', body: JSON.stringify(requestBody),
+                });
+            } catch (error) {
+                if (error.status !== 409 || error.code !== 'revision_conflict' || disposed || resetting.value) throw error;
+                const fresh = await fetchJson(props.bootstrapUrl + (testMode.value ? '?test_mode=1' : ''));
+                if (disposed || resetting.value || fresh.run?.schema_conflict
+                    || fresh.run?.id !== body.run_id || !fresh.run?.draft_id
+                    || (body.draft_id != null && Number(fresh.run.draft_id) !== Number(body.draft_id))
+                    || Number(fresh.viewer?.id) !== Number(viewerId.value)
+                    || Number(fresh.control?.id) !== Number(control.value.id)
+                    || fresh.control?.schema_version !== control.value.schema_version
+                    || Boolean(fresh.test_mode) !== testMode.value) throw error;
+                const decision = chooseLocalRecovery({
+                    scope: recoveryKey, saved_at: Date.now(),
+                    run_id: body.run_id, draft_id: body.draft_id,
+                    base_revision: body.expected_revision, base_form: acknowledgedForm,
+                    sent_form: sentForm, setup: body.setup, answers: body.answers,
+                }, {scope: recoveryKey, run: fresh.run, setup: fresh.setup, answers: fresh.answers});
+                if (!['safe','synced'].includes(decision)) throw error;
+                run.value = {...run.value,...fresh.run};
+                media.value = fresh.media ?? media.value;
+                acknowledgedForm = formCopy(fresh);
+                if (decision === 'synced') result = {run:fresh.run};
+                else {
+                    requestBody = {...body,draft_id:fresh.run.draft_id,expected_revision:fresh.run.revision};
+                    uncertainSnapshot = {body:requestBody,serial};
+                    saveLocalSnapshot();
+                    result = await fetchJson(props.draftUrl, {
+                        method:'POST',body:JSON.stringify(requestBody),
+                    });
+                }
+            }
+            if (disposed) return false;
             run.value = { ...run.value, ...result.run };
             uncertainSnapshot = null;
             acknowledgedForm = formCopy(body);
@@ -1108,7 +1156,8 @@ async function flush() {
         } catch (error) {
             // Retry the identical body before sending any newer edits. The backend
             // detects a lost acknowledgement and returns the original revision.
-            uncertainSnapshot = error.status === 422 ? null : { body, serial };
+            if (disposed) return false;
+            uncertainSnapshot = error.status === 422 ? null : { body: uncertainSnapshot?.body ?? body, serial };
             if (error.status === 422) sentForm = null;
             saveLocalSnapshot();
             state.value = error.status === 409 ? 'conflict' : 'error';
@@ -1116,7 +1165,7 @@ async function flush() {
             return false;
         } finally {
             inFlight = null;
-            if (state.value === 'dirty') queueSave(0);
+            if (!disposed && state.value === 'dirty') queueSave(0);
         }
     })();
     return inFlight;
@@ -1540,7 +1589,7 @@ async function resetControl() {
         }));
         await Promise.allSettled(items.map(item => item.cachePromise).filter(Boolean));
         if (oldScope) {
-            await queueLocalWrite({ type: 'delete', scope: oldScope }).catch(() => {});
+            await queueLocalWrite({ type: 'delete', scope: oldScope }).result.catch(() => {});
             try {
                 for (const photo of await readCachedFocusPhotos(oldScope)) {
                     if (photo.run_id === oldRun || photo.run_id === oldRecoveryRun) {
@@ -1726,7 +1775,7 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
 }
 
 function pumpTransfers() {
-    if (!connectionOnline.value || resetting.value) return;
+    if (disposed || !connectionOnline.value || resetting.value) return;
     while (activeTransfers < 2 && (canEdit.value || stage.value === 'done')) {
         const next = uploads.value.find(item => item.status === 'queued' && !item.nativeStaging);
         if (!next) break;
@@ -1796,11 +1845,11 @@ async function sendOne(item) {
                 item.retryHint = notice.label + ': восстанавливаем соединение (' + notice.attempt + '/2)';
             },
         });
-        if (controller.signal.aborted) return;
+        if (disposed || controller.signal.aborted) return;
         item.status = 'attaching';
 
         const task = attachQueue.catch(() => {}).then(async () => {
-            if (resetting.value || controller.signal.aborted) throw new Error('Прикрепление приостановлено до окончания сброса.');
+            if (disposed || resetting.value || controller.signal.aborted) throw new Error('Прикрепление приостановлено до окончания сброса.');
             if (!finalResult.value && !(await ensureSynced())) {
                 throw new Error(syncError.value || 'Не удалось прикрепить файл. Повторите загрузку.');
             }
@@ -1848,6 +1897,7 @@ async function sendOne(item) {
         });
         attachQueue = task.catch(() => {});
         await task;
+        if (disposed) return;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
         void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf: csrf.value }).catch(() => {});
         if (item.cached && recoveryKey) {
@@ -2145,11 +2195,27 @@ async function resumeForegroundTransfers() {
         foregroundRecoveryRunning = false;
     }
 }
+function protectPendingWork() {
+    rememberWorkPosition();
+    if (changeSerial !== acknowledgedSerial && !resetting.value) saveLocalSnapshot();
+}
 function warnBeforeUnload(event) {
-    if (submitting.value || busyUploads.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
+    protectPendingWork();
+    const unsafeAnswers = changeSerial !== acknowledgedSerial && durableSerial < changeSerial;
+    const unsafeFiles = uploads.value.some(item =>
+        ['queued','uploading','attaching','error'].includes(item.status)
+        && !item.cached && !item.nativeStaged
+        && !['ready','attached'].includes(item.info?.status));
+    // Routine navigation is safe once work has been persisted, even when
+    // the network is unavailable. Do not promise safety for unpersisted bytes.
+    if (submitting.value || resetting.value || unsafeAnswers || unsafeFiles) {
         event.preventDefault();
         event.returnValue = '';
     }
+}
+function onControlVisibility() {
+    if (document.hidden) protectPendingWork();
+    else void resumeForegroundTransfers();
 }
 
 onMounted(() => {
@@ -2160,7 +2226,8 @@ onMounted(() => {
     window.addEventListener('beforeunload', warnBeforeUnload);
     window.addEventListener('online', handleNetworkUpdate);
     window.addEventListener('offline', handleNetworkUpdate);
-    document.addEventListener('visibilitychange', resumeForegroundTransfers);
+    document.addEventListener('visibilitychange', onControlVisibility);
+    window.addEventListener('pagehide', protectPendingWork);
     window.addEventListener('pageshow', resumeForegroundTransfers);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
@@ -2168,7 +2235,8 @@ onMounted(() => {
     backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
 });
 onBeforeUnmount(() => {
-    rememberWorkPosition();
+    protectPendingWork();
+    disposed = true;
     clearInterval(backgroundPollTimer);
     closePhotoCapture();
     closeBatchPreview();
@@ -2182,7 +2250,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', warnBeforeUnload);
     window.removeEventListener('online', handleNetworkUpdate);
     window.removeEventListener('offline', handleNetworkUpdate);
-    document.removeEventListener('visibilitychange', resumeForegroundTransfers);
+    document.removeEventListener('visibilitychange', onControlVisibility);
+    window.removeEventListener('pagehide', protectPendingWork);
     window.removeEventListener('pageshow', resumeForegroundTransfers);
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
@@ -2355,7 +2424,7 @@ onBeforeUnmount(() => {
                     </div>
                 </section>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
-                <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
+                <p v-if="cacheWarning && outstandingMedia > 0" class="mb-3 rounded-[20px] bg-[#FFF4E5] px-4 py-3 text-sm text-[#8B6B38]" role="status">{{ cacheWarning }}</p>
 
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
                     {{ syncError }}

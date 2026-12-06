@@ -115,8 +115,55 @@ async function transaction(mode, operation, storeName = STORE) {
     });
 }
 
+// A synchronous write-ahead record closes the gap between a tap/keystroke
+// and an IndexedDB transaction completing. IndexedDB remains the compatible
+// backup, not a second independent form state. Never store file bytes here.
+const journalKey = scope => 'tris-focus-v2:journal:' + scope;
+function journalStorage() {
+    try { return globalThis.localStorage; } catch (_) { return null; }
+}
+export function readRecoveryJournal(scope, storage = journalStorage()) {
+    try {
+        const value = JSON.parse(storage?.getItem(journalKey(scope)) || 'null');
+        if (!value || value.scope !== scope || !Number.isFinite(value.at)) return null;
+        if (value.type === 'delete') return value;
+        if (value.type === 'write' && value.record?.scope === scope
+            && Number.isFinite(value.record.saved_at)) return value;
+    } catch (_) {}
+    return null;
+}
+export function writeRecoveryJournal(operation, storage = journalStorage()) {
+    const scope = operation.scope ?? operation.record?.scope;
+    if (!scope || !storage || !['write','delete'].includes(operation.type)) return false;
+    try {
+        const previous = readRecoveryJournal(scope, storage);
+        const at = Math.max(Date.now(), operation.record?.saved_at || 0, (previous?.at || 0) + 1);
+        // Share the ordering stamp with the asynchronous backup.
+        if (operation.type === 'write') operation.record.saved_at = at;
+        storage.setItem(journalKey(scope), JSON.stringify({
+            scope, at, type: operation.type,
+            ...(operation.type === 'write' ? {record: operation.record} : {}),
+        }));
+        return true;
+    } catch (_) { return false; }
+}
+export function selectRecoveryRecord(journal, backup) {
+    if (!journal) return backup;
+    if (backup && Number(backup.saved_at) > journal.at) return backup;
+    return journal.type === 'delete' ? undefined : journal.record;
+}
 export async function readLocalRecovery(scope) {
-    return transaction('readonly', store => store.get(scope));
+    const journal = readRecoveryJournal(scope);
+    try {
+        const backup = await transaction('readonly', store => store.get(scope));
+        // Re-read after the async transaction: a later tap or reset may have
+        // committed while IndexedDB was opening.
+        return selectRecoveryRecord(readRecoveryJournal(scope) ?? journal, backup);
+    } catch (error) {
+        const latest = readRecoveryJournal(scope) ?? journal;
+        if (latest) return selectRecoveryRecord(latest, undefined);
+        throw error;
+    }
 }
 
 export async function writeLocalRecovery(record) {
@@ -133,17 +180,21 @@ export async function deleteLocalRecovery(scope) {
  * delete cannot be overwritten by an older pending write.
  */
 export function createLocalRecoveryQueue(writer) {
-    let pending = null;
+    // Coalesce only within the same user/control/mode, never across scopes.
+    const pending = new Map();
     let active = null;
     return function enqueue(operation) {
-        pending = operation;
+        const scope = operation.scope ?? operation.record?.scope ?? '';
+        pending.set(scope, operation);
         if (active) return active;
         active = (async () => {
-            while (pending !== null) {
-                const next = pending;
-                pending = null;
-                await writer(next);
+            let failure;
+            while (pending.size) {
+                const [key, next] = pending.entries().next().value;
+                pending.delete(key);
+                try { await writer(next); } catch (error) { failure = error; }
             }
+            if (failure) throw failure;
         })().finally(() => { active = null; });
         return active;
     };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     FOCUS_RECOVERY_MAX_AGE_MS, VIDEO_RECOVERY_MAX_BYTES, canCacheFocusMedia, chooseLocalRecovery,
-    createLocalRecoveryQueue, recoveryScope,
+    createLocalRecoveryQueue, recoveryScope, readRecoveryJournal, writeRecoveryJournal, selectRecoveryRecord,
 } from '../../resources/js/focus-v2/local-recovery.js';
 
 const version = 'a'.repeat(64);
@@ -89,4 +89,40 @@ test('a media revision increment or lost save acknowledgement does not strand ne
     assert.equal(chooseLocalRecovery({...local,sent_form:base},newerServer,savedAt+100),'safe');
     assert.equal(chooseLocalRecovery({...local,base_form:base}, {...newerServer,answers:[[{selected:'another'}]]},savedAt+100),'conflict');
     assert.equal(chooseLocalRecovery({...local,base_form:base}, {...newerServer,run:{...newerServer.run,id:'another'}},savedAt+100),'conflict');
+});
+
+
+test('a synchronous journal survives immediate navigation before the IndexedDB write', () => {
+    const data = new Map();
+    const storage = { getItem:k=>data.get(k), setItem:(k,v)=>data.set(k,v) };
+    const record = {...local, saved_at:Date.now()};
+    assert.equal(writeRecoveryJournal({type:'write',record},storage),true);
+    assert.deepEqual(selectRecoveryRecord(readRecoveryJournal(scope,storage),undefined),record);
+    const next = {...record,answers:serverAnswers};
+    assert.equal(writeRecoveryJournal({type:'write',record:next},storage),true);
+    assert.deepEqual(selectRecoveryRecord(readRecoveryJournal(scope,storage),record),next);
+    assert.equal(writeRecoveryJournal({type:'delete',scope},storage),true);
+    assert.equal(selectRecoveryRecord(readRecoveryJournal(scope,storage),next),undefined);
+    assert.equal(readRecoveryJournal(recoveryScope(15,29,version),storage),null);
+});
+
+test('journal storage failure does not falsely acknowledge a local write', () => {
+    const storage = {getItem:()=>null,setItem:()=>{throw Error('quota');}};
+    assert.equal(writeRecoveryJournal({type:'write',record:{...local}},storage),false);
+});
+
+test('the recovery writer never coalesces changes across working and test scopes', async () => {
+    const operations=[];
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const enqueue=createLocalRecoveryQueue(async op=>{
+        operations.push(op.scope);
+        if (operations.length===1) await gate;
+    });
+    const first=enqueue({type:'delete',scope:'first'});
+    enqueue({type:'delete',scope:'working'});
+    enqueue({type:'delete',scope:'sandbox'});
+    release();
+    await first;
+    assert.deepEqual(operations,['first','working','sandbox']);
 });

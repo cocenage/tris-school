@@ -8,6 +8,7 @@ on:
       - 'feature/tris-1.0-unified-dev'
       - 'feature/tris-1.1-widgets'
       - 'feature/tris-1.1-unified-dev'
+      - 'feature/tris-control-foundation'
     paths:
       - 'app/Http/Controllers/FocusV2*.php'
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'

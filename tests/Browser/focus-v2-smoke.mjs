@@ -451,6 +451,23 @@ async function main() {
             await context.close();
         }
 
+        // Immediate reload during the debounce window must not lose a confirmed answer.
+        {
+            const backend = new FakeFocusBackend();
+            const context = await browser.newContext({viewport:{width:390,height:844}});
+            const {page,errors} = await pageFor(context,backend);
+            await page.getByRole('button',{name:'Далее',exact:true}).click();
+            await page.getByRole('button',{name:'Нет',exact:true}).click();
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.waitForFunction(()=>!!document.querySelector('#focus-question-0-0') || !!document.querySelector('#focus-cleaner'));
+            if (!await page.locator('#focus-question-0-0').count()) await page.getByRole('button',{name:'Далее',exact:true}).click();
+            assert.equal(await page.getByRole('button',{name:'Нет',exact:true}).getAttribute('aria-pressed'),'true');
+            for(let i=0;backend.answers[0][0].selected!=='no'&&i<80;i++) await delay(100);
+            assert.equal(backend.answers[0][0].selected,'no');
+            assert.deepEqual(errors,[]);
+            await context.close();
+        }
+
         // Leaving/reopening an active sandbox must not silently open the real draft.
         {
             const backend = new FakeFocusBackend();
