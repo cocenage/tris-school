@@ -1023,6 +1023,43 @@ it('prunes abandoned Focus V2 files but never removes attached evidence', functi
     Storage::disk('local')->assertMissing($path);
 });
 
+it('only prunes explicitly discarded production uploads after opt-in', function (): void {
+    Storage::fake('local');
+    [, , $control, $draft] = focusV2MediaFixture();
+    $binary = focusV2SamplePng();
+    $init = focusV2MediaStartPayload($control, $draft, $binary);
+    $this->postJson(route('page-checks.control.focus-v2.media.start'), $init)->assertOk();
+    focusV2PutChunk($init['upload_id'], $binary)->assertOk();
+    $this->postJson(route('page-checks.control.focus-v2.media.complete', $init['upload_id']))->assertOk();
+
+    $upload = FocusV2MediaUpload::query()->sole();
+    $path = $upload->stored_path;
+    $upload->forceFill(['updated_at' => now()->subDays(3)])->save();
+
+    $environment = app()->environment();
+    try {
+        app()->detectEnvironment(fn (): string => 'production');
+        config()->set('focus-v2.production_media_prune', true);
+        $this->artisan('focus-v2:prune-media')->assertExitCode(0);
+        expect(FocusV2MediaUpload::query()->count())->toBe(1);
+        Storage::disk('local')->assertExists($path);
+
+        $draft->forceFill(['state' => 'discarded'])->save();
+        config()->set('focus-v2.production_media_prune', false);
+        $this->artisan('focus-v2:prune-media')->assertExitCode(0);
+        expect(FocusV2MediaUpload::query()->count())->toBe(1);
+        Storage::disk('local')->assertExists($path);
+
+        config()->set('focus-v2.production_media_prune', true);
+        $this->artisan('focus-v2:prune-media')->assertExitCode(0);
+        expect(FocusV2MediaUpload::query()->count())->toBe(0);
+        Storage::disk('local')->assertMissing($path);
+    } finally {
+        app()->detectEnvironment(fn (): string => $environment);
+        config()->set('focus-v2.production_media_prune', false);
+    }
+});
+
 it('preserves attached Focus V2 evidence when a completed draft is deleted', function (): void {
     Storage::fake('local');
     [, , $control, $draft] = focusV2MediaFixture();
