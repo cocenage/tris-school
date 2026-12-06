@@ -149,6 +149,24 @@ Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalControl
 Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::class, 'publish'])
     ->middleware(['auth', 'throttle:10,1'])->name('focus.journal.publish');
 
+// Launcher shortcuts are navigation hints only; the server always rechecks the actual role.
+Route::get('/mobile/quick-action/{action}', function (string $action) {
+    abort_unless(app()->environment('mobiledev'), 404);
+    $user = auth()->user();
+    $role = $user?->role;
+    abort_unless($user?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive(), 403);
+    $destination = match ($action) {
+        'search' => in_array($role, ['admin', 'supervisor', 'cleaner'], true) ? route('page-menu') : null,
+        'control' => $role === 'supervisor' ? route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus') : null,
+        'coaching' => $role === 'supervisor' ? route('page-coachings.create') : null,
+        'supervisor' => $role === 'supervisor' ? url('/admin/supervisor') : null,
+        'admin' => $role === 'admin' ? url('/admin') : null,
+        default => null,
+    };
+    abort_unless($destination !== null, 403);
+    return redirect()->to($destination);
+})->where('action', 'search|control|coaching|supervisor|admin')->middleware(['auth', 'approved'])->name('mobile.quick-action');
+
 Route::get('/menu/atmosphere', \App\Http\Controllers\MenuAtmosphereController::class)
     ->middleware(['auth', 'throttle:20,1'])->name('menu.atmosphere');
 
