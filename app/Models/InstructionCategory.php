@@ -18,6 +18,7 @@ class InstructionCategory extends Model
         'emoji',
         'color',
         'sort_order',
+        'card_size',
         'is_active',
     ];
 
