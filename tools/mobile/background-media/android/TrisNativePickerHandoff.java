@@ -106,7 +106,7 @@ public final class TrisNativePickerHandoff {
             if (mime == null) return false;
             String id = UUID.randomUUID().toString();
             if (name.trim().isEmpty()) name = id;
-            name = new File(name.replace('\\\\', '/')).getName().replaceAll("[\\\\p{Cntrl}]", "");
+            name = new File(name.replace('\\', '/')).getName().replaceAll("[\\p{Cntrl}]", "");
             if (name.trim().isEmpty()) name = id;
             if (name.codePointCount(0, name.length()) > 180) name = name.substring(0, name.offsetByCodePoints(0, 180));
             long limit = mime.startsWith("image/") ? 10L * 1024 * 1024 : TrisBackgroundMediaWorker.MAX_BYTES;
