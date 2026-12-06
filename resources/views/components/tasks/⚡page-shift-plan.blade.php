@@ -5,6 +5,7 @@ use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\RolePreviewContext;
 use App\Services\ShiftPlanService;
+use App\Services\Tasks\ShiftPlanningTaskService;
 use App\Services\StaffDirectory;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
@@ -30,7 +31,7 @@ new class extends Component {
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'admin', 403);
+        abort_unless(app(ShiftPlanningTaskService::class)->canOpen(auth()->user()), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
@@ -45,7 +46,7 @@ new class extends Component {
     #[Computed]
     public function ready(): bool
     {
-        return Schema::hasTable('shift_plans');
+        return Schema::hasTable('shift_plans') && ShiftPlanningTaskService::ready();
     }
 
     #[Computed]
@@ -88,6 +89,7 @@ new class extends Component {
 
     public function editPlan(): void
     {
+        abort_unless(auth()->user()?->role === 'admin', 403);
         abort_unless($this->published !== null, 404);
         $plan = $this->published;
         $this->resetValidation();
@@ -152,7 +154,7 @@ new class extends Component {
             $service->publish(auth()->user(), $this->date, $this->assignments, $this->revision);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             if (ShiftPlan::query()->whereDate('date', $this->date)->exists()) {
-                throw ValidationException::withMessages(['date' => 'План уже опубликован другим администратором. Обновите страницу.']);
+                throw ValidationException::withMessages(['date' => 'План уже опубликован другим сотрудником. Обновите страницу.']);
             }
             throw $e;
         }
@@ -221,7 +223,9 @@ new class extends Component {
             </section>
             <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftPlanService::formatTelegram($date, $plan->assignments))); copied=true } catch { copied=false }" class="tris-action-primary tris-mobile-press w-full"><x-heroicon-o-document-duplicate class="size-5"/><span x-text="copied?'Скопировано':'Копировать для Telegram'"></span></button>
             <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                <button type="button" wire:click="editPlan" class="tris-action-primary"><x-heroicon-o-pencil-square class="size-5"/>Изменить план</button>
+                @if(auth()->user()?->role === 'admin')
+                    <button type="button" wire:click="editPlan" class="tris-action-primary"><x-heroicon-o-pencil-square class="size-5"/>Изменить план</button>
+                @endif
             </x-mobile.page-action-bar>
         @else
             @php

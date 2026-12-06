@@ -32,6 +32,7 @@ class FilamentTaskService
         return DB::transaction(function () use ($actor, $data, $record): Task {
             $ids = array_values(array_map('intval', $data['assignee_ids']));
             $task = $record === null ? new Task : Task::query()->lockForUpdate()->findOrFail($record->getKey());
+            abort_if($task->isShiftPlanning(), 403);
             if (! $task->exists) {
                 $room = TaskRoom::query()->firstOrCreate(['title' => self::PERSONAL_ROOM], [
                     'status' => 'active', 'color' => '#F6F6F6', 'icon' => 'bolt',

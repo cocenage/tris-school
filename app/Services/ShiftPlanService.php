@@ -6,6 +6,7 @@ use App\Models\ShiftDuty;
 use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Tasks\ShiftPlanningTaskService;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -90,7 +91,7 @@ final class ShiftPlanService
 
     public function publish(User $actor, string $date, array $assignments, ?string $revision = null): ShiftPlan
     {
-        abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
+        abort_unless(app(ShiftPlanningTaskService::class)->canOpen($actor), 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
@@ -144,7 +145,15 @@ final class ShiftPlanService
         $telegramText = self::formatTelegram($date, $rows);
 
         return Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision): ShiftPlan {
+            $planning = app(ShiftPlanningTaskService::class);
+            abort_unless($planning::ready(), 503);
+            $planning->lockSettings();
+            abort_unless($planning->canOpen($actor, $date), 403);
+            abort_unless($date === now('Europe/Rome')->addDay()->toDateString(), 409);
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
+            if ($plan !== null && $actor->role !== 'admin') {
+                throw ValidationException::withMessages(['date' => 'План уже опубликован. Обновите страницу.']);
+            }
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
             }
@@ -199,7 +208,9 @@ final class ShiftPlanService
                 'telegram_text' => $telegramText,
             ]);
 
+            $planning->complete($date, $plan->published_by, $plan->published_at);
+
             return $plan;
-        }));
+        }, 3));
     }
 }

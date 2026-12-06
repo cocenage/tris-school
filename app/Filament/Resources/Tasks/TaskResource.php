@@ -41,7 +41,7 @@ class TaskResource extends Resource
     public static function canViewAny(): bool { return static::allowed(); }
     public static function canCreate(): bool { return static::allowed(); }
     public static function canView(Model $record): bool { return static::allowed(); }
-    public static function canEdit(Model $record): bool { return static::allowed(); }
+    public static function canEdit(Model $record): bool { return static::allowed() && ! $record->isShiftPlanning(); }
     public static function canDelete(Model $record): bool { return false; }
     public static function canDeleteAny(): bool { return false; }
 
@@ -73,7 +73,7 @@ class TaskResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['assignee', 'assignees', 'board', 'room']);
+        return parent::getEloquentQuery()->with(['assignee', 'assignees', 'board', 'room', 'completedBy']);
     }
 
     public static function table(Table $table): Table
@@ -85,6 +85,7 @@ class TaskResource extends Resource
             TextColumn::make('deadline_at')->label('Срок')->dateTime('d.m.Y H:i')->sortable(),
             TextColumn::make('priority')->label('Приоритет')->formatStateUsing(fn (string $state) => static::priorities()[$state] ?? $state),
             TextColumn::make('status')->label('Статус')->badge()->formatStateUsing(fn (string $state) => static::statuses()[$state] ?? $state),
+            TextColumn::make('completedBy.name')->label('Выполнил')->toggleable(),
             TextColumn::make('board.title')->label('Доска')->toggleable(isToggledHiddenByDefault: true),
         ])->filters([
             SelectFilter::make('status')->label('Статус')->options(static::statuses()),

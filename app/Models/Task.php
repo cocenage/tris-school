@@ -40,6 +40,9 @@ class Task extends Model
         'deadline_at',
         'completed_at',
         'cancelled_at',
+        'recurring_key',
+        'completion_mode',
+        'completed_by',
     ];
 
     protected $casts = [
@@ -49,14 +52,28 @@ class Task extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    public function isShiftPlanning(): bool
+    {
+        return $this->type === 'shift_plan';
+    }
+
+    public function completedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'completed_by');
+    }
+
     public function taskType(): string
     {
+        if ($this->isShiftPlanning()) {
+            return 'shift_plan';
+        }
+
         return array_key_exists($this->type ?? '', self::TYPES) ? $this->type : 'general';
     }
 
     public function typeLabel(): string
     {
-        return self::TYPES[$this->taskType()];
+        return $this->isShiftPlanning() ? 'Планирование смены' : self::TYPES[$this->taskType()];
     }
 
     public function apartment(): BelongsTo
@@ -114,6 +131,13 @@ class Task extends Model
 
     public function scopeVisibleFor(Builder $query, User $user): Builder
     {
+        // System planning is personal to the explicit assignee list, even for supervisors.
+        $query->where(function (Builder $query) use ($user): void {
+            $query->where('type', '!=', 'shift_plan')
+                ->orWhereNull('type')
+                ->orWhereHas('assignees', fn (Builder $q) => $q->where('users.id', $user->id));
+        });
+
         if (method_exists($user, 'canManageTasks') && $user->canManageTasks()) {
             return $query;
         }
@@ -200,6 +224,7 @@ class Task extends Model
 
     public function markAsDone(): void
     {
+        abort_if($this->isShiftPlanning(), 403);
         $doneColumn = $this->board?->columns()
             ->where('is_done_column', true)
             ->first();
@@ -225,6 +250,7 @@ class Task extends Model
 
     public function moveToColumn(TaskBoardColumn $column): void
     {
+        abort_if($this->isShiftPlanning(), 403);
         $status = match ($column->slug) {
             'new' => 'new',
             'in_progress' => 'in_progress',

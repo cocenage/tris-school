@@ -72,7 +72,8 @@ final class FocusDayService
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
-            $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
+            $shiftPlanning = $task->isShiftPlanning();
+            $untimedShiftTask = $shiftPlanning || $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             $apartment = $task->apartment && in_array((int) $task->apartment_id, $visibleApartmentIds, true)
                 ? $task->apartment : null;
             $instructionUrl = $task->taskType() === 'cleaning' && $apartment
@@ -87,33 +88,13 @@ final class FocusDayService
                 'time' => $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $untimedShiftTask ? null : $time?->timestamp,
                 'done' => $done,
-                'editable' => $isToday && ! $task->isDone(),
+                'editable' => ! $shiftPlanning && $isToday && ! $task->isDone(),
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
-                'url' => route('page-tasks.show', ['task' => $task->id], false),
-                'completion_url' => route('focus.task.completion', ['task' => $task->id], false),
+                'url' => $shiftPlanning ? route('page-shift-plan', [], false) : route('page-tasks.show', ['task' => $task->id], false),
+                'completion_url' => $shiftPlanning ? null : route('focus.task.completion', ['task' => $task->id], false),
             ];
-        })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
-
-        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
-            $planningDate = $now->addDay()->toDateString();
-            $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
-                ->whereNotNull('published_at')->exists();
-            $items[] = [
-                'id' => 'shift-plan-'.$planningDate,
-                'kind' => 'shift_plan',
-                'title' => 'Планирование смены',
-                'time' => null,
-                'sort_at' => null,
-                'done' => $published,
-                'editable' => false,
-                'marked_at' => null,
-                'overdue' => false,
-                'url' => route('page-shift-plan', [], false),
-                'completion_url' => null,
-            ];
-        }
+        })->sortBy(fn (array $item) => [$item['kind'] === 'shift_plan' ? 1 : 0, $item['sort_at'] ?? PHP_INT_MAX])->values()->all();
 
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
@@ -333,6 +314,13 @@ final class FocusDayService
         DB::transaction(function () use ($user, $taskId, $done, $now): void {
             $task = self::assigned($user)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
             abort_unless($task && $this->today($user, $now)->whereKey($taskId)->exists(), 404);
+            abort_if($task->isShiftPlanning(), 403);
+            if ($task->completion_mode === 'any') {
+                abort_unless($done, 409);
+                $task->update(['status' => 'done', 'completed_at' => $now, 'completed_by' => $user->id]);
+
+                return;
+            }
             $key = ['task_id' => $task->id, 'user_id' => $user->id];
             if ($done) {
                 DB::table('focus_task_completions')->insertOrIgnore($key + ['completed_at' => $now]);

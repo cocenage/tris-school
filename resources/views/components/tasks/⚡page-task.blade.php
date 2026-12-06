@@ -28,6 +28,16 @@ public ?string $description = '';
 
     public function mount(Task $task): void
     {
+        if ($task->isShiftPlanning()) {
+            abort_unless(\App\Services\Pulse\FocusDayService::assigned(Auth::user())->whereKey($task->id)->exists(), 403);
+            abort_unless($task->recurring_key === \App\Services\Tasks\ShiftPlanningTaskService::key(now('Europe/Rome')->addDay()->toDateString()), 404);
+            abort_unless(app(\App\Services\Tasks\ShiftPlanningTaskService::class)->canOpen(Auth::user()), 403);
+            $this->task = $task;
+            $this->skipRender();
+            $this->redirectRoute('page-shift-plan', navigate: true);
+
+            return;
+        }
         $this->task = $task->load([
             'room.users',
             'board.columns',
@@ -229,6 +239,7 @@ public ?string $description = '';
 
     public function addComment(TaskTelegramNotificationService $telegram): void
     {
+        abort_if($this->task->isShiftPlanning(), 403);
         $this->validate([
             'newComment' => ['required', 'string', 'max:2000'],
         ]);
@@ -310,6 +321,9 @@ public ?string $description = '';
 
     protected function canManageTask(): bool
     {
+        if ($this->task->isShiftPlanning()) {
+            return false;
+        }
         $user = Auth::user();
 
         if ($this->isTaskAdmin($user)) {

@@ -20,6 +20,9 @@ Schedule::command('calendar:notify-celebrations')
 
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
 
+Schedule::call(fn () => app(\App\Services\Tasks\ShiftPlanningTaskService::class)->sync())
+    ->name('shift-planning-task-sync')->everyFifteenMinutes()->withoutOverlapping();
+
 Schedule::command('mobility:sync')
     ->everyFifteenMinutes()
     ->when(fn (): bool => config('mobility.strike_notifications_enabled') || now()->minute === 0)
