@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 
 /**
@@ -93,7 +94,11 @@ object LiveControlNotification {
         if (active) {
             if (Build.VERSION.SDK_INT >= 36) {
                 builder.setStyle(Notification.ProgressStyle().setProgress(percent))
-                    .setRequestPromotedOngoing(true)
+                    .addExtras(Bundle().apply {
+                        // The public Builder setter was added in API 36.1.
+                        // Use the documented extras key with the existing SDK 36.
+                        putBoolean("android.requestPromotedOngoing", true)
+                    })
                     .setShortCriticalText("$percent%")
             } else builder.setProgress(100,percent,false)
         }
