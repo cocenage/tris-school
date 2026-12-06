@@ -41,6 +41,9 @@ internal object WidgetAtmosphereScene {
         Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f) > 0f
     }.getOrDefault(false)
 
+    fun still(weather: WidgetWeather, width: Int, height: Int): Bitmap =
+        frames(weather,width,height,false).first()
+
     fun views(context: Context, weather: WidgetWeather, width: Int, height: Int, motion: Boolean): RemoteViews {
         val frames = frames(weather,width,height,motion)
         fun image(bitmap: Bitmap) = RemoteViews(context.packageName,R.layout.tris_weather_frame).apply {
