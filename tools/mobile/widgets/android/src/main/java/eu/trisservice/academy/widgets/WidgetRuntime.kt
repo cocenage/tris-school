@@ -22,6 +22,10 @@ object WidgetRuntime {
     private var csrfToken: String? = null
     private var activeCompletion: Long? = null
     private var publicationBoundary = 0L
+    private var weatherOwner: String? = null
+    private var weatherEpoch = 0L
+    private var weatherJob: Job? = null
+    private var weatherRetryAt = 0L
 
     @JvmStatic @Synchronized
     fun publish(context: Context, source: String, csrf: String?, startedAt: Long): Boolean {
@@ -119,8 +123,13 @@ object WidgetRuntime {
         // This is a maximum age, not a guarantee of OS background execution.
         val ttl = 20 * 60 * 1000L
         deadline = SystemClock.elapsedRealtime() + ttl
-        snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null)
+        if (weatherOwner != sessionFingerprint) resetWeather()
+        weatherOwner = sessionFingerprint
+        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null }
+        snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null,
+            weather = priorWeather)
         refresh(context)
+        refreshWeather(context)
         expiry = scope.launch {
             delay(ttl)
             expire(context.applicationContext)
@@ -146,8 +155,63 @@ object WidgetRuntime {
         expiry?.cancel()
         expiry = null
         deadline = 0
+        resetWeather()
         snapshot.value = null
         refresh(context)
+    }
+
+    // Weather is optional and cannot refresh the task TTL or grant authorization.
+    // Every result is fenced by the session fingerprint and independent weather generation.
+    private fun resetWeather() {
+        weatherEpoch++
+        weatherJob?.cancel()
+        weatherJob = null
+        weatherOwner = null
+        weatherRetryAt = 0L
+        snapshot.value = snapshot.value?.copy(weather = null)
+    }
+
+    private fun refreshWeather(context: Context) {
+        val app = context.applicationContext
+        val owner = sessionFingerprint ?: return
+        if (weatherOwner != owner || gate.ticket() == null ||
+            weatherJob?.isActive == true || SystemClock.elapsedRealtime() < weatherRetryAt) return
+        val installed = runCatching {
+            android.appwidget.AppWidgetManager.getInstance(app).getAppWidgetIds(
+                android.content.ComponentName(app, CombinedReceiver::class.java)).isNotEmpty()
+        }.getOrDefault(false)
+        if (!installed) return
+        val epoch = weatherEpoch
+        weatherRetryAt = SystemClock.elapsedRealtime() + 120_000L
+        weatherJob = scope.launch {
+            val result = try {
+                val cookie = withContext(Dispatchers.Main) {
+                    CookieManager.getInstance().getCookie(WIDGET_WEATHER_URL)
+                }
+                if (cookie.isNullOrBlank() || widgetCookieFingerprint(cookie) != owner) null
+                else withContext(Dispatchers.IO) { fetchWidgetWeather(cookie) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { null }
+            val current = withContext(Dispatchers.Main) {
+                CookieManager.getInstance().getCookie(WIDGET_PULSE_URL)
+            }
+            finishWeather(app, epoch, owner, current, result)
+        }
+    }
+
+    @Synchronized private fun finishWeather(context: Context, epoch: Long, owner: String, cookie: String?, result: WidgetWeather?) {
+        if (epoch != weatherEpoch || weatherOwner != owner || sessionFingerprint != owner ||
+            widgetCookieFingerprint(cookie) != owner || gate.ticket() == null ||
+            SystemClock.elapsedRealtime() >= deadline) return
+        val current = snapshot.value ?: return
+        weatherJob = null
+        val weather = result?.takeIf { it.fresh() }
+        weatherRetryAt = SystemClock.elapsedRealtime() + if (weather != null) 600_000L else 120_000L
+        if (weather != current.weather) {
+            snapshot.value = current.copy(weather = weather)
+            refresh(context)
+        }
     }
 
     private fun refresh(context: Context) {
