@@ -229,6 +229,7 @@ object WidgetRuntime {
             SystemClock.elapsedRealtime() >= deadline) return
         val current = snapshot.value ?: return
         weatherJob = null
+        if (current.weather?.let { it.condition == "Демо · Дождь" && it.fresh() } == true) return
         val weather = result?.takeIf { it.fresh() }
         weatherRetryAt = SystemClock.elapsedRealtime() + if (weather != null) 600_000L else 120_000L
         if (weather != current.weather) {
