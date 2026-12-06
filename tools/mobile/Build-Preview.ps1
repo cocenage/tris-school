@@ -62,7 +62,12 @@ try {
     if ($PlayBundle) {
         $gradleFile = Join-Path $android 'app\build.gradle'
         $gradleText = [IO.File]::ReadAllText($gradleFile)
-        $versionPattern = [regex]'(?m)^([ \t]*versionCode[ \t]+)\d+([ \t]*\r?)    $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
+        $versionPattern = [regex]'(?m)^([ \t]*versionCode[ \t]+)\d+([ \t]*\r?)$'
+        if ($versionPattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionCode configuration.' }
+        $gradleText = $versionPattern.Replace($gradleText, ('${1}' + [string]$VersionCode + '${2}'), 1)
+        [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
+    }
+    $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
     Copy-Item (Join-Path $source '*.java') -Destination $java -Force
     $manifest = Join-Path $android 'app\src\main\AndroidManifest.xml'
     $xml = New-Object System.Xml.XmlDocument
@@ -199,8 +204,8 @@ try {
     Write-Host "Signed APK: $signed"
     Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
     if ($PlayBundle) {
-        # AAB is for the allowlisted pilot in Play internal testing, not public rollout.
-        # The Play app-signing certificate must also be authorized for Telegram/App Links.
+        # Only the allowlisted pilot can use this build. Play App Signing must
+        # preserve or separately authorize its distribution certificate.
         Run { .\gradlew.bat bundleRelease }
         $unsignedBundle = Join-Path $android 'app\build\outputs\bundle\release\app-release.aab'
         if (!(Test-Path $unsignedBundle)) { throw 'Expected release app bundle is missing.' }
@@ -215,142 +220,7 @@ try {
             $bundleCertificate = & $keytool '-J-Duser.language=en' '-J-Duser.country=US' -printcert -jarfile $signedBundle
             $certExit = $LASTEXITCODE
             $fingerprints = @($bundleCertificate | ForEach-Object {
-                if ($_ -match '^\s*SHA256:\s*([0-9A-Fa-f:]+)\s*
-} finally { Pop-Location }
-
-        if ($versionPattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionCode configuration.' }
-        $gradleText = $versionPattern.Replace($gradleText, ('${1}' + [string]$VersionCode + '${2}'), 1)
-        [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
-    }
-    $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
-    Copy-Item (Join-Path $source '*.java') -Destination $java -Force
-    $manifest = Join-Path $android 'app\src\main\AndroidManifest.xml'
-    $xml = New-Object System.Xml.XmlDocument
-    $xml.Load($manifest)
-    $ns = 'http://schemas.android.com/apk/res/android'
-    $manager = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
-    $manager.AddNamespace('android', $ns)
-    $application = $xml.SelectSingleNode('/manifest/application', $manager)
-    $activity = $application.SelectSingleNode('activity[@android:name=".MainActivity" or @android:name="eu.trisservice.academy.MainActivity"]', $manager)
-    if (!$activity -or $activity.GetAttribute('launchMode', $ns) -ne 'singleTask') { throw 'Unexpected generated activity.' }
-    $application.SetAttribute('usesCleartextTraffic', $ns, 'false') | Out-Null
-    $fragment = $xml.CreateDocumentFragment()
-    $fragment.InnerXml = @'
-<intent-filter xmlns:android="http://schemas.android.com/apk/res/android" android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="app188385556-login.tg.dev" android:path="/tglogin" />
-</intent-filter>
-'@
-    [void]$activity.AppendChild($fragment)
-    # Keep the Telegram OAuth callback separate from ordinary Academy links.
-    $academyLinks = $xml.CreateDocumentFragment()
-    $academyLinks.InnerXml = @'
-<intent-filter xmlns:android="http://schemas.android.com/apk/res/android" android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="academy.trisservice.eu" />
-    <data android:path="/home" />
-    <data android:pathPrefix="/home/" />
-    <data android:path="/menu" />
-    <data android:pathPrefix="/menu/" />
-    <data android:path="/shift-plan" />
-    <data android:pathPrefix="/shift-plan/" />
-    <data android:path="/analytics" />
-    <data android:pathPrefix="/analytics/" />
-    <data android:path="/knowledge" />
-    <data android:pathPrefix="/knowledge/" />
-    <data android:path="/checks" />
-    <data android:pathPrefix="/checks/" />
-    <data android:path="/coachings" />
-    <data android:pathPrefix="/coachings/" />
-    <data android:path="/applications" />
-    <data android:pathPrefix="/applications/" />
-    <data android:path="/profile" />
-    <data android:pathPrefix="/profile/" />
-    <data android:path="/quality-department" />
-    <data android:pathPrefix="/quality-department/" />
-    <data android:path="/users" />
-    <data android:pathPrefix="/users/" />
-    <data android:path="/apartments" />
-    <data android:pathPrefix="/apartments/" />
-    <data android:path="/antigoccia" />
-    <data android:pathPrefix="/antigoccia/" />
-    <data android:path="/tasks" />
-    <data android:pathPrefix="/tasks/" />
-</intent-filter>
-'@
-    [void]$activity.AppendChild($academyLinks)
-    $xml.Save($manifest)
-    $devRes = Join-Path $root 'mobile\android\app\src\main\res'
-    $releaseRes = Join-Path $android 'app\src\main\res'
-    if (Test-Path $devRes) {
-        Get-ChildItem $devRes -Directory | Where-Object { $_.Name -like 'mipmap*' } | ForEach-Object {
-            Copy-Item $_.FullName -Destination $releaseRes -Recurse -Force
-        }
-    }
-    & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
-    Run { npx.cmd cap sync android }
-    Set-Location $android
-    Run { .\gradlew.bat assembleRelease }
-    $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'
-    if (!(Test-Path $unsigned)) { throw 'Expected unsigned release APK is missing.' }
-    $aligned = Join-Path $build 'aligned.apk'
-    $signed = Join-Path $build 'TRIS-Academy-1.0-preview.apk'
-    $zipalign = Join-Path $tools.FullName 'zipalign.exe'
-    $apksigner = Join-Path $tools.FullName 'apksigner.bat'
-    Run { & $zipalign -f -p 4 $unsigned $aligned }
-    Write-Host 'Enter keystore password locally when prompted.'
-    Run { & $apksigner sign --ks $Keystore --ks-key-alias tris-academy --out $signed $aligned }
-    $verification = & $apksigner verify --verbose --print-certs $signed
-    if ($LASTEXITCODE -ne 0 -or ($verification -join "`n") -notmatch "(?i)certificate SHA-256 digest:\s*$expected") {
-        Remove-Item $signed -Force -ErrorAction SilentlyContinue
-        throw 'Release APK signature does not match registered BotFather fingerprint.'
-    }
-    $verification | Write-Host
-    # Inspect the signed artifact rather than trusting only the input project.
-    try {
-        $aapt = Join-Path $tools.FullName 'aapt.exe'
-        if (!(Test-Path $aapt)) { throw 'Android aapt is required for release verification.' }
-        $badging = & $aapt dump badging $signed
-        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
-        $packageLine = $badging | Where-Object { $_ -match '^package:' }
-        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or ($badging | Where-Object { $_ -match '^application-debuggable' })) {
-            throw 'Unexpected package or debuggable release APK.'
-        }
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $archive = [IO.Compression.ZipFile]::OpenRead($signed)
-        try {
-            $readAsset = {
-                param([string]$Name)
-                $entry = $archive.GetEntry($Name)
-                if (!$entry) { throw "Required APK asset missing: $Name" }
-                $reader = [IO.StreamReader]::new($entry.Open())
-                try { $reader.ReadToEnd() } finally { $reader.Dispose() }
-            }
-            $packagedConfig = (& $readAsset 'assets/capacitor.config.json') | ConvertFrom-Json
-            if ($packagedConfig.appId -ne 'eu.trisservice.academy' -or
-                $packagedConfig.server.url -ne 'https://academy.trisservice.eu/mobile-preview/login' -or
-                $packagedConfig.server.cleartext -ne $false) { throw 'Release APK contains an unexpected Capacitor endpoint.' }
-            $plugins = (& $readAsset 'assets/capacitor.plugins.json') | ConvertFrom-Json
-            $classes = @($plugins | ForEach-Object { $_.classpath })
-            if ($classes -notcontains 'com.capacitorjs.plugins.haptics.HapticsPlugin' -or $classes -notcontains 'com.capacitorjs.plugins.app.AppPlugin') { throw 'Required native plugins are missing from the release.' }
-            if ($classes -match 'PushNotificationsPlugin|TrisWidgetPlugin|\.dev\.') { throw 'Unexpected DEV-only plugin in signed pilot.' }
-        } finally { $archive.Dispose() }
-    } catch {
-        Remove-Item $signed -Force -ErrorAction SilentlyContinue
-        throw
-    }
-    $packageLine | Write-Host
-    $hash = (Get-FileHash $signed -Algorithm SHA256).Hash
-    Write-Host "APK SHA-256: $hash"
-    Write-Host 'Pilot native features: Telegram login, Haptics, media picker. Widgets and push are not enabled in this build.'
-    Write-Host "Signed APK: $signed"
-    Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
-} finally { Pop-Location }
-) { ($Matches[1] -replace ':', '').ToLowerInvariant() }
+                if ($_ -match '^\s*SHA256:\s*([0-9A-Fa-f:]+)\s*$') { ($Matches[1] -replace ':', '').ToLowerInvariant() }
             })
             if ($certExit -ne 0 -or $fingerprints -notcontains $expected) { throw 'AAB signer does not match the existing pilot certificate.' }
             $bundleArchive = [IO.Compression.ZipFile]::OpenRead($signedBundle)
@@ -373,137 +243,4 @@ try {
         Write-Host "Signed AAB: $signedBundle"
         Write-Host 'INTERNAL TESTING ONLY: verify Play App Signing certificate, backend pilot access, Telegram login, and App Links before distribution.'
     }
-} finally { Pop-Location }
-
-        if ($versionPattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionCode configuration.' }
-        $gradleText = $versionPattern.Replace($gradleText, ('${1}' + [string]$VersionCode + '${2}'), 1)
-        [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
-    }
-    $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
-    Copy-Item (Join-Path $source '*.java') -Destination $java -Force
-    $manifest = Join-Path $android 'app\src\main\AndroidManifest.xml'
-    $xml = New-Object System.Xml.XmlDocument
-    $xml.Load($manifest)
-    $ns = 'http://schemas.android.com/apk/res/android'
-    $manager = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
-    $manager.AddNamespace('android', $ns)
-    $application = $xml.SelectSingleNode('/manifest/application', $manager)
-    $activity = $application.SelectSingleNode('activity[@android:name=".MainActivity" or @android:name="eu.trisservice.academy.MainActivity"]', $manager)
-    if (!$activity -or $activity.GetAttribute('launchMode', $ns) -ne 'singleTask') { throw 'Unexpected generated activity.' }
-    $application.SetAttribute('usesCleartextTraffic', $ns, 'false') | Out-Null
-    $fragment = $xml.CreateDocumentFragment()
-    $fragment.InnerXml = @'
-<intent-filter xmlns:android="http://schemas.android.com/apk/res/android" android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="app188385556-login.tg.dev" android:path="/tglogin" />
-</intent-filter>
-'@
-    [void]$activity.AppendChild($fragment)
-    # Keep the Telegram OAuth callback separate from ordinary Academy links.
-    $academyLinks = $xml.CreateDocumentFragment()
-    $academyLinks.InnerXml = @'
-<intent-filter xmlns:android="http://schemas.android.com/apk/res/android" android:autoVerify="true">
-    <action android:name="android.intent.action.VIEW" />
-    <category android:name="android.intent.category.DEFAULT" />
-    <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="academy.trisservice.eu" />
-    <data android:path="/home" />
-    <data android:pathPrefix="/home/" />
-    <data android:path="/menu" />
-    <data android:pathPrefix="/menu/" />
-    <data android:path="/shift-plan" />
-    <data android:pathPrefix="/shift-plan/" />
-    <data android:path="/analytics" />
-    <data android:pathPrefix="/analytics/" />
-    <data android:path="/knowledge" />
-    <data android:pathPrefix="/knowledge/" />
-    <data android:path="/checks" />
-    <data android:pathPrefix="/checks/" />
-    <data android:path="/coachings" />
-    <data android:pathPrefix="/coachings/" />
-    <data android:path="/applications" />
-    <data android:pathPrefix="/applications/" />
-    <data android:path="/profile" />
-    <data android:pathPrefix="/profile/" />
-    <data android:path="/quality-department" />
-    <data android:pathPrefix="/quality-department/" />
-    <data android:path="/users" />
-    <data android:pathPrefix="/users/" />
-    <data android:path="/apartments" />
-    <data android:pathPrefix="/apartments/" />
-    <data android:path="/antigoccia" />
-    <data android:pathPrefix="/antigoccia/" />
-    <data android:path="/tasks" />
-    <data android:pathPrefix="/tasks/" />
-</intent-filter>
-'@
-    [void]$activity.AppendChild($academyLinks)
-    $xml.Save($manifest)
-    $devRes = Join-Path $root 'mobile\android\app\src\main\res'
-    $releaseRes = Join-Path $android 'app\src\main\res'
-    if (Test-Path $devRes) {
-        Get-ChildItem $devRes -Directory | Where-Object { $_.Name -like 'mipmap*' } | ForEach-Object {
-            Copy-Item $_.FullName -Destination $releaseRes -Recurse -Force
-        }
-    }
-    & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
-    Run { npx.cmd cap sync android }
-    Set-Location $android
-    Run { .\gradlew.bat assembleRelease }
-    $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'
-    if (!(Test-Path $unsigned)) { throw 'Expected unsigned release APK is missing.' }
-    $aligned = Join-Path $build 'aligned.apk'
-    $signed = Join-Path $build 'TRIS-Academy-1.0-preview.apk'
-    $zipalign = Join-Path $tools.FullName 'zipalign.exe'
-    $apksigner = Join-Path $tools.FullName 'apksigner.bat'
-    Run { & $zipalign -f -p 4 $unsigned $aligned }
-    Write-Host 'Enter keystore password locally when prompted.'
-    Run { & $apksigner sign --ks $Keystore --ks-key-alias tris-academy --out $signed $aligned }
-    $verification = & $apksigner verify --verbose --print-certs $signed
-    if ($LASTEXITCODE -ne 0 -or ($verification -join "`n") -notmatch "(?i)certificate SHA-256 digest:\s*$expected") {
-        Remove-Item $signed -Force -ErrorAction SilentlyContinue
-        throw 'Release APK signature does not match registered BotFather fingerprint.'
-    }
-    $verification | Write-Host
-    # Inspect the signed artifact rather than trusting only the input project.
-    try {
-        $aapt = Join-Path $tools.FullName 'aapt.exe'
-        if (!(Test-Path $aapt)) { throw 'Android aapt is required for release verification.' }
-        $badging = & $aapt dump badging $signed
-        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
-        $packageLine = $badging | Where-Object { $_ -match '^package:' }
-        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or ($badging | Where-Object { $_ -match '^application-debuggable' })) {
-            throw 'Unexpected package or debuggable release APK.'
-        }
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $archive = [IO.Compression.ZipFile]::OpenRead($signed)
-        try {
-            $readAsset = {
-                param([string]$Name)
-                $entry = $archive.GetEntry($Name)
-                if (!$entry) { throw "Required APK asset missing: $Name" }
-                $reader = [IO.StreamReader]::new($entry.Open())
-                try { $reader.ReadToEnd() } finally { $reader.Dispose() }
-            }
-            $packagedConfig = (& $readAsset 'assets/capacitor.config.json') | ConvertFrom-Json
-            if ($packagedConfig.appId -ne 'eu.trisservice.academy' -or
-                $packagedConfig.server.url -ne 'https://academy.trisservice.eu/mobile-preview/login' -or
-                $packagedConfig.server.cleartext -ne $false) { throw 'Release APK contains an unexpected Capacitor endpoint.' }
-            $plugins = (& $readAsset 'assets/capacitor.plugins.json') | ConvertFrom-Json
-            $classes = @($plugins | ForEach-Object { $_.classpath })
-            if ($classes -notcontains 'com.capacitorjs.plugins.haptics.HapticsPlugin' -or $classes -notcontains 'com.capacitorjs.plugins.app.AppPlugin') { throw 'Required native plugins are missing from the release.' }
-            if ($classes -match 'PushNotificationsPlugin|TrisWidgetPlugin|\.dev\.') { throw 'Unexpected DEV-only plugin in signed pilot.' }
-        } finally { $archive.Dispose() }
-    } catch {
-        Remove-Item $signed -Force -ErrorAction SilentlyContinue
-        throw
-    }
-    $packageLine | Write-Host
-    $hash = (Get-FileHash $signed -Algorithm SHA256).Hash
-    Write-Host "APK SHA-256: $hash"
-    Write-Host 'Pilot native features: Telegram login, Haptics, media picker. Widgets and push are not enabled in this build.'
-    Write-Host "Signed APK: $signed"
-    Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
 } finally { Pop-Location }
