@@ -593,7 +593,7 @@ async function main() {
             // against the server's receipt and attach the same UUID.
             backend.sessions.get(uploadId).status = 'ready';
             await page.reload({waitUntil:'domcontentloaded'});
-            await page.waitForFunction(() => !!document.querySelector('[data-focus-scroll]'));
+            await page.locator('#focus-cleaner').or(page.locator('#focus-question-0-0')).first().waitFor({timeout:15000});
             for (let i=0; backend.media[0][0].length === 0 && i<100; i++) await delay(100);
             assert.equal(backend.media[0][0].length, 1);
             assert.equal(backend.media[0][0][0].upload_id, uploadId);
