@@ -122,6 +122,7 @@ it('queues one HTML OKS opening in the existing control topic and saves assignme
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -852,6 +853,7 @@ it('keeps the two OKS questions independent and saves a reason in the original p
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -937,6 +939,7 @@ it('keeps the first cleaning check open when there are no second cleanings and r
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1014,6 +1017,7 @@ it('starts the new OKS shift with individual district answers and only sends con
     (require database_path('migrations/2026_11_15_000000_create_shift_duties_table.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1108,6 +1112,7 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     (require database_path('migrations/2026_11_15_000000_create_shift_duties_table.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1287,6 +1292,7 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
