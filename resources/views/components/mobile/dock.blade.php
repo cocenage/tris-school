@@ -11,7 +11,8 @@
     $quickEnabled = $quickUser?->isApproved() && $quickUser->is_active && !app(\App\Services\RolePreviewContext::class)->isActive();
     $quickRequests = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickChecks = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
-    $quickHome = $quickEnabled && $quickUser->canManageTasks();
+    $quickHome = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
+    $quickCreateTask = $quickHome && $quickUser->canManageTasks();
     $quickSearch = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickPeople = $quickSearch && $quickUser->canViewAllStaffActivity();
     $quickQuality = $quickSearch && !$quickPeople && \App\Services\QualityDepartment::canView($quickUser);
@@ -116,9 +117,15 @@
 
 @if($quickHome)
     <div id="tris-sheet-dockHome" class="tris-dock-quick-menu" data-dock-quick-menu role="menu" aria-label="Быстрые действия Фокуса" hidden>
-        <a href="{{ route('page-tasks', ['create' => 1]) }}" role="menuitem" class="tris-dock-quick-item">
-            <x-mobile.dock-icon name="approved" />
-            <span>Создать задачу</span>
+        @if($quickCreateTask)
+            <a href="{{ route('page-tasks', ['create' => 1]) }}" role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.dock-icon name="approved" />
+                <span>Создать задачу</span>
+            </a>
+        @endif
+        <a href="{{ route('page-profile') }}" role="menuitem" class="tris-dock-quick-item">
+            <x-mobile.profile-data-icon name="user" />
+            <span>Профиль</span>
         </a>
     </div>
 @endif
