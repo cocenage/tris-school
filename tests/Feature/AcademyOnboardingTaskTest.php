@@ -21,6 +21,7 @@ beforeEach(function (): void {
         $table->unsignedBigInteger('task_board_id')->nullable();
         $table->unsignedBigInteger('task_board_column_id')->nullable();
         $table->string('title');
+        $table->string('type')->default('general');
         $table->string('status')->default('new');
         $table->timestamp('completed_at')->nullable();
         $table->timestamp('cancelled_at')->nullable();

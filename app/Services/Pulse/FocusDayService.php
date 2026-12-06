@@ -103,7 +103,7 @@ final class FocusDayService
         $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
-            $done = $marked !== null || $task->isDone();
+            $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
             $url = $task->is_academy_onboarding
                 ? route('learning.show', \App\Services\Learning\LearningCatalog::COURSE_SLUG, false)
                 : route('page-tasks.show', ['task' => $task->id], false);
@@ -128,7 +128,7 @@ final class FocusDayService
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
                 'url' => $url,
-                'completion_url' => route('focus.task.completion', ['task' => $task->id], false),
+                'completion_url' => $task->is_academy_onboarding ? null : route('focus.task.completion', ['task' => $task->id], false),
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 

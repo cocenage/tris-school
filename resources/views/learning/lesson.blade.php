@@ -10,7 +10,7 @@
         @endif
         <form method="POST" action="{{ route('learning.complete', ['course' => \App\Services\Learning\LearningCatalog::COURSE_SLUG, 'lesson' => $instruction->slug]) }}">
             @csrf
-            <button type="submit" class="flex min-h-12 w-full items-center justify-center rounded-full bg-[#213259] px-5 py-3 text-white">{{ $progress['records']->get($instruction->id)?->completed_at ? 'Продолжить' : 'Завершить урок и продолжить' }}</button>
+            <button type="submit" class="tris-action-primary flex min-h-12 w-full items-center justify-center rounded-full bg-[#DDEAF8] px-5 py-3 text-[14px] font-semibold text-[#183C61]">{{ $progress['records']->get($instruction->id)?->completed_at ? 'Продолжить' : 'Завершить урок и продолжить' }}</button>
         </form>
     </div>
 @endcomponent
