@@ -39,6 +39,7 @@
         saveError: '',
         ready: false,
         replay: false,
+        entryKey: @js('tris.guide.manual.'.(auth()->id() ?? 'guest')),
         panes: [],
         lastRect: '',
         highlightStyle: '',
@@ -60,7 +61,17 @@
             this.$nextTick(() => {
                 if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
             });
-            if (@js($autoStart) && (!this.seen || this.mandatory)) this.autoTimer = window.setTimeout(() => this.start(), 350);
+            if (this.mandatory && @js(request()->routeIs('page-home'))) {
+                // A short-lived, per-account intent exists only after a deliberate click
+                // on another page. A normal app launch or a guide query never starts it.
+                try {
+                    const stamp = Number(sessionStorage.getItem(this.entryKey) || 0);
+                    sessionStorage.removeItem(this.entryKey);
+                    if (stamp > 0 && Date.now() >= stamp && Date.now() - stamp < 20000) this.$nextTick(() => this.start());
+                } catch {}
+            } else if (!this.mandatory && @js($autoStart) && !this.seen) {
+                this.autoTimer = window.setTimeout(() => this.start(), 350);
+            }
         },
         destroy() {
             window.removeEventListener(this.eventName, this.onOpen);
@@ -75,7 +86,8 @@
             if (!this.steps.length) return;
             if (this.open || this.saving) return;
             if (this.mandatory && !document.querySelector('[data-tris-pulse][data-focus]')) {
-                location.assign(@js(route('page-home', ['guide' => 1])));
+                try { sessionStorage.setItem(this.entryKey, String(Date.now())); } catch {}
+                location.assign(@js(route('page-home')));
                 return;
             }
             if (this.mandatory) {
@@ -88,6 +100,7 @@
             this.replay = this.mandatory && this.resumeStep >= this.steps.length;
             this.current = this.mandatory && !this.replay ? Math.min(this.resumeStep, this.steps.length - 1) : 0;
             this.saveError = '';
+            this.popupStyle = 'width:min(340px,calc(100vw - 32px));left:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px))';
             this.open = true;
             this.$nextTick(() => this.focusStep());
         },
@@ -106,9 +119,9 @@
         measure() {
             if (!this.open) return;
             const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
-            if (!target) return;
+            if (!target) { this.ready = false; return; }
             const rect = target.getBoundingClientRect();
-            this.ready = rect.width > 0 && rect.height > 0;
+            this.ready = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
             if (!this.ready) return;
             const height = this.$refs.popup?.offsetHeight || 210;
             const signature = [this.current, rect.left, rect.top, rect.right, rect.bottom, window.innerWidth, window.innerHeight, height].join(':');
@@ -169,6 +182,7 @@
         close(save = true) {
             this.open = false;
             this.panes = [];
+            if (this.mandatory) window.dispatchEvent(new Event('tris:academy-guide-closed'));
             if (this.mandatory || !save || this.seen) return;
             this.seen = true;
             fetch(@js(route('form-guides.seen')), {
@@ -200,6 +214,17 @@
                 <button type="button" @click="close(!mandatory)" class="text-[14px] text-[#52627A]" aria-label="Закрыть обучение">Закрыть</button>
             </div>
             <p class="text-[14px] leading-[1.5] text-[#555]" x-text="steps[current]?.text"></p>
+            @if($mandatory)
+                <div x-show="steps[current]?.demo === 'planner'" class="tris-guide-demo" aria-hidden="true">
+                    <div class="tris-guide-demo-planner"><span>06</span><span class="tris-guide-demo-tap"></span><span class="tris-guide-demo-sheet"><x-heroicon-o-chevron-up class="size-4" />Задачи</span></div>
+                </div>
+                <div x-show="steps[current]?.demo === 'swipe'" class="tris-guide-demo" aria-hidden="true">
+                    <div class="tris-guide-demo-swipe"><span class="tris-guide-demo-done"><x-heroicon-o-check class="size-5" />Готово</span><span class="tris-guide-demo-row"><x-heroicon-o-home class="size-5" />Уборка <x-heroicon-o-arrow-right class="ml-auto size-4" /></span></div>
+                </div>
+                <div x-show="steps[current]?.demo === 'hold'" class="tris-guide-demo" aria-hidden="true">
+                    <div class="tris-guide-demo-hold"><span class="tris-guide-demo-hold-icon"><x-heroicon-o-hand-raised class="size-5" /><i></i></span><span>Удерживай → выбери → отпусти</span></div>
+                </div>
+            @endif
             <p x-show="saveError" x-text="saveError" class="mt-2 text-[13px] text-[#C53B32]" role="alert"></p>
             <div class="mt-4 flex items-center justify-between gap-3">
                 <span class="text-[12px] text-[#7D8CA3]" x-text="(current + 1) + ' / ' + steps.length"></span>

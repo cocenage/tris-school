@@ -546,3 +546,21 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 [data-menu-layout="v4"] .tris-menu-release-details {border-color:#A3B4C260;}
 [data-menu-layout="v4"] .tris-menu-release-details strong {color:#253B4A;}
 .tris-menu-extra {display:flex;align-items:center;gap:10px;padding:13px 15px;border-radius:20px;background:#fff;color:#202020;font-size:14px;}
+
+
+/* Compact TRIS Guide gesture demonstrations. They never touch operational tasks. */
+.tris-guide-demo {margin-top:12px;padding:10px 12px;border-radius:16px;background:#F5F5F5;overflow:hidden;font-size:12px;color:#555}
+.tris-guide-demo-planner {height:43px;position:relative;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;font-weight:700;color:#111}
+.tris-guide-demo-planner>span:first-child{font-size:27px;line-height:1}
+.tris-guide-demo-tap{position:absolute;left:calc(50% + 15px);top:3px;width:18px;height:18px;border:2px solid #317AB4;border-radius:50%;animation:tris-guide-tap 2.8s infinite}
+.tris-guide-demo-sheet{position:absolute;top:31px;left:15%;right:15%;height:34px;background:white;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;animation:tris-guide-planner 2.8s infinite}
+.tris-guide-demo-swipe{position:relative;height:39px;background:#E5F3E9;border-radius:10px;overflow:hidden}
+.tris-guide-demo-done,.tris-guide-demo-row{position:absolute;inset:0;display:flex;align-items:center;gap:8px;padding:0 10px}
+.tris-guide-demo-done{color:#417850}.tris-guide-demo-row{background:white;border-radius:10px;color:#222;animation:tris-guide-swipe 2.8s infinite}
+.tris-guide-demo-hold{display:flex;align-items:center;gap:10px;min-height:32px}
+.tris-guide-demo-hold-icon{position:relative;display:grid;place-items:center;flex:none;width:32px;height:32px;background:#fff;border-radius:50%;color:#317AB4}
+.tris-guide-demo-hold-icon i{position:absolute;inset:0;border:1.5px solid #317AB4;border-radius:50%;animation:tris-guide-tap 2.4s infinite}
+@keyframes tris-guide-tap{0%,75%,100%{opacity:0;transform:scale(.7)}25%,45%{opacity:1;transform:scale(1.05)}}
+@keyframes tris-guide-planner{0%,25%,100%{transform:translateY(0)}55%,80%{transform:translateY(-21px)}}
+@keyframes tris-guide-swipe{0%,20%,100%{transform:translateX(0)}50%,75%{transform:translateX(45%)}}
+@media(prefers-reduced-motion:reduce){.tris-guide-demo *{animation:none!important}.tris-guide-demo-sheet{transform:translateY(-21px)}.tris-guide-demo-row{transform:translateX(45%)}.tris-guide-demo-tap{opacity:1}}

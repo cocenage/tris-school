@@ -489,6 +489,32 @@ function openPlanner(showMonth=false) {
         setScope('team');
     }
 }
+let guidePlannerState = null;
+function onAcademyGuideTarget(event) {
+    if (!props.focusMode) return;
+    const target = event.detail;
+    if (!['academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
+    if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
+    cancelEntrance();
+    skipClickUntil = 0;
+    if (target === 'academy-tasks') {
+        selectedDate.value = '';
+        openPlanner(false);
+    } else if (target === 'academy-planner') {
+        closePlanner();
+    } else if (expanded.value) {
+        closePlanner();
+    }
+}
+function onAcademyGuideClosed() {
+    if (!guidePlannerState) return;
+    const previous=guidePlannerState;
+    guidePlannerState=null;
+    expanded.value=previous.expanded;
+    monthOpen.value=previous.month;
+    selectedDate.value=previous.date;
+    setScope(previous.scope,previous.employee);
+}
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
     if (expanded.value) closePlanner();
@@ -713,6 +739,8 @@ onMounted(() => {
     window.addEventListener('offline', onOffline);
     window.addEventListener('pageshow', refresh);
     window.addEventListener('tris:academy-guide-completed', refresh);
+    window.addEventListener('guide-step-target', onAcademyGuideTarget);
+    window.addEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 onBeforeUnmount(() => {
     disposed = true;
@@ -728,6 +756,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('offline', onOffline);
     window.removeEventListener('pageshow', refresh);
     window.removeEventListener('tris:academy-guide-completed', refresh);
+    window.removeEventListener('guide-step-target', onAcademyGuideTarget);
+    window.removeEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 
 const icons = {
@@ -804,7 +834,7 @@ const icons = {
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
-            <div class="tris-focus-tab-reveal" :inert="!expanded" :aria-hidden="!expanded"><div class="tris-focus-tabs" role="group" aria-label="План на день и календарь">
+            <div class="tris-focus-tab-reveal" :inert="!expanded" :aria-hidden="!expanded"><div class="tris-focus-tabs" data-guide-target="academy-tasks" role="group" aria-label="План на день и календарь">
                 <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
                 <button v-if="snapshot?.focus?.calendar || canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='team'}" :aria-pressed="expanded && monthOpen && scope!=='team'" @click="openPersonalCalendar">Календарь</button>
                 <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope==='team'}" :aria-pressed="expanded && monthOpen && scope==='team'" @click="openCalendar('team')">Команда</button>

@@ -82,3 +82,10 @@ it('assigns the guide to an existing admin once and closes it only after all ste
     $service->ensureFor($admin->fresh());
     expect($query()->count())->toBe(1);
 });
+
+it('requires explicit guide entry and shows practical gesture guidance', function (): void {
+    $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+    $guide = file_get_contents(resource_path('views/components/ui/guide.blade.php'));
+    expect($layout)->toContain(':auto-start="false"')->toContain("'target' => 'academy-tasks'")->toContain('Свайп вправо');
+    expect($guide)->toContain('sessionStorage.removeItem(this.entryKey)')->toContain('!this.mandatory && @js($autoStart)');
+});
