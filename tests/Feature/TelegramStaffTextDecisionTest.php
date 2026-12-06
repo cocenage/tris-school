@@ -96,7 +96,7 @@ it('handles schedule decisions via the shared service and preserves a single del
     $question = \App\Models\ScheduleQuestion::create(['user_id' => $this->employee->id, 'type' => 'График', 'comment' => 'Перенесите уборку.'])->fresh();
     $service = app(\App\Services\Forms\ScheduleQuestionDecisionService::class);
     app(StaffFormTelegramService::class)->sendScheduleQuestion($question);
-    Http::assertSent(fn ($r) => str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=schedule_'));
+    Http::assertSent(fn ($r) => str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=schedule_'.$question->id) && ! str_contains($r['text'], ' · #'.$question->id));
     expect(fn () => $service->decide($question, $this->manager, 'approved', ' ', 0, 'telegram'))->toThrow(ValidationException::class);
     $this->postJson(route('telegram.auth'), ['init_data' => staffTextMiniAppInitData($this->manager, 'schedule_'.$question->id.'_approve')])->assertOk();
     $this->get(route('staff-text.decision.show', ['schedule', $question->id, 'approve']))->assertOk()->assertSee('Вопрос по графику');
@@ -106,13 +106,14 @@ it('handles schedule decisions via the shared service and preserves a single del
     $job->handle(app(TelegramSalaryQuestionService::class));
     $job->handle(app(TelegramSalaryQuestionService::class));
     expect($question->fresh()->status)->toBe('approved')->and($decision->fresh()->delivery_status)->toBe('sent');
+    Http::assertSent(fn ($r) => (string) $r['chat_id'] === '12345' && ! str_contains($r['text'], ' · #'.$question->id));
     expect(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
 });
 
 it('uses a single reply action for feedback and rejects approval', function (): void {
     $question = \App\Models\FeedbackSuggestion::create(['user_id' => $this->employee->id, 'type' => 'Предложение', 'comment' => 'Нужны ключи.'])->fresh();
     app(StaffFormTelegramService::class)->sendFeedbackSuggestion($question);
-    Http::assertSent(fn ($r) => $r['reply_markup']['inline_keyboard'][0][0]['text'] === '✍️ Ответить' && count($r['reply_markup']['inline_keyboard']) === 2);
+    Http::assertSent(fn ($r) => $r['reply_markup']['inline_keyboard'][0][0]['text'] === '✍️ Ответить' && count($r['reply_markup']['inline_keyboard']) === 2 && ! str_contains($r['text'], ' · #'.$question->id));
     $service = app(\App\Services\Forms\FeedbackSuggestionDecisionService::class);
     expect(fn () => $service->decide($question, $this->manager, 'approved', 'Принято', 0, 'telegram'))->toThrow(ValidationException::class);
     $this->postJson(route('telegram.auth'), ['init_data' => staffTextMiniAppInitData($this->manager, 'feedback_'.$question->id.'_approve')])->assertForbidden();
