@@ -15,6 +15,61 @@ let disposed = false;
 let refreshPending = false;
 const panel = ref(null);
 const frame = ref(null);
+const entranceActive = ref(false);
+let entrancePending = false;
+const entranceAnimations = new Set();
+
+function animateEntrance(element, delay = 0, duration = 420) {
+    if (!element || typeof element.animate !== 'function') return;
+    // Individual translate leaves the planner's existing swipe transforms intact.
+    try {
+        const animation = element.animate([
+            { opacity: 0, translate: '0 12px' },
+            { opacity: 1, translate: '0 0' },
+        ], { duration, delay, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+        entranceAnimations.add(animation);
+        animation.finished.then(() => entranceAnimations.delete(animation), () => entranceAnimations.delete(animation));
+        return animation;
+    } catch { /* Opening motion is optional; the UI is already usable. */ }
+}
+
+function cancelEntrance() {
+    entrancePending = false;
+    entranceActive.value = false;
+    for (const animation of entranceAnimations) animation.cancel();
+    entranceAnimations.clear();
+}
+
+function beginEntrance() {
+    if (!props.focusMode || expanded.value || document.hidden
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        || !frame.value?.animate) return;
+    entrancePending = true;
+    animateEntrance(frame.value.querySelector('.tris-focus-shared-date'), 0, 420);
+}
+
+async function revealEntranceContent() {
+    if (!entrancePending) return;
+    entrancePending = false;
+    entranceActive.value = true;
+    await nextTick();
+    if (disposed || !entranceActive.value || expanded.value || document.hidden) {
+        cancelEntrance();
+        return;
+    }
+    const root = frame.value;
+    const animations = [
+        animateEntrance(root?.querySelector('.tris-pulse-copy'), 65, 420),
+        animateEntrance(root?.querySelector('.tris-focus-shift-assignment'), 125, 400),
+        animateEntrance(root?.querySelector('.tris-focus-empty'), 125, 400),
+    ];
+    // Cap the stagger so long task lists do not add seconds to opening.
+    root?.querySelectorAll('.tris-focus-task-list .tris-focus-task').forEach((row, index) => {
+        animations.push(animateEntrance(row, 145 + Math.min(index, 4) * 35, 360));
+    });
+    await Promise.allSettled(animations.filter(Boolean).map(animation => animation.finished));
+    entranceActive.value = false;
+}
 const pulseSection = ref(null);
 const pulseContent = ref(null);
 const plannerScroll = ref(null);
@@ -315,6 +370,7 @@ const taskSwipe = ref(null);
 // Both feed one axis-locked gesture and the same commit/cancel path.
 function startPlannerGesture(id,x,y,target) {
     if (!frame.value || !panel.value || gesture) return;
+    if (entrancePending || entranceActive.value || entranceAnimations.size) cancelEntrance();
     if (target.closest('input,textarea,select,.tris-focus-month-swipe,.tris-focus-calendar-field')) return;
     const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
@@ -504,6 +560,7 @@ async function refresh() {
     if (disposed || controller || document.hidden) return;
     clock.value = new Date();
     if (!navigator.onLine) {
+        cancelEntrance();
         phase.value = 'offline';
         return;
     }
@@ -523,6 +580,7 @@ async function refresh() {
         });
         if (disposed) return;
         if (response.status === 401 || response.status === 403) {
+            cancelEntrance();
             snapshot.value = null;
             calendarCache.value={};
             changed.value = new Set();
@@ -545,6 +603,8 @@ async function refresh() {
             const key=calendarCacheKey(next.planner.scope,next.planner.employee?.id,next.planner.date);
             calendarCache.value={...calendarCache.value,[key]:next.planner};
         }
+        const revealOpening = entrancePending && !previous;
+        if (revealOpening) void revealEntranceContent();
         snapshot.value = next;
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
@@ -552,6 +612,7 @@ async function refresh() {
         schedule(Number.isFinite(remaining) ? Math.max(1000, Math.min(30000, remaining)) : 30000);
     } catch {
         if (disposed || (request.signal.aborted && refreshPending)) return;
+        cancelEntrance();
         phase.value = navigator.onLine ? 'error' : 'offline';
         schedule(30000);
     } finally {
@@ -563,12 +624,14 @@ async function refresh() {
 
 function onVisibility() {
     if (document.hidden) {
+        cancelEntrance();
         clearTimeout(timer);
         return;
     }
     refresh();
 }
 function onOffline() {
+    cancelEntrance();
     clearTimeout(timer);
     phase.value = 'offline';
 }
@@ -582,6 +645,7 @@ async function onWidgetOpenHome(event) {
     event.preventDefault();
     // The launcher already animates the window. Commit the final panel state
     // without a second 440ms slide or a flash of the previous mode.
+    cancelEntrance();
     const arrival = ++widgetArrivalSequence;
     const element = frame.value;
     widgetArrival = true;
@@ -620,7 +684,11 @@ onMounted(() => {
         window.dispatchEvent(new Event('tris:widget-home-ready'));
     }
     // Register after widget initial state so opening the app itself is silent.
-    watch(expanded, () => { if (!disposed && props.focusMode && !widgetArrival) trisHaptics.light(); });
+    watch(expanded, () => {
+        cancelEntrance();
+        if (!disposed && props.focusMode && !widgetArrival) trisHaptics.light();
+    });
+    beginEntrance();
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
         focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
         if(frame.value) focusResizeObserver.observe(frame.value);
@@ -639,6 +707,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     disposed = true;
+    cancelEntrance();
     window.removeEventListener('tris:widget-open-home', onWidgetOpenHome);
     focusResizeObserver?.disconnect();
     clearTimeout(birthdayTimer);
@@ -660,7 +729,7 @@ const icons = {
 </script>
 
 <template>
-    <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65 }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
+    <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
@@ -1207,6 +1276,9 @@ const icons = {
 .tris-focus-panel.is-expanded .tris-focus-tab-reveal{grid-template-rows:1fr;opacity:1;transform:none;pointer-events:auto}
 .tris-focus-frame.is-focus-dragging .tris-focus-tab-reveal{transition:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-tab-reveal{transition:none}}
+/* The first snapshot uses the opening cascade, not two overlapping entrances. */
+.tris-focus-frame.is-focus-entrance .planner-row-enter-active {transition:none}
+.tris-focus-frame.is-focus-entrance .planner-row-enter-from {opacity:1;transform:none}
 /* Keep the same rows mounted; animate only actual additions/removals. */
 .tris-focus-task-list{position:relative}
 .planner-row-move{transition:transform 300ms cubic-bezier(.22,.75,.22,1)}
