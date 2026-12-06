@@ -16,6 +16,7 @@ function element() {
     const node = new Menu();
     node.dataset = { active: 'true' };
     node.isConnected = true;
+    node.icon = { innerHTML: '' };
     node.temp = { textContent: '' };
     node.condition = { textContent: '' };
     node.toggleAttribute = () => {};
@@ -27,9 +28,9 @@ function element() {
 test('menu has a neutral atmosphere before weather returns', () => {
     const node = element();
     node.update();
-    assert.equal(node.dataset.scene, 'cloud');
+    assert.equal(node.dataset.scene, 'neutral');
     assert.equal(node.temp.textContent, '');
-    assert.equal(node.condition.textContent, '');
+    assert.equal(node.condition.textContent, 'Загружаем погоду…');
 });
 
 test('expired weather falls back without displaying stale temperature', () => {
@@ -38,7 +39,7 @@ test('expired weather falls back without displaying stale temperature', () => {
     node.temp.textContent = '30°';
     node.update();
     assert.equal(node.weather, null);
-    assert.equal(node.dataset.scene, 'cloud');
+    assert.equal(node.dataset.scene, 'neutral');
     assert.equal(node.temp.textContent, '');
 });
 
