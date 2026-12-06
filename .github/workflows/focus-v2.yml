@@ -271,7 +271,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          # Laravel 12 SQLite IMMEDIATE transaction mode requires PHP >= 8.4.
+          php-version: '8.4'
           extensions: mbstring, dom, fileinfo, pdo_sqlite, sqlite3, gd, intl, zip
           coverage: none
           tools: composer:v2
