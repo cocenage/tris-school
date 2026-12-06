@@ -96,6 +96,9 @@ internal object WidgetAtmosphereScene {
         val dx=sin(angle)*.12f
         val dy=cos(angle)*.04f
         val pixels=IntArray(w*h)
+        val glowColor = if(scene=="sun") rgb("FFF6D6") else rgb("FFE0A1")
+        val sunColor = rgb("FFF9E8")
+        val veil = rgb("101A2B")
         val threshold=when(scene) {
             "cloud" -> .39f; "rain","storm" -> .31f; "snow" -> .40f
             "fog" -> .35f; "sun" -> .61f; "night" -> .62f
@@ -114,12 +117,12 @@ internal object WidgetAtmosphereScene {
                 val sy=if(scene=="sun") .14f else .78f
                 val distance=((x-.79f)*(x-.79f)+(y-sy)*(y-sy)*1.6f)
                 val glow=exp(-distance*19f)*(.35f+.035f*sin(angle))
-                color=mix(color,if(scene=="sun") rgb("FFF6D6") else rgb("FFE0A1"),glow)
-                color=mix(color,rgb("FFF9E8"),exp(-distance*310f)*.8f)
+                color=mix(color,glowColor,glow)
+                color=mix(color,sunColor,exp(-distance*310f)*.8f)
             }
             if(scene=="fog") color=mix(color,palette.cloud,(.25f+sin(y*11f+dx)*.10f).coerceIn(0f,1f))
             // A restrained optical veil keeps the existing white typography readable.
-            pixels[iy*w+ix]=mix(color,rgb("101A2B"),.24f)
+            pixels[iy*w+ix]=mix(color,veil,.24f)
         }
         val bitmap=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
         val c=Canvas(bitmap)
