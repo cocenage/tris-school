@@ -358,6 +358,14 @@ const stateLabels = {
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
 };
 function go(event, url) {
+    if (url && props.focusMode && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+        const target = new URL(url, location.href);
+        if (target.origin === location.origin && target.pathname === location.pathname && target.searchParams.get('guide') === '1') {
+            event.preventDefault();
+            window.dispatchEvent(new Event('open-tris-guide'));
+            return;
+        }
+    }
     if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.Livewire?.navigate) return;
     event.preventDefault();
     window.Livewire.navigate(url);
@@ -704,6 +712,7 @@ onMounted(() => {
     window.addEventListener('online', refresh);
     window.addEventListener('offline', onOffline);
     window.addEventListener('pageshow', refresh);
+    window.addEventListener('tris:academy-guide-completed', refresh);
 });
 onBeforeUnmount(() => {
     disposed = true;
@@ -718,6 +727,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('online', refresh);
     window.removeEventListener('offline', onOffline);
     window.removeEventListener('pageshow', refresh);
+    window.removeEventListener('tris:academy-guide-completed', refresh);
 });
 
 const icons = {
@@ -732,7 +742,7 @@ const icons = {
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
-        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
+        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
                 <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
                     <Transition name="focus-digit"><span :key="digit">{{ digit }}</span></Transition>
@@ -895,7 +905,7 @@ const icons = {
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
                         <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
+                        <a v-if="task.kind==='shift_plan' || task.kind==='onboarding'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">

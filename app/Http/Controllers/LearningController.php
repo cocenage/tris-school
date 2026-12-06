@@ -25,9 +25,6 @@ class LearningController extends Controller
         $lessons = $catalog->lessons($request->user())->get();
 
         $progress = $catalog->progress($request->user(), $lessons);
-        if ($progress['total'] && $progress['completed'] === $progress['total']) {
-            app(\App\Services\Tasks\AcademyOnboardingTask::class)->completeIfPassed($request->user(), $catalog);
-        }
 
         return view('learning.course', compact('lessons', 'progress'));
     }
@@ -49,7 +46,6 @@ class LearningController extends Controller
         abort_unless($course === LearningCatalog::COURSE_SLUG, 404);
         $instruction = $catalog->lessons($request->user())->where('slug', $lesson)->firstOrFail();
         $catalog->record($request->user(), $instruction, true);
-        app(\App\Services\Tasks\AcademyOnboardingTask::class)->completeIfPassed($request->user(), $catalog);
         $progress = $catalog->progress($request->user(), $catalog->lessons($request->user())->get());
 
         return $progress['resume']

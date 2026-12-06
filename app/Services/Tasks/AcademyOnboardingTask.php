@@ -6,10 +6,13 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use App\Services\Learning\LearningCatalog;
+use App\Models\UserFormGuide;
 
 final class AcademyOnboardingTask
 {
+    public const GUIDE_PREFIX = 'tris-academy-intro-v2-step-';
+    public const GUIDE_STEPS = 6;
+
     public function __construct(private DefaultTaskBoardService $boards) {}
 
     public function ensureFor(User $user): void
@@ -53,42 +56,46 @@ final class AcademyOnboardingTask
         });
     }
 
-    /** Only persisted, non-empty course completion may close this system task. */
-    public function completeIfPassed(User $user, LearningCatalog $catalog): void
+    public function guideProgress(User $user): int
     {
-        if (! $user->isApproved() || ! in_array($user->role, ['cleaner', 'supervisor'], true)
-            || ! Schema::hasColumn('tasks', 'is_academy_onboarding')) {
-            return;
+        if (! Schema::hasTable('user_form_guides')) return 0;
+        $seen = UserFormGuide::query()->where('user_id', $user->id)
+            ->whereIn('form_key', array_map(fn ($step) => self::GUIDE_PREFIX.$step, range(1, self::GUIDE_STEPS)))
+            ->whereNotNull('seen_at')->pluck('form_key');
+        $progress = 0;
+        for ($step = 1; $step <= self::GUIDE_STEPS; $step++) {
+            if (! $seen->contains(self::GUIDE_PREFIX.$step)) break;
+            $progress = $step;
         }
+        return $progress;
+    }
 
-        DB::transaction(function () use ($user, $catalog): void {
+    public function acknowledgeGuideStep(User $user, int $step): int
+    {
+        abort_unless($user->isApproved() && in_array($user->role, ['cleaner', 'supervisor'], true), 403);
+        $this->ensureFor($user);
+        return DB::transaction(function () use ($user, $step): int {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
-            if (! $locked->isApproved() || ! in_array($locked->role, ['cleaner', 'supervisor'], true)) {
-                return;
+            abort_unless($locked->isApproved() && in_array($locked->role, ['cleaner', 'supervisor'], true), 403);
+            $progress = $this->guideProgress($locked);
+            abort_if($step < 1 || $step > self::GUIDE_STEPS || $step > $progress + 1, 422);
+            if ($step === $progress + 1) {
+                UserFormGuide::updateOrCreate(['user_id' => $locked->id, 'form_key' => self::GUIDE_PREFIX.$step], ['seen_at' => now()]);
+                $progress = $step;
             }
-
-            $tasks = Task::query()->where('assigned_to', $locked->id)
-                ->where('is_academy_onboarding', true)->notClosed()->lockForUpdate()->get();
-            if ($tasks->isEmpty()) {
-                return;
+            if ($progress === self::GUIDE_STEPS && Schema::hasColumn('tasks', 'is_academy_onboarding')) {
+                $tasks = Task::query()->where('assigned_to', $locked->id)
+                    ->where('is_academy_onboarding', true)->notClosed()->lockForUpdate()->get();
+                foreach ($tasks as $task) {
+                    $doneColumn = $task->board?->columns()->where('is_done_column', true)->first();
+                    Task::query()->whereKey($task->id)->where('assigned_to', $locked->id)
+                        ->where('is_academy_onboarding', true)->notClosed()->update([
+                            'status' => 'done', 'completed_at' => now(), 'cancelled_at' => null,
+                            'task_board_column_id' => $doneColumn?->id ?? $task->task_board_column_id,
+                        ]);
+                }
             }
-
-            $progress = $catalog->progress($locked, $catalog->lessons($locked)->get());
-            if (! $progress['total'] || $progress['completed'] !== $progress['total']) {
-                return;
-            }
-
-            foreach ($tasks as $task) {
-                $doneColumn = $task->board?->columns()->where('is_done_column', true)->first();
-                // The normal Task model deliberately rejects manual edits of onboarding.
-                Task::query()->whereKey($task->id)->where('assigned_to', $locked->id)
-                    ->where('is_academy_onboarding', true)->notClosed()->update([
-                        'status' => 'done',
-                        'completed_at' => now(),
-                        'cancelled_at' => null,
-                        'task_board_column_id' => $doneColumn?->id ?? $task->task_board_column_id,
-                    ]);
-            }
+            return $progress;
         });
     }
 }

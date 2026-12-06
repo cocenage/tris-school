@@ -12,6 +12,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function (): void {
     Tests\Support\TrisAuthTestDatabase::migrate();
+    (require database_path('migrations/2026_07_31_160000_create_user_form_guides_table.php'))->up();
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_04_27_033240_create_instructions_table.php'))->up();
     (require database_path('migrations/2026_11_15_000100_create_learning_lesson_progress_table.php'))->up();
@@ -44,25 +45,23 @@ it('blocks manually closing or deleting a mandatory learning task', function ():
     expect($this->task->fresh()->status)->toBe('new');
 });
 
-it('keeps the task after opening a lesson or passing only part of the course', function (): void {
-    $catalog = app(LearningCatalog::class);
-    $catalog->record($this->employee, $this->first);
-    app(AcademyOnboardingTask::class)->completeIfPassed($this->employee, $catalog);
+it('keeps the first task until all six guide steps have been acknowledged in order', function (): void {
+    $this->postJson(route('form-guides.academy'), ['step' => 6])->assertUnprocessable();
+    $this->postJson(route('form-guides.seen'), ['guide_key' => AcademyOnboardingTask::GUIDE_PREFIX.'6'])->assertUnprocessable();
+    for ($step = 1; $step <= 5; $step++) {
+        $this->postJson(route('form-guides.academy'), ['step' => $step])->assertOk()->assertJson(['progress' => $step, 'complete' => false]);
+        expect($this->task->fresh()->status)->toBe('new');
+    }
+    $this->actingAs($this->other)->postJson(route('form-guides.academy'), ['step' => 1])->assertOk();
     expect($this->task->fresh()->status)->toBe('new');
-    $this->post(route('learning.complete', ['instructions', 'first']))->assertRedirect();
-    expect($this->task->fresh()->status)->toBe('new');
-    $this->actingAs($this->other)->post(route('learning.complete', ['instructions', 'first']))->assertRedirect();
-    $this->post(route('learning.complete', ['instructions', 'second']))->assertRedirect();
-    expect($this->task->fresh()->status)->toBe('new');
-    $this->actingAs($this->employee)->post(route('learning.complete', ['instructions', 'second']))->assertRedirect();
+    $this->actingAs($this->employee)->postJson(route('form-guides.academy'), ['step' => 6])->assertOk()->assertJson(['progress' => 6, 'complete' => true]);
     expect($this->task->fresh()->status)->toBe('done');
     $completed = $this->task->fresh()->completed_at;
-    $this->post(route('learning.complete', ['instructions', 'second']))->assertRedirect();
+    $this->postJson(route('form-guides.academy'), ['step' => 6])->assertOk();
     expect($this->task->fresh()->completed_at->equalTo($completed))->toBeTrue();
 });
-
-it('does not finish an empty course', function (): void {
-    Instruction::query()->update(['status' => 'draft']);
-    app(AcademyOnboardingTask::class)->completeIfPassed($this->employee, app(LearningCatalog::class));
+it('does not close the onboarding task by completing professional learning', function (): void {
+    $this->post(route('learning.complete', ['instructions', 'first']))->assertRedirect();
+    $this->post(route('learning.complete', ['instructions', 'second']))->assertRedirect();
     expect($this->task->fresh()->status)->toBe('new');
 });

@@ -308,6 +308,8 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/applications/schedule', 'forms.page-schedule')->name('page-applications.schedule');
     Route::livewire('/applications/feedback', 'forms.page-feedback')->name('page-applications.feedback');
 
+    Route::post('/form-guides/academy', [FormGuideController::class, 'academy'])->middleware('throttle:30,1')->name('form-guides.academy');
+
     Route::post('/form-guides/seen', [FormGuideController::class, 'store'])
         ->name('form-guides.seen');
 

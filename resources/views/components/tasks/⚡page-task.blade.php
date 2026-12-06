@@ -41,7 +41,7 @@ public ?string $description = '';
         abort_unless($this->canViewTask(), 403);
 
         if ($this->task->is_academy_onboarding && (int) $this->task->assigned_to === (int) Auth::id()) {
-            $this->redirectRoute('learning.show', ['course' => \App\Services\Learning\LearningCatalog::COURSE_SLUG]);
+            $this->redirectRoute('page-home', ['guide' => 1]);
             return;
         }
 
@@ -400,7 +400,7 @@ public ?string $description = '';
             @endif
 
             @if($task->is_academy_onboarding && (int) $task->assigned_to === (int) Auth::id())
-                <a href="{{ route('learning.show', \App\Services\Learning\LearningCatalog::COURSE_SLUG) }}" wire:navigate class="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 text-[15px] font-semibold">
+                <a href="{{ route('page-home', ['guide' => 1]) }}" wire:navigate class="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 text-[15px] font-semibold">
                     <span>Перейти к обучению</span>
                     <x-heroicon-o-chevron-right class="size-5 shrink-0" />
                 </a>

@@ -105,7 +105,7 @@ final class FocusDayService
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
             $url = $task->is_academy_onboarding
-                ? route('learning.show', \App\Services\Learning\LearningCatalog::COURSE_SLUG, false)
+                ? route('page-home', ['guide' => 1], false)
                 : route('page-tasks.show', ['task' => $task->id], false);
             if ($task->taskType() === 'cleaning' && $task->apartment_id) {
                 if ($allowedIds->contains($task->apartment_id)) {
@@ -117,7 +117,7 @@ final class FocusDayService
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             return [
                 'id' => $task->id,
-                'kind' => $task->taskType(),
+                'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
                 'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
