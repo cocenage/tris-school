@@ -535,6 +535,73 @@ async function main() {
             await context.close();
         }
 
+        // Simulate the native bridge: the confirmed picker writes metadata
+        // locally without delivering a File to the WebView. A paused native
+        // worker must never ask the employee to reselect a saved original.
+        {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 7;
+            const uploadId = '30000000-0000-4000-8000-000000000001';
+            const token = '40000000-0000-4000-8000-000000000001';
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            await context.addInitScript(({token}) => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => ['TrisMediaPicker', 'TrisBackgroundMedia'].includes(name),
+                    Plugins: { TrisBackgroundMedia: {
+                        armPicker: async request => { window.__pickerRequest = request; return {token}; },
+                        pickerStatus: async () => ({state: localStorage.getItem('native-fixture') ? 'finished' : 'active'}),
+                        listStaged: async ({scope,runId}) => {
+                            const record = JSON.parse(localStorage.getItem('native-fixture') || 'null');
+                            return {records: record?.scope === scope && record.run_id === runId ? [record] : []};
+                        },
+                        status: async () => ({state:'failed'}),
+                        resume: async () => ({resumed:false}),
+                    }},
+                };
+                document.addEventListener('click', event => {
+                    if (event.target.id?.startsWith('focus-native-gallery-')) {
+                        event.preventDefault();
+                        window.__pickerAccept = event.target.accept;
+                    }
+                }, true);
+            }, {token});
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
+            const add = page.getByRole('button', {name:'Добавить фото и видео', exact:true});
+            await add.click();
+            await page.waitForFunction(() => !!window.__pickerAccept);
+            assert.equal(await page.evaluate(() => window.__pickerAccept.includes('application/x-tris-job-')), true);
+            assert.equal(await add.isDisabled(), true);
+            backend.sessions.set(uploadId, {id:uploadId, room:0, question:0, name:'native.png',
+                size:image.length, mime:'image/png', status:'pending', received:new Set(), sandbox:false});
+            await page.evaluate(({uploadId,token,size}) => {
+                const r = window.__pickerRequest;
+                localStorage.setItem('native-fixture', JSON.stringify({
+                    scope:r.scope, run_id:r.runId, draft_id:r.draftId, control_id:r.controlId,
+                    schema_version:r.schemaVersion, room_index:r.room, question_index:r.question,
+                    upload_id:uploadId, original_name:'native.png', mime:'image/png', size, local_complete:true,
+                }));
+                window.dispatchEvent(new CustomEvent('tris-native-picker-finished', {detail:{token, failed:false}}));
+            }, {uploadId,token,size:image.length});
+            await page.locator('[data-focus-media-grid] [data-media-status="pending"]').waitFor();
+            await page.getByText('Сохранено на устройстве', {exact:true}).waitFor({timeout:15000});
+            assert.equal(await page.locator('[data-focus-resume-originals]').count(), 0);
+            assert.equal(await add.isEnabled(), true);
+            assert.equal(backend.startRequests, 0, 'WebView must not start a duplicate native upload');
+            // Native worker completes while the control is closed. Reopen
+            // against the server's receipt and attach the same UUID.
+            backend.sessions.get(uploadId).status = 'ready';
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.waitForFunction(() => !!document.querySelector('[data-focus-scroll]'));
+            for (let i=0; backend.media[0][0].length === 0 && i<100; i++) await delay(100);
+            assert.equal(backend.media[0][0].length, 1);
+            assert.equal(backend.media[0][0][0].upload_id, uploadId);
+            assert.equal(backend.startRequests, 0);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Room navigation remains compact and horizontally scrollable.
         {
             const backend = new FakeFocusBackend();
