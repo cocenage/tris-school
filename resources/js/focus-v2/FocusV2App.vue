@@ -279,6 +279,9 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
     && !(media.value[record.room_index]?.[record.question_index] ?? [])
         .some(file => file.upload_id === record.upload_id)));
 
+const originalsNeeded = computed(() => recoveryNeedingInput.value.filter(record =>
+    record.status === 'pending' && !uploads.value.some(item => item.id === record.upload_id)));
+
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
     const record = recoveryNeedingInput.value[0];
@@ -2088,6 +2091,16 @@ onBeforeUnmount(() => {
                     <p v-if="state === 'conflict'" class="mt-2 font-semibold">Не перезагружайте страницу, если есть несохранённые ответы. Для восстановления сначала разберите конфликт черновика.</p>
                     <button v-if="state === 'error' && canEdit" type="button" class="mt-2 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#2A1F1A]" @click="flush">Повторить сохранение</button>
                 </div>
+
+                <section v-if="stage !== 'done' && originalsNeeded.length" class="mb-4 rounded-[24px] bg-[#F5F5F5] p-4 text-sm text-[#2A1F1A]" aria-label="Восстановление вложений">
+                    <h2 class="font-semibold">Восстановим материалы</h2>
+                    <p class="mt-1 text-[#777]">Выберите исходные фото или видео. Уже полученные сервером части не будут загружены заново.</p>
+                    <p v-for="record in originalsNeeded" :key="record.upload_id" class="mt-2 break-all text-xs text-[#777]">{{ record.original_name }}</p>
+                    <label class="relative mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-white px-4 font-medium text-[#183C61] focus-within:outline focus-within:outline-2 focus-within:outline-[#317AB4]">
+                        Выбрать оригиналы
+                        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" class="absolute inset-0 size-full cursor-pointer opacity-0" aria-label="Выбрать оригиналы незагруженных материалов" data-focus-resume-originals :disabled="!canEdit" @change="resumeDraftFiles">
+                    </label>
+                </section>
 
                 <template v-if="stage === 'setup'">
                     <section class="rounded-[24px] bg-white px-1 py-1" aria-label="Данные контроля">
