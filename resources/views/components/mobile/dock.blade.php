@@ -13,6 +13,9 @@
     $quickChecks = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickHome = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickCreateTask = $quickHome && $quickUser->canManageTasks();
+    $quickAdminPanel = $quickHome && $quickUser->role === 'admin';
+    $quickSupervisorPanel = $quickHome && $quickUser->role === 'supervisor'
+        && $quickUser->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
     $quickSearch = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickPeople = $quickSearch && $quickUser->canViewAllStaffActivity();
     $quickQuality = $quickSearch && !$quickPeople && \App\Services\QualityDepartment::canView($quickUser);
@@ -127,6 +130,17 @@
             <x-mobile.profile-data-icon name="user" />
             <span>Профиль</span>
         </a>
+        @if($quickAdminPanel)
+            <a href="{{ url('/admin') }}" data-dock-full-navigation role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="cog-6-tooth" />
+                <span>Админ-панель</span>
+            </a>
+        @elseif($quickSupervisorPanel)
+            <a href="{{ url('/admin/supervisor') }}" data-dock-full-navigation role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="academic-cap" />
+                <span>Панель супервайзера</span>
+            </a>
+        @endif
     </div>
 @endif
 @if($quickSearch)
