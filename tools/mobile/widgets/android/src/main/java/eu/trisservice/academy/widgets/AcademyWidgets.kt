@@ -19,7 +19,6 @@ import androidx.glance.action.clickable
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.layout.Box
 import androidx.glance.unit.ColorProvider
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -63,14 +62,16 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val width = (size.width.value.toInt() - 28).coerceIn(120,600)
                 val layout = layoutFor(kind, size.height.value, width)
                 val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && WidgetRuntime.atmosphereEnabled(context) && it.fresh() }
-                val motion = weather != null && WidgetAtmosphereScene.motionEnabled(context)
-                val weatherViews = remember(weather?.scene, weather?.night, size, motion) {
+                // First validate a standard Glance background on the device.
+                // Keep the frame engine, but do not send a nested ViewFlipper until host acceptance.
+                val weatherBitmap = remember(weather?.scene, weather?.night, size) {
                     weather?.let { currentWeather ->
-                        runCatching { WidgetAtmosphereScene.views(context,currentWeather,size.width.value.toInt(),size.height.value.toInt(),motion) }
-                            .getOrElse { runCatching { WidgetAtmosphereScene.views(context,currentWeather,size.width.value.toInt(),size.height.value.toInt(),false) }.getOrNull() }
+                        runCatching { WidgetAtmosphereScene.still(currentWeather,size.width.value.toInt(),size.height.value.toInt()) }
+                            .onFailure { android.util.Log.w("TrisAtmosphere", "Background render failed: " + it.javaClass.simpleName) }
+                            .getOrNull()
                     }
                 }
-                val atmospheric = weatherViews != null
+                val atmospheric = weatherBitmap != null
                 val design = remember(context, context.resources.configuration.uiMode, atmospheric) { SiteDesign(context,atmospheric) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
                 val contents: @Composable () -> Unit = {
@@ -110,17 +111,10 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                     }
                 }
                 val surface = GlanceModifier.fillMaxSize()
-                    .background(ImageProvider(R.drawable.tris_widget_surface))
+                    .background(if (weatherBitmap != null) ImageProvider(weatherBitmap) else ImageProvider(R.drawable.tris_widget_surface))
                     .appWidgetBackground()
                     .cornerRadius(R.dimen.tris_widget_radius)
-                if (weatherViews != null) {
-                    Box(modifier = surface) {
-                        AndroidRemoteViews(weatherViews, GlanceModifier.fillMaxSize())
-                        Column(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) { contents() }
-                    }
-                } else {
-                    Column(modifier = surface.padding(14.dp)) { contents() }
-                }
+                Column(modifier = surface.padding(14.dp)) { contents() }
             }
         }
     }
