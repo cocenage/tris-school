@@ -1,0 +1,76 @@
+name: Native control media DEV compile
+
+on:
+  push:
+    branches:
+      - feature/tris-1.1-stability
+    paths:
+      - 'tools/mobile/media-picker/**'
+      - 'tools/mobile/background-media/**'
+      - '.github/workflows/native-control-media-dev.yml'
+  pull_request:
+    paths:
+      - 'tools/mobile/media-picker/**'
+      - 'tools/mobile/background-media/**'
+      - '.github/workflows/native-control-media-dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-control-media-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Generate isolated Capacitor 8 DEV fixture
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tris-native-compile/www"
+          cd "$RUNNER_TEMP/tris-native-compile"
+          npm init -y
+          npm install --save-exact @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
+          printf '<!doctype html><title>Native compile fixture</title>' > www/index.html
+          printf '{"appId":"eu.trisservice.academy.dev","appName":"TRIS Native Compile Fixture","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+          java_dir=android/app/src/main/java/eu/trisservice/academy/dev
+          cp "$GITHUB_WORKSPACE"/tools/mobile/media-picker/android/*.java "$java_dir/"
+          cp "$GITHUB_WORKSPACE"/tools/mobile/background-media/android/*.java "$java_dir/"
+          cat > "$java_dir/MainActivity.java" <<'JAVA'
+          package eu.trisservice.academy.dev;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              @Override public void onCreate(Bundle state) {
+                  registerPlugin(TrisMediaPickerPlugin.class);
+                  registerPlugin(TrisBackgroundMediaPlugin.class);
+                  super.onCreate(state);
+                  getBridge().getWebView().setWebChromeClient(new TrisMediaChromeClient(getBridge()));
+              }
+          }
+          JAVA
+          python3 - <<'PY'
+          from pathlib import Path
+          file = Path("android/app/build.gradle")
+          text = file.read_text()
+          anchor = "dependencies {"
+          assert anchor in text
+          file.write_text(text.replace(anchor, anchor + "\n    implementation 'androidx.work:work-runtime:2.9.1'", 1))
+          PY
+      - name: Compile native picker and worker against Android SDK
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          cd "$RUNNER_TEMP/tris-native-compile/android"
+          bash gradlew --no-daemon :app:compileDebugJavaWithJavac
