@@ -392,19 +392,13 @@ protected function isProfileComplete(): bool
                                 <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" :class="atmosphere ? 'bg-[#A7CEF5]' : 'bg-[#E4E4E4]'"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" :class="atmosphere ? 'translate-x-[20px]' : 'translate-x-0'"></span></span>
                             </button>
                         </div>
-                        <div x-data="{ widgetWeather: false, ready: false, busy: false, failed: false,
-                            async init() { if (!window.TrisWidgetAppearance) { await new Promise(resolve => setTimeout(resolve, 300)); }
-                                if (!window.TrisWidgetAppearance) return;
-                                try { this.widgetWeather = await window.TrisWidgetAppearance.getEnabled(); this.ready = true; } catch { this.failed = true; } },
-                            async toggle() { if (!this.ready || this.busy) return; this.busy = true; this.failed = false;
-                                try { this.widgetWeather = await window.TrisWidgetAppearance.setEnabled(!this.widgetWeather); } catch { this.failed = true; } finally { this.busy = false; } } }"
-                            x-cloak x-show="ready || failed" class="border-t border-[#F2F2F2]">
-                            <button type="button" role="switch" :aria-checked="String(widgetWeather)" aria-label="Погода в виджете"
-                                :disabled="busy || !ready" @click="toggle()"
+                        <div data-tris-widget-weather-setting style="display:none" class="border-t border-[#F2F2F2]">
+                            <button type="button" role="switch" aria-checked="false" aria-label="Погода в виджете"
+                                data-tris-widget-weather-toggle disabled
                                 class="tris-mobile-press flex min-h-[64px] w-full items-center gap-3 py-3 text-left disabled:opacity-60">
                                 <svg viewBox="0 0 24 24" class="size-6 shrink-0" fill="none" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" stroke="#222" stroke-width="1.5"/><path d="M7 15c2-3 5-3 7 0h3M8 9h.01" stroke="#858585" stroke-width="1.7" stroke-linecap="round"/></svg>
-                                <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Погода в виджете</span><span class="mt-1 block text-[12px] text-[#777777]">Фон «Фокус + Планер»</span><span x-show="failed" class="block text-[12px] text-[#777777]">Не удалось обновить настройку</span></span>
-                                <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" :class="widgetWeather ? 'bg-[#A7CEF5]' : 'bg-[#E4E4E4]'"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" :class="widgetWeather ? 'translate-x-[20px]' : 'translate-x-0'"></span></span>
+                                <span class="min-w-0 flex-1"><span class="block text-[15px] font-medium">Погода в виджете</span><span class="mt-1 block text-[12px] text-[#777777]">Фон «Фокус + Планер»</span><span data-tris-widget-weather-error style="display:none" class="block text-[12px] text-[#777777]">Не удалось обновить настройку</span></span>
+                                <span class="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors" data-tris-widget-weather-track style="background:#E4E4E4"><span class="absolute left-[3px] top-[3px] size-[22px] rounded-full bg-white transition-transform" data-tris-widget-weather-thumb></span></span>
                             </button>
                         </div>
                     @endif
