@@ -24,21 +24,23 @@ final class MenuAtmosphereController extends Controller
             default => null,
         };
 
-        $result = ['available' => false];
-        if ($city !== null) {
+        $result = ['available' => false, 'reason' => 'unsupported_city'];
+        if ($city !== null && ! filled(config('services.weatherapi.key'))) {
+            $result = ['available' => false, 'reason' => 'missing_api_key'];
+        } elseif ($city !== null) {
             // Cache both successful and failed lookups per city, not per employee.
             // Never make weather a prerequisite for rendering the menu.
             try {
                 $result = Cache::remember('menu-atmosphere:v1:'.$city[0], now()->addMinutes(10), function () use ($city, $weather): array {
                     $current = $weather->currentAtmosphere($city[2], $city[3]);
-                    return $current === null ? ['available' => false] : [
+                    return $current === null ? ['available' => false, 'reason' => 'weather_unavailable'] : [
                         'available' => true,
                         'city' => $city[1],
                         ...$current,
                     ];
                 });
             } catch (\Throwable) {
-                $result = ['available' => false];
+                $result = ['available' => false, 'reason' => 'weather_unavailable'];
             }
         }
 
