@@ -27,12 +27,7 @@ beforeEach(function () {
         'services.telegram.analytics_bot_token' => 'test-analytics-token',
     ]);
 
-    Schema::create('users', function (Blueprint $table): void {
-        $table->id();
-        $table->string('name');
-        $table->string('telegram_id')->nullable();
-        $table->timestamps();
-    });
+    // Users are created by TelegramOperationalTestDatabase::refresh().
     Schema::create('apartments', function (Blueprint $table): void {
         $table->id();
         $table->string('name');
