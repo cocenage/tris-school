@@ -82,4 +82,5 @@ fs.writeFileSync(path.join(output,'tokens.json'),JSON.stringify(tokens,null,2));
 for(const file of ['journal-calm.webp','journal-alert.webp']) {
     fs.copyFileSync(path.join(root,'public/images/mascot',file),path.join(output,file));
 }
+require('./Render-Atmosphere.cjs').render(path.join(output,'atmosphere-v2'));
 console.log('Exported '+Object.keys(icons).length+' original SVGs, mascot assets and Focus CSS tokens');
