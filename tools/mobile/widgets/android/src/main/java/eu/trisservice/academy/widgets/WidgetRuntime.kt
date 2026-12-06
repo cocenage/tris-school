@@ -27,6 +27,21 @@ object WidgetRuntime {
     private var weatherJob: Job? = null
     private var weatherRetryAt = 0L
 
+    @JvmStatic fun atmosphereEnabled(context: Context): Boolean =
+        context.getSharedPreferences("tris_widget_appearance", Context.MODE_PRIVATE).getBoolean("weather",false)
+
+    @JvmStatic @Synchronized fun setAtmosphereEnabled(context: Context, enabled: Boolean) {
+        if (context.packageName != "eu.trisservice.academy.dev") return
+        context.getSharedPreferences("tris_widget_appearance", Context.MODE_PRIVATE).edit().putBoolean("weather",enabled).apply()
+        if (!enabled) {
+            resetWeather()
+            refresh(context, combinedOnly = true)
+        } else {
+            weatherOwner = sessionFingerprint
+            refreshWeather(context)
+        }
+    }
+
     @JvmStatic @Synchronized
     fun publish(context: Context, source: String, csrf: String?, startedAt: Long): Boolean {
         if (context.packageName != "eu.trisservice.academy.dev") return false
@@ -174,7 +189,7 @@ object WidgetRuntime {
     private fun refreshWeather(context: Context) {
         val app = context.applicationContext
         val owner = sessionFingerprint ?: return
-        if (weatherOwner != owner || gate.ticket() == null ||
+        if (!atmosphereEnabled(app) || weatherOwner != owner || gate.ticket() == null ||
             weatherJob?.isActive == true || SystemClock.elapsedRealtime() < weatherRetryAt) return
         val installed = runCatching {
             android.appwidget.AppWidgetManager.getInstance(app).getAppWidgetIds(
@@ -201,7 +216,7 @@ object WidgetRuntime {
     }
 
     @Synchronized private fun finishWeather(context: Context, epoch: Long, owner: String, cookie: String?, result: WidgetWeather?) {
-        if (epoch != weatherEpoch || weatherOwner != owner || sessionFingerprint != owner ||
+        if (!atmosphereEnabled(context) || epoch != weatherEpoch || weatherOwner != owner || sessionFingerprint != owner ||
             widgetCookieFingerprint(cookie) != owner || gate.ticket() == null ||
             SystemClock.elapsedRealtime() >= deadline) return
         val current = snapshot.value ?: return
