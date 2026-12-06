@@ -6,7 +6,8 @@ import org.json.JSONObject
 /** Presentation adapter for the existing authorized endpoint. */
 internal data class WidgetSnapshot(
     val date: String, val segments: List<WidgetSegment>,
-    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null
+    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null,
+    val weather: WidgetWeather? = null
 )
 internal data class WidgetSegment(val text: String, val accent: Boolean)
 internal data class WidgetItem(
