@@ -18,7 +18,11 @@ internal data class WidgetWeather(
 
 internal fun decodeWidgetWeather(source: String): WidgetWeather? = runCatching {
     val o = JSONObject(source)
-    if (!o.optBoolean("available")) return null
+    if (!o.optBoolean("available")) {
+        val reason = o.optString("reason").takeIf { it in setOf("unsupported_city","missing_api_key","weather_unavailable") } ?: "unavailable"
+        android.util.Log.i("TrisAtmosphere", "Weather unavailable: $reason")
+        return null
+    }
     val scene = o.getString("scene")
     val condition = o.getString("condition")
     val temperature = o.getInt("temperature")
@@ -40,7 +44,10 @@ internal fun fetchWidgetWeather(cookie: String): WidgetWeather? {
         connection.setRequestProperty("Accept","application/json")
         connection.setRequestProperty("Cookie",cookie)
         if (connection.responseCode != 200 ||
-            connection.contentType?.startsWith("application/json",true) != true) return null
+            connection.contentType?.startsWith("application/json",true) != true) {
+            android.util.Log.i("TrisAtmosphere", "Weather endpoint HTTP ${connection.responseCode}")
+            return null
+        }
         val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
             val text = StringBuilder()
             val buffer = CharArray(1024)
