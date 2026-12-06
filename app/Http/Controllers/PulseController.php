@@ -47,12 +47,8 @@ final class PulseController extends Controller
         }
 
         // Synthetic atmosphere is a presentation-only DEV fixture, not operational weather.
-        if (app()->environment('mobiledev') && $request->boolean('focus') && config('services.weatherapi.dev_scene') === 'rain') {
-            $snapshot['widget_weather_demo'] = [
-                'available' => true, 'scene' => 'rain', 'night' => false,
-                'temperature' => 12, 'condition' => 'Демо · Дождь',
-                'observed_at' => $now->timestamp,
-            ];
+        if ($request->boolean('focus') && ($demo = \App\Services\Weather\DevAtmosphere::snapshot())) {
+            $snapshot['widget_weather_demo'] = $demo;
         }
 
         return response()->json($snapshot)
