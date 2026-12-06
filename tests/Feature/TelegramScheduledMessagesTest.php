@@ -442,7 +442,8 @@ it('does not attempt the same scheduled occurrence twice', function (): void {
 
 it('retries a connection exception and marks the same delivery sent on a later attempt', function (): void {
     makeScheduledTelegramMessage();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['queue.connections.database.connection' => 'sqlite']);
     $attempt = 0;
     Http::fake(function () use (&$attempt) {
         $attempt++;
@@ -500,7 +501,7 @@ it('retries a connection exception and marks the same delivery sent on a later a
 it('retries transient Telegram server responses and completes the original delivery later', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fakeSequence()
         ->push(['ok' => false], 503)
         ->push(['ok' => true, 'result' => ['message_id' => 5686]], 200);
@@ -525,7 +526,7 @@ it('retries transient Telegram server responses and completes the original deliv
 it('records a retryable error as final when the queue retry policy is exhausted', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fake(['*' => Http::response(['ok' => false], 503)]);
 
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
@@ -551,7 +552,7 @@ it('records a retryable error as final when the queue retry policy is exhausted'
 it('marks a permanent Telegram 4xx failed and does not retry it', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fake(['*' => Http::response(['ok' => false], 403)]);
 
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
