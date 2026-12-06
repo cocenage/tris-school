@@ -284,19 +284,13 @@ async function expectPhoto(page) {
 
 async function restoreInterruptedOriginalIfNeeded(page, { name, mimeType, buffer, video = false }) {
     const button = page.getByRole('button', { name: video ? 'Просмотреть видео ' + name : 'Открыть фото ' + name });
-    try {
-        await button.waitFor({ timeout: 3500 });
-        return 'local-backup';
-    } catch (_) {
-        // WebKit and Telegram may reject or evict IndexedDB blobs. The app
-        // must give a reliable server-session fallback using the same ID.
-        const section = page.locator('section').filter({ has: page.getByRole('heading', { name: /Восстановим материалы/ }) });
-        const reselect = section.locator('input[type=file][multiple]');
-        await reselect.waitFor({ timeout: 15000 });
-        await reselect.setInputFiles({ name, mimeType, buffer });
-        await button.waitFor({ timeout: 15000 });
-        return 'original-reselection';
-    }
+    // Both branches must remain usable; storage can be evicted in WebKit.
+    const reselect = page.locator('[data-focus-resume-originals]');
+    await button.or(reselect).first().waitFor({ timeout: 20000 });
+    if (await button.isVisible()) return 'local-backup';
+    await reselect.setInputFiles({ name, mimeType, buffer });
+    await button.waitFor({ timeout: 15000 });
+    return 'original-reselection';
 }
 
 async function main() {
@@ -642,6 +636,7 @@ async function main() {
             assert.equal(await page.getByText('Сохранено', { exact: true }).count(), 0);
             await context.setOffline(false);
             await page.evaluate(() => window.dispatchEvent(new Event('online')));
+            await page.getByText('Нет интернета', { exact: true }).waitFor({ state: 'hidden' });
             for (let i = 0; backend.setup.previous_cleaner !== 'Настоящий сотрудник' && i < 80; i++) {
                 await delay(100);
             }
@@ -747,6 +742,7 @@ async function main() {
             const recoveryPath = await restoreInterruptedOriginalIfNeeded(page, {
                 name: 'photo.png', mimeType: 'image/png', buffer: image,
             });
+            await page.locator('[data-media-status="saved"]').first().waitFor({ timeout: 20000 });
             await expectPhoto(page);
             assert.ok(['local-backup', 'original-reselection'].includes(recoveryPath));
             assert.equal(backend.sessions.size, 1, 'Recovered photo incorrectly created another upload.');

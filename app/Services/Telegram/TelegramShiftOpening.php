@@ -85,7 +85,7 @@ class TelegramShiftOpening
     public function answer(array $callback, TelegramBotService $telegram): string
     {
         $data = $callback['data'] ?? null;
-        if (is_string($data) && preg_match('/^oks:(\d+):quick:([a-z]+):(yes|no)$/D', $data, $quick)) {
+        if (is_string($data) && preg_match('/^oks:(\d+):quick:([a-z]+):(yes|no|release:\d+|accept:\d+)$/D', $data, $quick)) {
             return $this->quickAnswer($callback, $quick, $telegram);
         }
         $message = $callback['message'] ?? [];
@@ -188,6 +188,7 @@ class TelegramShiftOpening
     private function quickPayload(TelegramScheduledMessageDelivery $delivery, array $choices): array
     {
         $names = User::query()->whereKey(array_values(array_filter($choices)))->pluck('name', 'id');
+        $handoffs = $delivery->sequence_context['opening_handoffs'] ?? [];
         if (TelegramOksRichCard::enabled($delivery)) {
             $rows = [];
             $sections = [];
@@ -200,7 +201,8 @@ class TelegramShiftOpening
                         0 => 'Нет уборок',
                         default => 'Есть уборки · '.($names->get($choice) ?: 'Дежурный'),
                     },
-                    'icon' => $choice ? '✅' : '▫️',
+                    'icon' => ($handoffs[$key]['pending'] ?? false) ? '🟠' : ($choice ? '✅' : '▫️'),
+                    'notes' => ($handoffs[$key]['pending'] ?? false) ? ['Ищем замену · текущий дежурный до принятия'] : [],
                 ];
                 if ($choice === null) {
                     $prefix = 'oks:'.$delivery->id.':quick:'.$key.':';
@@ -208,10 +210,22 @@ class TelegramShiftOpening
                         ['text' => 'Есть уборки', 'callback_data' => $prefix.'yes'],
                         ['text' => 'Нет уборок', 'callback_data' => $prefix.'no'],
                     ]]]];
+                } elseif ($choice) {
+                    $sections[] = ['name' => $name, 'questions' => [['buttons' => [$this->handoffButton($delivery, $key, $handoffs[$key] ?? [])]]]];
                 }
             }
 
-            return app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows, 'Отметить районы', $sections);
+            $payload = app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows, 'Отметить районы / дежурство', $sections);
+            foreach ($choices as $key => $choice) {
+                if ($choice && isset(ScheduledControlTypes::DISTRICTS[$key])) {
+                    $button = $this->handoffButton($delivery, $key, $handoffs[$key] ?? []);
+                    $button['text'] = ScheduledControlTypes::DISTRICTS[$key].' · '.$button['text'];
+                    $payload['reply_markup']['inline_keyboard'][] = [$button];
+                }
+            }
+            $payload['render_hash'] = hash('sha256', serialize([$payload['rich_message'], $payload['fallback_html'], $payload['reply_markup']]));
+
+            return $payload;
         }
         $lines = ['<b>ОКС · Открытие смены</b>', $this->day($delivery)->format('d.m.Y').' · Europe/Rome', '', 'Есть уборки в вашем районе?'];
         if ($delivery->isOksTest()) {
@@ -225,13 +239,17 @@ class TelegramShiftOpening
                 0 => 'Нет уборок',
                 default => 'Есть · '.($names->get($choice) ?: 'Дежурный'),
             };
-            $lines[] = e($label.' — '.$status);
+            $lines[] = e($label.' — '.$status.(($handoffs[$key]['pending'] ?? false) ? ' · Ищем замену' : ''));
             if ($choice === null) {
                 $prefix = 'oks:'.$delivery->id.':quick:'.$key.':';
                 $keyboard[] = [
                     ['text' => $label.' · Есть', 'callback_data' => $prefix.'yes'],
                     ['text' => $label.' · Нет', 'callback_data' => $prefix.'no'],
                 ];
+            } elseif ($choice) {
+                $button = $this->handoffButton($delivery, $key, $handoffs[$key] ?? []);
+                $button['text'] = $label.' · '.$button['text'];
+                $keyboard[] = [$button];
             }
         }
 
@@ -269,9 +287,123 @@ class TelegramShiftOpening
         if ($actor === null || $delivery === null || ! $this->canMark($delivery, $actor)) {
             return 'Открытие этой смены недоступно.';
         }
+        if (str_contains($action, ':')) {
+            [$operation, $version] = explode(':', $action, 2);
+            $result = $this->handoff($delivery, $district, $actor, $operation, (int) $version);
+            if ($result !== null) {
+                return $result;
+            }
+            $updated = $this->refreshHandoff($delivery, $telegram);
+
+            return ($operation === 'release' ? 'Ищем замену. До принятия вы остаётесь дежурным.' : 'Вы приняли дежурство.').($updated ? '' : ' Карточка пока не обновилась.');
+        }
         [$saved, $edited] = $this->mark($delivery, $district, $actor, $action, $telegram, deferSync: true);
 
         return $edited ? ($saved ? 'Отметка сохранена.' : 'Район уже отмечен.') : 'Отметка сохранена. Карточка пока не обновилась.';
+    }
+
+    private function handoffButton(TelegramScheduledMessageDelivery $delivery, string $district, array $state): array
+    {
+        $pending = $state['pending'] ?? false;
+
+        return [
+            'text' => $pending ? 'Принять дежурство' : 'Отказаться от дежурства',
+            'callback_data' => 'oks:'.$delivery->id.':quick:'.$district.':'.($pending ? 'accept' : 'release').':'.(int) ($state['version'] ?? 0),
+        ];
+    }
+
+    /** A release is a request for replacement; ownership changes only when accepted. */
+    public function handoff(TelegramScheduledMessageDelivery $delivery, string $district, User $actor, string $operation, int $version): ?string
+    {
+        return Cache::lock('oks-opening:'.$delivery->id, 30)->block(3, fn () => DB::transaction(function () use ($delivery, $district, $actor, $operation, $version): ?string {
+            $current = TelegramScheduledMessageDelivery::query()->withOksTests()->lockForUpdate()->findOrFail($delivery->id);
+            if (! $this->canMark($current, $actor) || ! isset(ScheduledControlTypes::DISTRICTS[$district])) {
+                return 'Дежурство недоступно.';
+            }
+            $context = $current->sequence_context;
+            $owner = (int) ($context['opening_draft'][$district] ?? 0);
+            $state = $context['opening_handoffs'][$district] ?? [];
+            $pending = $state['pending'] ?? false;
+            if ($owner === 0 || (int) ($state['version'] ?? 0) !== $version) {
+                return 'Дежурство уже изменилось.';
+            }
+            if ($operation === 'release' && ! $pending && $owner === (int) $actor->id) {
+                $state['pending'] = true;
+            } elseif ($operation === 'accept' && $pending && $owner !== (int) $actor->id) {
+                $this->applyDuty($current, $context, $district, $actor);
+                $state['pending'] = false;
+            } else {
+                return 'Действие недоступно для вас.';
+            }
+            $state['version'] = $version + 1;
+            $state['history'][] = ['action' => $operation, 'from' => $owner, 'actor' => $actor->id, 'at' => CarbonImmutable::now('Europe/Rome')->toIso8601String()];
+            $context['opening_handoffs'][$district] = $state;
+            $current->update(['sequence_context' => $context]);
+
+            return null;
+        }));
+    }
+
+    /** Explicit operator reassignment, restricted to an already active district of today's opening. */
+    public function reassignToday(TelegramScheduledMessageDelivery $delivery, array $districts, User $target): void
+    {
+        Cache::lock('oks-opening:'.$delivery->id, 30)->block(3, fn () => DB::transaction(function () use ($delivery, $districts, $target): void {
+            $current = TelegramScheduledMessageDelivery::query()->lockForUpdate()->findOrFail($delivery->id);
+            abort_unless($this->canMark($current, $target) && ! $current->isOksTest(), 422, 'Invalid opening or replacement.');
+            $context = $current->sequence_context;
+            foreach (array_unique($districts) as $district) {
+                abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]) && (int) ($context['opening_draft'][$district] ?? 0) > 0, 422, 'District not active: '.$district);
+                $old = (int) $context['opening_draft'][$district];
+                $state = $context['opening_handoffs'][$district] ?? [];
+                $this->applyDuty($current, $context, $district, $target);
+                $state['pending'] = false;
+                $state['version'] = (int) ($state['version'] ?? 0) + 1;
+                $state['history'][] = ['action' => 'operator_reassign', 'from' => $old, 'to' => $target->id, 'at' => CarbonImmutable::now('Europe/Rome')->toIso8601String()];
+                $context['opening_handoffs'][$district] = $state;
+            }
+            $current->update(['sequence_context' => $context]);
+        }));
+    }
+
+    private function applyDuty(TelegramScheduledMessageDelivery $opening, array &$context, string $district, User $target): void
+    {
+        $old = (int) $context['opening_draft'][$district];
+        $context['opening_draft'][$district] = $target->id;
+        if ($opening->isOksTest()) {
+            return;
+        }
+        $date = $this->day($opening);
+        ShiftDuty::query()->updateOrCreate(['date' => $date->toDateString(), 'district_key' => $district], ['user_id' => $target->id]);
+        // Current OKS cards authorize against their assignment snapshot. Keep historical
+        // response rows intact and update only today's modern cards in this opening's topic.
+        $cards = TelegramScheduledMessageDelivery::query()
+            ->where('bot_type', 'work')->where('chat_id', $opening->chat_id)->where('message_thread_id', $opening->message_thread_id)
+            ->where('scheduled_for', '>', $opening->getRawOriginal('scheduled_for'))
+            ->where('scheduled_for', '<', $date->addDay()->format('Y-m-d H:i:s'))
+            ->whereIn('control_type', array_keys(OksControlSchedule::LABELS))->lockForUpdate()->get();
+        foreach ($cards as $card) {
+            $cardContext = $card->sequence_context ?? [];
+            if ((int) ($cardContext['oks_assignments'][$district] ?? 0) !== $old) {
+                continue;
+            }
+            $cardContext['oks_assignments'][$district] = $target->id;
+            $card->update(['sequence_context' => $cardContext]);
+        }
+    }
+
+    private function refreshHandoff(TelegramScheduledMessageDelivery $delivery, TelegramBotService $telegram): bool
+    {
+        if (config('services.telegram.work_fast_callbacks_enabled', true)
+            && config('queue.connections.'.config('queue.default').'.driver') !== 'sync') {
+            try {
+                RefreshTelegramOksOpening::dispatch((int) $delivery->id);
+                return true;
+            } catch (Throwable $exception) {
+                Log::warning('OKS duty changed but refresh could not be queued.', ['delivery_id' => $delivery->id, 'exception' => class_basename($exception)]);
+            }
+        }
+
+        return $this->syncQuick($delivery, $telegram);
     }
 
     /** @return array{bool, bool} */

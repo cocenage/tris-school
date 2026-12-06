@@ -1,8 +1,12 @@
 # Builds a separate release-signed Android pilot; does not modify DEV or deploy the server.
 param(
-    [string]$Keystore = (Join-Path $env:USERPROFILE '.tris-signing\tris-academy.jks')
+    [string]$Keystore = (Join-Path $env:USERPROFILE '.tris-signing\tris-academy.jks'),
+    [switch]$PlayBundle,
+    [ValidateRange(0, 2100000000)][int]$VersionCode = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($PlayBundle -and $VersionCode -lt 1) { throw 'Specify an unused Play Console -VersionCode (higher than all previous releases).' }
+if (!$PlayBundle -and $VersionCode -ne 0) { throw '-VersionCode is supported with -PlayBundle only.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 function Run([scriptblock]$Command) {
     & $Command
@@ -55,6 +59,14 @@ try {
 
     Run { npx.cmd cap add android }
     $android = Join-Path $build 'android'
+    if ($PlayBundle) {
+        $gradleFile = Join-Path $android 'app\build.gradle'
+        $gradleText = [IO.File]::ReadAllText($gradleFile)
+        $versionPattern = [regex]'(?m)^([ \t]*versionCode[ \t]+)\d+([ \t]*\r?)$'
+        if ($versionPattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionCode configuration.' }
+        $gradleText = $versionPattern.Replace($gradleText, ('${1}' + [string]$VersionCode + '${2}'), 1)
+        [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
+    }
     $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
     Copy-Item (Join-Path $source '*.java') -Destination $java -Force
     $manifest = Join-Path $android 'app\src\main\AndroidManifest.xml'
@@ -153,6 +165,13 @@ try {
         if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or ($badging | Where-Object { $_ -match '^application-debuggable' })) {
             throw 'Unexpected package or debuggable release APK.'
         }
+        if ($PlayBundle) {
+            $target = $badging | Where-Object { $_ -match "^targetSdkVersion:'\d+'$" } | Select-Object -First 1
+            if (!$target -or $target -notmatch "^targetSdkVersion:'(\d+)'$" -or [int]$Matches[1] -lt 36) {
+                throw 'Google Play submission requires target API 36 or newer; update the Android SDK/Capacitor configuration.'
+            }
+            if ($packageLine -notmatch "versionCode='$VersionCode'") { throw 'Unexpected Play versionCode in release APK.' }
+        }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::OpenRead($signed)
         try {
@@ -163,11 +182,13 @@ try {
                 $reader = [IO.StreamReader]::new($entry.Open())
                 try { $reader.ReadToEnd() } finally { $reader.Dispose() }
             }
-            $packagedConfig = (& $readAsset 'assets/capacitor.config.json') | ConvertFrom-Json
+            $configText = & $readAsset 'assets/capacitor.config.json'
+            $packagedConfig = $configText | ConvertFrom-Json
             if ($packagedConfig.appId -ne 'eu.trisservice.academy' -or
                 $packagedConfig.server.url -ne 'https://academy.trisservice.eu/mobile-preview/login' -or
                 $packagedConfig.server.cleartext -ne $false) { throw 'Release APK contains an unexpected Capacitor endpoint.' }
-            $plugins = (& $readAsset 'assets/capacitor.plugins.json') | ConvertFrom-Json
+            $pluginText = & $readAsset 'assets/capacitor.plugins.json'
+            $plugins = $pluginText | ConvertFrom-Json
             $classes = @($plugins | ForEach-Object { $_.classpath })
             if ($classes -notcontains 'com.capacitorjs.plugins.haptics.HapticsPlugin' -or $classes -notcontains 'com.capacitorjs.plugins.app.AppPlugin') { throw 'Required native plugins are missing from the release.' }
             if ($classes -match 'PushNotificationsPlugin|TrisWidgetPlugin|\.dev\.') { throw 'Unexpected DEV-only plugin in signed pilot.' }
@@ -182,4 +203,44 @@ try {
     Write-Host 'Pilot native features: Telegram login, Haptics, media picker. Widgets and push are not enabled in this build.'
     Write-Host "Signed APK: $signed"
     Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
+    if ($PlayBundle) {
+        # Only the allowlisted pilot can use this build. Play App Signing must
+        # preserve or separately authorize its distribution certificate.
+        Run { .\gradlew.bat bundleRelease }
+        $unsignedBundle = Join-Path $android 'app\build\outputs\bundle\release\app-release.aab'
+        if (!(Test-Path $unsignedBundle)) { throw 'Expected release app bundle is missing.' }
+        $signedBundle = Join-Path $build "TRIS-Academy-1.0-$VersionCode-internal.aab"
+        $jarsigner = Join-Path $env:JAVA_HOME 'bin\jarsigner.exe'
+        $keytool = Join-Path $env:JAVA_HOME 'bin\keytool.exe'
+        try {
+            Write-Host 'Enter the keystore password locally when prompted for AAB signing.'
+            Run { & $jarsigner -keystore $Keystore -signedjar $signedBundle $unsignedBundle tris-academy }
+            $bundleVerification = & $jarsigner '-J-Duser.language=en' '-J-Duser.country=US' -verify $signedBundle
+            if ($LASTEXITCODE -ne 0 -or ($bundleVerification -join "`n") -notmatch 'jar verified\.') { throw 'AAB signature verification failed.' }
+            $bundleCertificate = & $keytool '-J-Duser.language=en' '-J-Duser.country=US' -printcert -jarfile $signedBundle
+            $certExit = $LASTEXITCODE
+            $fingerprints = @($bundleCertificate | ForEach-Object {
+                if ($_ -match '^\s*SHA256:\s*([0-9A-Fa-f:]+)\s*$') { ($Matches[1] -replace ':', '').ToLowerInvariant() }
+            })
+            if ($certExit -ne 0 -or $fingerprints -notcontains $expected) { throw 'AAB signer does not match the existing pilot certificate.' }
+            $bundleArchive = [IO.Compression.ZipFile]::OpenRead($signedBundle)
+            try {
+                foreach ($asset in @(@{Name='capacitor.config.json';Text=$configText}, @{Name='capacitor.plugins.json';Text=$pluginText})) {
+                    $entry = $bundleArchive.GetEntry('base/assets/' + $asset.Name)
+                    if (!$entry) { throw "Required AAB asset missing: $($asset.Name)" }
+                    $reader = [IO.StreamReader]::new($entry.Open())
+                    try {
+                        if ($reader.ReadToEnd() -cne $asset.Text) { throw "AAB asset differs from the verified APK: $($asset.Name)" }
+                    } finally { $reader.Dispose() }
+                }
+                if (!$bundleArchive.GetEntry('base/manifest/AndroidManifest.xml')) { throw 'AAB manifest is missing.' }
+            } finally { $bundleArchive.Dispose() }
+        } catch {
+            Remove-Item $signedBundle -Force -ErrorAction SilentlyContinue
+            throw
+        }
+        Write-Host "AAB SHA-256: $((Get-FileHash $signedBundle -Algorithm SHA256).Hash)"
+        Write-Host "Signed AAB: $signedBundle"
+        Write-Host 'INTERNAL TESTING ONLY: verify Play App Signing certificate, backend pilot access, Telegram login, and App Links before distribution.'
+    }
 } finally { Pop-Location }
