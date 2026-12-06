@@ -89,10 +89,15 @@ public class TrisWidgetPlugin extends Plugin {
     }
 
     @PluginMethod public void getAtmosphere(PluginCall call) {
-        if (!trustedPage()) { call.reject("Untrusted widget source"); return; }
-        JSObject result = new JSObject();
-        result.put("enabled", WidgetRuntime.atmosphereEnabled(getContext()));
-        call.resolve(result);
+        // WebView access must run on its UI thread, including read-only calls.
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!trustedPage()) { call.reject("Untrusted widget source"); return; }
+                JSObject result = new JSObject();
+                result.put("enabled", WidgetRuntime.atmosphereEnabled(getContext()));
+                call.resolve(result);
+            } catch (Exception ex) { call.reject("Could not read widget appearance"); }
+        });
     }
 
     @PluginMethod public void setAtmosphere(PluginCall call) {
