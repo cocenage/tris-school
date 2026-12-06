@@ -1,22 +1,44 @@
-<!doctype html>
-<html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TRIS — Подключение устройств</title></head>
-<body><main>
-    <h1>Подключение устройств</h1>
-    <p>Ваш TRIS ID: <strong>{{ $user->tris_id }}</strong></p>
-    <p>Подтверждайте только подключения, которые вы начали самостоятельно. Введите код с нового устройства.</p>
+@extends('layouts.tris-recovery')
+@section('title', 'Подключение устройств')
+@section('content')
+    <header class="actions" style="align-items:center">
+        <a class="button back" href="{{ route('page-profile') }}" aria-label="Назад">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </a>
+        <h1 style="flex:1; min-width:0">Устройства</h1>
+    </header>
+    <div class="card">
+        <p class="muted">Ваш TRIS ID</p>
+        <p class="device-id">{{ $user->tris_id }}</p>
+        <p class="muted">Подтверждайте только подключения, которые вы начали самостоятельно. Введите код с нового устройства.</p>
+    </div>
+    @if(session('tris_device_notice'))
+        <p class="notice" role="status">{{ session('tris_device_notice') }}</p>
+    @endif
+    @if($errors->any())
+        <p class="danger" role="alert">Проверьте шестизначный код и повторите попытку.</p>
+    @endif
     @forelse ($links as $link)
-        <section>
-            <p>Запрос от {{ $link->created_at->format('H:i') }}. Истекает в {{ $link->expires_at->format('H:i') }}.</p>
-            <form action="{{ route('profile.devices.decision', $link) }}" method="POST">
-                @csrf
-                <label>Код нового устройства <input name="comparison_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label>
-                <button name="decision" value="approve">Подтвердить</button>
-                <button name="decision" value="reject" formnovalidate>Отклонить</button>
-            </form>
-        </section>
+        <form class="card" action="{{ route('profile.devices.decision', $link) }}" method="POST" autocomplete="off">
+            @csrf
+            <h2>Новое устройство</h2>
+            <p class="muted">Запрос в {{ $link->created_at->format('H:i') }} · до {{ $link->expires_at->format('H:i') }}</p>
+            <label for="device-code-{{ $link->id }}">Код с нового устройства
+                <input class="code" id="device-code-{{ $link->id }}" name="comparison_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" placeholder="000000" @if(($wrongCodeLink ?? null) === $link->id) aria-invalid="true" aria-describedby="device-error-{{ $link->id }}" @endif>
+            </label>
+            @if(($wrongCodeLink ?? null) === $link->id)
+                <p class="danger" role="alert" id="device-error-{{ $link->id }}">Код не совпадает. Проверьте код на новом устройстве.</p>
+            @endif
+            <button type="submit" class="button primary full" name="decision" value="approve">Подтвердить</button>
+            <button type="submit" class="button secondary full" name="decision" value="reject" formnovalidate>Отклонить</button>
+        </form>
     @empty
-        <p>Нет ожидающих запросов.</p>
+        <div class="card">
+            <h2>Нет ожидающих запросов</h2>
+            <p class="muted">Начните вход по TRIS ID на новом устройстве, затем обновите эту страницу.</p>
+        </div>
     @endforelse
-    <p><a href="{{ route('profile.devices') }}">Обновить</a> · <a href="{{ route('page-profile') }}">В профиль</a></p>
-</main></body></html>
+    <div class="actions bottom">
+        <a class="button full" href="{{ route('profile.devices') }}">Обновить</a>
+    </div>
+@endsection

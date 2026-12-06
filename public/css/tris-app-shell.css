@@ -123,7 +123,7 @@
 .tris-app-shell[data-keyboard-open="true"] :is(.tris-mobile-requests,.tris-inventory,.tris-request-form){padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.tris-app-shell .tris-page-actions{transition:none}}
 
-.tris-app-shell:has(>main>.tris-check-result){--tris-result-color:#fff;--tris-fade-color:var(--tris-result-color);background:var(--tris-result-color)}
+.tris-app-shell:has(>main>.tris-check-result){--tris-result-color:#F5F5F5;--tris-fade-color:var(--tris-result-color);background:var(--tris-result-color)}
 .tris-app-shell:has(>main>.tris-check-result[data-result-background="green"]){--tris-result-color:#EAF7EF}
 .tris-app-shell:has(>main>.tris-check-result[data-result-background="yellow"]){--tris-result-color:#FFF4E5}
 .tris-app-shell>main:has(>.tris-check-result){background:var(--tris-result-color,#fff)}

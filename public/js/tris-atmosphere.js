@@ -98,8 +98,8 @@
             }
             if (this.weather && !validWeather(this.weather)) {
                 this.weather = null;
-                this.removeAttribute('data-scene');
             }
+            if (!this.weather) this.paintFallback();
             if (this.request) return;
             const elapsed = Date.now() - (this.fetchedAt || 0);
             if (elapsed < REFRESH_MS) {
@@ -107,6 +107,10 @@
                 return;
             }
             void this.load();
+        }
+        paintFallback() {
+            // Decorative neutral atmosphere, not a weather observation.
+            this.paint({scene:'cloud',night:false,condition:'',temperature:null});
         }
         paint(value) {
             this.dataset.scene = value.scene;
@@ -129,11 +133,13 @@
                 if (controller.signal.aborted || this.request !== controller || !this.active()) return;
                 this.weather = validWeather(value) ? value : null;
                 if (this.weather) this.paint(this.weather);
-                else this.removeAttribute('data-scene');
+                else this.paintFallback();
             } catch {
                 if (this.request === controller && this.active()) {
-                    this.weather = null;
-                    this.removeAttribute('data-scene');
+                    if (!this.weather || !validWeather(this.weather)) {
+                        this.weather = null;
+                        this.paintFallback();
+                    }
                 }
             } finally {
                 clearTimeout(timeout);

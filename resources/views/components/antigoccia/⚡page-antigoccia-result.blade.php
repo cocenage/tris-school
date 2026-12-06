@@ -35,8 +35,8 @@ new class extends Component
     @endif
 </x-slot:header>
 
-<div x-data="controlMediaGallery" data-result-background="neutral" class="tris-check-result min-h-full bg-white px-5 pb-8 pt-[42px] text-[#171717]">
-    <div class="mx-auto max-w-2xl space-y-6">
+<div x-data="controlMediaGallery" data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
+    <div class="mx-auto max-w-2xl space-y-4">
         <x-controls.detail-header type="anti" title="Антикапля" :date="$report->cleaning_date?->format('d.m.Y')"
             :employee="$report->user" :employee-name="$report->cleaner_name" :apartment="$report->apartment?->name" />
 
@@ -49,8 +49,9 @@ new class extends Component
             </x-controls.detail-section>
         @endif
 
-        <x-controls.detail-section title="Поверхности">
-            <div class="space-y-5">
+        <section class="space-y-4" aria-label="Поверхности">
+            <h2 class="text-[20px] font-semibold leading-6 tracking-[-0.025em]">Поверхности</h2>
+            <div class="space-y-4">
                 @foreach(AntigocciaAssessment::SURFACES as $surface => $label)
                     @php
                         $dirt = data_get($report->answers, "$surface.dirt");
@@ -58,33 +59,37 @@ new class extends Component
                         $removal = data_get($report->answers, "$surface.removal");
                         $remaining = data_get($report->answers, "$surface.remaining");
                     @endphp
-                    <div class="border-b border-black/10 pb-5 last:border-0 last:pb-0">
-                        <h3 class="text-[15px] font-semibold leading-5">{{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower($label)) }}</h3>
-                        <dl class="mt-2 space-y-3 text-[14px] leading-5">
-                            <div class="flex items-baseline justify-between gap-3">
-                                <dt class="text-[#777777]">Степень загрязнения</dt><dd class="text-right font-medium">{{ $dirtText }}</dd>
+                    <div class="space-y-3">
+                        <h3 class="text-[20px] font-semibold leading-6 tracking-[-0.02em]">{{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::lower($label)) }}</h3>
+                        <div class="rounded-[24px] bg-white px-3.5 py-1">
+                        <dl class="divide-y divide-[#EEEEEE]">
+                            <div class="space-y-2 py-3">
+                                <dt class="px-1 text-[16px] font-semibold leading-[1.4]">Степень загрязнения</dt>
+                                <dd class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-[15px] font-medium {{ match($dirt) { 0, '0' => 'bg-[#DDEFE2]', 1, '1', 2, '2' => 'bg-[#F5E7CA]', default => 'bg-[#F5F5F5]' } }}"><span class="min-w-0 flex-1 break-words">{{ $dirtText }}</span>@if($dirtText !== '—')<x-heroicon-o-check class="size-5 shrink-0" />@endif</dd>
                             </div>
-                            <div>
-                                <dt class="text-[#777777]">Удаление влажной салфеткой</dt>
-                                <dd class="mt-1 break-words font-medium">{{ AntigocciaAssessment::removalLabel($removal) }}</dd>
+                            <div class="space-y-2 py-3">
+                                <dt class="px-1 text-[16px] font-semibold leading-[1.4]">Удаление влажной салфеткой</dt>
+                                <dd class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-[15px] font-medium {{ match($removal) { 'easy' => 'bg-[#DDEFE2]', 'medium', 'hard' => 'bg-[#F5E7CA]', default => 'bg-[#E4E4E4]' } }}"><span class="min-w-0 flex-1 break-words">{{ AntigocciaAssessment::removalLabel($removal) }}</span>@if(isset(AntigocciaAssessment::REMOVAL_OPTIONS[$removal]))<x-heroicon-o-check class="size-5 shrink-0" />@endif</dd>
                             </div>
-                            <div class="flex items-baseline justify-between gap-3">
-                                <dt class="text-[#777777]">Остались загрязнения</dt>
-                                <dd class="font-medium {{ $remaining === 'yes' ? 'text-[#B76A16]' : ($remaining === 'no' ? 'text-[#1F7A45]' : '') }}">{{ match($remaining) { 'yes' => 'Да', 'no' => 'Нет', default => '—' } }}</dd>
+                            <div class="space-y-2 py-3">
+                                <dt class="px-1 text-[16px] font-semibold leading-[1.4]">Остались загрязнения</dt>
+                                <dd class="flex min-h-12 items-center gap-3 rounded-[15px] px-2.5 py-3 text-[15px] font-medium {{ match($remaining) { 'yes' => 'bg-[#F5E7CA]', 'no' => 'bg-[#DDEFE2]', default => 'bg-[#F5F5F5]' } }}"><span class="min-w-0 flex-1">{{ match($remaining) { 'yes' => 'Да, остались', 'no' => 'Нет, чисто', default => '—' } }}</span>@if(in_array($remaining, ['yes', 'no'], true))<x-heroicon-o-check class="size-5 shrink-0" />@endif</dd>
                             </div>
                         </dl>
                         @if($canViewPhotos && filled(data_get($report->photos, $surface)))
                             @php($photoUrl = route('antigoccia.photo', [$report, $surface]))
-                            <div class="mt-4" data-media-group="{{ $surface }}" data-media-title="{{ $label }}">
-                                <button type="button" data-control-media data-kind="image" data-url="{{ $photoUrl }}" data-caption="{{ $label }}" x-on:click="open($el)" aria-label="Открыть фото: {{ $label }}" class="tris-mobile-press block w-full overflow-hidden rounded-[14px] bg-[#F5F5F5]">
-                                    <img loading="lazy" decoding="async" class="max-h-60 w-full object-contain" src="{{ $photoUrl }}" alt="{{ $label }}" />
+                            <div class="space-y-2 border-t border-[#EEEEEE] py-3" data-media-group="{{ $surface }}" data-media-title="{{ $label }}">
+                                <p class="px-1 text-[15px] font-medium">Фото поверхности</p>
+                                <button type="button" data-control-media data-kind="image" data-url="{{ $photoUrl }}" data-caption="{{ $label }}" x-on:click="open($el)" aria-label="Открыть фото: {{ $label }}" class="tris-mobile-press block aspect-square w-1/3 overflow-hidden rounded-[12px] bg-[#F5F5F5]">
+                                    <img loading="lazy" decoding="async" class="size-full object-cover" src="{{ $photoUrl }}" alt="{{ $label }}" />
                                 </button>
                             </div>
                         @endif
+                        </div>
                     </div>
                 @endforeach
             </div>
-        </x-controls.detail-section>
+        </section>
         @if($canViewPhotos)
             <x-mobile.media-viewer label="Фото Антикапли" :download="false" />
         @endif

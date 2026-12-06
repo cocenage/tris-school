@@ -49,23 +49,23 @@ new class extends Component
     @endif
 </x-slot:header>
 
-<div data-result-background="neutral" class="tris-check-result min-h-full bg-white px-5 pb-8 pt-[42px] text-[#171717]">
-    <div class="mx-auto max-w-2xl space-y-6">
+<div data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
+    <div class="mx-auto max-w-2xl space-y-4">
         <x-controls.detail-header type="coaching" title="Коучинг"
             :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
             :employee="$coaching->cleaner" :apartment="$coaching->apartment?->name" :author="$coaching->supervisor" />
 
         <x-controls.detail-section title="Что разобрали">
-            <p class="whitespace-pre-wrap break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
+            <p class="whitespace-pre-wrap break-words text-[16px] leading-6 text-[#2A1F1A]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
         @if($linkedControls->isNotEmpty())
-            <x-controls.detail-section title="Исходный контроль" class="border-t border-black/10 pt-5">
+            <x-controls.detail-section title="Исходный контроль">
                 @foreach($linkedControls as $source)
                     @php
                         $sourceErrors = \App\Models\ControlResponse::analyzeAnswers($source->schema_snapshot ?? [], $source->responses ?? [])['errors'] ?? [];
                         $sourceDate = $source->inspection_date ?? $source->cleaning_date ?? $source->created_at;
                     @endphp
-                    <section class="space-y-3 border-b border-black/10 pb-4 last:border-0 last:pb-0">
+                    <section class="space-y-3 border-b border-[#EEEEEE] pb-4 last:border-0 last:pb-0">
                         <a href="{{ route('page-profile.checks.result', $source) }}" wire:navigate class="tris-mobile-press flex items-center justify-between gap-3">
                             <span class="min-w-0">
                                 <span class="block break-words text-[15px] font-medium">{{ $source->apartment?->name ?? 'Контроль' }}</span>
@@ -75,11 +75,11 @@ new class extends Component
                         </a>
                         @foreach(collect($sourceErrors)->groupBy('room_index') as $roomErrors)
                             <div class="space-y-2">
-                                <p class="text-[13px] text-[#777777]">{{ $roomErrors->first()['room_title'] ?? 'Комната' }}</p>
+                                <p class="text-[14px] font-medium text-[#777777]">{{ $roomErrors->first()['room_title'] ?? 'Комната' }}</p>
                                 @foreach($roomErrors as $error)
                                     <div>
                                         <p class="break-words text-[15px] font-medium leading-5">{{ $error['question'] ?? 'Вопрос' }}</p>
-                                        <p class="mt-1 break-words text-[14px] leading-5 text-[#9C5B12]">{{ $error['selected_label'] ?? '—' }}</p>
+                                        <p class="mt-2 flex min-h-12 items-center gap-3 rounded-[15px] bg-[#F5E7CA] px-2.5 py-3 text-[15px] font-medium leading-[1.4] text-[#2A1F1A]"><span class="min-w-0 flex-1 break-words">{{ $error['selected_label'] ?? '—' }}</span><x-heroicon-o-check class="size-5 shrink-0" /></p>
                                     </div>
                                 @endforeach
                             </div>
@@ -96,7 +96,7 @@ new class extends Component
             </x-controls.detail-section>
         @endif
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-press flex items-center justify-between border-t border-black/10 py-3 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
     @if(app()->environment('mobiledev'))

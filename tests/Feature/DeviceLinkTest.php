@@ -24,7 +24,8 @@ it('requires ownership and the comparison code for approval', function () {
         'comparison_code' => '123456', 'status' => 'pending', 'expires_at' => now()->addMinutes(5),
     ]);
     $this->actingAs($other)->post(route('profile.devices.decision', $link), ['decision' => 'approve', 'comparison_code' => '123456'])->assertNotFound();
-    $this->actingAs($owner)->post(route('profile.devices.decision', $link), ['decision' => 'approve', 'comparison_code' => '654321'])->assertStatus(422);
+    $this->actingAs($owner)->post(route('profile.devices.decision', $link), ['decision' => 'approve', 'comparison_code' => '654321'])->assertStatus(422)->assertSee('Код не совпадает');
+    expect($link->fresh()->status)->toBe('pending');
     $this->actingAs($owner)->post(route('profile.devices.decision', $link), ['decision' => 'approve', 'comparison_code' => '123456'])->assertRedirect(route('profile.devices'));
     expect($link->fresh()->status)->toBe('approved');
 });
@@ -42,4 +43,24 @@ it('consumes only an approved challenge bound to the requesting session', functi
         ->post(route('access.connect.claim'))->assertRedirect(route('page-home'));
     $this->assertAuthenticatedAs($user);
     expect($link->fresh()->status)->toBe('consumed');
+});
+
+it('renders only the owners pending requests without revealing their codes', function () {
+    $owner = User::factory()->create(['status' => 'approved', 'is_active' => true]);
+    $other = User::factory()->create(['status' => 'approved', 'is_active' => true]);
+    $make = fn ($user, $code) => DeviceLinkRequest::create([
+        'user_id' => $user->id, 'secret_hash' => hash('sha256', $code),
+        'comparison_code' => $code, 'status' => 'pending', 'expires_at' => now()->addMinutes(5),
+    ]);
+    $own = $make($owner, '928347');
+    $foreign = $make($other, '829374');
+    $this->actingAs($owner)->get(route('profile.devices'))->assertOk()
+        ->assertSee('Устройства')
+        ->assertSee(route('profile.devices.decision', $own), false)
+        ->assertDontSee(route('profile.devices.decision', $foreign), false)
+        ->assertDontSee('928347')
+        ->assertDontSee('829374');
+    $this->post(route('profile.devices.decision', $own), ['decision' => 'reject'])
+        ->assertRedirect(route('profile.devices'));
+    expect($own->fresh()->status)->toBe('rejected');
 });

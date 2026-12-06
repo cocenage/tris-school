@@ -5,14 +5,14 @@
     $employeeName = $employeeName ?: 'Сотрудник не указан';
 @endphp
 
-<div class="space-y-5">
+<div class="space-y-4">
     <div class="space-y-1">
         <x-mobile.page-header :title="$title" />
         <p class="text-[14px] leading-5 text-[#777777]">{{ $date ?: 'Дата не указана' }}</p>
     </div>
 
-    <section class="space-y-1 border-b border-black/10 pb-5">
-        <h2 class="break-words text-[22px] font-semibold leading-7 tracking-[-0.025em] text-[#2A1F1A]">
+    <section class="space-y-1 rounded-[24px] bg-white px-4 py-4">
+        <h2 class="break-words text-[20px] font-semibold leading-6 tracking-[-0.025em] text-[#2A1F1A]">
             @if($manager || ! $apartment)
                 <x-controls.detail-person :person="$employee" :fallback="$employeeName" />
             @else
