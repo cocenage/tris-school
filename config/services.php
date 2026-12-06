@@ -9,6 +9,7 @@ return [
 
     'weatherapi' => [
         'key' => env('WEATHERAPI_KEY'),
+        'dev_scene' => env('WEATHERAPI_DEV_SCENE'),
     ],
 
     /*
