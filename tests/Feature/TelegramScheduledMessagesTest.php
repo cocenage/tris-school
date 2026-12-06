@@ -1023,6 +1023,7 @@ it('starts the new OKS shift with individual district answers and only sends con
     });
     $supervisor = DB::table('users')->insertGetId(['name' => 'Дежурный', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true, 'telegram_id' => '102']);
     DB::table('users')->insert(['name' => 'Клинер', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true, 'telegram_id' => '103']);
+    $replacement = DB::table('users')->insertGetId(['name' => 'Смена', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true, 'telegram_id' => '104']);
     config(['services.telegram.oks_current_controls_enabled' => true, 'services.telegram.bot_token' => 'test-work',
         'services.telegram.bot_username' => 'test_work_bot', 'services.telegram.work_webhook_secret' => 'test-oks-opening']);
     makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
@@ -1067,6 +1068,38 @@ it('starts the new OKS shift with individual district answers and only sends con
         && str_contains((string) ($request['rich_message']['html'] ?? ''), 'Время уборок и заметки')
         && str_contains($request['rich_message']['html'], 'Navigli') && ! str_contains($request['rich_message']['html'], 'Como')
         && str_contains($request['rich_message']['html'], 'oksc:'.$control->id.':check:navigli:yes'));
+
+    $clickHandoff = function (string $action, int $actor, int $sequence) use ($opening): void {
+        $this->postJson('/telegram/work-webhook/test-oks-opening', ['callback_query' => [
+            'id' => 'oks-handoff-'.$sequence, 'from' => ['id' => $actor, 'is_bot' => false],
+            'data' => 'oks:'.$opening->id.':quick:navigli:'.$action,
+            'message' => ['message_id' => 123, 'message_thread_id' => 42, 'chat' => ['id' => -100000000001, 'type' => 'supergroup']],
+        ]])->assertOk();
+    };
+    $clickHandoff('release:0', 104, 1);
+    expect($opening->refresh()->sequence_context['opening_handoffs'] ?? [])->toBe([]);
+    $clickHandoff('release:0', 102, 2);
+    expect($opening->refresh()->sequence_context['opening_handoffs']['navigli']['pending'])->toBeTrue()
+        ->and(ShiftDuty::sole()->user_id)->toBe($supervisor);
+    $clickHandoff('accept:1', 103, 3);
+    $clickHandoff('accept:1', 102, 4);
+    expect(ShiftDuty::sole()->user_id)->toBe($supervisor);
+    $clickHandoff('accept:1', 104, 5);
+    $clickHandoff('accept:1', 102, 6);
+    $clickHandoff('release:0', 104, 7);
+    expect($opening->refresh()->sequence_context['opening_draft'])->toBe(['navigli' => $replacement, 'como' => 0])
+        ->and($opening->sequence_context['opening_handoffs']['navigli']['pending'])->toBeFalse()
+        ->and($opening->sequence_context['opening_handoffs']['navigli']['history'])->toHaveCount(2)
+        ->and(ShiftDuty::sole()->user_id)->toBe($replacement)
+        ->and($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $replacement]);
+    $cards = app(TelegramOksControlCards::class);
+    expect($cards->canAnswer($control, 'check', 'navigli', User::findOrFail($replacement)))->toBeTrue()
+        ->and($cards->canAnswer($control, 'check', 'navigli', User::findOrFail($supervisor)))->toBeFalse();
+    $service = app(\App\Services\Telegram\TelegramShiftOpening::class);
+    $service->reassignToday($opening, ['navigli'], User::findOrFail($supervisor));
+    expect(ShiftDuty::sole()->user_id)->toBe($supervisor)
+        ->and($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $supervisor])
+        ->and($opening->refresh()->sequence_context['opening_handoffs']['navigli']['history'])->toHaveCount(3);
 });
 
 it('runs interactive OKS cards in the requested topic without altering the work shift or summary', function (): void {
