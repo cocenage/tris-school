@@ -89,6 +89,16 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void pickerStatus(PluginCall call) {
+        run(call, () -> {
+            String token = call.getString("token");
+            if (!TrisBackgroundMediaWorker.validId(token)) throw new IllegalArgumentException();
+            JSObject result = new JSObject();
+            result.put("state", TrisNativePickerHandoff.status(token));
+            call.resolve(result);
+        });
+    }
+
     /** Stage a previously registered file. Never accept arbitrary URLs or paths. */
     @PluginMethod public void prepare(PluginCall call) {
         run(call, () -> {
