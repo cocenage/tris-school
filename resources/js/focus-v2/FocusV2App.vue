@@ -271,7 +271,7 @@ function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
     if (!indicator) return;
     const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id));
-    const nativePending = untracked.filter(record => record.native_background);
+    const nativePending = untracked.filter(record => record.native_background || record.native_complete || record.status === 'ready');
     const pending = currentMediaTransfers.value.length + nativePending.length;
     const failed = failedMediaTransfers.value.length + untracked.length - nativePending.length;
     const { count: activeCount, percent } = dockTransferProgress.read(transferSnapshot.value);
@@ -299,12 +299,21 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
     && !(media.value[record.room_index]?.[record.question_index] ?? [])
         .some(file => file.upload_id === record.upload_id)));
 
+// A paused worker is not a lost file. The durable copy survives even when
+// the network or session is unavailable. Only report missing original bytes.
 const originalsNeeded = computed(() => recoveryNeedingInput.value.filter(record =>
-    record.status === 'pending' && !record.native_background && !uploads.value.some(item => item.id === record.upload_id)));
+    !loading.value && !recoveringPhotos.value && record.status === 'pending'
+    && !record.native_background && !record.native_complete
+    && !uploads.value.some(item => item.id === record.upload_id)));
+const persistingMedia = computed(() => uploads.value.filter(item =>
+    item.status !== 'cancelled' && (item.nativeStaging || item.cachePending) && !item.nativeStaged && !item.cached).length);
+const unsafeLocalMedia = computed(() => uploads.value.some(item =>
+    ['queued', 'uploading', 'attaching', 'error'].includes(item.status)
+    && !item.nativeStaged && !item.cached && !['ready','attached'].includes(item.info?.status)));
 
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
-    const record = recoveryNeedingInput.value.find(item => !item.native_background);
+    const record = originalsNeeded.value[0];
     const room = failed ? failed.room : record?.room_index;
     const question = failed ? failed.question : record?.question_index;
     if (room == null || question == null) return;
@@ -1248,7 +1257,11 @@ function goRoom(index) {
 function nextQuestion() {
     const target = nextQuestionTarget.value;
     if (!target) { openReview(); return; }
-    if (target.room !== activeRoom.value) goRoom(target.room);
+    if (target.room !== activeRoom.value) {
+        goRoom(target.room);
+        focusQuestion(target.room, target.question);
+        return;
+    }
     blockedQuestion.value = target.question;
     focusQuestion(target.room, target.question);
 }
@@ -1718,7 +1731,12 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
                 if (item.status !== 'cancelled' && !item.controller?.signal.aborted) {
                     mediaError.value = 'Не удалось полностью сохранить файл в фоновую очередь. Не закрывайте приложение до подтверждения отправки.';
                 }
-            } finally { item.nativeStaging = false; }
+            } finally {
+                item.nativeStaging = false;
+                // The first saved file may upload while later files are still
+                // being copied. Do not wait for the slowest video in a batch.
+                pumpTransfers();
+            }
         }
     }
     pumpTransfers();
@@ -2074,6 +2092,7 @@ function handleNetworkUpdate() {
         }
         pumpTransfers();
         if (!activeTransfers && stage.value !== 'done') void autoAttachReadyDraftFiles();
+        void resumeForegroundTransfers();
     }
 }
 let foregroundRecoveryRunning = false;
@@ -2137,6 +2156,7 @@ async function resumeForegroundTransfers() {
         }
         backgroundResumeAttempted.clear();
         if (backgroundMediaPlugin() && props.sessionUrl) await csrf.refresh().catch(() => {});
+        await restoreNativeStaged();
         await reconcileBackgroundTransfers();
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         if (recoveryKey) await restoreCachedPhotos();
@@ -2146,7 +2166,7 @@ async function resumeForegroundTransfers() {
     }
 }
 function warnBeforeUnload(event) {
-    if (submitting.value || busyUploads.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
+    if (submitting.value || unsafeLocalMedia.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -2354,6 +2374,7 @@ onBeforeUnmount(() => {
                             @click="keepServerVersion">Оставить серверную версию</button>
                     </div>
                 </section>
+                <p v-if="persistingMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">Сохраняем на устройстве · {{ persistingMedia }} {{ fileCountLabel(persistingMedia) }}. Можно продолжать контроль, но пока не закрывайте приложение.</p>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
                 <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
 
@@ -2477,9 +2498,9 @@ onBeforeUnmount(() => {
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
                                             <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
-                                            <span v-if="item.kind === 'interrupted'" :class="item.source.native_background ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.source.native_background ? 'Загружается' : 'Не загружено' }}</span>
+                                            <span v-if="item.kind === 'interrupted'" :class="(item.source.native_background || item.source.native_complete || item.status === 'ready') ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.status === 'ready' ? 'Прикрепляем' : item.source.native_background ? 'Загружается' : item.source.native_complete ? 'Сохранено на устройстве' : 'Не загружено' }}</span>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
-                                            <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
+                                            <button v-if="item.kind === 'interrupted' && item.status === 'pending' && !item.source.native_complete && !item.source.native_background" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
                                         <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 z-10 grid place-items-center">
                                             <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="!connectionOnline ? 'Ожидает интернета' : item.status === 'queued' ? 'В очереди' : item.status === 'attaching' ? 'Сохранение' : 'Загрузка ' + item.progress + '%'">
@@ -2632,7 +2653,7 @@ onBeforeUnmount(() => {
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                             </div>
                         </section>
-                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.some(record => !record.native_background)" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
+                        <button v-if="failedMediaTransfers.length || originalsNeeded.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
                         <div v-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
                         <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>
