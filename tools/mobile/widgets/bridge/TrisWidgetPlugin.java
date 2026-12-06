@@ -17,6 +17,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import eu.trisservice.academy.widgets.WidgetRuntime;
 import eu.trisservice.academy.widgets.ShortcutArtwork;
+import eu.trisservice.academy.widgets.LiveControlNotification;
 
 @CapacitorPlugin(name = "TrisWidgets")
 public class TrisWidgetPlugin extends Plugin {
@@ -113,6 +114,33 @@ public class TrisWidgetPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void updateLiveControl(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!trustedPage()) { call.reject("Untrusted notification source"); return; }
+                String url = getBridge().getWebView().getUrl();
+                String path = Uri.parse(url).getPath();
+                if (path == null || !path.equals("/checks/control/focus-v2")) {
+                    call.reject("Not the active control"); return;
+                }
+                LiveControlNotification.update(getContext(), call.getString("batch",""),
+                    call.getInt("pending",0),call.getInt("failed",0),call.getInt("percent",0),
+                    Boolean.TRUE.equals(call.getBoolean("online",false)));
+                call.resolve();
+            } catch (Exception ex) { call.reject("Notification unavailable"); }
+        });
+    }
+
+    @PluginMethod public void clearLiveControl(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!trustedPage()) { call.reject("Untrusted notification source"); return; }
+                LiveControlNotification.clear(getContext());
+                call.resolve();
+            } catch (Exception ex) { call.reject("Notification unavailable"); }
+        });
+    }
+
     @Override public void load() {
         Intent intent = getActivity().getIntent();
         pendingShortcut = shortcutId(intent);
@@ -181,6 +209,7 @@ public class TrisWidgetPlugin extends Plugin {
     public synchronized void clear(PluginCall call) {
         pendingDestination = null;
         WidgetRuntime.clear(getContext());
+        LiveControlNotification.clear(getContext());
         call.resolve();
     }
 }
