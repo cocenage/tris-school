@@ -24,6 +24,7 @@ beforeEach(function () {
     DB::purge('sqlite');
     foreach ([
         '0001_01_01_000000_create_users_table.php',
+        '2026_11_27_235900_add_tris_id_to_users_table.php',
         '2026_04_14_181633_create_vacation_requests_table.php',
         '2026_04_14_181644_create_vacation_request_days_table.php',
         '2026_04_17_172701_create_inventory_items_table.php',
