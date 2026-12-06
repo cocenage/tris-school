@@ -21,12 +21,14 @@ public final class TrisNativePickerHandoff {
     private static String pendingToken;
     private static JSONObject pending;
     private static long expiresAt;
+    private static final java.util.Set<String> activeTokens = new java.util.HashSet<>();
 
     private TrisNativePickerHandoff() {}
 
     static synchronized String arm(JSONObject context) {
         pendingToken = UUID.randomUUID().toString();
         pending = context;
+        try { pending.put("token", pendingToken); } catch (org.json.JSONException error) { throw new IllegalArgumentException(error); }
         expiresAt = android.os.SystemClock.elapsedRealtime() + 30_000;
         return pendingToken;
     }
@@ -38,10 +40,19 @@ public final class TrisNativePickerHandoff {
             || pending == null || !token.equals(pendingToken)
             || android.os.SystemClock.elapsedRealtime() > expiresAt) return null;
         JSONObject context = pending;
+        activeTokens.add(token);
         pending = null;
         pendingToken = null;
         return context;
     }
+
+    static synchronized String status(String token) {
+        if (activeTokens.contains(token)) return "active";
+        if (token.equals(pendingToken) && android.os.SystemClock.elapsedRealtime() <= expiresAt) return "armed";
+        return "finished";
+    }
+
+    public static synchronized void complete(String token) { activeTokens.remove(token); }
 
     public static boolean trustedPage(String page) {
         return TrisBackgroundMediaWorker.trustedControlPage(page);
@@ -88,14 +99,16 @@ public final class TrisNativePickerHandoff {
         File dir = null;
         boolean committed = false;
         try {
-            if (uri == null || (!"content".equals(uri.getScheme()) && !"file".equals(uri.getScheme()))) return false;
+            if (uri == null || !"content".equals(uri.getScheme())) return false;
             ContentResolver resolver = application.getContentResolver();
             String name = fileName(resolver, uri);
             String mime = mimeType(resolver, uri, name);
             if (mime == null) return false;
             String id = UUID.randomUUID().toString();
             if (name.trim().isEmpty()) name = id;
-            if (name.length() > 200) name = name.substring(0, 200);
+            name = new File(name.replace('\\\\', '/')).getName().replaceAll("[\\\\p{Cntrl}]", "");
+            if (name.trim().isEmpty()) name = id;
+            if (name.codePointCount(0, name.length()) > 180) name = name.substring(0, name.offsetByCodePoints(0, 180));
             long limit = mime.startsWith("image/") ? 10L * 1024 * 1024 : TrisBackgroundMediaWorker.MAX_BYTES;
             dir = TrisBackgroundMediaWorker.folder(application, id);
             if (!dir.mkdirs()) throw new IOException("Cannot create private job");
