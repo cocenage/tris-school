@@ -3405,7 +3405,10 @@ it('allows resetting a Focus V2 draft with an unfinished media upload', function
         ->assertJsonPath('run.draft_id', null)->assertJsonCount(0, 'pending_uploads');
     $this->postJson(route('page-checks.control.focus-v2.media.start'), [
         ...$upload, 'upload_id' => (string) Str::uuid(),
-    ])->assertConflict();
+    ])->assertNotFound();
+    // Existing upload IDs must also be unusable after the draft is discarded.
+    $this->getJson(route('page-checks.control.focus-v2.media.status', $upload['upload_id']))->assertNotFound();
+    focusV2PutChunk($upload['upload_id'], focusV2SamplePng())->assertNotFound();
 });
 
 it('resets an owned conflicting Focus V2 draft without deleting old answers', function (?string $runId): void {

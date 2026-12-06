@@ -478,6 +478,14 @@ async function main() {
             await page.getByRole('button', { name: 'К сводке', exact: true }).click();
             await page.getByRole('heading', { name: 'Сводка', exact: true }).waitFor();
             assert.equal(await page.getByRole('button', { name: 'Отправить контроль', exact: true }).count(), 1);
+            await page.getByRole('textbox', { name: 'Резюме контроля' }).fill('Рабочее резюме: все вопросы проверены.');
+            for (let i = 0; backend.setup.comment !== 'Рабочее резюме: все вопросы проверены.' && i < 80; i++) await delay(100);
+            assert.equal(backend.setup.comment, 'Рабочее резюме: все вопросы проверены.');
+            await page.getByRole('button', { name: 'Отправить контроль', exact: true }).click();
+            await page.getByRole('heading', { name: 'Контроль завершён', exact: true }).waitFor({ timeout: 15000 });
+            assert.equal(backend.setup.comment, 'Рабочее резюме: все вопросы проверены.');
+            assert.equal(backend.testWrites, 0);
+            console.log('PASS mobile UI: required questions and working control summary persist through submission');
             assert.deepEqual(errors, []);
             await context.close();
         }
