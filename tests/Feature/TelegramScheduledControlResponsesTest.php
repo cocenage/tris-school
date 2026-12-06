@@ -60,6 +60,8 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_01_000000_add_sequential_check_state_to_scheduled_deliveries.php'))->up();
     config([
         'services.telegram.main_bot_auto_replies_enabled' => false,
+        // These scenarios assert the synchronous edit path; queued callbacks have separate coverage.
+        'services.telegram.work_fast_callbacks_enabled' => false,
         'services.telegram.work_webhook_secret' => 'work-test',
         'services.telegram.work_allowed_chat_ids' => ['-1001'],
         'services.telegram.scheduled_webhook_secret' => 'scheduled-test',
