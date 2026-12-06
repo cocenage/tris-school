@@ -21,7 +21,7 @@ export function installDockQuickActions(root = document) {
         const href = link?.href;
         if (!href) return;
         const destination = new URL(href, location.href);
-        const standalone = root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
+        const standalone = link.hasAttribute('data-dock-full-navigation') || root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
         if (!standalone && destination.origin === location.origin && window.Livewire?.navigate) window.Livewire.navigate(href);
         else window.location.assign(href);
     }
