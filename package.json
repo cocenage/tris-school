@@ -4,6 +4,7 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
+        "prebuild": "node tools/mobile/widgets/Render-Atmosphere.cjs",
         "dev": "vite"
     },
     "devDependencies": {
