@@ -94,11 +94,18 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                                 modifier = GlanceModifier.fillMaxWidth().height(layout.pulseHeight.dp).open(context,WidgetDestination.HOME),
                                 contentScale = ContentScale.Fit)
                         }
-                        if (layout.focus && layout.planner) Spacer(GlanceModifier.height(6.dp))
                         if (kind == WidgetKind.PLANNER) {
                             StandalonePlanner(context, snapshot, width, design)
-                        } else if (layout.planner) {
-                            Planner(context, snapshot, layout.plannerRows, width, design)
+                        } else if (kind == WidgetKind.COMBINED) {
+                            val placement = combinedPlacement(layout, size.height.value, snapshot.tasks.size + snapshot.events.size)
+                            // One bounded Planner child, rather than flattening every row
+                            // into the root RemoteViews column (which has a child limit).
+                            if (placement.gap > 0) Spacer(GlanceModifier.height(placement.gap.dp))
+                            if (placement.plannerHeight > 0) {
+                                Column(modifier = GlanceModifier.fillMaxWidth().height(placement.plannerHeight.dp)) {
+                                    Planner(context, snapshot, placement.rows, width, design)
+                                }
+                            }
                         }
                     }
                 }
@@ -147,7 +154,12 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
         Text("›", style = muted(20, design.atmospheric), maxLines = 1)
     }
     if (items.isEmpty()) {
-        if (capacity > 0) Text("Нет запланированных событий", style = muted(13, design.atmospheric), maxLines = 1)
+        if (capacity > 0) {
+            Row(modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, WidgetDestination.PLANNER),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Нет запланированных событий", style = muted(13, design.atmospheric), maxLines = 1)
+            }
+        }
         return
     }
     for (item in items.take(capacity)) {
