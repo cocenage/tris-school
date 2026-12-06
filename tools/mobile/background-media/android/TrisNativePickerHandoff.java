@@ -43,6 +43,10 @@ public final class TrisNativePickerHandoff {
         return context;
     }
 
+    public static boolean trustedPage(String page) {
+        return TrisBackgroundMediaWorker.trustedControlPage(page);
+    }
+
     private static String fileName(ContentResolver resolver, Uri uri) {
         try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
