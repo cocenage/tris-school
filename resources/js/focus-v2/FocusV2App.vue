@@ -2063,7 +2063,11 @@ function toggleAlbum(room, question) {
 }
 async function finishNativePicker(event) {
     if (event?.detail?.token && event.detail.token !== nativePickerToken) return;
-    if (!await restoreNativeStaged()) return;
+    const token = nativePickerToken;
+    // A foreground event may have started a read before the picker committed
+    // its last file. Wait for that read, then inspect the committed queue again.
+    if (nativeQueueRead) await nativeQueueRead;
+    if (!await restoreNativeStaged() || token !== nativePickerToken) return;
     if (event?.detail?.failed) mediaError.value = 'Не удалось открыть галерею. Попробуйте ещё раз.';
     nativePickerToken = null;
     nativePickerPending.value = false;
