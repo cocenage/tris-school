@@ -15,6 +15,14 @@ on:
       - 'app/Services/DockResume.php'
       - 'app/Http/Controllers/JournalController.php'
       - 'app/Http/Controllers/DeviceLinkController.php'
+      - 'app/Http/Controllers/LearningController.php'
+      - 'app/Services/Learning/**'
+      - 'app/Services/Tasks/AcademyOnboardingTask.php'
+      - 'app/Services/Pulse/FocusDayService.php'
+      - 'app/Models/Task.php'
+      - 'resources/views/learning/**'
+      - 'tests/Feature/LearningCourseTest.php'
+      - 'tests/Feature/AcademyOnboardingTaskTest.php'
       - 'resources/views/auth/devices.blade.php'
       - 'resources/views/errors/**'
       - 'resources/views/layouts/tris-recovery.blade.php'
@@ -77,6 +85,14 @@ on:
       - 'app/Services/DockResume.php'
       - 'app/Http/Controllers/JournalController.php'
       - 'app/Http/Controllers/DeviceLinkController.php'
+      - 'app/Http/Controllers/LearningController.php'
+      - 'app/Services/Learning/**'
+      - 'app/Services/Tasks/AcademyOnboardingTask.php'
+      - 'app/Services/Pulse/FocusDayService.php'
+      - 'app/Models/Task.php'
+      - 'resources/views/learning/**'
+      - 'tests/Feature/LearningCourseTest.php'
+      - 'tests/Feature/AcademyOnboardingTaskTest.php'
       - 'resources/views/auth/devices.blade.php'
       - 'resources/views/errors/**'
       - 'resources/views/layouts/tris-recovery.blade.php'
@@ -193,6 +209,9 @@ jobs:
       - name: Device linking and error page regression tests
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: php artisan test tests/Feature/DeviceLinkTest.php tests/Feature/RecoveryPagesTest.php
+      - name: Learning and mandatory onboarding regression tests
+        if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
+        run: php artisan test tests/Feature/LearningCourseTest.php tests/Feature/AcademyOnboardingTaskTest.php
       - name: Browser smoke — real Vue in Android-like Chromium and iOS-like WebKit
         if: ${{ !cancelled() && steps.vue_build.outcome == 'success' }}
         run: |

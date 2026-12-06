@@ -47,6 +47,16 @@ class Task extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::updating(function (self $task): void {
+            abort_if((bool) $task->getOriginal('is_academy_onboarding'), 403, 'Обучение завершается только после прохождения курса.');
+        });
+        static::deleting(function (self $task): void {
+            abort_if((bool) $task->is_academy_onboarding, 403, 'Системную задачу обучения нельзя удалить вручную.');
+        });
+    }
+
     public function taskType(): string
     {
         return array_key_exists($this->type ?? '', self::TYPES) ? $this->type : 'general';

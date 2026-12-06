@@ -126,3 +126,11 @@ it('shows an empty state and rejects unknown courses', function (): void {
     $this->get(route('learning.index'))->assertOk()->assertSee('Курсы появятся');
     $this->get(route('learning.show', 'unknown'))->assertNotFound();
 });
+
+it('does not count materials in an inactive parent category', function (): void {
+    $root = InstructionCategory::create(['title' => 'Скрытый раздел', 'slug' => 'hidden-root', 'is_active' => false]);
+    $child = InstructionCategory::create(['title' => 'Подраздел', 'slug' => 'hidden-child', 'parent_id' => $root->id, 'is_active' => true]);
+    $this->first->update(['instruction_category_id' => $child->id]);
+    $this->get(route('learning.lesson', ['instructions', 'first']))->assertNotFound();
+    $this->post(route('learning.complete', ['instructions', 'first']))->assertNotFound();
+});

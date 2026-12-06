@@ -67,7 +67,8 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get();
+        $tasks = $this->today($user, $selected, $isToday)->with('room')->get()
+            ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
@@ -103,7 +104,9 @@ final class FocusDayService
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $marked !== null || $task->isDone();
-            $url = route('page-tasks.show', ['task' => $task->id], false);
+            $url = $task->is_academy_onboarding
+                ? route('learning.show', \App\Services\Learning\LearningCatalog::COURSE_SLUG, false)
+                : route('page-tasks.show', ['task' => $task->id], false);
             if ($task->taskType() === 'cleaning' && $task->apartment_id) {
                 if ($allowedIds->contains($task->apartment_id)) {
                     $url = route('page-apartments.show', ['apartment' => $task->apartment_id], false);
@@ -116,8 +119,8 @@ final class FocusDayService
                 'id' => $task->id,
                 'kind' => $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
-                'type_label' => $task->typeLabel(),
-                'title' => $task->title,
+                'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
+                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
                 'done' => $done,

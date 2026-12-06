@@ -18,7 +18,9 @@ class LearningCatalog
             ->where('status', 'published')
             ->where('is_public', true)
             ->where(fn (Builder $query) => $query->whereNull('instruction_category_id')
-                ->orWhereHas('category', fn (Builder $category) => $category->where('is_active', true)))
+                ->orWhereHas('category', fn (Builder $category) => $category->where('is_active', true)
+                    ->where(fn (Builder $category) => $category->whereNull('parent_id')
+                        ->orWhereHas('parent', fn (Builder $parent) => $parent->where('is_active', true)))))
             ->when($user->status !== 'approved' || ! $user->is_active, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->orderBy('sort_order')->orderBy('id');
     }

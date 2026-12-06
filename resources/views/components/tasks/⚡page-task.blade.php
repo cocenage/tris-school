@@ -40,6 +40,11 @@ public ?string $description = '';
 
         abort_unless($this->canViewTask(), 403);
 
+        if ($this->task->is_academy_onboarding && (int) $this->task->assigned_to === (int) Auth::id()) {
+            $this->redirectRoute('learning.show', ['course' => \App\Services\Learning\LearningCatalog::COURSE_SLUG]);
+            return;
+        }
+
         $this->fillForm();
     }
 
@@ -304,6 +309,9 @@ public ?string $description = '';
 
     protected function canManageTask(): bool
     {
+        if ($this->task->is_academy_onboarding) {
+            return false;
+        }
         $user = Auth::user();
 
         if ($this->isTaskAdmin($user)) {
@@ -388,7 +396,7 @@ public ?string $description = '';
             @endif
 
             @if($task->is_academy_onboarding)
-                <a href="{{ route('page-home.instructions') }}" wire:navigate class="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 text-[15px] font-semibold">
+                <a href="{{ route('learning.show', \App\Services\Learning\LearningCatalog::COURSE_SLUG) }}" wire:navigate class="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 text-[15px] font-semibold">
                     <span>Перейти к обучению</span>
                     <x-heroicon-o-chevron-right class="size-5 shrink-0" />
                 </a>
@@ -410,6 +418,7 @@ public ?string $description = '';
                 </div>
             </div>
 
+            @unless($task->is_academy_onboarding)
             <div class="mt-[12px] flex flex-wrap gap-[8px]">
                 <button
                     type="button"
@@ -429,6 +438,7 @@ public ?string $description = '';
                     </button>
                 @endif
             </div>
+            @endunless
         </div>
 
         <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]">

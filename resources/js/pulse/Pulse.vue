@@ -1086,8 +1086,8 @@ const icons = {
 .tris-focus-panel-header .tris-focus-handle span{width:36px;height:4px;background:#C8C8C8}
 .tris-focus-handle:focus-visible,.tris-focus-tabs button:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:4px}
 .tris-focus-tabs{overflow:auto;flex:1;gap:clamp(16px,5.5vw,28px)}
-.tris-focus-tabs button{touch-action:manipulation;font-size:clamp(16px,4.6vw,19px);font-weight:500;min-height:44px}
-.tris-focus-tabs button.active{font-weight:700;text-decoration:none;color:#111}
+.tris-focus-tabs button{touch-action:manipulation;font-family:var(--tris-planner-heading-font,Manrope,Akt,sans-serif);font-size:var(--tris-planner-heading-size,clamp(16px,4.6vw,19px));line-height:var(--tris-planner-heading-leading,1.3);letter-spacing:var(--tris-planner-heading-tracking,-.025em);font-weight:500;min-height:44px}
+.tris-focus-tabs button.active{font-weight:var(--tris-planner-heading-weight,700);text-decoration:none;color:#111}
 .tris-focus-return{flex:0 0 34px;width:34px;min-height:44px;touch-action:manipulation}
 .tris-focus-month-swipe{touch-action:pan-y}
 .tris-focus-month-swipe button{touch-action:pan-y}

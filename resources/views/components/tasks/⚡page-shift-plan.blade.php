@@ -311,7 +311,7 @@ new class extends Component {
 
             <section aria-label="Планирование смены">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
-                    <h1 class="tris-shift-title text-[clamp(16px,4.6vw,19px)] font-bold leading-[1.3] tracking-[-0.025em]">Планирование смены</h1>
+                    <h1 class="tris-shift-title">Планирование смены</h1>
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
                 <div>
