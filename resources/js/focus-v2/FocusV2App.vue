@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
+import { createLiveControlProjection } from './live-control-projection.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import FocusMediaViewer from './FocusMediaViewer.vue';
@@ -89,6 +90,8 @@ const submitError = ref('');
 const finalResult = ref(null);
 const uploads = ref([]);
 const dockTransferProgress = createDockTransferProgress();
+const liveControl = createLiveControlProjection();
+const clearLiveControl = () => liveControl.clear();
 const interruptedUploads = ref([]);
 const viewerRole = ref('');
 const viewerId = ref(null);
@@ -251,12 +254,13 @@ const transferSnapshot = computed(() => uploads.value.map(item => ({
 // Observe the existing transfer queue. No second upload pipeline or simulated progress.
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
-    if (!indicator) return;
     const pending = currentMediaTransfers.value.length;
     const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id)).length;
     const failed = failedMediaTransfers.value.length + untracked;
     const { count: activeCount, percent: progress } = dockTransferProgress.read(transferSnapshot.value);
     const count = activeCount + untracked;
+    liveControl.update({pending, failed, percent: progress, online: connectionOnline.value});
+    if (!indicator) return;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -1894,11 +1898,14 @@ onMounted(() => {
     window.addEventListener('offline', handleNetworkUpdate);
     document.addEventListener('visibilitychange', resumeForegroundTransfers);
     window.addEventListener('pageshow', resumeForegroundTransfers);
+    window.addEventListener('pageshow', syncDockTransfers);
+    window.addEventListener('pagehide', clearLiveControl);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     void initialize();
 });
 onBeforeUnmount(() => {
+    clearLiveControl();
     closePhotoCapture();
     closeBatchPreview();
     closeLightbox();
@@ -1913,6 +1920,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('offline', handleNetworkUpdate);
     document.removeEventListener('visibilitychange', resumeForegroundTransfers);
     window.removeEventListener('pageshow', resumeForegroundTransfers);
+    window.removeEventListener('pageshow', syncDockTransfers);
+    window.removeEventListener('pagehide', clearLiveControl);
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
 });
