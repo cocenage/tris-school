@@ -1157,7 +1157,7 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     $opening = TelegramScheduledMessageDelivery::query()->withOksTests()->sole();
     expect($opening->message_thread_id)->toBe('134');
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendRichMessage')
-        && str_contains((string) ($request['rich_message']['html'] ?? ''), '<details><summary>Отметить районы</summary>')
+        && str_contains((string) ($request['rich_message']['html'] ?? ''), '<details><summary>Отметить районы / дежурство</summary>')
         && ! isset($request['reply_markup']));
 
     $initData = function (TelegramScheduledMessageDelivery $delivery, int $id, ?string $startParam = null): string {
