@@ -56,6 +56,7 @@ beforeEach(function () {
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name')->nullable();
         $table->string('telegram_id')->nullable();
         $table->string('telegram_username')->nullable();
