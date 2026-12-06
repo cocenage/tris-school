@@ -2,6 +2,10 @@ package eu.trisservice.academy.widgets
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.RectF
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -41,8 +45,54 @@ internal object WidgetAtmosphereScene {
         Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f) > 0f
     }.getOrDefault(false)
 
-    fun still(weather: WidgetWeather, width: Int, height: Int): Bitmap =
-        frames(weather,width,height,false).first()
+    /** Standard launcher bitmap. The sky is identical to the web artwork;
+     * precipitation is rendered on top without moving the widget's content. */
+    @Synchronized fun still(context: Context, weather: WidgetWeather, width: Int, height: Int): Bitmap {
+        val ratio = (width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)).coerceIn(.25f,4f)
+        val w = sqrt(120_000f * ratio).toInt().coerceIn(120,600)
+        val h = (120_000 / w).coerceIn(120,650)
+        val suffix = if (weather.night && weather.scene in setOf("rain","storm","snow","fog","cloud")) "-night" else ""
+        val key = "v2:${weather.scene}:$suffix:$w:$h"
+        cache.get(key)?.firstOrNull()?.let { return it }
+        val sky = runCatching {
+            context.assets.open("tris-design/atmosphere-v2/${weather.scene}$suffix.png").use {
+                requireNotNull(BitmapFactory.decodeStream(it))
+            }
+        }.getOrElse { return frames(weather,width,height,false).first() }
+        val result = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val factor = max(w.toFloat()/sky.width,h.toFloat()/sky.height)
+        val sw=sky.width*factor; val sh=sky.height*factor
+        val left=(w-sw)/2f; val top=(h-sh)*.25f
+        canvas.drawBitmap(sky,null,RectF(left,top,left+sw,top+sh),paint)
+        sky.recycle()
+        if (weather.scene in setOf("rain","storm","snow")) {
+            val snow=weather.scene=="snow"
+            val count=if(snow) 52 else if(weather.scene=="storm") 90 else 64
+            for (i in 0 until count) {
+                val depth=random(i,71)
+                val x=random(i,39)*w; val y=random(i,18)*h
+                val alpha=(22+depth*94).toInt()
+                if(snow) {
+                    paint.color=Color.argb(alpha,238,247,255)
+                    canvas.drawCircle(x,y,.5f+depth*1.6f,paint)
+                } else {
+                    val length=(.026f+depth*.060f)*h
+                    val dx=length*.23f
+                    paint.strokeWidth=.55f+depth*1.05f
+                    paint.strokeCap=Paint.Cap.ROUND
+                    paint.shader=LinearGradient(x,y,x-dx,y+length,
+                        intArrayOf(Color.TRANSPARENT,Color.argb(alpha,219,235,255),Color.TRANSPARENT),
+                        floatArrayOf(0f,.78f,1f),Shader.TileMode.CLAMP)
+                    canvas.drawLine(x,y,x-dx,y+length,paint)
+                    paint.shader=null
+                }
+            }
+        }
+        cache.put(key,listOf(result))
+        return result
+    }
 
     fun views(context: Context, weather: WidgetWeather, width: Int, height: Int, motion: Boolean): RemoteViews {
         val frames = frames(weather,width,height,motion)
