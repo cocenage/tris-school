@@ -100,7 +100,8 @@ const viewerId = ref(null);
 const testMode = ref(false);
 const pickerFor = ref(null);
 const nativePickerPending = ref(false);
-let nativePickerRecoveryTimer = null;
+let nativePickerToken = null;
+const nativeQueueReadFailed = ref(false);
 // Check the Android bridge when the user taps, not only during Vue startup.
 // A marked input lets the installed native Chrome client open the shared gallery.
 function hasNativeMediaPicker() {
@@ -255,7 +256,7 @@ const outstandingMedia = computed(() => new Set([
     ...uploads.value.filter(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status))
         .map(item => item.id),
 ]).size);
-const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativePickerPending.value);
+const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativePickerPending.value && !nativeQueueReadFailed.value);
 const currentMediaTransfers = computed(() => uploads.value.filter(item =>
     ['queued', 'uploading', 'attaching'].includes(item.status)));
 const failedMediaTransfers = computed(() => uploads.value.filter(item => item.status === 'error'));
@@ -304,7 +305,7 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
 // A paused worker is not a lost file. The durable copy survives even when
 // the network or session is unavailable. Only report missing original bytes.
 const originalsNeeded = computed(() => recoveryNeedingInput.value.filter(record =>
-    !loading.value && !recoveringPhotos.value && record.status === 'pending'
+    !loading.value && !recoveringPhotos.value && !nativeQueueReadFailed.value && record.status === 'pending'
     && !record.native_background && !record.native_complete
     && !uploads.value.some(item => item.id === record.upload_id)));
 const persistingMedia = computed(() => uploads.value.filter(item =>
@@ -559,12 +560,13 @@ async function restoreNativeStaged() {
 }
 async function readNativeStaged() {
     const native = backgroundMediaPlugin();
-    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return;
+    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return true;
     const runId = run.value.id, draftId = run.value.draft_id;
     try {
         const { records } = await native.listStaged({ scope: recoveryKey, runId });
-        if (records?.length && props.sessionUrl && connectionOnline.value) await csrf.refresh().catch(() => {});
-        if (run.value?.id !== runId || !canEdit.value) return;
+        if (!Array.isArray(records)) throw new Error('Invalid native queue');
+        if (run.value?.id !== runId || !canEdit.value) return false;
+        nativeQueueReadFailed.value = false;
         for (const record of records ?? []) {
             if (Number(record.draft_id) !== Number(draftId)
                 || Number(record.control_id) !== Number(control.value.id)
@@ -573,7 +575,7 @@ async function readNativeStaged() {
                 || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
                 || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
             if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) {
-                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
+                if (record.local_complete && connectionOnline.value) void native.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
                 continue;
             }
             const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
@@ -586,18 +588,16 @@ async function readNativeStaged() {
                 ...record, ...local, status: 'pending',
                 status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
             });
-            if (record.local_complete) {
-                const restored = existing ?? interruptedUploads.value.find(item => item.upload_id === record.upload_id);
-                try {
-                    const result = await native.resume({ uploadId: record.upload_id, csrf: csrf.value });
-                    if (restored) restored.native_background = !!result.resumed;
-                } catch (_) {
-                    if (restored) restored.native_background = false;
-                }
-            }
+            // The picker already queued the copy. Reconciliation will resume
+            // inactive jobs with the current session, without delaying UI.
         }
+        return true;
     } catch (error) {
-        cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
+        if (run.value?.id === runId) {
+            nativeQueueReadFailed.value = true;
+            cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
+        }
+        return false;
     }
 }
 
@@ -2062,17 +2062,21 @@ function toggleAlbum(room, question) {
     expandedAlbums.value[key] = !expandedAlbums.value[key];
 }
 async function finishNativePicker(event) {
-    clearTimeout(nativePickerRecoveryTimer);
-    nativePickerRecoveryTimer = null;
-    try {
-        // Read private native metadata, not a second selection of File objects.
-        // On restart initialize() discovers the exact same UUIDs independently.
-        await restoreNativeStaged();
-        if (event?.detail?.failed) mediaError.value = 'Не удалось открыть галерею. Попробуйте ещё раз.';
-    } finally {
-        nativePickerPending.value = false;
-    }
+    if (event?.detail?.token && event.detail.token !== nativePickerToken) return;
+    if (!await restoreNativeStaged()) return;
+    if (event?.detail?.failed) mediaError.value = 'Не удалось открыть галерею. Попробуйте ещё раз.';
+    nativePickerToken = null;
+    nativePickerPending.value = false;
     void reconcileBackgroundTransfers();
+}
+
+async function checkNativePicker() {
+    if (document.hidden || !nativePickerPending.value || !nativePickerToken) return;
+    const token = nativePickerToken;
+    try {
+        const status = await backgroundMediaPlugin()?.pickerStatus({ token });
+        if (nativePickerToken === token && status?.state === 'finished') await finishNativePicker();
+    } catch (_) { /* An active selection must never be treated as finished on timeout. */ }
 }
 
 async function togglePicker(room, question) {
@@ -2104,15 +2108,11 @@ async function togglePicker(room, question) {
                         nativePickerPending.value = false;
                         return;
                     }
+                    nativePickerToken = token;
                     input.accept = nativeControlPickerAccept(input.accept, token);
                     input.click();
-                    // Failsafe for a WebView that never opened the file chooser.
-                    // Native selections may take longer; resuming the page also
-                    // reads durable records independently of the notification.
-                    nativePickerRecoveryTimer = setTimeout(() => {
-                        if (!document.hidden) void finishNativePicker();
-                    }, 120_000);
                 } catch (error) {
+                    nativePickerToken = null;
                     nativePickerPending.value = false;
                     mediaError.value = focusErrorMessage(error, 'Не удалось подготовить безопасную загрузку. Проверьте, что установлен актуальный DEV APK.');
                 }
@@ -2246,7 +2246,11 @@ onMounted(() => {
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     window.addEventListener('tris-native-picker-finished', finishNativePicker);
     void initialize().then(() => reconcileBackgroundTransfers());
-    backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
+    backgroundPollTimer = setInterval(() => {
+        void checkNativePicker();
+        if (nativeQueueReadFailed.value && !nativePickerPending.value) void restoreNativeStaged().then(() => reconcileBackgroundTransfers());
+        else void reconcileBackgroundTransfers();
+    }, 4000);
 });
 onBeforeUnmount(() => {
     rememberWorkPosition();
@@ -2268,7 +2272,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
     window.removeEventListener('tris-native-picker-finished', finishNativePicker);
-    clearTimeout(nativePickerRecoveryTimer);
+
 });
 </script>
 
@@ -2439,6 +2443,7 @@ onBeforeUnmount(() => {
                 </section>
                 <p v-if="persistingMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">Сохраняем на устройстве · {{ persistingMedia }} {{ fileCountLabel(persistingMedia) }}. Можно продолжать контроль, но пока не закрывайте приложение.</p>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
+                <p v-if="nativeQueueReadFailed" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]">Проверяем сохранённые на устройстве материалы…</p>
                 <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
 
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
@@ -2563,7 +2568,7 @@ onBeforeUnmount(() => {
                                             <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
                                             <span v-if="item.kind === 'interrupted'" :class="(item.source.native_background || item.source.native_complete || item.status === 'ready') ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.status === 'ready' ? 'Прикрепляем' : item.source.native_background ? 'Загружается' : item.source.native_complete ? 'Сохранено на устройстве' : 'Не загружено' }}</span>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
-                                            <button v-if="item.kind === 'interrupted' && item.status === 'pending' && !item.source.native_complete && !item.source.native_background" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
+                                            <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
                                         <div v-if="item.kind === 'upload' && item.status !== 'error'" class="pointer-events-none absolute inset-0 z-10 grid place-items-center">
                                             <span class="grid size-10 place-items-center rounded-full bg-black/50 text-white" role="status" :aria-label="!connectionOnline ? 'Ожидает интернета' : item.status === 'queued' ? 'В очереди' : item.status === 'attaching' ? 'Сохранение' : 'Загрузка ' + item.progress + '%'">
