@@ -197,15 +197,28 @@ tris-menu-atmosphere[data-static] .tris-atmo-particles { display:none; }
 }
 @media(max-height:530px) { .tris-atmo-readout { display:none; } }
 
-/* Search/news landing is now a compact grid followed by the news feed. Keep
- * the weather readout outside its scrolling viewport, without covering cards.
- * No weather data, no spacing change. Search uses the original viewport. */
-.tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll {
-    margin-top: 106px;
+/* Compact, explicit weather readout. Tiles remain at the top instead of
+   reserving a tall empty hero. The material itself still fills the background. */
+tris-menu-atmosphere .tris-atmo-readout {
+    top:20px;left:20px;right:20px;min-height:44px;
+    display:flex;flex-direction:row;align-items:center;gap:10px;
 }
-@media(max-height:650px) {
-    .tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll { margin-top: 52px; }
+.tris-atmo-icon {display:grid;place-items:center;flex:none;width:28px;height:28px;}
+.tris-atmo-icon svg {display:block;width:27px;height:27px;}
+tris-menu-atmosphere .tris-atmo-condition {flex:1;min-width:0;font-size:14px;font-weight:600;line-height:1.3;}
+tris-menu-atmosphere .tris-atmo-temp {flex:none;font-size:32px;font-weight:500;line-height:1;letter-spacing:-.06em;}
+tris-menu-atmosphere .tris-atmo-temp:empty {display:none;}
+tris-menu-atmosphere:is([data-scene="rain"],[data-scene="storm"],[data-scene="night"],[data-night]) .tris-atmo-readout {text-shadow:0 1px 5px #192C4880;}
+tris-menu-atmosphere[data-scene="neutral"] {
+    --sky-top:#E4E7E8;--sky-mid:#ECEEEF;--sky-bottom:#F2F3F3;
+    --light-a:#FFFFFF80;--light-b:#FFFFFF00;--depth:#BAC4CD26;
+    --optic-edge:#FFFFFF00;--optic-shadow:#FFFFFF00;--atmo-text:#555D63;
 }
+tris-menu-atmosphere[data-scene="neutral"] .tris-atmo-icon {opacity:.72;}
+.tris-app-shell [data-menu-layout="v3"][data-menu-idle="true"]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) {padding-top:76px;}
+.tris-app-shell [data-menu-layout="v3"] .tris-global-search-scroll {margin-top:0;}
 @media(max-height:530px) {
-    .tris-app-shell [data-tris-global-search]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) .tris-global-search-scroll { margin-top: 0; }
+    tris-menu-atmosphere .tris-atmo-readout {top:8px;min-height:36px;}
+    tris-menu-atmosphere .tris-atmo-temp {font-size:26px;}
+    .tris-app-shell [data-menu-layout="v3"][data-menu-idle="true"]:has(>tris-menu-atmosphere[data-scene][data-active="true"][data-running]) {padding-top:50px;}
 }

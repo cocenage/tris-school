@@ -68,7 +68,8 @@ new class extends Component {
 
 <x-slot:header><span class="sr-only">Меню</span></x-slot:header>
 
-<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v2" aria-label="Меню Академии"
+<section class="flex min-h-full flex-col bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]" data-tris-global-search data-menu-layout="v3" aria-label="Меню Академии"
+    x-bind:data-menu-idle="!focused && !query.trim() ? 'true' : null"
     x-on:tris:menu-entry.window="resetMenu()"
     x-data="academySearch({
         words: @js(app(RolePreviewContext::class)->isActive() ? ['Найти инструкцию', 'Поиск по Академии'] : array_merge(['Найти квартиру', 'Найти инструкцию', 'Найти заявку на отпуск', 'Найти нужный раздел'], auth()->user()->canViewAllStaffActivity() ? ['Найти сотрудника'] : ['Найти супервайзера'], ['Найти нужный файл', 'Поиск по Академии'])),
@@ -165,14 +166,14 @@ new class extends Component {
             <p x-show="!history.length && !opened.length" class="pt-4 text-center text-[14px] text-[#999999]">Начните вводить название или ключевое слово.</p>
         </div>
 
-        <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="min-w-0 space-y-3 pb-4">
-            <div class="grid grid-cols-2 gap-2">
+        <div x-show="!focused && !query.trim()" data-global-search-shortcuts class="tris-menu-landing min-w-0 space-y-5 pb-4">
+            <div class="tris-menu-tiles grid grid-cols-2 gap-2">
                 @foreach($this->directoryCards as $item)
                     @php
                         $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
                     @endphp
-                    <a href="{{ $item['url'] }}" wire:navigate class="tris-mobile-press flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-white px-2 py-4 text-center">
-                        <div class="flex h-[48px] items-center justify-center" aria-hidden="true">
+                    <a href="{{ $item['url'] }}" wire:navigate class="tris-menu-tile tris-mobile-press flex aspect-square min-w-0 flex-col items-start justify-between overflow-hidden rounded-[24px] bg-white p-4 text-left">
+                        <div class="tris-menu-tile-photos flex h-[48px] max-w-full items-center" aria-hidden="true">
                             @foreach($item['photos'] as $photo)
                                 <div @class([
                                     'relative shrink-0 overflow-hidden border-2 border-white bg-[#E4E4E4]',
@@ -194,22 +195,38 @@ new class extends Component {
                                 </div>
                             @endif
                         </div>
-                        <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
+                        <span class="flex w-full min-w-0 items-end justify-between gap-1">
+                            <span class="break-words text-[16px] font-semibold leading-5">{{ $item['title'] }}</span>
+                            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]"/>
+                        </span>
                     </a>
                 @endforeach
             </div>
 
-            <div class="min-w-0 space-y-2 rounded-[24px] bg-white p-3" aria-label="Новости и уведомления">
-                <article class="flex min-w-0 items-center gap-3 rounded-[20px] bg-[#F5F5F5] p-4">
-                    <div class="min-w-0 flex-1">
-                        <h2 class="text-[17px] font-semibold leading-6">TRIS Academy</h2>
-                        <p class="mt-1 text-[14px] leading-5 text-[#777777]">Новый дизайн, Фокус и Планер.</p>
+            <section class="tris-menu-news min-w-0 space-y-3" aria-label="Новости и уведомления">
+                <h2 class="tris-menu-section-title">Что нового</h2>
+                <article class="tris-menu-release">
+                    <div class="tris-menu-release-top">
+                        <span class="tris-menu-release-kicker">TRIS Academy</span>
+                        <span class="tris-menu-release-state">DEV · В разработке</span>
                     </div>
-                    <span class="shrink-0 text-[46px] font-semibold leading-none tracking-[-0.06em] text-[#171717]">1.0</span>
+                    <div class="tris-menu-release-version" aria-label="Версия 1.1">1.1<span>.</span></div>
+                    <h3>Рабочий день.<br>Всё под рукой.</h3>
+                    <p>Планирование, быстрый доступ к рабочим разделам и уведомления в одном интерфейсе.</p>
+                    <details class="tris-menu-release-details">
+                        <summary>Об обновлении <x-heroicon-o-chevron-down class="size-4 shrink-0"/></summary>
+                        <div>
+                            <p><strong>Фокус и Планер.</strong> Рабочие задачи, календарь и планирование смены в едином стиле.</p>
+                            <p><strong>Виджеты Android.</strong> Фокус и Планер на рабочем столе, с возможностью отмечать доступные задачи.</p>
+                            <p><strong>Меню и поиск.</strong> Быстрый доступ к сотрудникам, квартирам, новостям и рабочим уведомлениям.</p>
+                            <p><strong>TRIS Atmosphere.</strong> Динамический фон меню по текущей погоде, если доступны погодные данные.</p>
+                            <p><strong>Контроли.</strong> Тестируем фоновую загрузку фото и видео и восстановление незавершённой работы.</p>
+                        </div>
+                    </details>
                 </article>
 
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
-                <div wire:ignore class="min-w-0"
+                <div wire:ignore class="tris-menu-journal min-w-0"
                     data-journal-url="{{ route('focus.journal', [], false) }}"
                     data-read-url="{{ route('focus.journal.read', ['event' => 0], false) }}"
                     data-csrf="{{ csrf_token() }}"
@@ -254,29 +271,38 @@ new class extends Component {
                             } catch {}
                         }
                     }" x-init="load()">
-                    <div class="space-y-2" aria-label="Уведомления" :aria-busy="loading">
+                    <h2 class="tris-menu-section-title mt-5 mb-3">Уведомления</h2>
+                    <div class="tris-menu-journal-list" aria-label="Уведомления" :aria-busy="loading">
                         <template x-for="item in items" :key="item.id">
-                            <article class="rounded-[20px] bg-[#F5F5F5] p-4">
-                                <button type="button" class="block w-full text-left" x-on:click="open(item)">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="flex min-w-0 items-center gap-2">
+                            <article class="tris-menu-event" :data-unread="!item.read ? 'true' : null">
+                                <button type="button" class="tris-menu-event-button w-full text-left" x-on:click="open(item)">
+                                    <span class="tris-menu-event-icon" aria-hidden="true">
+                                        <span x-show="item.type === 'request'"><x-heroicon-o-clipboard-document class="size-5"/></span>
+                                        <span x-show="item.type === 'academy' || item.type === 'news'"><x-heroicon-o-megaphone class="size-5"/></span>
+                                        <span x-show="item.type === 'schedule'"><x-heroicon-o-calendar-days class="size-5"/></span>
+                                        <span x-show="item.type === 'control'"><x-heroicon-o-check-circle class="size-5"/></span>
+                                        <span x-show="!['request','academy','news','schedule','control'].includes(item.type)"><x-heroicon-o-bell class="size-5"/></span>
+                                    </span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="flex items-center justify-between gap-2 text-[12px] text-[#777777]">
+                                            <span x-text="dateLabel(item) + ' · ' + item.time"></span>
                                             <span x-show="!item.read" class="size-2 shrink-0 rounded-full bg-[#2878D8]" aria-label="Непрочитанное"></span>
-                                            <span class="text-[12px] text-[#777777]" x-text="dateLabel(item) + ' · ' + item.time"></span>
                                         </span>
-                                        <x-heroicon-o-chevron-right x-show="item.url" class="size-4 shrink-0 text-[#999999]"/>
-                                    </div>
-                                    <p class="mt-2 break-words text-[16px] font-semibold leading-5" x-text="item.title"></p>
-                                    <p x-show="item.body" class="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-[#777777]" x-text="item.body"></p>
+                                        <span class="mt-1 block break-words text-[15px] font-semibold leading-5" x-text="item.title"></span>
+                                        <span x-show="item.body" class="mt-1 block whitespace-pre-line break-words text-[13px] leading-5 text-[#777777]" x-text="item.body"></span>
+                                    </span>
+                                    <x-heroicon-o-chevron-right x-show="item.url" class="size-4 shrink-0 text-[#999999]"/>
                                 </button>
                             </article>
                         </template>
                     </div>
+                    <p x-show="!loading && !failed && !items.length" class="py-4 text-[14px] text-[#777777]">Новых уведомлений пока нет.</p>
                     <p x-show="loading" role="status" class="px-2 py-3 text-center text-[13px] text-[#777777]">Загрузка…</p>
                     <button x-show="failed" type="button" x-on:click="load(items.length > 0)" class="w-full py-3 text-center text-[14px] font-medium">Не удалось загрузить. Повторить</button>
                     <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
                 </div>
             @endif
-            </div>
+            </section>
         </div>
 
         <p x-cloak x-show="query.trim().length === 1" class="py-5 text-center text-[14px] text-[#858585]">Введите хотя бы два символа.</p>

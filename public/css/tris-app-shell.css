@@ -478,3 +478,31 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-app-shell:has(>main [data-tris-shift-planner]) :is(.tris-dock-pill,.tris-action-back) {background:#F3F3F3;}
 /* Idle landing is visible even before the search Alpine controller starts. */
 [data-menu-layout="v2"] [data-global-search-shortcuts] {flex-shrink:0;}
+
+/* Menu landing: square directory tiles, editorial release and a quiet event feed. */
+[data-menu-layout="v3"] .tris-menu-landing {flex-shrink:0;}
+.tris-app-shell [data-menu-layout="v3"][data-menu-idle="true"] {padding-top:24px;}
+[data-menu-layout="v3"] .tris-menu-tiles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;}
+[data-menu-layout="v3"] .tris-menu-tile {aspect-ratio:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:clamp(12px,4vw,16px);border-radius:24px;background:#fff;}
+.tris-menu-tile-photos {margin-top:5px;}
+.tris-menu-section-title {font-size:18px;line-height:1.35;font-weight:650;letter-spacing:-.03em;color:#202020;}
+.tris-menu-release {position:relative;overflow:hidden;padding:20px;border-radius:26px;background:#242725;color:#fff;}
+.tris-menu-release-top {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4;}
+.tris-menu-release-kicker {font-weight:600;letter-spacing:.01em;}
+.tris-menu-release-state {color:#bfc7bf;font-size:11px;}
+.tris-menu-release-version {font-size:clamp(72px,21vw,108px);line-height:1.05;font-weight:600;letter-spacing:-.085em;font-variant-numeric:tabular-nums;margin:18px 0 12px;color:#F1F4F0;}
+.tris-menu-release-version span {color:#8BA798;}
+.tris-menu-release h3 {font-size:24px;line-height:1.17;font-weight:600;letter-spacing:-.045em;margin-bottom:8px;}
+.tris-menu-release p {font-size:14px;line-height:1.55;color:#CED4CE;}
+.tris-menu-release-details {border-top:1px solid #FFFFFF26;margin-top:18px;padding-top:12px;}
+.tris-menu-release-details summary {display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:14px;font-weight:600;list-style:none;}
+.tris-menu-release-details summary::-webkit-details-marker {display:none;}
+.tris-menu-release-details[open] summary svg {transform:rotate(180deg);}
+.tris-menu-release-details>div {display:grid;gap:12px;padding-top:14px;}
+.tris-menu-release-details strong {color:#fff;font-weight:600;}
+.tris-menu-journal-list {background:#fff;border-radius:24px;padding:0 14px;}
+.tris-menu-journal-list:empty {display:none;}
+.tris-menu-event+.tris-menu-event {border-top:1px solid #EDEDED;}
+.tris-menu-event-button {display:flex;align-items:flex-start;gap:12px;padding:15px 0;}
+.tris-menu-event-icon {display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:13px;background:#F0F0F0;color:#555;}
+.tris-menu-event[data-unread="true"] .tris-menu-event-icon {background:#EAF1F8;color:#317AB4;}

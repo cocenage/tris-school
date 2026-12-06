@@ -3,6 +3,20 @@
     if (window.TrisAtmosphere) return;
     const KEY = 'tris-atmosphere-enabled-v1';
     const scenes = Object.freeze({sun:'Ясно',cloud:'Облачно',rain:'Дождь',fog:'Туман',snow:'Снег',storm:'Гроза',dawn:'Рассвет',sunset:'Закат',night:'Ночь'});
+    // Original, compact weather glyphs: never inject provider-controlled markup.
+    const cloud = '<path d="M5 18h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0-2 9Z"/>';
+    const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>';
+    const glyphs = Object.freeze({
+        sun,cloud,
+        rain:'<path d="M5 14h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 5a4.5 4.5 0 0 0-2 9Z"/><path d="m8 17-2 4m7-4-2 4m7-4-2 4"/>',
+        snow:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-.8-1-4M20 14l-4 .8 1 4M4 14l4 .8-1 4M20 10l-4-.8 1-4"/>',
+        storm:'<path d="M5 13h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 4a4.5 4.5 0 0 0-2 9Z"/><path d="m13 13-4 5h4l-2 5 6-7h-5"/>',
+        fog:'<path d="M3 9h18M5 13h14M3 17h18M7 5h10M7 21h10"/>',
+        dawn:'<path d="M3 18h18M5 22h14M7 17a5 5 0 0 1 10 0M12 2v5m-6 2 2 2m10-2-2 2"/>',
+        sunset:'<path d="M3 18h18M5 22h14M7 17a5 5 0 0 1 10 0M12 2v5m-3-3 3 3 3-3"/>',
+        night:'<path d="M20 15.5A8.6 8.6 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>',
+        neutral:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>'
+    });
     const REFRESH_MS = 15 * 60 * 1000;
     let enabled = true;
     try { enabled = localStorage.getItem(KEY) !== '0'; } catch {}
@@ -29,7 +43,8 @@
         connectedCallback() {
             if (this.started) return;
             this.started = true;
-            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-temp"></span><span class="tris-atmo-condition"></span></div>';
+            this.innerHTML = '<div class="tris-atmo-art" aria-hidden="true"><div class="tris-atmo-sky"></div><div class="tris-atmo-depth"></div><div class="tris-atmo-light"></div><div class="tris-atmo-optics"></div><div class="tris-atmo-particles"></div><div class="tris-atmo-fade"></div></div><div class="tris-atmo-readout"><span class="tris-atmo-icon" aria-hidden="true"></span><span class="tris-atmo-condition"></span><span class="tris-atmo-temp"></span></div>';
+            this.icon = this.querySelector('.tris-atmo-icon');
             this.temp = this.querySelector('.tris-atmo-temp');
             this.condition = this.querySelector('.tris-atmo-condition');
             this.particles = this.querySelector('.tris-atmo-particles');
@@ -99,7 +114,7 @@
             if (this.weather && !validWeather(this.weather)) {
                 this.weather = null;
             }
-            if (!this.weather) this.paintFallback();
+            if (!this.weather) this.paintFallback(this.fetchedAt ? 'Погода недоступна' : 'Загружаем погоду…');
             if (this.request) return;
             const elapsed = Date.now() - (this.fetchedAt || 0);
             if (elapsed < REFRESH_MS) {
@@ -108,12 +123,14 @@
             }
             void this.load();
         }
-        paintFallback() {
-            // Decorative neutral atmosphere, not a weather observation.
-            this.paint({scene:'cloud',night:false,condition:'',temperature:null});
+        paintFallback(condition = 'Погода недоступна') {
+            // A neutral material and an explicit label, never invented weather.
+            this.paint({scene:'neutral',night:false,condition,temperature:null});
         }
         paint(value) {
             this.dataset.scene = value.scene;
+            const glyph = Object.hasOwn(glyphs,value.scene) ? glyphs[value.scene] : glyphs.neutral;
+            this.icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false">'+glyph+'</svg>';
             // Each condition has its own material/motion, not a generic particle overlay.
             this.dataset.material = ({rain:'wet',snow:'frost',storm:'pressure'})[value.scene] || 'diffusion';
             this.toggleAttribute('data-night', value.night === true);

@@ -24,6 +24,7 @@ async function runAtmosphereSmoke(source,execute) {
     const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
     const el=new registered();el.connectedCallback();await flush();
     assert(el.dataset.scene==='rain'&&el.temp.textContent==='9°','live current weather');
+    assert(el.condition.textContent==='Милан · Дождь'&&el.icon.innerHTML.includes('<svg'),'readable weather and glyph');
     assert(calls===1&&el.particles.children.length===24,'bounded weather request and particles');
     assert(el.dataset.material==='wet'&&el.innerHTML.includes('tris-atmo-optics'),'rain uses wet optical material');
     assert(el.particles.children.filter(p=>p.dataset.depth==='near').length===6,'bounded foreground particle depth');
@@ -50,7 +51,7 @@ async function runAtmosphereSmoke(source,execute) {
     assert(sun.dataset.material==='diffusion','clear weather retains diffusion');
     sun.disconnectedCallback();
     preview='';payload.observed_at-=4*3600;const stale=new registered();stale.connectedCallback();await flush();
-    assert(!('scene' in stale.dataset),'reject stale weather');
+    assert(stale.dataset.scene==='neutral'&&stale.temp.textContent===''&&stale.condition.textContent==='Погода недоступна','stale weather gets explicit neutral fallback');
     stale.disconnectedCallback();
     return 'PASS: live scene, search pause, hidden pause, preference, cleanup, labelled preview, stale weather';
 }
