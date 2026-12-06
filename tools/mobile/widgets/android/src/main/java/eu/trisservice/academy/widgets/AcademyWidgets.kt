@@ -65,20 +65,15 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && it.fresh() }
                 val motion = weather != null && WidgetAtmosphereScene.motionEnabled(context)
                 val weatherViews = remember(weather?.scene, weather?.night, size, motion) {
-                    weather?.let {
-                        runCatching { WidgetAtmosphereScene.views(context,it,size.width.value.toInt(),size.height.value.toInt(),motion) }
-                            .getOrElse { runCatching { WidgetAtmosphereScene.views(context,it,size.width.value.toInt(),size.height.value.toInt(),false) }.getOrNull() }
+                    weather?.let { currentWeather ->
+                        runCatching { WidgetAtmosphereScene.views(context,currentWeather,size.width.value.toInt(),size.height.value.toInt(),motion) }
+                            .getOrElse { runCatching { WidgetAtmosphereScene.views(context,currentWeather,size.width.value.toInt(),size.height.value.toInt(),false) }.getOrNull() }
                     }
                 }
                 val atmospheric = weatherViews != null
                 val design = remember(context, context.resources.configuration.uiMode, atmospheric) { SiteDesign(context,atmospheric) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
-                Box(modifier = GlanceModifier.fillMaxSize()
-                    .background(ImageProvider(R.drawable.tris_widget_surface))
-                    .appWidgetBackground()
-                    .cornerRadius(R.dimen.tris_widget_radius)) {
-                    if (weatherViews != null) AndroidRemoteViews(weatherViews, GlanceModifier.fillMaxSize())
-                    Column(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
+                val contents: @Composable () -> Unit = {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
                             if (kind != WidgetKind.PLANNER) {
@@ -106,7 +101,18 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                             Planner(context, snapshot, layout.plannerRows, width, design)
                         }
                     }
+                }
+                val surface = GlanceModifier.fillMaxSize()
+                    .background(ImageProvider(R.drawable.tris_widget_surface))
+                    .appWidgetBackground()
+                    .cornerRadius(R.dimen.tris_widget_radius)
+                if (weatherViews != null) {
+                    Box(modifier = surface) {
+                        AndroidRemoteViews(weatherViews, GlanceModifier.fillMaxSize())
+                        Column(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) { contents() }
                     }
+                } else {
+                    Column(modifier = surface.padding(14.dp)) { contents() }
                 }
             }
         }
