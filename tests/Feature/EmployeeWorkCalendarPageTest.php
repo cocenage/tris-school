@@ -253,7 +253,7 @@ it('opens an active employee calendar from the client profile and lets the admin
     $this->get(route('employees.calendar', ['employee' => 21]))
         ->assertOk()
         ->assertSee('Клинер календаря')
-        ->assertSee(route('page-profile.employee-calendars'));
+        ->assertSee(route('page-users.show', ['employee' => 21]));
 
     Livewire::test('profile.page-calendar', ['employee' => 21])
         ->call('nextMonth')
@@ -278,7 +278,7 @@ it('allows supervisors to view employee calendars without granting general calen
     $this->actingAs($supervisor)->get(route('page-profile.employee-calendars'))->assertOk();
     $this->get(route('employees.calendar', $cleaner))->assertOk();
     $this->get(route('page-profile'))->assertOk()->assertSee('Качество работы');
-    $this->actingAs($inactiveSupervisor)->get(route('page-profile.employee-calendars'))->assertForbidden();
+    $this->actingAs($inactiveSupervisor)->get(route('page-profile.employee-calendars'))->assertRedirect(route('access.rejected'));
 
     $supervisor->calendarPermission()->create(['can_view_all_calendars' => true]);
     $this->actingAs($supervisor)->get(route('page-profile.employee-calendars'))->assertOk();
@@ -403,7 +403,7 @@ it('keeps the profile focused on its existing tools for employees', function () 
             ->assertDontSee('Заявок пока нет')
             ->assertDontSee('Уроков пока нет')
             ->assertSee('Качество работы')
-            ->assertSee('Коучинг')
+            ->assertSee('type=coaching', false)
             ->assertSee('Личные данные')
             ->assertSee('Развитие');
     }
