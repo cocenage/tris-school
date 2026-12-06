@@ -16,6 +16,21 @@ final class MenuAtmosphereController extends Controller
         abort_unless(app()->environment('mobiledev'), 404);
         abort_unless($request->user()?->isApproved() && ! $preview->isActive(), 403);
 
+        // Explicit visual QA only; the existing environment and session guards remain mandatory.
+        // Never feed synthetic observations into operational weather services.
+        if (config('services.weatherapi.dev_scene') === 'rain') {
+            return response()->json([
+                'available' => true,
+                'city' => 'Милан',
+                'scene' => 'rain',
+                'night' => false,
+                'temperature' => 12,
+                'condition' => 'Демо · Дождь',
+                'observed_at' => now()->timestamp,
+                'demo' => true,
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
         // A declared city is not GPS. Only explicitly supported cities are used.
         $city = match (mb_strtolower(StaffDirectory::city($request->user()))) {
             'милан', 'milano', 'milan' => ['milan', 'Милан', 45.4642, 9.1900],
