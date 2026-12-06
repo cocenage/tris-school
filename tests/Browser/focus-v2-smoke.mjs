@@ -468,12 +468,12 @@ async function main() {
             assert.equal(await page.getByText('Заполнено', { exact: false }).count(), 0);
             await page.locator('#focus-question-0-0').getByRole('button', { name: 'Да', exact: true }).click();
             await page.getByRole('button', { name: 'Далее', exact: true }).click();
-            await page.locator('#focus-question-0-1').getByText('Нужно ответить на этот вопрос.').waitFor();
+            await page.locator('#focus-question-0-1').getByText('Без ответа', { exact: true }).waitFor();
             assert.equal(await page.getByRole('heading', { name: 'Сводка', exact: true }).count(), 0);
             await page.locator('#focus-question-0-1').getByRole('button', { name: 'Да', exact: true }).click();
             await page.getByRole('button', { name: 'Далее', exact: true }).click();
             await page.getByRole('button', { name: 'Далее', exact: true }).click();
-            await page.locator('#focus-question-0-2').getByText('Нужно ответить на этот вопрос.').waitFor();
+            await page.locator('#focus-question-0-2').getByText('Без ответа', { exact: true }).waitFor();
             await page.locator('#focus-question-0-2').getByRole('button', { name: 'Да', exact: true }).click();
             await page.getByRole('button', { name: 'К сводке', exact: true }).click();
             await page.getByRole('heading', { name: 'Сводка', exact: true }).waitFor();

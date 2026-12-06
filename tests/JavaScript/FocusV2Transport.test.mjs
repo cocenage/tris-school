@@ -321,3 +321,26 @@ test('native transfer does not fall back after server permission failure', async
         if(originalBridge===undefined) delete globalThis.Capacitor; else globalThis.Capacitor=originalBridge;
     }
 });
+
+
+test('media chunk rejected with 419 refreshes the session and sends identical bytes once', async () => {
+    const { createFocusSession } = await import('../../resources/js/focus-v2/session.js');
+    const sent = [];
+    let refreshes = 0;
+    const session = createFocusSession({token:'old', endpoint:'/session', viewerId:42, origin:'https://academy.test',
+        fetcher: async (url, opts) => {
+            if (url === '/session') { refreshes++; return reply({viewer_id:42,csrf_token:'fresh'}); }
+            if (url === '/upload/start') return reply({status:'pending',received:[],chunk_bytes:FOCUS_CHUNK_BYTES,total_chunks:1,urls});
+            if (url === '/upload/chunks/0') {
+                sent.push({body:opts.body, token:opts.headers['X-CSRF-TOKEN']});
+                return reply({},sent.length===1?419:200);
+            }
+            if (url === '/upload/complete') return reply({status:'ready',urls});
+            throw new Error('Unexpected request '+url);
+        }});
+    const result = await transfer(fileOfSize(100),{csrf:session});
+    assert.equal(result.status,'ready');
+    assert.equal(refreshes,1);
+    assert.deepEqual(sent.map(v=>v.token),['old','fresh']);
+    assert.equal(sent[0].body,sent[1].body);
+});
