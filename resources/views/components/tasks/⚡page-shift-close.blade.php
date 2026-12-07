@@ -94,9 +94,11 @@ new class extends Component {
         $this->dispatch('shift-close-question-done', key: $key);
     }
 
-    public function updatedNotes(string $key): void
+    public function updatedNotes(mixed $value, ?string $key = null): void
     {
-        $this->resetValidation('notes.'.$key);
+        if ($key !== null) {
+            $this->resetValidation('notes.'.$key);
+        }
         $this->persistDraft();
     }
 
