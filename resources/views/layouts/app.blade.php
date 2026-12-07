@@ -6,7 +6,7 @@
     $trisBottomFade = match (true) {
         request()->routeIs('page-apartments.show', 'page-shift-plan') => 'instruction',
         request()->routeIs('page-tasks') && request()->boolean('create') => 'requests',
-        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department', 'mobile.push') => 'requests',
+        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department', 'mobile.push', 'profile.devices', 'profile.devices.decision') => 'requests',
         request()->routeIs('page-home.instructions.single') => 'instruction',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
@@ -64,9 +64,11 @@
             @if(auth()->user()?->isApproved() && ! $trisMobileShell)
                 <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
             @endif
+            @unless(request()->routeIs('profile.devices', 'profile.devices.decision'))
             @includeIf('components.partials.⚡header', [
                 'header' => $header ?? null,
             ])
+            @endunless
         </header>
 
         <main class="min-h-0 flex-1 overflow-y-auto rounded-[50px] bg-white">
