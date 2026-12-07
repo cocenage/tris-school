@@ -16,7 +16,11 @@ export function installDockQuickActions(root = document) {
     const selector = '[data-dock-quick]';
     const HOLD = 420, MOVE = 10;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
-    let suppressUntil = 0, backdrop = null;
+    let suppressUntil = 0, backdrop = null, keyboardInput = false;
+    function setInputMode(keyboard) {
+        keyboardInput = keyboard;
+        root.documentElement?.toggleAttribute('data-tris-dock-pointer', !keyboard);
+    }
     function navigate(link) {
         const href = link?.href;
         if (!href) return;
@@ -58,7 +62,7 @@ export function installDockQuickActions(root = document) {
         backdrop?.remove(); backdrop = null;
         anchor?.setAttribute('aria-expanded', 'false');
         menu = anchor = null;
-        if (restore) previous?.focus({ preventScroll: true });
+        if (restore && keyboardInput) previous?.focus({ preventScroll: true });
     }
     function place() {
         if (!menu || !anchor) return;
@@ -91,6 +95,7 @@ export function installDockQuickActions(root = document) {
     }
     root.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
+        setInputMode(false);
         clearPress();
         suppressUntil = 0;
         if (menu) {
@@ -173,9 +178,10 @@ export function installDockQuickActions(root = document) {
         const link = event.target.closest?.(selector);
         if (!link && !press?.opened) return;
         event.preventDefault();
-        if (link && !press && event.pointerType !== 'touch') open(link, true);
+        if (link && !press && (event.pointerType === 'mouse' || (keyboardInput && !event.pointerType))) open(link, keyboardInput);
     }, true);
     root.addEventListener('keydown', event => {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) setInputMode(true);
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             const link = event.target.closest?.(selector);
             if (link && open(link, true)) event.preventDefault();
