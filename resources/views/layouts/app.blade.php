@@ -154,6 +154,7 @@
                         ['id' => 'profile', 'chapter' => 'Разделы', 'url' => route('page-profile', [], false), 'target' => 'academy-profile-page', 'fallback' => 'academy-focus', 'title' => 'Профиль', 'text' => 'Твои данные, развитие и настройки.'],
                         ['id' => 'widgets', 'chapter' => 'Готово', 'url' => route('page-home', [], false), 'target' => 'academy-focus', 'title' => 'Виджеты', 'text' => 'Удерживай рабочий стол Android → Виджеты → TRIS Academy. Добавь Фокус, Планер или Фокус + Планер и настрой высоту.', 'demo' => 'widgets'],
                     ]" />
+                    @include('components.ui.academy-page-hint')
                 @endif
         @endif
         @endunless
