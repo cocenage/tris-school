@@ -20,7 +20,7 @@ class PulseService
         $facts = DevPulse::enabled($user)
             ? DevPulse::extend($provided, $user, $now)
             : $this->engine->select($provided, $now);
-        $segments = $this->composer->compose((string) $user->name, $facts, $now);
+        $segments = $this->composer->compose($user->greetingName(), $facts, $now);
         $validUntil = $now->addSeconds(30);
         foreach ($facts as $fact) {
             if ($fact->expiresAt !== null && $fact->expiresAt->lt($validUntil)) {
