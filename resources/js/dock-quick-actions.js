@@ -20,6 +20,8 @@ export function installDockQuickActions(root = document) {
     function navigate(link) {
         const href = link?.href;
         if (!href) return;
+        // The Academy guide may acknowledge a real dock selection before navigation.
+        if (!window.dispatchEvent(new CustomEvent('tris:before-dock-navigate', { cancelable: true, detail: { link } }))) return;
         const destination = new URL(href, location.href);
         if (link.hasAttribute('data-tris-menu-entry') && destination.origin === location.origin && destination.pathname === '/menu') {
             if (location.pathname === '/menu' && root.querySelector('[data-tris-global-search]')) {
