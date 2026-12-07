@@ -24,6 +24,7 @@ class Task extends Model
     protected $fillable = [
         'type',
         'apartment_id',
+        'subject_employee_id',
         'task_room_id',
         'task_board_id',
         'task_board_column_id',
