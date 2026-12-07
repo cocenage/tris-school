@@ -274,11 +274,11 @@
         requestAnimationFrame(()=>requestAnimationFrame(scroll));
     }
     function disposePageHint(){pageHint?.dispose();pageHint=null;}
-    function syncPageHint(){
-        const node=document.querySelector('[data-tris-page-hint]');
+    function syncPageHint(trigger='entry'){
+        const node=[...document.querySelectorAll('[data-tris-page-hint]')].find(el=>el.dataset.hintTrigger===trigger&&!seenHints.has(el.dataset.hintUser+':'+el.dataset.hintKey));
+        if(!node||active?.isOpen()||location.hash==='#academy-release')return;
         if(pageHint?.node===node)return;
         disposePageHint();
-        if(!node||seenHints.has(node.dataset.hintKey)||active?.isOpen()||location.hash==='#academy-release')return;
         let saving=false,disposed=false;
         const key=node.dataset.hintKey,done=node.querySelector('[data-hint-done]'),close=node.querySelector('[data-hint-close]'),error=node.querySelector('[data-hint-error]');
         function place(){
@@ -296,7 +296,7 @@
             try{
                 const response=await fetch(node.dataset.hintEndpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({guide_key:key})});
                 const data=await response.json();if(!response.ok||!data.ok)throw Error('unconfirmed');
-                seenHints.add(key);node.hidden=true;
+                seenHints.add(node.dataset.hintUser+':'+key);node.hidden=true;
             }catch{if(!disposed)error.hidden=false;}finally{saving=false;done.disabled=close.disabled=false;}
         }
         const observer=typeof ResizeObserver==='function'?new ResizeObserver(place):null;
@@ -313,6 +313,7 @@
         try{const raw=sessionStorage.getItem(host.dataset.guideEntryKey);sessionStorage.removeItem(host.dataset.guideEntryKey);const intent=raw?JSON.parse(raw):null;if(intent&&Date.now()-intent.stamp>=0&&Date.now()-intent.stamp<60000)active.start(Number.isInteger(intent.current)?intent.current:null);}catch{}
         syncPageHint();
     }
+    document.addEventListener('focusin',e=>{if(e.target.matches?.('[data-guide-target="academy-search-field"] input'))syncPageHint('search');});
     window.addEventListener('open-tris-guide',e=>{sync();if(active){e.preventDefault();disposePageHint();active.start();}});
     document.addEventListener('livewire:navigating',()=>{disposePageHint();active?.dispose();active=null;});
     document.addEventListener('livewire:navigated',sync);
