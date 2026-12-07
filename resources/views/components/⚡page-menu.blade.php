@@ -80,7 +80,7 @@ new class extends Component {
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     @if(app()->environment('mobiledev') && ! app(RolePreviewContext::class)->isActive())
-        <tris-menu-atmosphere wire:ignore data-default-preview="rain" data-endpoint="{{ route('menu.atmosphere', [], false) }}"
+        <tris-menu-atmosphere wire:ignore data-endpoint="{{ route('menu.atmosphere', [], false) }}"
             x-bind:data-active="!focused && !query.trim() ? 'true' : 'false'"></tris-menu-atmosphere>
     @endif
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
