@@ -527,7 +527,7 @@ html.tris-widget-navigation #nprogress { display:none!important; }
     box-sizing:border-box;flex:1 1 0;min-height:0;height:auto;overflow:hidden;
     padding-top:42px;padding-bottom:0;
 }
-.tris-app-shell [data-menu-layout="v5"] > div {flex:1 1 0;min-height:0;overflow:visible;}
+.tris-app-shell [data-menu-layout="v5"] > div {flex:1 1 0;min-height:0;overflow:visible;gap:0;}
 .tris-app-shell [data-menu-layout="v5"] .tris-global-search-scroll {
     flex:1 1 0;min-height:0;max-height:100%;overflow-x:hidden;overflow-y:auto;
     padding-bottom:20px;scroll-padding-bottom:20px;
@@ -605,3 +605,24 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-focus-prelude-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
 .tris-focus-prelude-panel {position:absolute;inset:56% 0 0;background:#fff;border-radius:34px 34px 0 0;}
 @media(prefers-reduced-motion:reduce){.tris-focus-island[data-focus-opening]:not(:has(.is-widget-arrival)){animation:none;}}
+
+
+/* Academy 1.0 release: separate from the newest-first operational journal. */
+.tris-app-shell [data-menu-layout="v5"] {padding-top:max(42px,env(safe-area-inset-top,0px));}
+[data-menu-layout="v5"] .tris-menu-journal {border:0;padding:8px;}
+[data-menu-layout="v5"] .tris-menu-journal .tris-menu-event:last-child {margin-bottom:0;}
+[data-menu-layout="v5"] .tris-menu-release {padding:24px 8px 18px;}
+[data-menu-layout="v5"] .tris-menu-release-hero {display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:8px 0 18px;}
+[data-menu-layout="v5"] .tris-menu-release-symbol {margin:0 0 5px;}
+[data-menu-layout="v5"] .tris-menu-release-symbol svg {width:52px;height:52px;filter:drop-shadow(0 3px 12px currentColor);}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-kicker {font-size:12px;font-weight:650;letter-spacing:.01em;color:inherit;opacity:.8;}
+[data-menu-layout="v5"] .tris-menu-release-version {font-size:clamp(23px,6.6vw,34px);line-height:1.04;font-weight:750;letter-spacing:-.05em;margin:0;color:inherit;}
+[data-menu-layout="v5"] .tris-menu-release-version span {display:block;font-size:clamp(60px,19vw,96px);line-height:1.04;color:inherit;letter-spacing:-.075em;}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-intro {max-width:290px;font-size:15px;line-height:1.5;color:inherit;}
+[data-menu-layout="v5"] .tris-menu-release-details {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);padding-top:14px;margin-top:0;}
+[data-menu-layout="v5"] .tris-menu-release-details summary {justify-content:center;min-height:36px;font-size:15px;}
+[data-menu-layout="v5"] .tris-menu-release-details .tris-menu-release-sections {display:grid;gap:16px;padding-top:18px;}
+[data-menu-layout="v5"] .tris-menu-release-sections section+section {padding-top:16px;border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);}
+[data-menu-layout="v5"] .tris-menu-release-sections h3 {font-size:17px;font-weight:700;line-height:1.3;}
+[data-menu-layout="v5"] .tris-menu-release-sections p {font-size:14px;line-height:1.55;}
+[data-menu-layout="v5"] .tris-menu-release-sections a {display:inline-flex;align-items:center;gap:5px;margin-top:8px;color:inherit;font-weight:650;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:32px;}
