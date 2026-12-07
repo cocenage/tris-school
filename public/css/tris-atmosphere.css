@@ -302,11 +302,3 @@ tris-menu-atmosphere[data-scene="neutral"] .tris-atmo-icon {opacity:.72;}
 [data-menu-layout="v5"]:has(>tris-menu-atmosphere[data-rain-depth="metamorphosis"][data-active="true"][data-running]) {
     --tris-menu-surface:rgba(12,26,54,.36);--tris-menu-text:#fff;
 }
-
-
-/* Keep the tiles airy but give the single long-form feed a dependable contrast
-   over every animated weather palette. White text over a 76% dark scrim. */
-[data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-feed {
-    background:rgba(12,26,54,.76);
-    color:#fff;
-}
