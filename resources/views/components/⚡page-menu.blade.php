@@ -216,31 +216,11 @@ new class extends Component {
                     </a>
                 @endforeach
 
-            <section class="tris-menu-news tris-menu-feed min-w-0" aria-label="Новости и уведомления">
-                <article class="tris-menu-release">
-                    <div class="tris-menu-release-symbol" aria-hidden="true"><x-heroicon-o-megaphone class="size-9"/></div>
-                    <div class="tris-menu-release-top">
-                        <span class="tris-menu-release-kicker">Обновление</span>
-                        <span class="tris-menu-release-state">DEV · В разработке</span>
-                    </div>
-                    <div class="tris-menu-release-version">TRIS Academy 1.1</div>
-                    <h3>Рабочий день. Всё под рукой.</h3>
-                    <p>Новое меню объединяет быстрый доступ к рабочим разделам и уведомлениям. Продолжаем развивать Фокус, Планер, виджеты Android и TRIS Atmosphere, улучшаем контроли и фоновую загрузку медиа.</p>
-                    <details class="tris-menu-release-details">
-                        <summary>Об обновлении <x-heroicon-o-chevron-down class="size-4 shrink-0"/></summary>
-                        <div>
-                            <p><strong>Фокус и Планер.</strong> Рабочие задачи, календарь и планирование смены в едином стиле.</p>
-                            <p><strong>Виджеты Android.</strong> Фокус и Планер на рабочем столе, с возможностью отмечать доступные задачи.</p>
-                            <p><strong>Меню и поиск.</strong> Быстрый доступ к сотрудникам, квартирам, новостям и рабочим уведомлениям.</p>
-                            <p><strong>TRIS Atmosphere.</strong> Динамический фон меню по текущей погоде, если доступны погодные данные.</p>
-                            <p><strong>Контроли.</strong> Тестируем фоновую загрузку фото и видео и восстановление незавершённой работы.</p>
-                        </div>
-                    </details>
-                </article>
+
 
 
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
-                <div wire:ignore class="tris-menu-journal min-w-0"
+                <div wire:ignore class="tris-menu-journal tris-menu-feed min-w-0"
                     data-journal-url="{{ route('focus.journal', [], false) }}"
                     data-read-url="{{ route('focus.journal.read', ['event' => 0], false) }}"
                     data-csrf="{{ csrf_token() }}"
@@ -315,6 +295,55 @@ new class extends Component {
                     <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
                 </div>
             @endif
+
+            <section class="tris-menu-news tris-menu-feed min-w-0" aria-label="Обновление TRIS Academy">
+                <article class="tris-menu-release">
+                    <header class="tris-menu-release-hero">
+                        <div class="tris-menu-release-symbol" aria-hidden="true"><x-mobile.dock-icon name="tris" /></div>
+                        <p class="tris-menu-release-kicker">Большое обновление</p>
+                        <h2 class="tris-menu-release-version">TRIS Academy <span>1.0!</span></h2>
+                        <p class="tris-menu-release-intro">Новая Академия. Всё, что нужно для рабочего дня, теперь в одном приложении.</p>
+                    </header>
+                    <details class="tris-menu-release-details">
+                        <summary>Что изменилось <x-heroicon-o-chevron-down class="size-4 shrink-0" /></summary>
+                        <div class="tris-menu-release-sections">
+                            <section>
+                                <h3>Фокус и Планер</h3>
+                                <p>Главная страница объединяет задачи на день, календарь и важную рабочую информацию. Планер помогает видеть, что предстоит сделать, и отмечать выполненное.</p>
+                                <a href="{{ route('page-home') }}" wire:navigate>Открыть Фокус <span aria-hidden="true">↗</span></a>
+                            </section>
+                            <section>
+                                <h3>Android-приложение и виджеты</h3>
+                                <p>Вход через Telegram, быстрые действия и три виджета для рабочего стола: Фокус, Планер и Фокус + Планер. Погодный фон виджета можно включить в профиле. Динамическая атмосфера доступна в меню при наличии данных о погоде.</p>
+                                <a href="{{ route('page-profile') }}" wire:navigate>Открыть профиль <span aria-hidden="true">↗</span></a>
+                            </section>
+                            <section>
+                                <h3>Заявки и планирование</h3>
+                                <p>Обновили формы заявок на инвентарь, выходные, отпуск, зарплату, график и обратную связь. Добавили удобный выбор дат, поиск и фильтры, корзину инвентаря и отдельное планирование смены.</p>
+                                <a href="{{ route('page-applications') }}" wire:navigate>Открыть заявки <span aria-hidden="true">↗</span></a>
+                            </section>
+                            <section>
+                                <h3>Контроли и качество</h3>
+                                <p>Обновили интерфейс контролей, коучинга и антикапли: навигацию по комнатам, историю, результаты, фильтры и просмотр материалов. Продолжаем тестировать восстановление черновиков и фоновую загрузку фото и видео.</p>
+                                <a href="{{ route('page-checks') }}" wire:navigate>Открыть контроли <span aria-hidden="true">↗</span></a>
+                            </section>
+                            <section>
+                                <h3>База знаний и обучение</h3>
+                                <p>Обновили категории, чтение инструкций и поиск по материалам. Вводное знакомство с Академией помогает освоить новые разделы, а доступ к обучению учитывает роль сотрудника.</p>
+                                <a href="{{ route('page-home.instructions') }}" wire:navigate>Открыть базу знаний <span aria-hidden="true">↗</span></a>
+                            </section>
+                            <section>
+                                <h3>Меню, уведомления и TRIS Atmosphere</h3>
+                                <p>Справочники сотрудников и квартир, глобальный поиск и рабочие события собраны в одном меню. Новые уведомления появляются сверху, а живой градиент меняется вместе с погодой.</p>
+                            </section>
+                            <section>
+                                <h3>Под капотом</h3>
+                                <p>Обновили интерфейс, работу с сессиями и устройствами, навигацию и инфраструктуру приложения. Продолжаем проверять стабильность рабочих сценариев перед выпуском.</p>
+                                <a href="{{ route('page-applications.feedback') }}" wire:navigate>Оставить обратную связь <span aria-hidden="true">↗</span></a>
+                            </section>
+                        </div>
+                    </details>
+                </article>
             </section>
         </div>
 
