@@ -42,6 +42,11 @@ it('preserves fallback and separates shared planning from individual closing set
         DB::table('daily_task_settings')->where('kind', DailyTaskSettings::PLAN)->update(['enabled' => false]);
         expect(DailyTaskSettings::canPlan($first))->toBeFalse()
             ->and(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $second))->toBeTrue();
+        expect(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $admin))->toBeFalse();
+        DB::table('daily_task_settings')->where('kind', DailyTaskSettings::CLOSE)->update(['assignee_ids' => '[1,3,4]']);
+        expect(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $admin))->toBeTrue()
+            ->and(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $second))->toBeTrue()
+            ->and(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $cleaner))->toBeFalse();
         DB::table('daily_task_settings')->where('kind', DailyTaskSettings::CLOSE)->update(['assignee_ids' => '[]']);
         expect(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $first))->toBeFalse()
             ->and(DailyTaskSettings::assigned(DailyTaskSettings::CLOSE, $second))->toBeFalse();

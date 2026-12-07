@@ -24,7 +24,7 @@ it('saves two separate shift reports and never completes the other supervisor re
         $migration = require database_path('migrations/2026_12_07_220000_create_shift_close_reports_table.php');
         $migration->up();
         DB::table('users')->insert([['id' => 10], ['id' => 20]]);
-        $first = (new User)->forceFill(['id' => 10, 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
+        $first = (new User)->forceFill(['id' => 10, 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
         $second = (new User)->forceFill(['id' => 20, 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
         $preview = Mockery::mock(RolePreviewContext::class);
         $preview->shouldReceive('assertWritable')->andReturnNull();

@@ -22,7 +22,7 @@ class ListTasks extends ListRecords
         return [
             CreateAction::make()->label('Назначить задачу'),
             $this->dailyAction(DailyTaskSettings::PLAN, 'Планирование смены', 'Общая задача: после публикации плана она завершится у всех назначенных сотрудников.'),
-            $this->dailyAction(DailyTaskSettings::CLOSE, 'Закрытие смены', 'Индивидуальная задача: каждый назначенный супервайзер заполняет свой отчёт.'),
+            $this->dailyAction(DailyTaskSettings::CLOSE, 'Закрытие смены', 'Индивидуальная задача: каждый назначенный сотрудник заполняет свой отчёт.'),
         ];
     }
 

@@ -19,7 +19,7 @@ final class DailyTaskSettings
     {
         return match ($kind) {
             self::PLAN => ['admin', 'supervisor'],
-            self::CLOSE => ['supervisor'],
+            self::CLOSE => ['admin', 'supervisor'],
         };
     }
 

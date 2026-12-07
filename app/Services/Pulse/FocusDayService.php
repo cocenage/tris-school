@@ -118,7 +118,7 @@ final class FocusDayService
         }
 
         // Each configured supervisor gets a personal evening report for the shift date.
-        if ($user->role === 'supervisor' && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
+        if (in_array($user->role, \App\Services\Tasks\DailyTaskSettings::roles(\App\Services\Tasks\DailyTaskSettings::CLOSE), true) && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
             $service = \App\Services\ShiftCloseService::class;
             $workDate = $service::workDate($now);
             $reportDate = $isToday ? $workDate : $selected->toDateString();

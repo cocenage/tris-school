@@ -17,7 +17,7 @@ new class extends Component {
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'supervisor', 403);
+        abort_unless(auth()->user()?->isApproved() && in_array(auth()->user()->role, \App\Services\Tasks\DailyTaskSettings::roles(\App\Services\Tasks\DailyTaskSettings::CLOSE), true), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
