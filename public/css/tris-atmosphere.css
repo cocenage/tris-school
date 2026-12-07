@@ -263,7 +263,7 @@ tris-menu-atmosphere[data-scene="neutral"] .tris-atmo-icon {opacity:.72;}
 }
 [data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) :is(.tris-menu-release p,.tris-menu-release-state,.tris-menu-release-details strong,.tris-menu-event-button,.tris-menu-event-button .text-\[\#777777\],.tris-menu-event-button .text-\[\#999999\]) {color:inherit;}
 [data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-journal {border-color:currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);}
-[data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-event {background:rgba(255,255,255,.12);}
+[data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-event {background:transparent;}
 [data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-event-icon {background:rgba(255,255,255,.15);color:inherit;}
 [data-menu-layout="v5"]:has(>tris-menu-atmosphere:not([data-scene="neutral"])[data-active="true"][data-running]) .tris-menu-tile-photos .text-\[\#777777\] {color:inherit;}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
