@@ -667,12 +667,27 @@ public function getMembersProperty()
                     <textarea id="task-description" wire:model="description" rows="4" maxlength="2000" placeholder="Написать комментарий…" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none"></textarea>
                 </div>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <details class="px-3 py-2.5" @if($errors->has('priority') || $errors->has('boardId') || $errors->has('columnId')) open @endif>
-                    <summary class="cursor-pointer py-2 text-[14px] font-medium text-[#777]">Дополнительно</summary>
+                <details class="tris-task-options px-3 py-2.5" @if($errors->has('priority') || $errors->has('boardId') || $errors->has('columnId')) open @endif>
+                    <summary class="tris-mobile-press cursor-pointer rounded-[18px] text-[15px] font-medium">
+                        <span>Дополнительно</span>
+                        <x-heroicon-o-chevron-right class="tris-task-options-chevron size-4 shrink-0 text-[#999]" />
+                    </summary>
                     <div class="divide-y divide-[#EEEEEE]">
-                        <label class="flex min-h-12 items-center gap-2 text-[14px]"><span class="shrink-0 text-[#777]">Приоритет</span><select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] focus:ring-0"><option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option></select></label>
-                        <label class="flex min-h-12 items-center gap-2 text-[14px]"><span class="shrink-0 text-[#777]">Доска</span><select wire:model.live="boardId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] focus:ring-0"><option value="">Разовые поручения</option>@foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach</select></label>
-                        <label class="flex min-h-12 items-center gap-2 text-[14px]"><span class="shrink-0 text-[#777]">Колонка</span><select wire:model="columnId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] focus:ring-0"><option value="">По умолчанию</option>@foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach</select></label>
+                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
+                            <span class="shrink-0 text-[#777]">Приоритет</span>
+                            <select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option></select>
+                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
+                        </label>
+                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
+                            <span class="shrink-0 text-[#777]">Доска</span>
+                            <select wire:model.live="boardId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">Разовые поручения</option>@foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach</select>
+                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
+                        </label>
+                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
+                            <span class="shrink-0 text-[#777]">Колонка</span>
+                            <select wire:model="columnId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">По умолчанию</option>@foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach</select>
+                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
+                        </label>
                     </div>
                 </details>
             </section>

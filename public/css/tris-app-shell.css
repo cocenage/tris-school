@@ -472,7 +472,12 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-shift-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em;}
 /* Shared planner tab and shift heading typography. */
 :root {--tris-planner-heading-font: Manrope, Akt, sans-serif; --tris-planner-heading-size: clamp(16px,4.6vw,19px); --tris-planner-heading-weight: 700; --tris-planner-heading-leading: 1.3; --tris-planner-heading-tracking: -.025em;}
-.tris-shift-title {font-family:var(--tris-planner-heading-font);font-size:var(--tris-planner-heading-size);font-weight:var(--tris-planner-heading-weight);line-height:var(--tris-planner-heading-leading);letter-spacing:var(--tris-planner-heading-tracking);color:#111;}
+.tris-app-shell [data-tris-shift-planner] h1.tris-shift-title, .tris-shift-title {font-family:var(--tris-planner-heading-font);font-size:var(--tris-planner-heading-size);font-style:normal;font-weight:var(--tris-planner-heading-weight);line-height:var(--tris-planner-heading-leading);letter-spacing:var(--tris-planner-heading-tracking);padding-block-start:0;color:#111;}
+/* The task form uses the same compact row treatment for optional settings. */
+.tris-task-options > summary {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;list-style:none;}
+.tris-task-options > summary::-webkit-details-marker {display:none;}
+.tris-task-options[open] > summary .tris-task-options-chevron {transform:rotate(90deg);}
+.tris-task-options select {appearance:none;-webkit-appearance:none;background-image:none;padding-inline-end:24px;text-overflow:ellipsis;}
 .tris-shift-person {min-height:clamp(58px,15vw,72px);gap:10px;border-bottom:1px dashed #D9D9D9;}
 .tris-shift-avatar {width:40px;height:40px;}
 .tris-shift-person-copy {min-height:inherit;}
