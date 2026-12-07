@@ -7,7 +7,7 @@
     $section = match (request()->route()?->getName()) {
         'page-menu' => [
             'id' => 'menu', 'title' => 'Меню и поиск', 'target' => 'academy-search-field',
-            'lines' => [$people, 'Квартиры — доступные карточки и материалы. Ниже — новости и уведомления.', 'Нажми строку поиска, введи слово или название. Категории помогут сузить результаты.'],
+            'lines' => [$people, 'Квартиры — доступные карточки и материалы. Ниже — новости и уведомления.', 'Строка внизу — глобальный поиск по Академии.'],
         ],
         'page-applications' => [
             'id' => 'requests', 'title' => 'Твои заявки', 'target' => 'academy-requests',
@@ -33,20 +33,34 @@
         ],
         default => null,
     };
-    $hintKey = $section ? 'tris-academy-page-v1-'.$user->role.'-'.$section['id'] : null;
-    $hintSeen = true;
-    if ($hintKey) {
-        try {
-            $hintSeen = \App\Models\UserFormGuide::query()->where('user_id', $user->id)
-                ->where('form_key', $hintKey)->whereNotNull('seen_at')->exists();
-        } catch (\Throwable) {
-            // Keep the application available if the guide table is not ready.
+    $sections = $section ? [$section] : [];
+    if ($section && $section['id'] === 'menu') {
+        $sections[] = [
+            'id' => 'search', 'title' => 'Глобальный поиск', 'target' => 'academy-search-field', 'trigger' => 'search',
+            'lines' => [$cleaner
+                ? 'Ищи доступные квартиры, инструкции, заявки, результаты проверок и отдел качества.'
+                : 'Ищи доступных сотрудников, квартиры, инструкции, заявки, контроли и задачи.',
+                'Введи хотя бы два символа. Категории сужают выдачу, а история помогает вернуться к недавнему.'],
+        ];
+    }
+    $seenKeys = collect();
+    try {
+        $keys = array_map(fn ($item) => 'tris-academy-page-v1-'.$user->role.'-'.$item['id'], $sections);
+        if ($keys) {
+            $seenKeys = \App\Models\UserFormGuide::query()->where('user_id', $user->id)
+                ->whereIn('form_key', $keys)->whereNotNull('seen_at')->pluck('form_key');
         }
+    } catch (\Throwable) {
+        // Keep the application available if the guide table is not ready.
     }
 @endphp
-@if($section && !$hintSeen)
+@foreach($sections as $section)
+    @php
+        $hintKey = 'tris-academy-page-v1-'.$user->role.'-'.$section['id'];
+    @endphp
+    @continue($seenKeys->contains($hintKey))
     <aside class="tris-native-guide-card tris-page-hint" data-tris-page-hint
-        data-hint-key="{{ $hintKey }}" data-hint-endpoint="{{ route('form-guides.seen', [], false) }}"
+        data-hint-user="{{ $user->id }}" data-hint-trigger="{{ $section['trigger'] ?? 'entry' }}" data-hint-key="{{ $hintKey }}" data-hint-endpoint="{{ route('form-guides.seen', [], false) }}"
         data-hint-target="{{ $section['target'] }}" role="dialog" aria-label="{{ $section['title'] }}" hidden>
         <div class="tris-guide-topline">
             <span>Первое знакомство с разделом</span>
@@ -61,4 +75,4 @@
         <p data-hint-error class="tris-guide-error" role="alert" hidden>Не удалось сохранить. Попробуй ещё раз.</p>
         <div class="tris-guide-actions"><button type="button" data-hint-done class="tris-guide-primary">Понятно</button></div>
     </aside>
-@endif
+@endforeach
