@@ -31,15 +31,54 @@ internal object Metamorphosis {
         val snow=scene=="snow"
         val f=weather.intensity.coerceIn(0,100)/100.0
         val effects=DoubleArray(W*H)
+        val warp=DoubleArray(W*H)
+        val liquid=scene=="rain"||snow
         var seed=414L
         fun rnd():Double {
             seed=(seed*1664525L+1013904223L) and 0xffffffffL
             return seed/4294967296.0
         }
-        val drops=List(80){Drop(rnd(),rnd(),rnd(),rnd()*6.283,rnd())}
+        val drops=MutableList(160){Drop(rnd(),rnd(),rnd(),rnd()*6.283,rnd())}
+        // Match the web prototype's seeded sequence, including its grain texture.
+        repeat(192*192*2){rnd()}
+        repeat(600){drops.add(Drop(rnd(),rnd(),rnd(),rnd()*6.283,rnd()))}
         // Same initial phase as the interactive preview. Size and density are
         // independent: even a downpour keeps small, gradient-only droplets.
-        if(wet||snow) {
+        if(liquid) {
+            val count=(f*(if(snow)750 else 590)).roundToInt()
+            for(i in 0 until count){
+                val p=drops[i]
+                val r=(.65+p.r*1.25)*.55*(if(snow)1.25 else 1.0)
+                val yy=(p.y-.06)*H
+                val xx=((p.x+(if(snow).034 else .006)*sin(p.p)+10)%1)*W
+                val pulse=1+.22*sin(p.p)
+                val rx=r*pulse
+                val ry=r*(if(snow)1.25 else 2.9+p.s*2.7)/pulse
+                for(y in max(0,floor(yy-ry*3.1).toInt()) until min(H,ceil(yy+ry*2).toInt())){
+                    val dy=(y-yy)/ry
+                    val center=xx+sin(dy*.95+p.p)*rx*(if(snow).4 else .18)
+                    for(x in max(0,floor(center-rx*2.2).toInt()) until min(W,ceil(center+rx*2.2).toInt())){
+                        val dx=(x-center)/rx
+                        val k=y*W+x
+                        val dist=dx*dx+dy*dy
+                        if(snow){
+                            val bloom=exp(-dist*1.25)
+                            val shadow=exp(-(sq(dx+.2)+sq(dy+.2))*.85)
+                            val glint=exp(-(sq(dx-.25)+sq(dy-.3))*3.1)
+                            effects[k]+=bloom*.20-shadow*.11+glint*.25
+                            warp[k]+=bloom*.08
+                        }else{
+                            val body=exp(-dist*1.45)
+                            val edge=exp(-sq(sqrt(dist)-.8)*10)*exp(-dist*.40)
+                            val shade=exp(-(sq(dx+.3)+sq(dy+.28))*1.6)
+                            val tail=if(dy<0)exp(-dx*dx*4+dy*1.6) else 0.0
+                            effects[k]+=edge*.24-body*.24-shade*.12+tail*.06
+                            warp[k]+=body*.18
+                        }
+                    }
+                }
+            }
+        }else if(wet) {
             val count=(f*(if(snow)76 else 64)).roundToInt()
             for(i in 0 until count){
                 val p=drops[i]
@@ -74,13 +113,13 @@ internal object Metamorphosis {
         val pixels=IntArray(W*H)
         for(iy in 0 until H)for(ix in 0 until W){
             val k=iy*W+ix
-            val x=ix.toDouble()/(W-1);val y=iy.toDouble()/(H-1);val m=effects[k]
-            val u=x*2.7+y*(if(scene=="wind")3.8 else if(wet)1.4 else 1.9)+.55*sin(y*5.2)+m*.8
-            val v=y*2.3-x*1.1+.45*sin(x*5)-m*.35
+            val x=ix.toDouble()/(W-1);val y=iy.toDouble()/(H-1);val m=if(liquid)warp[k] else effects[k]*.8
+            val u=x*2.7+y*(if(scene=="wind")3.8 else if(wet)1.4 else 1.9)+.55*sin(y*5.2)+m
+            val v=y*2.3-x*1.1+.45*sin(x*5)-(if(liquid)m*.35 else effects[k]*.35)
             var z=.47+.22*sin(u*2.2+sin(v*2.4)*1.5)+.143*cos(v*3.1-u*.9)+.09*sin(x*7-y*4)
             if(scene=="fog")z=.25+z*.55
-            if(wet)z+=m
-            if(snow)z=.12+z*.83+m
+            if(snow)z=.12+z*.83
+            if(wet||snow)z+=effects[k]
             val q=z.coerceIn(0.0,1.0)*4
             val j=min(3,floor(q).toInt())
             val b=smooth(q-j)
