@@ -67,7 +67,7 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get()
+        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
@@ -134,6 +134,8 @@ final class FocusDayService
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
                 'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'partners' => $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id')
+                    ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
                 'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
                 'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
@@ -150,7 +152,7 @@ final class FocusDayService
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
         // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+        if ($isToday && $user->canManageTasks() && $user->is_active && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
             $planningDate = $now->addDay()->toDateString();
             $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
                 ->whereNotNull('published_at')->exists();
