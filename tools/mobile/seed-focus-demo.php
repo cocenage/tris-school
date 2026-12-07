@@ -52,7 +52,7 @@ $user = $userId ? $users->whereKey($userId)->firstOrFail()
     : $users->where('email', 'mobile-qa@example.invalid')->firstOrFail();
 $marker = '[mobile-dev:focus-screenshot:v1]';
 $fullFlag = storage_path('app/mobile-dev/pulse-full-'.$user->id.'.flag');
-$fixtures = fn () => Task::query()->where('description', $marker)->where('is_academy_onboarding', false);
+$fixtures = fn () => Task::query()->where('description', 'like', $marker.'%')->where('is_academy_onboarding', false);
 
 if (in_array('--clear', $argv, true)) {
     $count = DB::transaction(fn () => $fixtures()->where('assigned_to', $user->id)->delete());
@@ -81,7 +81,39 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
     $today = $now->copy()->startOfDay();
     $end = $today->copy()->endOfDay();
 
+    // Real foreign keys, not district names masquerading as links.
+    $apartments = app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery($user)
+        ->where('is_active', true)->orderBy('id')->get();
+    if ($apartments->isEmpty() && $user->role === 'admin') {
+        foreach (['Navigli', 'Lodi', 'Lambrate', 'Certosa'] as $district) {
+            $apartments->push(\App\Models\Apartment::query()->firstOrCreate(
+                ['code' => 'DEV-FOCUS-'.strtoupper($district)],
+                ['name' => 'DEV · '.$district, 'address' => 'Демонстрационная квартира', 'district' => strtolower($district), 'is_active' => true, 'information_status' => 'published']
+            ));
+        }
+    }
+    $subject = User::query()->activeStaff()->where('role', 'cleaner')->orderBy('id')->first();
+    if (! $subject && $user->canViewAllStaffActivity()) {
+        $subject = User::query()->firstOrNew(['email' => 'mobile-qa-cleaner@example.invalid']);
+        if (! $subject->exists) {
+            $subject->forceFill(['name' => 'Демо Клинер', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true,
+                'email_verified_at' => now(), 'password' => \Illuminate\Support\Str::random(32)])->saveQuietly();
+        }
+    }
+    $descriptions = [
+        'Проверить комплектность, выполнить уборку и сообщить о готовности.',
+        'Провести проверку качества уборки по стандарту Академии.',
+        'Передать необходимые расходные материалы в квартиру.',
+        'Разобрать с сотрудником основные замечания и рекомендации.',
+        'Проверить состояние душевой и провести обработку.',
+        'Сверить график и подготовить перечень поручений на завтра.',
+        'Уборка выполнена, квартира готова к приёму гостей.',
+        'Проверить остатки расходников и сообщить, что необходимо пополнить.',
+    ];
     foreach ($rows as $index => [$type, $title, $time, $status, $priority]) {
+        $district = str_contains($title, ' · ') ? strtolower(explode(' · ', $title, 2)[1]) : null;
+        $apartment = $district ? ($apartments->first(fn ($item) => strtolower((string) $item->district) === $district)
+            ?? ($apartments->isNotEmpty() ? $apartments->values()->get($index % $apartments->count()) : null)) : null;
         [$hour, $minute] = array_map('intval', explode(':', $time));
         $start = $today->copy()->setTime($hour, $minute);
         $deadline = $end->copy();
@@ -100,13 +132,15 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
         $task->fill([
             'type' => $type,
             'title' => $title,
-            'description' => $marker,
+            'description' => $marker."\n".$descriptions[$index],
+            'apartment_id' => $apartment?->id,
+            'subject_employee_id' => in_array($type, ['control', 'coaching'], true) ? $subject?->id : null,
             'task_room_id' => $board->task_room_id,
             'task_board_id' => $board->id,
             'task_board_column_id' => $status === 'done' ? $done->id : $default->id,
             'created_by' => $user->id,
             'assigned_to' => $user->id,
-            'status' => $status,
+            'status' => $status === 'overdue' ? 'new' : $status,
             'priority' => $priority,
             'sort_order' => $index,
             'starts_at' => $start,
@@ -126,6 +160,6 @@ if (in_array('--full', $argv, true)) {
 }
 echo 'Prepared '.count($rows).' personal screenshot tasks for '.$user->name.' (ID '.$user->id.').'.PHP_EOL;
 echo 'Full Pulse demo: '.(is_file($fullFlag) ? 'ON' : 'OFF').PHP_EOL;
-foreach (\App\Services\Pulse\FocusDayService::assigned($user)->where('description', $marker)->get() as $task) {
-    echo $task->typeLabel().' | '.$task->title.' | '.$task->starts_at?->format('d.m H:i').' | '.$task->status.PHP_EOL;
+foreach (\App\Services\Pulse\FocusDayService::assigned($user)->where('description', 'like', $marker.'%')->get() as $task) {
+    echo $task->typeLabel().' | '.$task->title.' | '.$task->starts_at?->format('d.m H:i').' | '.$task->status.' | apartment='.($task->apartment_id ?? '-').' | subject='.($task->subject_employee_id ?? '-').PHP_EOL;
 }
