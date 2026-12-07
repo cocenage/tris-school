@@ -23,7 +23,7 @@
         const field=()=>dock('academy-search-field')?.querySelector('input');
         const sources={requests:'focus',checks:'requests',knowledge:'checks',search:'knowledge',apartments:'search',menu:'apartments',profile:'menu',widgets:'profile'};
         const navTargets={requests:'academy-requests',checks:'academy-checks',knowledge:'academy-base',menu:'academy-search'};
-        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,waited=0,retry=false,dockState=null;
+        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,waited=0,retry=false,pendingRetry=null,dockState=null;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
         const lesson=()=>steps[current];
         const same=path=>location.pathname===path;
@@ -77,9 +77,9 @@
             get('text').textContent=finish?'Теперь ты знаешь основные возможности Академии.':a.text;
             get('progress').textContent=(current+1)+' / '+steps.length;
             back.hidden=current===0;back.disabled=saving;
-            next.hidden=a.kind!=='read'&&!retry;
+            next.hidden=a.kind!=='read'&&!retry&&!pendingRetry;
             next.disabled=saving;
-            next.textContent=retry?'Повторить':current===steps.length-1?'Готово':'Понятно';
+            next.textContent=pendingRetry?'Повторить сохранение':retry?'Повторить':current===steps.length-1?'Готово':'Понятно';
             // Keep the real application visible; the only mock is the OS widget explanation.
             for(const demo of host.querySelectorAll('[data-guide-demo]'))demo.hidden=!(a.kind==='read'&&!finish&&s.demo==='widgets'&&demo.dataset.guideDemo.split(' ').includes('widgets'));
         }
@@ -108,7 +108,7 @@
             if(!opened)return;
             const s=lesson();
             if(!allowedPage(s)){go(sourceFor(s),current);return;}
-            held=false;searched=false;retry=false;waited=0;
+            held=false;searched=false;retry=false;pendingRetry=null;waited=0;
             showError('');
             if(s.id==='focus'||s.id==='planner'||s.id==='tasks'||s.id==='quick-actions')window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));
             // An immersive page can have a hidden dock. Reveal it only while guiding.
@@ -145,14 +145,14 @@
         async function advance(destination=null){
             if(!opened||saving)return;
             if(!replay&&current>=progress){
-                saving=true;next.disabled=back.disabled=true;showError('');
+                saving=true;pendingRetry=null;next.disabled=back.disabled=true;showError('');
                 try{
                     const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:lesson().id})}),data=await response.json();
                     if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<current+1)throw Error('unconfirmed');
                     progress=data.progress;if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
                 }catch{
                     showError('Не удалось сохранить шаг. Повтори действие.');
-                    retry=true;syncCopy(action());return;
+                    pendingRetry={destination};syncCopy(action());return;
                 }finally{saving=false;next.disabled=back.disabled=false;}
             }
             if(!opened)return;
@@ -203,7 +203,7 @@
             }
         }
         function onInput(e){
-            if(opened&&lesson().id==='search'&&e.target===field()&&e.target.value.trim().length>=2){
+            if(opened&&!saving&&lesson().id==='search'&&e.target===field()&&e.target.value.trim().length>=2){
                 searched=true;position();
             }
         }
@@ -216,9 +216,9 @@
             }else if(id==='profile')position();
         }
         const mutation=new MutationObserver(onQuickChange);
-        mutation.observe(document.body,{subtree:true,attributes:true,attributeFilter:['aria-expanded','hidden']});
+        mutation.observe(document.body,{subtree:true,attributes:true,attributeFilter:['aria-expanded']});
         const onKey=e=>{if(opened&&e.key==='Escape'){if(lesson().id==='quick-actions'&&held||lesson().id==='profile'&&openedQuick())return;e.preventDefault();close();}};
-        const onNext=()=>{if(retry){retry=false;render();}else if(action().kind==='read')advance();};
+        const onNext=()=>{if(pendingRetry){advance(pendingRetry.destination);}else if(retry){retry=false;render();}else if(action().kind==='read')advance();};
         const onBack=()=>{if(opened&&!saving&&current>0){current--;render();}},onClose=()=>close();
         next.addEventListener('click',onNext);back.addEventListener('click',onBack);get('close').addEventListener('click',onClose);
         window.addEventListener('keydown',onKey,true);window.addEventListener('resize',position);
