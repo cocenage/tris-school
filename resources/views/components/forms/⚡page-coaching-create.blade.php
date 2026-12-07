@@ -40,6 +40,9 @@ new class extends Component
             $this->fromControl = true;
             $this->sourceControlId = $source->id;
             $this->cleanerId = $source->cleaner_id;
+        } elseif (request()->filled('task')) {
+            $suggestions = \App\Services\Tasks\TaskActionContext::resolve(Auth::user(), request()->query('task'), 'coaching');
+            $this->cleanerId = $suggestions['cleaner_id'] ?? null;
         }
     }
 
