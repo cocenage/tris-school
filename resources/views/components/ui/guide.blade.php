@@ -4,6 +4,7 @@
     $guideKey = $attributes->get('guide-key', 'default-guide');
     $guideSeen = false;
     $guideProgress = 0;
+    $entryKey = 'tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest');
     if ($mandatory && auth()->check()) {
         $guideProgress = app(\App\Services\Tasks\AcademyOnboardingTask::class)->guideProgress(auth()->user());
     }
@@ -19,17 +20,15 @@
             // The migration may not have been applied yet; keep the guide usable.
         }
     }
+    if ($mandatory) {
+        $guideSeen = $guideProgress >= count($steps);
+    }
 @endphp
-
-@if ($mandatory)
-    @php($guideSeen = $guideProgress >= count($steps))
-@endif
 
 @if ($mode === 'spotlight' && $mandatory)
     @include('components.ui.academy-guide')
 @elseif ($mode === 'spotlight')
     @php
-        $entryKey = 'tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest');
         $spotlightConfig = [
             'seen' => $guideSeen, 'guideKey' => $guideKey, 'eventName' => $eventName,
             'steps' => array_values($steps), 'mandatory' => $mandatory, 'resumeStep' => $guideProgress,
