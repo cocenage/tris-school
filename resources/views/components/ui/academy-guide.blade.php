@@ -12,6 +12,13 @@
         </div>
         <h2 id="tris-native-guide-title" data-guide-title></h2>
         <p data-guide-text></p>
+        <div data-guide-overview class="tris-guide-overview" hidden>
+            <div><x-heroicon-o-book-open class="size-5" /><span><b>База</b><small>Рабочие инструкции и обучение</small></span></div>
+            <div><x-heroicon-o-magnifying-glass class="size-5" /><span><b>Меню</b><small>{{ auth()->user()->role === 'cleaner' ? 'Отдел качества' : 'Пользователи' }}, квартиры, новости и поиск</small></span></div>
+            <div><x-heroicon-o-home class="size-5" /><span><b>Трис</b><small>Фокус, Планер; удержание — профиль</small></span></div>
+            <div><x-heroicon-o-document-text class="size-5" /><span><b>Заявки</b><small>Создание и отслеживание заявок</small></span></div>
+            <div><x-heroicon-o-clipboard-document-check class="size-5" /><span><b>Контроли</b><small>{{ auth()->user()->role === 'cleaner' ? 'Твои результаты и рекомендации' : 'Проверки, коучинги и Антикапля' }}</small></span></div>
+        </div>
         <div data-guide-demo="swipe" class="tris-guide-practice" hidden>
             <div class="tris-guide-practice-caption">Пример · не рабочая задача</div>
             <div class="tris-guide-practice-track">
