@@ -89,6 +89,18 @@ export function installDockQuickActions(root = document) {
         if (keyboard && !demo) menu.querySelector('[role="menuitem"]:not([hidden])')?.focus({ preventScroll: true });
         return true;
     }
+    // The timer and Android's native contextmenu may race. Open only once.
+    function openHeld(current) {
+        if (!current || current !== press || current.moved || current.scrolling) return false;
+        if (current.opened) return true;
+        if (!open(current.link)) return false;
+        current.opened = true;
+        clearTimeout(timer);
+        timer = null;
+        suppressUntil = Infinity;
+        try { current.link.setPointerCapture(current.id); } catch (_) {}
+        return true;
+    }
     function hit(x, y) {
         const item = document.elementFromPoint(x, y)?.closest('[role="menuitem"]');
         return item && menu?.contains(item) ? item : null;
@@ -106,12 +118,8 @@ export function installDockQuickActions(root = document) {
         if (!link) return;
         const scroller = link.closest('.tris-dock-scroll');
         press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false, scrolling: false, scroller, scrollLeft: scroller?.scrollLeft ?? 0, touch: event.pointerType === 'touch' };
-        timer = setTimeout(() => {
-            if (!press || press.moved || press.scrolling || !open(press.link)) return;
-            press.opened = true;
-            suppressUntil = Infinity;
-            try { press.link.setPointerCapture(press.id); } catch (_) {}
-        }, HOLD);
+        const current = press;
+        timer = setTimeout(() => openHeld(current), HOLD);
     }, { capture: true, passive: true });
     root.addEventListener('pointermove', event => {
         if (!press || press.id !== event.pointerId) return;
@@ -155,7 +163,9 @@ export function installDockQuickActions(root = document) {
     root.addEventListener('pointercancel', event => {
         if (press?.id !== event.pointerId) return;
         if (press.opened || press.scrolling || press.moved) suppressUntil = performance.now() + 550;
-        if (press.opened) close();
+        // WebView can cancel a stationary touch after delivering contextmenu.
+        // Leave an already-open menu available for a second tap; a real drag cancels.
+        if (press.opened && (press.moved || press.scrolling)) close();
         clearPress();
     }, true);
     root.addEventListener('click', event => {
@@ -178,7 +188,20 @@ export function installDockQuickActions(root = document) {
         const link = event.target.closest?.(selector);
         if (!link && !press?.opened) return;
         event.preventDefault();
-        if (link && !press && (event.pointerType === 'mouse' || (keyboardInput && !event.pointerType))) open(link, keyboardInput);
+        if (!link) return;
+        const touchContext = event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents;
+        if (press?.link === link && (press.touch || touchContext)) {
+            openHeld(press);
+            return;
+        }
+        // Some Android WebViews emit contextmenu after pointercancel.
+        // Only accept a native touch contextmenu, not an ordinary synthetic click.
+        if (!press && touchContext) {
+            if (anchor !== link && !open(link)) return;
+            suppressUntil = performance.now() + 550;
+        } else if (!press && (event.pointerType === 'mouse' || (keyboardInput && !event.pointerType))) {
+            open(link, keyboardInput);
+        }
     }, true);
     root.addEventListener('keydown', event => {
         if (!event.ctrlKey && !event.metaKey && !event.altKey) setInputMode(true);
@@ -200,7 +223,13 @@ export function installDockQuickActions(root = document) {
             (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
         items[next].focus({ preventScroll: true });
     }, true);
-    root.addEventListener('scroll', () => { if (press && !press.opened && !press.scrolling) { clearTimeout(timer); timer = null; press.moved = true; } }, { capture: true, passive: true });
+    root.addEventListener('scroll', event => {
+        if (!press || press.opened || press.scrolling || event.target !== press.scroller) return;
+        if (Math.abs(press.scroller.scrollLeft - press.scrollLeft) <= MOVE) return;
+        clearTimeout(timer);
+        timer = null;
+        press.moved = true;
+    }, { capture: true, passive: true });
     // Open the existing role-filtered native menu for the live tour, without
     // synthesizing a press, vibrating, focusing or executing any menu item.
     let guideDemo = false;
