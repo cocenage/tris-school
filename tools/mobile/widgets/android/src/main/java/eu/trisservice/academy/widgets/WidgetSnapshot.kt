@@ -9,7 +9,7 @@ internal data class WidgetSnapshot(
     val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null,
     val weather: WidgetWeather? = null
 )
-internal data class WidgetSegment(val text: String, val accent: Boolean)
+internal data class WidgetSegment(val text: String, val accent: Boolean, val icon: String? = null)
 internal data class WidgetItem(
     val title: String, val typeLabel: String?, val time: String?,
     val done: Boolean?, val overdue: Boolean, val url: String?, val kind: String,
@@ -29,7 +29,7 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
         val text = if (birthday && it.optString("id") == "greeting") {
             if (rawSegments.any { s -> s.optString("id") == "name" }) "С днём рождения, " else "С днём рождения!"
         } else it.getString("text")
-        WidgetSegment(text, it.optBoolean("accent"))
+        WidgetSegment(text, it.optBoolean("accent"), it.nullableString("icon"))
     }
     val tasks = focus.getJSONArray("tasks").objects().map { item ->
         val shift = item.optString("kind") == "shift_plan"

@@ -15,6 +15,8 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
+import android.graphics.RectF
 import android.text.Spanned
 import com.caverock.androidsvg.SVG
 import org.json.JSONObject
@@ -86,9 +88,18 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
         val accent = tokens.getInt("pulseAccentWeight")
         val text = SpannableStringBuilder()
         for (segment in segments) {
+            if (segment.text.isEmpty()) continue
             val start = text.length
+            val iconKey = if (segment.accent) pulseIconKey(segment.icon) else null
+            val artwork = iconKey?.let { runCatching { pulseSvg(it) }.getOrNull() }
+            if (artwork != null) {
+                val iconStart = text.length
+                text.append('\uFFFC')
+                text.setSpan(PulseIconSpan(artwork), iconStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Keep the icon attached to the following accent rather than leaving it at the line end.
+                text.append('\u2060')
+            }
             text.append(segment.text)
-            if (start == text.length) continue
             if (segment.accent) {
                 text.setSpan(ForegroundColorSpan(ink),start,text.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val typeface = face(accent)
@@ -112,6 +123,47 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
         }
         if (layout.height <= b.height) layout.draw(Canvas(b))
         return b
+    }
+
+    // The exported artwork and em-based metrics are shared with the web Pulse.
+    // Unknown server icons are omitted rather than replaced with misleading symbols.
+    private fun pulseIconKey(icon: String?): String? = when (icon) {
+        "task", "control" -> "done"
+        "request" -> "general"
+        "sun" -> "day_off"
+        "calendar", "day_off", "vacation", "inventory", "finance",
+        "birthday", "anniversary", "holiday", "strike", "peak" -> icon
+        else -> null
+    }
+
+    private val pulseIcons = HashMap<String, SVG>()
+    private fun pulseSvg(key: String): SVG = pulseIcons.getOrPut(key) {
+        val source = context.assets.open("tris-design/icons/$key.svg").bufferedReader().use { it.readText() }
+        SVG.getFromString(if (dark || atmospheric) source.replace("#222", "#E5E5E5").replace("#B5B5B5", "#777777") else source)
+    }
+
+    private inner class PulseIconSpan(private val svg: SVG) : ReplacementSpan() {
+        private fun size(paint: Paint) = paint.textSize * tokens.optDouble("pulseIconSize", 1.1).toFloat()
+        private fun baselineOffset(paint: Paint) = -paint.textSize * tokens.optDouble("pulseIconBaseline", -.18).toFloat()
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            val side = size(paint)
+            val baselineBottom = baselineOffset(paint)
+            if (fm != null) {
+                val original = paint.fontMetricsInt
+                fm.ascent = minOf(original.ascent, kotlin.math.floor(baselineBottom - side).toInt())
+                fm.descent = maxOf(original.descent, kotlin.math.ceil(baselineBottom).toInt())
+                fm.top = minOf(original.top, fm.ascent)
+                fm.bottom = maxOf(original.bottom, fm.descent)
+            }
+            return kotlin.math.ceil(side + paint.textSize * tokens.optDouble("pulseIconGap", .12).toFloat()).toInt()
+        }
+
+        override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+            val side = size(paint)
+            val lower = y + baselineOffset(paint)
+            svg.renderToCanvas(canvas, RectF(x, lower - side, x + side, lower))
+        }
     }
 
     private fun icon(canvas: Canvas, name: String, x: Float, y: Float, faded: Boolean) {

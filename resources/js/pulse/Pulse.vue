@@ -1151,6 +1151,9 @@ const icons = {
 .tris-focus-task {display:flex;align-items:center;gap:7px;min-height:clamp(50px,13vw,65px);border-bottom:1px dashed #D9D9D9;font-size:clamp(14px,3.4vw,17px);font-weight:500;color:#111}
 .tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
+/* Inline Pulse artwork is sized to the text, not the smaller Planner icons.
+   Preserve the original two-tone SVGs and their intrinsic proportions. */
+.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon{width:1.1em;height:1.1em;vertical-align:-.18em;margin-inline-end:.12em}
 .tris-focus-task-mark:disabled {opacity:.6}
 .tris-focus-task.overdue .tris-focus-task-mark {color:#C53B32}
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}

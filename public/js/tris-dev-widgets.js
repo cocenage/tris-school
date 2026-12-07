@@ -171,7 +171,7 @@
             if (token !== generation || !allowed()) return;
             const projection = {schema_version:data.schema_version,date:data.date,
                 widget_weather_demo:data.widget_weather_demo ?? null,
-                segments:data.segments.map(({id,text,accent})=>({id,text,accent})),
+                segments:data.segments.map(({id,text,accent,icon})=>({id,text,accent,icon})),
                 focus:{birthday_key:data.focus.birthday_key ?? null,tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};
             const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? null;

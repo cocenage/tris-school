@@ -74,7 +74,10 @@ const tokens={
     pulseMax:parseInt(value(focus,'font-size').match(/,\s*(\d+)px\)/)[1],10),
     pulseWeight:parseInt(value(focus,'font-weight'),10),
     pulseAccentWeight:parseInt(value(rule('.tris-pulse-mobile .tris-pulse-accent '),'font-weight'),10),
-    pulseLineHeight:parseFloat(value(focus,'line-height'))
+    pulseLineHeight:parseFloat(value(focus,'line-height')),
+    pulseIconSize:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'width')),
+    pulseIconGap:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'margin-inline-end')),
+    pulseIconBaseline:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'vertical-align'))
 };
 fs.mkdirSync(path.join(output,'icons'),{recursive:true});
 for(const [name,contents] of Object.entries(icons)) fs.writeFileSync(path.join(output,'icons',name+'.svg'),svg(contents));
