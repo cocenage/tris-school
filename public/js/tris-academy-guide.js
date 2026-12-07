@@ -1,4 +1,4 @@
-/* Native Academy Guide. A real link and URL are the entry contract. */
+/* Academy onboarding: use real controls, not simulated navigation or acknowledgements. */
 (() => {
     'use strict';
     if (window.__trisNativeAcademyGuide) return;
@@ -6,71 +6,229 @@
     let active=null;
     const urlNow=()=>new URL(location.href);
     const rect=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
+    const visible=el=>{
+        if(!el||el.closest('[hidden],[inert]')||getComputedStyle(el).visibility==='hidden')return false;
+        const r=el.getBoundingClientRect();
+        return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
+    };
     function create(host) {
-        const config=JSON.parse(host.dataset.guideConfig), steps=config.steps;
+        const config=JSON.parse(host.dataset.guideConfig),steps=config.steps;
         if(!Array.isArray(steps)||!steps.length)throw Error('Empty Academy guide');
-        const get=k=>host.querySelector('[data-guide-'+k+']'), card=get('card'), mark=get('highlight'), next=get('next'), back=get('back'), error=get('error'), panes=[...host.querySelectorAll('[data-guide-pane]')];
-        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)), current=0, opened=false,saving=false,replay=false,timer,attempts=0,locks=[],previousFocus,observer;
+        const get=k=>host.querySelector('[data-guide-'+k+']'),card=get('card'),mark=get('highlight'),next=get('next'),back=get('back'),error=get('error'),panes=[...host.querySelectorAll('[data-guide-pane]')];
+        const routes=Object.fromEntries(steps.map(s=>[s.id,new URL(s.url||config.home,location.origin).pathname]));
+        const dock=id=>document.querySelector('[data-guide-target="'+id+'"]');
+        const quickMenu=()=>document.getElementById(dock('academy-focus')?.dataset.dockQuick||'');
+        const openedQuick=()=>dock('academy-focus')?.getAttribute('aria-expanded')==='true'&&visible(quickMenu());
+        const anchorTo=(root,path)=>[...(root?.querySelectorAll('a[href]')||[])].find(a=>new URL(a.href,location.href).pathname===path&&visible(a));
+        const field=()=>dock('academy-search-field')?.querySelector('input');
+        const sources={requests:'focus',checks:'requests',knowledge:'checks',search:'knowledge',apartments:'search',menu:'apartments',profile:'menu',widgets:'profile'};
+        const navTargets={requests:'academy-requests',checks:'academy-checks',knowledge:'academy-base',menu:'academy-search'};
+        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,waited=0,retry=false,dockState=null;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
-        function center(){rect(panes[0],0,0,innerWidth,innerHeight);panes.slice(1).forEach(p=>rect(p,0,0,0,0));mark.hidden=true;Object.assign(card.style,{left:'50%',top:'50%',transform:'translate(-50%,-50%)'});}
-        function target(id){if(!id)return null;const el=document.querySelector('[data-guide-target="'+id+'"]'),r=el?.getBoundingClientRect();return r&&r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth?el:null;}
+        const lesson=()=>steps[current];
+        const same=path=>location.pathname===path;
+        function go(path,index){
+            const u=new URL(path,location.origin);
+            if(u.origin!==location.origin)return;
+            u.searchParams.set('guide','1');u.searchParams.set('guide_step',String(index));
+            location.assign(u.href);
+        }
+        // Each action lesson starts on the preceding page. Resume can start there too.
+        function sourceFor(s){return routes[sources[s.id]]||routes[s.id]||routes.focus;}
+        function allowedPage(s){
+            if(s.id==='profile')return [routes.menu,routes.focus,routes.profile].includes(location.pathname);
+            if(s.id==='widgets')return [routes.profile,routes.focus].includes(location.pathname);
+            return [sourceFor(s),routes[s.id]].includes(location.pathname);
+        }
+        function action(){
+            const s=lesson(),id=s.id;
+            if(id==='planner')return {kind:'planner',el:dock('academy-planner'),text:'Нажми на большую дату, чтобы открыть Планер.'};
+            if(id==='tasks'){
+                const group=dock('academy-tasks');
+                const buttons=[...(group?.querySelectorAll('button')||[])];
+                const el=buttons.find(b=>b.textContent.trim()==='Календарь')||buttons[0];
+                return {kind:'tasks',el,text:el?.textContent.trim()==='Календарь'?'Нажми «Календарь», чтобы посмотреть рабочий график. Свайп вправо завершает обычную задачу; в обучении реальные задачи не изменяем.':'Нажми «Задачи», чтобы открыть список. Свайп вправо завершает обычную задачу; в обучении реальные задачи не изменяем.'};
+            }
+            if(id==='quick-actions')return {kind:'hold',el:held&&openedQuick()?quickMenu():dock('academy-focus'),text:held?'Посмотри настоящее меню быстрых действий и нажми вне него, чтобы закрыть.':'Удерживай кнопку Трис, пока не откроются быстрые действия. Отпусти палец, не выбирая пункт.'};
+            if(navTargets[id])return {kind:'nav',el:dock(navTargets[id]),path:routes[id],text:'Нажми выделенную кнопку в нижней навигации. '+s.text};
+            if(id==='search'){
+                if(!same(routes.search))return {kind:'nav',el:dock('academy-search'),path:routes.search,stay:true,text:'Нажми «Меню» в нижней навигации, чтобы открыть поиск.'};
+                if(searched)return {kind:'search-exit',el:visible(dock('academy-search'))?dock('academy-search'):field(),path:routes.search,text:'Посмотри результаты поиска. Закрой клавиатуру и нажми «Меню», чтобы вернуться к карточкам.'};
+                return {kind:'search-input',el:field(),text:'Нажми на строку поиска и введи хотя бы два символа. Например, «инвентарь».'};
+            }
+            if(id==='apartments'){
+                if(!same(routes.search))return {kind:'nav',el:dock('academy-search'),path:routes.search,stay:true,text:'Нажми «Меню», чтобы найти карточку квартир.'};
+                return {kind:'nav',el:anchorTo(dock('academy-menu-cards'),routes.apartments),path:routes.apartments,text:'Нажми настоящую карточку «Квартиры». '+s.text};
+            }
+            if(id==='profile'){
+                const name=anchorTo(document.querySelector('[data-guide-target="academy-focus-content"]'),routes.profile);
+                const link=anchorTo(quickMenu(),routes.profile);
+                if(openedQuick()&&link)return {kind:'nav',el:link,path:routes.profile,text:'Теперь нажми «Профиль» в открытом меню быстрых действий.'};
+                if(name)return {kind:'nav',el:name,path:routes.profile,text:'Нажми на своё имя, чтобы открыть профиль.'};
+                return {kind:'profile-hold',el:dock('academy-focus'),text:'Удерживай Трис, затем отпусти и нажми «Профиль» в настоящем меню.'};
+            }
+            if(id==='widgets'&&!same(routes.focus))return {kind:'nav',el:dock('academy-focus'),path:routes.focus,stay:true,text:'Нажми Трис, чтобы вернуться в Фокус.'};
+            return {kind:'read',el:dock(s.target)||dock(s.fallback),text:s.text};
+        }
+        function syncCopy(a){
+            const s=lesson(),cap=window.Capacitor,native=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets')),finish=s.demo==='widgets'&&!native&&a.kind==='read';
+            get('chapter').textContent=s.chapter||'';
+            get('title').textContent=finish?'Всё готово':s.title;
+            get('text').textContent=finish?'Теперь ты знаешь основные возможности Академии.':a.text;
+            get('progress').textContent=(current+1)+' / '+steps.length;
+            back.hidden=current===0;back.disabled=saving;
+            next.hidden=a.kind!=='read'&&!retry;
+            next.disabled=saving;
+            next.textContent=retry?'Повторить':current===steps.length-1?'Готово':'Понятно';
+            // Keep the real application visible; the only mock is the OS widget explanation.
+            for(const demo of host.querySelectorAll('[data-guide-demo]'))demo.hidden=!(a.kind==='read'&&!finish&&s.demo==='widgets'&&demo.dataset.guideDemo.split(' ').includes('widgets'));
+        }
+        function center(pass=false){
+            rect(panes[0],0,0,innerWidth,innerHeight);
+            panes.slice(1).forEach(p=>rect(p,0,0,0));
+            panes.forEach(p=>p.style.pointerEvents=pass?'none':'auto');
+            mark.hidden=true;Object.assign(card.style,{left:'50%',top:'50%',maxHeight:'calc(100dvh - 32px)',transform:'translate(-50%,-50%)'});
+        }
         function position(){
             if(!opened||!host.isConnected)return;
-            const s=steps[current],el=target(s.target)||(attempts>=5?target(s.fallback):null);
-            if(!el){center();return;}
+            const a=action(),el=a.el;
+            syncCopy(a);
+            if(!visible(el)){center(a.kind==='search-exit');return;}
             const r=el.getBoundingClientRect(),w=innerWidth,h=innerHeight,l=Math.max(0,r.left-6),t=Math.max(0,r.top-6),rr=Math.min(w,r.right+6),b=Math.min(h,r.bottom+6);
+            const pass=openedQuick()&&(lesson().id==='quick-actions'||lesson().id==='profile');
+            panes.forEach(p=>p.style.pointerEvents=pass?'none':'auto');
             rect(panes[0],0,0,w,t);rect(panes[1],0,b,w,h-b);rect(panes[2],0,t,l,b-t);rect(panes[3],rr,t,w-rr,b-t);rect(mark,l,t,rr-l,b-t);mark.hidden=false;
-            const cw=Math.min(340,w-32),ch=card.offsetHeight;
-            Object.assign(card.style,{left:Math.max(16,Math.min(w-cw-16,(l+rr-cw)/2))+'px',top:Math.max(16,Math.min(h-ch-16,h-b>=t?b+12:t-ch-12))+'px',transform:'none'});
-        }
-        function quick(){
-            const tabs=get('quick-tabs'),items=get('quick-items');
-            tabs.replaceChildren();items.replaceChildren();
-            const groups=[...document.querySelectorAll('[data-dock-quick]')].map(a=>({title:a.getAttribute('aria-label')||'Раздел',items:[...(document.getElementById(a.dataset.dockQuick)?.querySelectorAll('[role=menuitem]:not([hidden])')||[])].map(e=>e.textContent.trim().replace(/\s+/g,' ')).filter(Boolean)}));
-            const select=i=>{[...tabs.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));items.replaceChildren();for(const text of groups[i]?.items||[]){const d=document.createElement('div'),s=document.createElement('span');s.textContent=text;d.append(s);items.append(d);}position();};
-            groups.forEach((g,i)=>{const b=document.createElement('button');b.type='button';b.textContent=g.title;b.addEventListener('click',()=>select(i));tabs.append(b);});select(Math.max(0,groups.findIndex(g=>g.title==='Трис')));
+            const cw=Math.min(340,w-32),below=h-b-28,above=t-28,preferBelow=below>=above,room=Math.max(below,above);
+            card.style.maxHeight=Math.max(96,room)+'px';
+            const ch=card.offsetHeight;
+            Object.assign(card.style,{left:Math.max(16,Math.min(w-cw-16,(l+rr-cw)/2))+'px',top:Math.max(12,Math.min(h-ch-12,preferBelow?b+12:t-ch-12))+'px',transform:'none'});
         }
         function render(){
             clearTimeout(timer);
             if(!opened)return;
-            const s=steps[current],u=new URL(s.url||config.home,location.origin);
-            if(u.origin!==location.origin){showError('Не удалось открыть раздел.');return;}
-            if(u.pathname!==location.pathname){u.searchParams.set('guide','1');u.searchParams.set('guide_step',String(current));location.assign(u.href);return;}
-            const cap=window.Capacitor, native=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets')),finish=s.demo==='widgets'&&!native;
-            get('chapter').textContent=s.chapter||'';get('title').textContent=finish?'Всё готово':s.title;get('text').textContent=finish?'Теперь ты знаешь основные возможности Академии.':s.text;
-            get('progress').textContent=(current+1)+' / '+steps.length;back.hidden=current===0;next.textContent=current===steps.length-1?'Готово':'Далее';next.disabled=back.disabled=saving;showError('');
-            for(const demo of host.querySelectorAll('[data-guide-demo]'))demo.hidden=finish||!demo.dataset.guideDemo.split(' ').includes(s.demo);
-            if(s.demo==='quick')quick();
-            attempts=0;center();window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));
-            const seek=()=>{if(!opened||!host.isConnected)return;attempts++;if(attempts===4&&!target(s.target))window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));position();if(attempts<12)timer=setTimeout(seek,180);};seek();
+            const s=lesson();
+            if(!allowedPage(s)){go(sourceFor(s),current);return;}
+            held=false;searched=false;retry=false;waited=0;
+            showError('');
+            if(s.id==='focus'||s.id==='planner'||s.id==='tasks'||s.id==='quick-actions')window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));
+            // An immersive page can have a hidden dock. Reveal it only while guiding.
+            const shell=document.querySelector('.tris-app-shell');
+            if(shell?.getAttribute('data-dock-hidden')==='true'){
+                dockState=shell;shell.removeAttribute('data-dock-hidden');
+            }
+            function seek(){
+                if(!opened||!host.isConnected)return;
+                const a=action();
+                if(visible(a.el)){waited=0;if(retry){retry=false;showError('');}}
+                else if(a.kind!=='read'&&a.kind!=='search-exit'&&++waited===35){retry=true;showError('Элемент пока не появился. Повтори загрузку шага.');}
+                position();
+                timer=setTimeout(seek,200);
+            }
+            seek();
         }
         function start(requested=null){
             if(opened||saving)return;
             replay=progress>=steps.length;
             current=Number.isInteger(requested)&&requested>=0&&requested<steps.length&&(replay||requested<=progress)?requested:(replay?0:Math.min(progress,steps.length-1));
             const u=urlNow();u.searchParams.delete('guide');u.searchParams.delete('guide_step');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
-            opened=true;previousFocus=document.activeElement;host.hidden=false;
-            locks=[...document.querySelectorAll('.tris-app-shell > main,.tris-app-shell > header,.tris-app-shell > footer')].filter(el=>!el.contains(host)&&!el.inert);locks.forEach(el=>{el.inert=true;});
-            render();next.focus({preventScroll:true});
+            opened=true;previousFocus=document.activeElement;host.hidden=false;host.style.pointerEvents='none';
+            render();
             if(typeof ResizeObserver==='function'){observer=new ResizeObserver(position);observer.observe(card);}
         }
         function close(notify=true){
-            if(!opened)return;opened=false;clearTimeout(timer);observer?.disconnect();observer=null;host.hidden=true;locks.forEach(el=>{el.inert=false;});locks=[];
+            if(!opened)return;
+            opened=false;clearTimeout(timer);observer?.disconnect();observer=null;host.hidden=true;
+            if(dockState?.isConnected)dockState.setAttribute('data-dock-hidden','true');
+            dockState=null;
             if(notify){window.dispatchEvent(new Event('tris:academy-guide-closed'));previousFocus?.focus?.({preventScroll:true});}
         }
-        async function advance(){
+        async function advance(destination=null){
             if(!opened||saving)return;
             if(!replay&&current>=progress){
                 saving=true;next.disabled=back.disabled=true;showError('');
-                try{const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:steps[current].id})}),data=await response.json();if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<current+1)throw Error('unconfirmed');progress=data.progress;if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));}
-                catch{showError('Не удалось сохранить шаг. Проверь подключение и повтори.');return;}finally{saving=false;next.disabled=back.disabled=false;}
+                try{
+                    const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:lesson().id})}),data=await response.json();
+                    if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<current+1)throw Error('unconfirmed');
+                    progress=data.progress;if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
+                }catch{
+                    showError('Не удалось сохранить шаг. Повтори действие.');
+                    retry=true;syncCopy(action());return;
+                }finally{saving=false;next.disabled=back.disabled=false;}
             }
-            if(!opened)return;if(current===steps.length-1){close();return;}current++;render();
+            if(!opened)return;
+            if(current===steps.length-1){close();return;}
+            current++;
+            if(destination&&!same(destination)){go(destination,current);return;}
+            render();
         }
-        const onKey=e=>{if(opened&&e.key==='Escape'){e.preventDefault();close();}};
+        function selectNavigation(link){
+            if(!opened)return false;
+            const a=action(),url=new URL(link.href,location.href);
+            if(url.origin!==location.origin)return false;
+            if(saving)return true;
+            if(a.kind==='search-exit'&&url.pathname===routes.search){
+                window.dispatchEvent(new Event('tris:menu-entry'));
+                advance();return true;
+            }
+            // Quick-menu selection is evaluated by destination, because the dock closes
+            // the menu before emitting its navigation event.
+            if(lesson().id==='profile'&&url.pathname===routes.profile){advance(routes.profile);return true;}
+            if(lesson().id==='profile'&&url.pathname===routes.focus){go(routes.focus,current);return true;}
+            if(a.kind==='nav'&&url.pathname===a.path){
+                if(a.stay){go(a.path,current);return true;}
+                advance(a.path);return true;
+            }
+            showError('Сначала выполни выделенное действие.');
+            return true;
+        }
+        function onDockNavigate(e){if(opened&&e.detail?.link&&selectNavigation(e.detail.link))e.preventDefault();}
+        function onClick(e){
+            if(!opened||host.contains(e.target))return;
+            const a=action(),link=e.target.closest?.('a[href]');
+            if(link){
+                // Dock quick links and menu items are handled by the actual dock engine.
+                if(link.matches('[data-dock-quick],[data-tris-menu-entry]')||link.closest('[data-dock-quick-menu]'))return;
+                if(selectNavigation(link)){e.preventDefault();e.stopImmediatePropagation();}
+                return;
+            }
+            if(saving)return;
+            if((a.kind==='planner'||a.kind==='tasks')&&a.el?.contains(e.target)){
+                const id=lesson().id;
+                // Let Vue receive the real click before checking its resulting state.
+                setTimeout(()=>{
+                    if(!opened||lesson().id!==id)return;
+                    if(id==='planner'&&dock('academy-planner')?.getAttribute('aria-expanded')!=='true')return;
+                    advance();
+                },80);
+            }
+        }
+        function onInput(e){
+            if(opened&&lesson().id==='search'&&e.target===field()&&e.target.value.trim().length>=2){
+                searched=true;position();
+            }
+        }
+        function onQuickChange(){
+            if(!opened)return;
+            const id=lesson().id;
+            if(id==='quick-actions'){
+                if(openedQuick()&&!held){held=true;position();}
+                else if(held&&!openedQuick()&&!saving){held=false;advance();}
+            }else if(id==='profile')position();
+        }
+        const mutation=new MutationObserver(onQuickChange);
+        mutation.observe(document.body,{subtree:true,attributes:true,attributeFilter:['aria-expanded','hidden']});
+        const onKey=e=>{if(opened&&e.key==='Escape'){if(lesson().id==='quick-actions'&&held||lesson().id==='profile'&&openedQuick())return;e.preventDefault();close();}};
+        const onNext=()=>{if(retry){retry=false;render();}else if(action().kind==='read')advance();};
         const onBack=()=>{if(opened&&!saving&&current>0){current--;render();}},onClose=()=>close();
-        next.addEventListener('click',advance);back.addEventListener('click',onBack);get('close').addEventListener('click',onClose);window.addEventListener('keydown',onKey);window.addEventListener('resize',position);
-        return {host,start,dispose(){close(false);next.removeEventListener('click',advance);back.removeEventListener('click',onBack);get('close').removeEventListener('click',onClose);window.removeEventListener('keydown',onKey);window.removeEventListener('resize',position);}};
+        next.addEventListener('click',onNext);back.addEventListener('click',onBack);get('close').addEventListener('click',onClose);
+        window.addEventListener('keydown',onKey,true);window.addEventListener('resize',position);
+        window.addEventListener('click',onClick,true);window.addEventListener('tris:before-dock-navigate',onDockNavigate);
+        document.addEventListener('input',onInput,true);
+        return {host,start,dispose(){
+            close(false);mutation.disconnect();next.removeEventListener('click',onNext);back.removeEventListener('click',onBack);get('close').removeEventListener('click',onClose);
+            window.removeEventListener('keydown',onKey,true);window.removeEventListener('resize',position);window.removeEventListener('click',onClick,true);
+            window.removeEventListener('tris:before-dock-navigate',onDockNavigate);document.removeEventListener('input',onInput,true);
+        }};
     }
     function sync(){
         const host=document.querySelector('[data-tris-academy-guide][data-guide-config]');
