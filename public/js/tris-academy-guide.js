@@ -23,7 +23,7 @@
         const field=()=>dock('academy-search-field')?.querySelector('input');
         const sources={requests:'focus',checks:'requests',knowledge:'checks',search:'knowledge',apartments:'search',menu:'apartments',profile:'menu',widgets:'profile'};
         const navTargets={requests:'academy-requests',checks:'academy-checks',knowledge:'academy-base',menu:'academy-search'};
-        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,waited=0,retry=false,pendingRetry=null,dockState=null;
+        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,practiced=false,swipe=null,waited=0,retry=false,pendingRetry=null,dockState=null;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
         const lesson=()=>steps[current];
         const same=path=>location.pathname===path;
@@ -42,23 +42,24 @@
         }
         function action(){
             const s=lesson(),id=s.id;
-            if(id==='planner')return {kind:'planner',el:dock('academy-planner'),text:'Нажми на большую дату, чтобы открыть Планер.'};
+            if(id==='planner')return {kind:'planner',el:dock('academy-planner'),text:'Нажми на большую дату. Здесь твой план на день.'};
             if(id==='tasks'){
+                if(!practiced)return {kind:'practice',el:null,text:'Свайп вправо завершает обычную задачу, влево открывает привязанный чат. Попробуй на примере.'};
                 const group=dock('academy-tasks');
                 const buttons=[...(group?.querySelectorAll('button')||[])];
                 const el=buttons.find(b=>b.textContent.trim()==='Календарь')||buttons[0];
-                return {kind:'tasks',el,text:el?.textContent.trim()==='Календарь'?'Нажми «Календарь», чтобы посмотреть рабочий график. Свайп вправо завершает обычную задачу; в обучении реальные задачи не изменяем.':'Нажми «Задачи», чтобы открыть список. Свайп вправо завершает обычную задачу; в обучении реальные задачи не изменяем.'};
+                return {kind:'tasks',el,text:el?.textContent.trim()==='Календарь'?'Нажми «Календарь»: здесь твой рабочий график.':'Нажми «Задачи», чтобы вернуться к списку.'};
             }
-            if(id==='quick-actions')return {kind:'hold',el:held&&openedQuick()?quickMenu():dock('academy-focus'),text:held?'Посмотри настоящее меню быстрых действий и нажми вне него, чтобы закрыть.':'Удерживай кнопку Трис, пока не откроются быстрые действия. Отпусти палец, не выбирая пункт.'};
-            if(navTargets[id])return {kind:'nav',el:dock(navTargets[id]),path:routes[id],text:'Нажми выделенную кнопку в нижней навигации. '+s.text};
+            if(id==='quick-actions')return {kind:'hold',el:held&&openedQuick()?quickMenu():dock('academy-focus'),text:held?'Так работает удержание каждой кнопки. Нажми вне меню, чтобы закрыть.':'Удерживай Трис. Отпусти палец на кнопке, когда появится меню.'};
+            if(navTargets[id])return {kind:'nav',el:dock(navTargets[id]),path:routes[id],text:s.text+' Нажми выделенную кнопку.'};
             if(id==='search'){
                 if(!same(routes.search))return {kind:'nav',el:dock('academy-search'),path:routes.search,stay:true,text:'Нажми «Меню» в нижней навигации, чтобы открыть поиск.'};
-                if(searched)return {kind:'search-exit',el:visible(dock('academy-search'))?dock('academy-search'):field(),path:routes.search,text:'Посмотри результаты поиска. Закрой клавиатуру и нажми «Меню», чтобы вернуться к карточкам.'};
-                return {kind:'search-input',el:field(),text:'Нажми на строку поиска и введи хотя бы два символа. Например, «инвентарь».'};
+                if(searched)return {kind:'search-exit',el:field(),path:routes.search,text:'Ищи по названию или слову. Например, «инвентарь». Можно попробовать поиск или вернуться к карточкам.'};
+                return {kind:'search-input',el:field(),text:'Нажми на строку поиска: здесь можно найти почти всё в Академии.'};
             }
             if(id==='apartments'){
                 if(!same(routes.search))return {kind:'nav',el:dock('academy-search'),path:routes.search,stay:true,text:'Нажми «Меню», чтобы найти карточку квартир.'};
-                return {kind:'nav',el:anchorTo(dock('academy-menu-cards'),routes.apartments),path:routes.apartments,text:'Нажми настоящую карточку «Квартиры». '+s.text};
+                return {kind:'nav',el:anchorTo(dock('academy-menu-cards'),routes.apartments),path:routes.apartments,text:'Нажми «Квартиры». Здесь карточки, адреса и доступные материалы.'};
             }
             if(id==='profile'){
                 const name=anchorTo(document.querySelector('[data-guide-target="academy-focus-content"]'),routes.profile);
@@ -67,21 +68,23 @@
                 if(name)return {kind:'nav',el:name,path:routes.profile,text:'Нажми на своё имя, чтобы открыть профиль.'};
                 return {kind:'profile-hold',el:dock('academy-focus'),text:'Удерживай Трис, затем отпусти и нажми «Профиль» в настоящем меню.'};
             }
-            if(id==='widgets'&&!same(routes.focus))return {kind:'nav',el:dock('academy-focus'),path:routes.focus,stay:true,text:'Нажми Трис, чтобы вернуться в Фокус.'};
+            if(id==='widgets')return {kind:'finish',el:null,text:s.text};
             return {kind:'read',el:dock(s.target)||dock(s.fallback),text:s.text};
         }
         function syncCopy(a){
-            const s=lesson(),cap=window.Capacitor,native=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets')),finish=s.demo==='widgets'&&!native&&a.kind==='read';
+            const s=lesson(),cap=window.Capacitor,native=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets')),finish=a.kind==='finish';
             get('chapter').textContent=s.chapter||'';
-            get('title').textContent=finish?'Всё готово':s.title;
-            get('text').textContent=finish?'Теперь ты знаешь основные возможности Академии.':a.text;
+            get('title').textContent=finish?'Теперь ты знаешь Академию!':s.title;
+            get('text').textContent=finish&&!native?'Ты знаешь, где находятся основные инструменты.':a.text;
             get('progress').textContent=(current+1)+' / '+steps.length;
-            back.hidden=current===0;back.disabled=saving;
-            next.hidden=a.kind!=='read'&&!retry&&!pendingRetry;
+            back.hidden=current===0||finish;back.disabled=saving;
+            next.hidden=finish||(a.kind!=='read'&&a.kind!=='search-exit'&&!retry&&!pendingRetry);
             next.disabled=saving;
-            next.textContent=pendingRetry?'Повторить сохранение':retry?'Повторить':current===steps.length-1?'Готово':'Понятно';
+            next.textContent=pendingRetry?'Повторить сохранение':retry?'Повторить':a.kind==='search-exit'?'К карточкам':'Начать';
+            get('finish').hidden=!finish;
+            get('article').disabled=get('done').disabled=saving;
             // Keep the real application visible; the only mock is the OS widget explanation.
-            for(const demo of host.querySelectorAll('[data-guide-demo]'))demo.hidden=!(a.kind==='read'&&!finish&&s.demo==='widgets'&&demo.dataset.guideDemo.split(' ').includes('widgets'));
+            for(const demo of host.querySelectorAll('[data-guide-demo]'))demo.hidden=!((a.kind==='practice'&&demo.dataset.guideDemo==='swipe')||(finish&&native&&demo.dataset.guideDemo==='widgets'));
         }
         function center(pass=false){
             rect(panes[0],0,0,innerWidth,innerHeight);
@@ -95,10 +98,10 @@
             syncCopy(a);
             if(!visible(el)){center(a.kind==='search-exit');return;}
             const r=el.getBoundingClientRect(),w=innerWidth,h=innerHeight,l=Math.max(0,r.left-6),t=Math.max(0,r.top-6),rr=Math.min(w,r.right+6),b=Math.min(h,r.bottom+6);
-            const pass=openedQuick()&&(lesson().id==='quick-actions'||lesson().id==='profile');
+            const pass=a.kind==='search-exit'||(openedQuick()&&(lesson().id==='quick-actions'||lesson().id==='profile'));
             panes.forEach(p=>p.style.pointerEvents=pass?'none':'auto');
             rect(panes[0],0,0,w,t);rect(panes[1],0,b,w,h-b);rect(panes[2],0,t,l,b-t);rect(panes[3],rr,t,w-rr,b-t);rect(mark,l,t,rr-l,b-t);mark.hidden=false;
-            const cw=Math.min(340,w-32),below=h-b-28,above=t-28,preferBelow=below>=above,room=Math.max(below,above);
+            const cw=Math.min(320,w-28),below=h-b-28,above=t-28,preferBelow=below>=above,room=Math.max(below,above);
             card.style.maxHeight=Math.max(96,room)+'px';
             const ch=card.offsetHeight;
             Object.assign(card.style,{left:Math.max(16,Math.min(w-cw-16,(l+rr-cw)/2))+'px',top:Math.max(12,Math.min(h-ch-12,preferBelow?b+12:t-ch-12))+'px',transform:'none'});
@@ -108,7 +111,7 @@
             if(!opened)return;
             const s=lesson();
             if(!allowedPage(s)){go(sourceFor(s),current);return;}
-            held=false;searched=false;retry=false;pendingRetry=null;waited=0;
+            held=false;searched=false;practiced=false;swipe=null;get('practice').style.transform='';retry=false;pendingRetry=null;waited=0;
             showError('');
             if(s.id==='focus'||s.id==='planner'||s.id==='tasks'||s.id==='quick-actions')window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));
             // An immersive page can have a hidden dock. Reveal it only while guiding.
@@ -120,7 +123,7 @@
                 if(!opened||!host.isConnected)return;
                 const a=action();
                 if(visible(a.el)){waited=0;if(retry){retry=false;showError('');}}
-                else if(a.kind!=='read'&&a.kind!=='search-exit'&&++waited===35){retry=true;showError('Элемент пока не появился. Повтори загрузку шага.');}
+                else if(!['read','search-exit','practice','finish'].includes(a.kind)&&++waited===35){retry=true;showError('Элемент пока не появился. Повтори загрузку шага.');}
                 position();
                 timer=setTimeout(seek,200);
             }
@@ -156,7 +159,7 @@
                 }finally{saving=false;next.disabled=back.disabled=false;}
             }
             if(!opened)return;
-            if(current===steps.length-1){close();return;}
+            if(current===steps.length-1){close();if(destination===config.release){const u=new URL(config.release,location.origin);if(u.origin===location.origin)location.assign(u.href);}return;}
             current++;
             if(destination&&!same(destination)){go(destination,current);return;}
             render();
@@ -166,10 +169,7 @@
             const a=action(),url=new URL(link.href,location.href);
             if(url.origin!==location.origin)return false;
             if(saving)return true;
-            if(a.kind==='search-exit'&&url.pathname===routes.search){
-                window.dispatchEvent(new Event('tris:menu-entry'));
-                advance();return true;
-            }
+            if(a.kind==='search-exit'&&url.pathname===routes.search){finishSearch();return true;}
             // Quick-menu selection is evaluated by destination, because the dock closes
             // the menu before emitting its navigation event.
             if(lesson().id==='profile'&&url.pathname===routes.profile){advance(routes.profile);return true;}
@@ -202,11 +202,20 @@
                 },80);
             }
         }
-        function onInput(e){
-            if(opened&&!saving&&lesson().id==='search'&&e.target===field()&&e.target.value.trim().length>=2){
-                searched=true;position();
-            }
+        function onSearchFocus(e){
+            if(opened&&!saving&&lesson().id==='search'&&e.target===field()&&!searched){searched=true;position();}
         }
+        function finishSearch(){
+            if(saving)return;
+            field()?.blur();window.dispatchEvent(new Event('tris:menu-entry'));advance();
+        }
+        const practice=get('practice');
+        function completePractice(){if(!opened||lesson().id!=='tasks'||practiced)return;practiced=true;swipe=null;practice.style.transform='';position();}
+        function practiceDown(e){if(!e.isPrimary||e.button!==0||action().kind!=='practice')return;swipe={id:e.pointerId,x:e.clientX,y:e.clientY};practice.setPointerCapture?.(e.pointerId);}
+        function practiceMove(e){if(swipe?.id!==e.pointerId)return;practice.style.transform='translateX('+Math.max(0,Math.min(160,e.clientX-swipe.x))+'px)';}
+        function practiceEnd(e){if(swipe?.id!==e.pointerId)return;const ok=e.clientX-swipe.x>=55&&Math.abs(e.clientY-swipe.y)<70;swipe=null;practice.style.transform='';if(ok)completePractice();}
+        function practiceCancel(){swipe=null;practice.style.transform='';}
+        function practiceClick(e){if(e.detail===0)completePractice();}
         function onQuickChange(){
             if(!opened)return;
             const id=lesson().id;
@@ -218,19 +227,33 @@
         const mutation=new MutationObserver(onQuickChange);
         mutation.observe(document.body,{subtree:true,attributes:true,attributeFilter:['aria-expanded']});
         const onKey=e=>{if(opened&&e.key==='Escape'){if(lesson().id==='quick-actions'&&held||lesson().id==='profile'&&openedQuick())return;e.preventDefault();close();}};
-        const onNext=()=>{if(pendingRetry){advance(pendingRetry.destination);}else if(retry){retry=false;render();}else if(action().kind==='read')advance();};
-        const onBack=()=>{if(opened&&!saving&&current>0){current--;render();}},onClose=()=>close();
+        const onNext=()=>{if(pendingRetry){advance(pendingRetry.destination);}else if(retry){retry=false;render();}else if(action().kind==='search-exit')finishSearch();else if(action().kind==='read')advance();};
+        const onBack=()=>{if(opened&&!saving&&current>0){current--;render();}},onClose=()=>{if(!saving)close();};
+        const onArticle=()=>advance(config.release),onDone=()=>advance();
         next.addEventListener('click',onNext);back.addEventListener('click',onBack);get('close').addEventListener('click',onClose);
+        get('article').addEventListener('click',onArticle);get('done').addEventListener('click',onDone);
+        practice.addEventListener('pointerdown',practiceDown);practice.addEventListener('pointermove',practiceMove);practice.addEventListener('pointerup',practiceEnd);practice.addEventListener('pointercancel',practiceCancel);practice.addEventListener('click',practiceClick);
         window.addEventListener('keydown',onKey,true);window.addEventListener('resize',position);
         window.addEventListener('click',onClick,true);window.addEventListener('tris:before-dock-navigate',onDockNavigate);
-        document.addEventListener('input',onInput,true);
+        document.addEventListener('focusin',onSearchFocus,true);
         return {host,start,dispose(){
             close(false);mutation.disconnect();next.removeEventListener('click',onNext);back.removeEventListener('click',onBack);get('close').removeEventListener('click',onClose);
             window.removeEventListener('keydown',onKey,true);window.removeEventListener('resize',position);window.removeEventListener('click',onClick,true);
-            window.removeEventListener('tris:before-dock-navigate',onDockNavigate);document.removeEventListener('input',onInput,true);
+            window.removeEventListener('tris:before-dock-navigate',onDockNavigate);document.removeEventListener('focusin',onSearchFocus,true);
+            get('article').removeEventListener('click',onArticle);get('done').removeEventListener('click',onDone);
+            practice.removeEventListener('pointerdown',practiceDown);practice.removeEventListener('pointermove',practiceMove);practice.removeEventListener('pointerup',practiceEnd);practice.removeEventListener('pointercancel',practiceCancel);practice.removeEventListener('click',practiceClick);
         }};
     }
+    function revealRelease(){
+        if(location.hash!=='#academy-release')return;
+        const article=document.getElementById('academy-release');
+        if(!article||article.dataset.guideReleaseRevealed)return;
+        article.dataset.guideReleaseRevealed='1';
+        window.dispatchEvent(new Event('tris:menu-entry'));
+        requestAnimationFrame(()=>requestAnimationFrame(()=>article.scrollIntoView({block:'start',behavior:'auto'})));
+    }
     function sync(){
+        revealRelease();
         const host=document.querySelector('[data-tris-academy-guide][data-guide-config]');
         if(active?.host!==host){active?.dispose();active=null;if(host){try{active=create(host);}catch(e){console.error('Academy guide init',e);}}}
         if(!active)return;
