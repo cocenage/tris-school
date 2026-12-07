@@ -54,6 +54,15 @@ if (app()->environment('mobiledev')) {
             'commit' => is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null,
         ])->header('Cache-Control', 'no-store');
     });
+    Route::get('/__dev-avatar/{user}', function (\App\Models\User $user) {
+        $path = $user->profile_avatar_path;
+        $prefix = 'profile-avatars/'.$user->id.'/';
+        abort_unless(is_string($path) && str_starts_with($path, $prefix)
+            && preg_match('/\A[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/i', substr($path, strlen($prefix))), 404);
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        abort_unless($disk->exists($path), 404);
+        return $disk->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    })->middleware(['auth', 'approved'])->name('dev.profile-avatar');
     Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
 } else {
     Route::livewire('/login', 'landing')->name('landing.page');
