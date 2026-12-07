@@ -36,6 +36,17 @@ final class DevPulse
         foreach ($samples as $fact) {
             if (!isset($kinds[$fact->kind])) $facts[] = $fact;
         }
+        if (trim((string) @file_get_contents(storage_path('app/mobile-dev/pulse-full-'.$user->id.'.flag'))) === 'compact') {
+            $available = collect($facts);
+            $tasks = $available->firstWhere('kind', 'tasks') ?? $available->firstWhere('kind', 'overdue');
+            $request = $available->first(fn (PulseFact $fact) => str_starts_with($fact->kind, 'request:'));
+            $weather = $available->firstWhere('kind', 'weather');
+            return array_values(array_filter([
+                new PulseFact('demo:label', 'demo', 4, '', 'Демо', suffix: ':'),
+                $tasks, $request, $weather,
+            ]));
+        }
+
         // Every synthetic sentence is marked as a demo, not a real notice.
         array_unshift($facts, new PulseFact('demo:label', 'demo', 0, ' ', 'Демо-сводка', suffix: '.'));
         return $facts;
