@@ -6,6 +6,7 @@ use App\Models\ShiftDuty;
 use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Tasks\ShiftPlanWork;
 use App\Services\Telegram\ScheduledControlTypes;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOutboundMonitor;
@@ -92,9 +93,9 @@ final class ShiftPlanService
         return implode("\n", $lines);
     }
 
-    public function publish(User $actor, string $date, array $assignments, ?string $revision = null): ShiftPlan
+    public function publish(User $actor, string $date, array $assignments, ?string $revision = null, ?array $work = null): ShiftPlan
     {
-        abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
+        abort_unless($actor->isApproved() && $actor->is_active && $actor->canManageTasks(), 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
@@ -145,9 +146,11 @@ final class ShiftPlanService
             ];
         }
 
+        $workService = app(ShiftPlanWork::class);
+        $normalized = $work === null ? null : $workService->normalize($actor, $date, $work);
         $telegramText = self::formatTelegram($date, $rows);
 
-        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision): ShiftPlan {
+        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $normalized): ShiftPlan {
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
@@ -197,18 +200,20 @@ final class ShiftPlanService
                 }
             }
 
-            // Legacy tasks remain linked to the plan but are no longer edited here.
+            $tasks = $normalized === null ? ($plan->tasks ?? []) : $workService->sync($plan, $actor, $date, $normalized);
+            $workLines = ShiftPlanWork::telegramLines(array_values(array_filter($tasks, fn ($row) => is_array($row) && ($row['source'] ?? null) === 'shift-work-v2')));
             $plan->update([
                 'assignments' => array_values($rows),
-                'telegram_text' => $telegramText,
+                'tasks' => $tasks,
+                'telegram_text' => $telegramText.($workLines ? "\n\nПоручения\n".implode("\n", $workLines) : ''),
             ]);
 
             return $plan;
         }));
 
-        DB::afterCommit(function () use ($plan, $telegramText, $revision): void {
+        DB::afterCommit(function () use ($plan, $revision): void {
             try {
-                $this->notifyTelegram($plan, $telegramText, $revision !== null);
+                $this->notifyTelegram($plan, $plan->telegram_text, $revision !== null);
             } catch (\Throwable $exception) {
                 report($exception);
                 Log::warning('Shift plan saved, but Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
