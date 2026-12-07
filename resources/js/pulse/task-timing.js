@@ -27,3 +27,23 @@ export function activeTaskId(tasks, now) {
     }
     return latest && !latest.done && !isTaskOverdue(latest, now) ? latest.id : null;
 }
+
+/** Earlier unfinished slots are behind the plan, even if their hard deadline
+ * has not passed. This is a visual schedule signal, not a deadline mutation. */
+export function latestStartedSlot(tasks, now) {
+    const day = dayFormat.format(now);
+    let latest = -Infinity;
+    for (const task of tasks) {
+        const start = timestamp(task.starts_at);
+        if (Number.isFinite(start) && start <= now && dayFormat.format(start) === day) {
+            latest = Math.max(latest, start);
+        }
+    }
+    return latest;
+}
+
+export function isTaskBehindSchedule(task, now, latestSlot) {
+    if (task.done || !Number.isFinite(latestSlot)) return false;
+    const start = timestamp(task.starts_at);
+    return Number.isFinite(start) && start < latestSlot && dayFormat.format(start) === dayFormat.format(now);
+}
