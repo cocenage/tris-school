@@ -5,7 +5,7 @@ import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
-import { activeTaskId, isTaskOverdue } from './task-timing.js';
+import { activeTaskId, isTaskOverdue, latestStartedSlot, isTaskBehindSchedule } from './task-timing.js';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(props.initialSnapshot ?? null);
@@ -371,6 +371,13 @@ function formatTaskDate(value){
 }
 function taskOverdue(task) {
     return isTaskOverdue(task, clock.value.getTime());
+}
+const latestSlot = computed(() => latestStartedSlot(tasks.value, clock.value.getTime()));
+function taskBehindSchedule(task) {
+    const now = clock.value.getTime();
+    const day = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'}).format(now);
+    if(snapshot.value?.date !== day || (expanded.value && (scope.value !== 'mine' || selected.value !== day))) return false;
+    return isTaskBehindSchedule(task, now, latestSlot.value);
 }
 const currentTaskId = computed(() => {
     const now=clock.value.getTime();
@@ -1002,7 +1009,7 @@ const icons = {
                             <span class="tris-focus-task-copy"><span class="tris-focus-task-title">{{ task.type_label || 'Обучение' }}</span><span class="tris-focus-task-subtitle">{{ task.title }}</span></span>
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
-                        <div v-else class="tris-focus-task" :class="{done:task.done,overdue:taskOverdue(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
+                        <div v-else class="tris-focus-task" :class="{done:task.done,overdue:taskOverdue(task)||taskBehindSchedule(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
@@ -1013,7 +1020,7 @@ const icons = {
                             <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
                             <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : task.title }}<template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
                         </component>
-                        <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
+                        <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>
                         </div>
                     </div>
@@ -1046,7 +1053,7 @@ const icons = {
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>
                     <div v-if="taskDetail.deadline_at" class="tris-task-detail-meta"><span>Срок</span><span>{{ formatTaskDate(taskDetail.deadline_at) }}</span></div>
-                    <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':'Не выполнена' }}</span></div>
+                    <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':taskBehindSchedule(taskDetail)?'Отставание от плана':'Не выполнена' }}</span></div>
                 </div>
             </div>
         </dialog>
