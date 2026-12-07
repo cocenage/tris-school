@@ -168,6 +168,7 @@
     @endif
     @if($trisMobileShell)
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
+        <script src="{{ asset('js/tris-academy-guide.js').'?v='.filemtime(public_path('js/tris-academy-guide.js')) }}" defer data-navigate-once></script>
     @endif
 
 </body>

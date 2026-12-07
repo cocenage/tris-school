@@ -727,3 +727,11 @@ html.tris-widget-navigation #nprogress { display:none!important; }
     text-decoration-thickness:1px;
     text-underline-offset:3px;
 }
+
+/* Academy onboarding: native DOM overlay, independent of framework initialization. */
+.tris-native-guide{position:fixed;inset:0;z-index:200;pointer-events:auto;font-family:Manrope,system-ui,sans-serif}
+.tris-native-guide[hidden],.tris-native-guide [hidden]{display:none!important}
+.tris-native-guide [data-guide-pane]{position:fixed;background:rgba(0,0,0,.30);pointer-events:none}
+.tris-native-guide [data-guide-highlight]{position:fixed;border-radius:20px;outline:2px solid #317AB4;pointer-events:none}
+.tris-native-guide-card{position:fixed;width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;border-radius:24px;padding:16px;background:white;color:#2A1F1A;outline:1px solid rgba(0,0,0,.05);pointer-events:auto;touch-action:pan-y}
+.tris-native-guide-card button{cursor:pointer;touch-action:manipulation}

@@ -365,20 +365,8 @@ const stateLabels = {
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
 };
 function go(event, url, kind = null) {
-    if (kind === 'onboarding' && props.focusMode) {
-        event.preventDefault();
-        event.stopPropagation();
-        window.TrisOpenAcademyGuide?.();
-        return;
-    }
-    if (url && props.focusMode && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-        const target = new URL(url, location.href);
-        if (target.origin === location.origin && target.pathname === location.pathname && target.searchParams.get('guide') === '1') {
-            event.preventDefault();
-            window.TrisOpenAcademyGuide?.();
-            return;
-        }
-    }
+    // Training is a normal navigation; do not cancel the native link.
+    if (kind === 'onboarding' || (url && new URL(url, location.href).searchParams.get('guide') === '1')) return;
     if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.Livewire?.navigate) return;
     event.preventDefault();
     window.Livewire.navigate(url);
@@ -957,8 +945,13 @@ const icons = {
                     <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
                         <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
-                        <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <a v-if="task.kind==='shift_plan' || task.kind==='onboarding'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
+                        <a v-if="task.kind==='onboarding'" class="tris-focus-task tris-focus-onboarding-link" :href="task.url || '/home?guide=1'" :aria-label="task.title" data-tris-guide-launch>
+                            <span class="tris-focus-task-mark"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+task.kind] || iconTemplates.request"></span></span>
+                            <span class="tris-focus-task-copy"><span class="tris-focus-task-title">{{ task.type_label || 'Обучение' }}</span><span class="tris-focus-task-subtitle">{{ task.title }}</span></span>
+                            <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
+                        </a>
+                        <div v-else class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
+                        <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
@@ -1283,6 +1276,7 @@ const icons = {
 .tris-focus-shift-assignment small{font-size:12px;color:#777;font-weight:400;white-space:pre-wrap}
 .tris-focus-task-copy{flex:1;min-width:0;display:grid;align-content:center;gap:4px;padding:12px 0;color:inherit;text-decoration:none;min-height:60px}
 .tris-focus-task-link[href]{cursor:pointer}
+.tris-focus-onboarding-link{color:inherit;text-decoration:none;cursor:pointer;touch-action:manipulation;}
 .tris-focus-task-copy .tris-focus-task-title{font-weight:600;line-height:1.25}
 .tris-focus-task.done .tris-focus-task-subtitle{color:#A5A5A5}
 .tris-focus-task-link:focus-visible,.tris-focus-task-details:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}

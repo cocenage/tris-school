@@ -25,7 +25,9 @@
     @php($guideSeen = $guideProgress >= count($steps))
 @endif
 
-@if ($mode === 'spotlight')
+@if ($mode === 'spotlight' && $mandatory)
+    @include('components.ui.academy-guide')
+@elseif ($mode === 'spotlight')
     @php
         $entryKey = 'tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest');
         $spotlightConfig = [

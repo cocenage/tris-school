@@ -92,6 +92,13 @@ it('requires explicit guide entry and shows practical gesture guidance', functio
     expect($guide)->toContain('trisSpotlightGuide(@js($spotlightConfig))')->toContain('data-tris-academy-guide');
     expect($engine)->toContain('sessionStorage.removeItem(this.entryKey)')->toContain('!this.mandatory && config.autoStart');
     expect($engine)->toContain('this.showWithoutTarget()');
+    $native = file_get_contents(public_path('js/tris-academy-guide.js'));
+    $view = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
+    $pulse = file_get_contents(resource_path('js/pulse/Pulse.vue'));
+    expect($guide)->toContain("@include('components.ui.academy-guide')");
+    expect($view)->toContain('data-guide-config')->toContain('data-guide-next');
+    expect($native)->toContain("u.searchParams.get('guide')==='1'")->toContain('location.assign(u.href)');
+    expect($pulse)->toContain('data-tris-guide-launch')->toContain("task.url || '/home?guide=1'");
 });
 
 it('keeps guide lesson ids aligned with the route scenario and rejects legacy direct acknowledgements', function (): void {
