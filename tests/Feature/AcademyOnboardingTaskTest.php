@@ -149,3 +149,11 @@ it('keeps the short introductory tour on Focus and separates contextual page hin
     expect($context)->toContain('tris-academy-page-v1-')->toContain("'trigger' => 'search'")
         ->toContain('page-applications')->toContain('page-checks');
 });
+
+it('connects the release article and the optional introduction in both directions', function (): void {
+    $menu = file_get_contents(resource_path('views/components/⚡page-menu.blade.php'));
+    $guide = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
+    expect($menu)->toContain('id="academy-release"')->toContain('data-tris-guide-launch')
+        ->toContain("is_file(public_path('images/releases/academy-1.0-widget.webp'))");
+    expect($guide)->toContain('#academy-release')->toContain('data-guide-article')->toContain('Пример рабочего дня');
+});

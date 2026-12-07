@@ -20,7 +20,7 @@
         const next=get('next'),back=get('back'),article=get('article'),error=get('error'),closeButton=get('close');
         const scroll=host.querySelector('[data-story-scroll]');
         let progress=Math.max(0,Math.min(allSteps.length,Number(config.progress)||0));
-        let current=0,opened=false,replay=false,finishing=false,saving=null,wanted=progress,disposed=false,priorFocus=null,gesture=null,controller=null;
+        let current=0,opened=false,replay=false,finishing=false,saving=null,wanted=progress,disposed=false,priorFocus=null,gesture=null,controller=null,session=0;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
         const resumeIndex=()=>progress>=12?0:progress>=11?4:Math.max(0,boundaries.findIndex(n=>n>progress));
         function render(){
@@ -68,7 +68,7 @@
             const u=urlNow();u.searchParams.delete('guide');u.searchParams.delete('guide_step');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
             priorFocus=document.activeElement;host.hidden=false;
             try{host.showModal();}catch{host.hidden=true;showError('Не удалось открыть обучение.');return;}
-            opened=true;showError('');render();next.focus({preventScroll:true});
+            opened=true;session++;showError('');render();next.focus({preventScroll:true});
         }
         function close(notify=true){
             if(!opened)return;
@@ -84,9 +84,10 @@
         }
         async function finish(readArticle=false){
             if(!opened||finishing||current!==slides.length-1)return;
+            const ownSession=session;
             finishing=true;wanted=allSteps.length;render();
             const ok=await flush();
-            if(disposed||!opened)return;
+            if(disposed||!opened||session!==ownSession)return;
             finishing=false;render();
             if(!ok){showError('Не удалось сохранить обучение. Нажми «Готово» ещё раз или закрой его и продолжи позже.');return;}
             close();

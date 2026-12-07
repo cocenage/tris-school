@@ -876,3 +876,23 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-story-article{width:100%;display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:8px;background:#111;color:white}
 @media(max-height:650px){.tris-story-slide{gap:16px;justify-content:flex-start}.tris-story-focus{padding-top:12px}.tris-story-pulse{margin:10px 0 12px}.tris-story-copy h2{font-size:32px}.tris-story-tool-list>div{padding:10px}.tris-story-final-art{padding:10px 0}.tris-story-final-art svg{width:62px;height:62px}}
 @media(prefers-reduced-motion:reduce){.tris-story-guide *{animation:none!important}}
+
+/* Release article keeps the existing Menu background and typography. */
+[data-menu-layout="v5"] .tris-release-editorial{padding-top:24px;scroll-margin-top:16px}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-hero{align-items:flex-start;text-align:left;padding:0 0 16px}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-version{font-size:clamp(28px,8vw,40px);line-height:1.08;letter-spacing:-.05em}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-emoji{display:inline;font-size:.75em;margin-left:.15em}
+.tris-release-kicker,.tris-story-example-label{display:block;color:#777;font-size:12px;font-weight:600;letter-spacing:.01em}
+.tris-story-example-label{margin-bottom:8px}
+.tris-release-figure{margin:0 0 18px;overflow:hidden;border-radius:24px}
+.tris-release-figure img{display:block;width:100%;height:auto}
+.tris-release-body{display:grid;gap:22px}
+[data-menu-layout="v5"] .tris-release-body .tris-release-lead{font-size:16px;line-height:1.55;color:inherit}
+.tris-release-body section{display:grid;gap:10px}
+[data-menu-layout="v5"] .tris-release-body h3{margin:0;font-size:20px;line-height:1.2;font-weight:700;color:inherit;letter-spacing:-.035em}
+[data-menu-layout="v5"] .tris-release-body p{margin:0;font-size:14px;line-height:1.58;color:inherit;opacity:.82}
+.tris-release-body .tris-release-figure{margin:0}
+.tris-release-body section>a:not(.tris-release-guide-cta),.tris-release-links a{display:inline-flex;align-items:center;gap:4px;width:fit-content;font-size:14px;font-weight:650;color:inherit;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.tris-release-links{display:flex;gap:20px;flex-wrap:wrap}
+.tris-release-outro p a{text-decoration:underline;text-underline-offset:3px}
+.tris-release-guide-cta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-radius:24px;min-height:50px;background:#B9DCFB;color:#183C61;font-size:15px;font-weight:650}
