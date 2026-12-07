@@ -99,12 +99,18 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
             }
         }
         val textPaint = paint(size,muted,regular)
-        val lines = (height / pulseLineHeight(width)).coerceAtLeast(1)
-        val layout = StaticLayout.Builder.obtain(text,0,text.length,textPaint,b.width)
+        var lines = (height / pulseLineHeight(width)).coerceAtLeast(1)
+        fun measure(maxLines: Int) = StaticLayout.Builder.obtain(text,0,text.length,textPaint,b.width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false)
             .setLineSpacing(0f,tokens.getDouble("pulseLineHeight").toFloat())
-            .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(lines).build()
-        layout.draw(Canvas(b))
+            .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(maxLines).build()
+        var layout = measure(lines)
+        // The font's actual metrics, including spacing and accent weights, can
+        // exceed the estimated height. Only render fully visible lines.
+        while (layout.height > b.height && lines > 1) {
+            layout = measure(--lines)
+        }
+        if (layout.height <= b.height) layout.draw(Canvas(b))
         return b
     }
 
