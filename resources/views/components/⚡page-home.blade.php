@@ -32,9 +32,9 @@ new class extends Component {
     @if($mobileFocus)
         @php
             $openingDate = \Carbon\CarbonImmutable::now('Europe/Rome')->locale('ru');
-            $openingSegments = $preview ? [] : app(\App\Services\Pulse\PulseComposer::class)->greetingSegments((string) auth()->user()->name, $openingDate);
+            $openingSegments = $preview ? [] : app(\App\Services\Pulse\PulseComposer::class)->greetingSegments(auth()->user()->greetingName(), $openingDate);
             $openingAvatar = $preview ? null : auth()->user()->avatar_url;
-            $openingInitial = $preview ? '' : mb_strtoupper(mb_substr(trim((string) auth()->user()->name), 0, 1));
+            $openingInitial = $preview ? '' : mb_strtoupper(mb_substr(auth()->user()->greetingName(), 0, 1));
         @endphp
         <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true" @unless(request()->query('widget')) data-focus-opening @endunless
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
