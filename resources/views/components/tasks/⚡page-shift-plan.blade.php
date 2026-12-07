@@ -18,6 +18,7 @@ new class extends Component {
     #[Locked]
     public string $date = '';
     public array $assignments = [];
+    public array $work = [];
 
     #[Locked]
     public array $calendarStatuses = [];
@@ -36,7 +37,7 @@ new class extends Component {
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'admin', 403);
+        abort_unless(auth()->user()?->isApproved() && auth()->user()->is_active && auth()->user()->canManageTasks(), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
@@ -74,6 +75,7 @@ new class extends Component {
         $this->revision = null;
         $this->stage = 'setup';
         $this->activeIndex = null;
+        $this->work = \App\Services\Tasks\ShiftPlanWork::rows($this->published);
         if ($this->published) {
             $this->assignments = $this->published->assignments;
 
@@ -113,6 +115,7 @@ new class extends Component {
                 'note' => $working ? ($row['note'] ?? '') : '',
             ];
         })->all();
+        $this->work = \App\Services\Tasks\ShiftPlanWork::rows($plan);
         $this->editing = true;
         $this->stage = 'setup';
         $this->activeIndex = null;
@@ -246,12 +249,61 @@ new class extends Component {
         $this->resetValidation('person');
     }
 
+    #[Computed]
+    public function workPeople()
+    {
+        $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor', 'cleaner'])->orderBy('name')->get();
+        $statuses = app(ShiftPlanService::class)->calendarStatuses($people, $this->date);
+
+        return $people->filter(fn ($person) => ($statuses[$person->id] ?? null) === 'work')->values();
+    }
+
+    #[Computed]
+    public function workSubjects()
+    {
+        return User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->orderBy('name')->get();
+    }
+
+    #[Computed]
+    public function workApartments()
+    {
+        return app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery(auth()->user())
+            ->where('is_active', true)->orderBy('name')->get();
+    }
+
+    public function addWork(): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_if(count($this->work) >= 100, 422);
+        $this->work[] = [
+            'key' => (string) \Illuminate\Support\Str::uuid(), 'type' => 'cleaning',
+            'assignees' => [], 'apartment_id' => null, 'subject_employee_id' => null,
+            'start' => '09:00', 'end' => null, 'title' => '', 'note' => '',
+        ];
+    }
+
+    public function removeWork(int $index): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_unless(isset($this->work[$index]), 404);
+        array_splice($this->work, $index, 1);
+    }
+
+    public function toggleWorkAssignee(int $index, int $id): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_unless(isset($this->work[$index]) && $this->workPeople->contains('id', $id), 422);
+        $ids = array_map('intval', $this->work[$index]['assignees'] ?? []);
+        $this->work[$index]['assignees'] = in_array($id, $ids, true)
+            ? array_values(array_diff($ids, [$id])) : [...$ids, $id];
+    }
+
     public function publish(ShiftPlanService $service): void
     {
         abort_unless($this->ready, 503);
         abort_if($this->published !== null && ! $this->editing, 409);
         try {
-            $service->publish(auth()->user(), $this->date, $this->assignments, $this->revision);
+            $service->publish(auth()->user(), $this->date, $this->assignments, $this->revision, $this->work);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             if (ShiftPlan::query()->whereDate('date', $this->date)->exists()) {
                 throw ValidationException::withMessages(['date' => 'План уже опубликован другим администратором. Обновите страницу.']);
@@ -348,8 +400,74 @@ new class extends Component {
                 </div>
             </section>
 
+            <section aria-label="Поручения на смену" class="mt-7 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-[20px] font-semibold tracking-[-0.035em]">Поручения</h2>
+                    @unless($readonly)
+                        <button type="button" wire:click="addWork" class="tris-mobile-press flex min-h-11 items-center gap-1 text-[14px] font-semibold text-[#317AB4]"><x-heroicon-o-plus class="size-5" /> Добавить</button>
+                    @endunless
+                </div>
+                @if($work === [])
+                    <p class="py-2 text-[14px] text-[#777]">Нет отдельных поручений на смену.</p>
+                @endif
+                @if($readonly)
+                    @foreach(\App\Services\Tasks\ShiftPlanWork::telegramLines($work) as $line)
+                        <p class="whitespace-pre-wrap border-b border-dashed border-[#D9D9D9] pb-3 text-[15px]">{{ $line }}</p>
+                    @endforeach
+                @else
+                    @foreach($work as $i => $item)
+                        <div wire:key="shift-work-{{ $item['key'] }}" class="space-y-3 border-b border-dashed border-[#D9D9D9] pb-5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[13px] font-medium text-[#777]">Поручение {{ $i + 1 }}</span>
+                                <button type="button" wire:click="removeWork({{ $i }})" class="grid size-10 place-items-center text-[#777]" aria-label="Удалить поручение"><x-heroicon-o-x-mark class="size-5" /></button>
+                            </div>
+                            <label class="block text-[13px] text-[#777]">Что сделать
+                                <select wire:model.live="work.{{ $i }}.type" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
+                                    @foreach(\App\Models\Task::TYPES as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
+                                </select>
+                            </label>
+                            <label class="block text-[13px] text-[#777]">Название ({{ $item['type'] === 'general' ? 'обязательно' : 'необязательно' }})
+                                <input wire:model="work.{{ $i }}.title" maxlength="160" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]" placeholder="Название поручения">
+                            </label>
+                            <div>
+                                <p class="mb-2 text-[13px] text-[#777]">Кто выполняет (можно выбрать напарников)</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @foreach($this->workPeople as $person)
+                                        @php($chosen = in_array((int) $person->id, array_map('intval', $item['assignees'] ?? []), true))
+                                        <button type="button" wire:click="toggleWorkAssignee({{ $i }}, {{ $person->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="flex min-h-10 items-center gap-1 rounded-[15px] px-3 py-2 text-[13px] {{ $chosen ? 'bg-[#E4E4E4] font-semibold' : 'bg-[#F5F5F5]' }}">{{ $person->name }}@if($chosen)<x-heroicon-o-check class="size-4" />@endif</button>
+                                    @endforeach
+                                </div>
+                                @if($this->workPeople->isEmpty())<p class="text-[13px] text-[#777]">Нет сотрудников с подтверждённым графиком на завтра.</p>@endif
+                            </div>
+                            <label class="block text-[13px] text-[#777]">Квартира
+                                <select wire:model="work.{{ $i }}.apartment_id" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
+                                    <option value="">Не выбрана</option>
+                                    @foreach($this->workApartments as $apartment)<option value="{{ $apartment->id }}">{{ $apartment->name }}</option>@endforeach
+                                </select>
+                            </label>
+                            @if(in_array($item['type'], ['control','coaching'], true))
+                                <label class="block text-[13px] text-[#777]">{{ $item['type'] === 'control' ? 'Кого проверить' : 'Кого обучить' }}
+                                    <select wire:model="work.{{ $i }}.subject_employee_id" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
+                                        <option value="">Не выбран</option>
+                                        @foreach($this->workSubjects as $person)
+                                            @if($item['type'] !== 'coaching' || $person->role === 'cleaner')<option value="{{ $person->id }}">{{ $person->name }}</option>@endif
+                                        @endforeach
+                                    </select>
+                                </label>
+                            @endif
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="block min-w-0 text-[13px] text-[#777]">Начало<input type="time" wire:model="work.{{ $i }}.start" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]"></label>
+                                <label class="block min-w-0 text-[13px] text-[#777]">Срок<input type="time" wire:model="work.{{ $i }}.end" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]"></label>
+                            </div>
+                            <textarea wire:model="work.{{ $i }}.note" maxlength="1000" rows="2" placeholder="Комментарий" aria-label="Комментарий к поручению" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[15px]"></textarea>
+                            @foreach(collect($errors->getMessages())->filter(fn ($messages,$key) => $key === 'work.'.$i || str_starts_with($key,'work.'.$i.'.'))->flatten() as $error)<p role="alert" class="text-[13px] text-[#C53B32]">{{ $error }}</p>@endforeach
+                        </div>
+                    @endforeach
+                @endif
+            </section>
+
             @if($readonly)
-                <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftPlanService::formatTelegram($date, $plan->assignments))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
+                <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js($plan->telegram_text ?? ShiftPlanService::formatTelegram($date, $plan->assignments))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
                     <x-heroicon-o-document-duplicate class="size-4" />
                     <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
                 </button>
