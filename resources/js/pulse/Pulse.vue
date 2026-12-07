@@ -5,6 +5,7 @@ import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
+import { activeTaskId, isTaskOverdue } from './task-timing.js';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(props.initialSnapshot ?? null);
@@ -350,18 +351,13 @@ function closePlanner() {
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const visibleTasks = computed(() => expanded.value ? plannerTasks.value : tasks.value.filter(task=>!task.done));
 function taskOverdue(task) {
-    if(task.done) return false;
-    const deadline=Date.parse(task.deadline_at || '');
-    return Number.isFinite(deadline) ? deadline<clock.value.getTime() : !!task.overdue;
+    return isTaskOverdue(task, clock.value.getTime());
 }
 const currentTaskId = computed(() => {
-    if(expanded.value && (scope.value!=='mine'||selected.value!==todayKey.value))return null;
     const now=clock.value.getTime();
-    const eligible=visibleTasks.value.filter(task=>{
-        const start=Date.parse(task.starts_at || '');
-        return !task.done&&!taskOverdue(task)&&Number.isFinite(start)&&start<=now;
-    });
-    return eligible.sort((a,b)=>Date.parse(b.starts_at)-Date.parse(a.starts_at))[0]?.id ?? null;
+    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(now);
+    if(snapshot.value?.date!==day || (expanded.value && (scope.value!=='mine'||selected.value!==day)))return null;
+    return activeTaskId(tasks.value,now);
 });
 watch([visibleTasks,expanded,monthOpen],measureScrollFade,{flush:'post'});
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
