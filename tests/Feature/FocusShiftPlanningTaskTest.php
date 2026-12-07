@@ -74,3 +74,11 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         config(['database.default' => $original]);
     }
 });
+
+it('compiles the actual shift plan view into valid PHP before rendering any work rows', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-plan.blade.php'));
+    $parts = explode('?>', $source, 2);
+    expect($parts)->toHaveCount(2);
+    $compiled = \Illuminate\Support\Facades\Blade::compileString($parts[1]);
+    expect(token_get_all($compiled, TOKEN_PARSE))->not->toBeEmpty();
+});
