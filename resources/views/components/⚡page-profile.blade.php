@@ -99,6 +99,44 @@ protected function isProfileComplete(): bool
         $this->profileDistrict = \App\Services\StaffDirectory::district($user);
     }
 
+    public function saveAvatar(): void
+    {
+        abort_unless(auth()->user()?->isApproved() && ! app(RolePreviewContext::class)->isActive(), 403);
+        $this->validate([
+            'profileAvatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=64,min_height=64,max_width=8192,max_height=8192'],
+        ], [
+            'profileAvatar.required' => 'Сначала выберите фото.',
+            'profileAvatar.image' => 'Выберите фотографию.',
+            'profileAvatar.mimes' => 'Допустимые форматы: JPG, PNG, WEBP.',
+            'profileAvatar.max' => 'Фото должно быть не больше 5 МБ.',
+            'profileAvatar.dimensions' => 'Размер фото должен быть от 64 до 8192 пикселей по каждой стороне.',
+        ]);
+        $user = auth()->user();
+        $newAvatar = null;
+        $oldAvatar = null;
+        try {
+            $newAvatar = $this->profileAvatar->store('profile-avatars/'.$user->id, 'public');
+            if (! $newAvatar) throw new \RuntimeException('Avatar storage write failed');
+            DB::transaction(function () use ($user, $newAvatar, &$oldAvatar): void {
+                $fresh = \App\Models\User::query()->lockForUpdate()->findOrFail($user->id);
+                $oldAvatar = $fresh->profile_avatar_path;
+                $fresh->forceFill(['profile_avatar_path' => $newAvatar])->save();
+            });
+        } catch (\Throwable $e) {
+            if ($newAvatar) Storage::disk('public')->delete($newAvatar);
+            report($e);
+            $this->addError('profileAvatar', 'Не удалось сохранить фото. Попробуйте ещё раз.');
+            return;
+        }
+        if ($oldAvatar && $oldAvatar !== $newAvatar && str_starts_with($oldAvatar, 'profile-avatars/'.$user->id.'/')) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+        $user->refresh();
+        $this->reset('profileAvatar');
+        $this->dispatch('profile-avatar-saved');
+        $this->toast('success', 'Фото обновлено');
+    }
+
     public function saveProfile(): void
     {
         abort_unless(auth()->user()?->isApproved() && ! app(RolePreviewContext::class)->isActive(), 403);
@@ -462,11 +500,12 @@ protected function isProfileComplete(): bool
                 selectPhoto(event) { this.clearPreview(); this.failed = false; const file = event.target.files?.[0]; if (file) this.previewUrl = URL.createObjectURL(file) },
                 destroy() { this.clearPreview() } }"
             x-effect="if (!profileSheetOpen) { clearPreview(); uploading = false; failed = false; if ($refs.avatarInput) $refs.avatarInput.value = '' }"
+            x-on:profile-avatar-saved.window="clearPreview(); uploading = false; failed = false; if ($refs.avatarInput) $refs.avatarInput.value = ''"
             x-on:livewire-upload-start="uploading = true; failed = false"
             x-on:livewire-upload-finish="uploading = false"
             x-on:livewire-upload-error="uploading = false; failed = true; clearPreview(); $refs.avatarInput.value = ''"
             x-on:livewire-upload-cancel="uploading = false; clearPreview(); $refs.avatarInput.value = ''">
-            <label for="profile-avatar-input" class="tris-mobile-press relative block size-[100px] cursor-pointer rounded-full">
+            <button type="button" x-on:click="$refs.avatarInput.click()" class="tris-mobile-press relative block size-[100px] cursor-pointer rounded-full" aria-label="Выбрать новое фото">
                 <span class="relative grid size-full place-items-center overflow-hidden rounded-full bg-[#F2F2F2] text-[#999999]">
                     @if(auth()->user()->avatar_url)
                         <img src="{{ auth()->user()->avatar_url }}" alt="Фото профиля" class="size-full object-cover" />
@@ -476,9 +515,15 @@ protected function isProfileComplete(): bool
                     <img x-show="previewUrl" x-bind:src="previewUrl || null" alt="Новое фото" class="absolute inset-0 size-full object-cover" style="display:none" />
                 </span>
                 <span class="absolute bottom-0 right-0 grid size-8 place-items-center rounded-full border-[3px] border-white bg-[#2A1F1A] text-white"><x-heroicon-o-camera class="size-4" /></span>
-            </label>
+            </button>
             <input id="profile-avatar-input" x-ref="avatarInput" type="file" wire:model="profileAvatar" x-on:change="selectPhoto($event)" accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото профиля" class="sr-only" />
-            <label for="profile-avatar-input" class="tris-mobile-press cursor-pointer rounded-full bg-[#F5F5F5] px-4 py-2 text-[13px] font-medium">{{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}</label>
+            <button type="button" x-on:click="$refs.avatarInput.click()" x-bind:disabled="uploading" class="tris-mobile-press cursor-pointer rounded-full bg-[#F5F5F5] px-4 py-2 text-[13px] font-medium">{{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}</button>
+            @if($profileAvatar)
+                <button type="button" wire:click="saveAvatar" wire:loading.attr="disabled" wire:target="profileAvatar,saveAvatar,saveProfile" x-bind:disabled="uploading" class="tris-action-primary !min-h-9">
+                    <span wire:loading.remove wire:target="saveAvatar">Сохранить фото</span>
+                    <span wire:loading wire:target="saveAvatar">Сохраняем…</span>
+                </button>
+            @endif
             <span x-show="uploading" style="display:none" class="text-[12px] text-[#777777]">Загружаем фото…</span>
             <p x-show="failed" style="display:none" role="alert" class="text-center text-[12px] text-[#B74646]">Не удалось загрузить фото. Выберите его ещё раз (JPG, PNG или WEBP, до 5 МБ).</p>
             @error('profileAvatar')<p role="alert" class="text-center text-[12px] text-[#B74646]">{{ $message }}</p>@enderror
@@ -503,7 +548,7 @@ protected function isProfileComplete(): bool
         </div>
 
         <div class="mt-6 flex flex-col gap-2">
-            <button type="submit" class="tris-action-primary w-full !min-h-[50px]" wire:loading.attr="disabled" wire:target="saveProfile,profileAvatar">
+            <button type="submit" class="tris-action-primary w-full !min-h-[50px]" wire:loading.attr="disabled" wire:target="saveProfile,profileAvatar,saveAvatar">
                 <span wire:loading.remove wire:target="saveProfile">Сохранить</span>
                 <span wire:loading wire:target="saveProfile">Сохраняем…</span>
             </button>
