@@ -71,7 +71,7 @@ final class PersonalContextProvider
                 default => 'отклонена',
             };
             $facts[] = new PulseFact('request:'.$type.':'.$request->id, 'request:'.$type, 3, $prefix, $accent,
-                url: route('page-profile.applications', [], false), icon: 'request',
+                url: route('page-applications', ['request' => $type.':'.$request->id], false), icon: 'request',
                 expiresAt: CarbonImmutable::instance($request->reviewed_at)->addDay());
         }
 
