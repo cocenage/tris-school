@@ -296,7 +296,7 @@ new class extends Component {
                 </div>
             @endif
 
-                <article class="tris-menu-release" aria-label="Обновление TRIS Academy">
+                <article id="academy-release" class="tris-menu-release" aria-label="Обновление TRIS Academy">
                     <header class="tris-menu-release-hero">
                         <h2 class="tris-menu-release-version">TRIS Academy 1.0!<span class="tris-menu-release-emoji">🎰😳😍</span></h2>
                     </header>
