@@ -487,7 +487,7 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
         viewerId.value = data.viewer?.id ?? null;
         let savedSandbox = false;
         try { savedSandbox = localStorage.getItem(sandboxPreference(viewerId.value)) === '1'; } catch (_) {}
-        if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox))) {
+        if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox && !new URL(props.bootstrapUrl,location.href).searchParams.has('task')))) {
             const sandboxUrl = new URL(props.bootstrapUrl, location.href);
             sandboxUrl.searchParams.delete('task');
             sandboxUrl.searchParams.set('test_mode','1');
