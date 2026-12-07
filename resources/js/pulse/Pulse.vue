@@ -1440,8 +1440,8 @@ const icons = {
     --focus-action-reserve:calc(var(--focus-dock-reserve) + var(--tris-nav-height,50px) + var(--tris-nav-gap,3px));
 }
 .tris-focus-scroll.is-task-list{
-    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent 100%);
-    mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent 100%);
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-dock-reserve))),transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-dock-reserve))),transparent 100%);
 }
 .tris-page-actions.tris-focus-task-action-reveal{bottom:calc(var(--tris-dock-bottom,40px) + var(--tris-nav-height,50px) + var(--tris-nav-gap,3px));background:transparent;opacity:0;visibility:hidden;transform:translate(-50%,8px);pointer-events:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
 .tris-focus-task-action-reveal.is-visible{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity 180ms ease,transform 220ms ease,visibility 0s}
