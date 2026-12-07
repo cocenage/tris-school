@@ -54,6 +54,13 @@ $marker = '[mobile-dev:focus-screenshot:v1]';
 $fullFlag = storage_path('app/mobile-dev/pulse-full-'.$user->id.'.flag');
 $fixtures = fn () => Task::query()->where('description', 'like', $marker.'%')->where('is_academy_onboarding', false);
 
+if (in_array('--compact', $argv, true) || in_array('--pulse-full', $argv, true)) {
+    $mode = in_array('--compact', $argv, true) ? 'compact' : '1';
+    if (file_put_contents($fullFlag, $mode, LOCK_EX) === false) throw new RuntimeException('Unable to set Pulse demo mode.');
+    echo 'Pulse demo: '.($mode === 'compact' ? 'COMPACT' : 'FULL').' (tasks unchanged)'.PHP_EOL;
+    exit(0);
+}
+
 if (in_array('--clear', $argv, true)) {
     $count = DB::transaction(fn () => $fixtures()->where('assigned_to', $user->id)->delete());
     if (is_file($fullFlag)) unlink($fullFlag);
