@@ -23,7 +23,7 @@
         const field=()=>dock('academy-search-field')?.querySelector('input');
         const sources={requests:'focus',checks:'requests',knowledge:'checks',search:'knowledge',apartments:'search',menu:'apartments',profile:'menu',widgets:'profile'};
         const navTargets={requests:'academy-requests',checks:'academy-checks',knowledge:'academy-base',menu:'academy-search'};
-        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,practiced=false,swipe=null,waited=0,retry=false,pendingRetry=null,dockState=null;
+        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,practiced=false,calendarShown=false,swipe=null,waited=0,retry=false,pendingRetry=null,dockState=null;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
         const lesson=()=>steps[current];
         const same=path=>location.pathname===path;
@@ -31,7 +31,8 @@
             const u=new URL(path,location.origin);
             if(u.origin!==location.origin)return;
             u.searchParams.set('guide','1');u.searchParams.set('guide_step',String(index));
-            location.assign(u.href);
+            if(window.Livewire?.navigate)window.Livewire.navigate(u.href);
+            else location.assign(u.href);
         }
         // Each action lesson starts on the preceding page. Resume can start there too.
         function sourceFor(s){return routes[sources[s.id]]||routes[s.id]||routes.focus;}
@@ -45,6 +46,7 @@
             if(id==='planner')return {kind:'planner',el:dock('academy-planner'),text:'Нажми на большую дату. Здесь твой план на день.'};
             if(id==='tasks'){
                 if(!practiced)return {kind:'practice',el:null,text:'Свайп вправо завершает обычную задачу, влево открывает привязанный чат. Попробуй на примере.'};
+                if(calendarShown)return {kind:'calendar-return',el:dock('academy-planner'),text:'Здесь рабочий график. Нажми дату, чтобы вернуться в Фокус.'};
                 const group=dock('academy-tasks');
                 const buttons=[...(group?.querySelectorAll('button')||[])];
                 const el=buttons.find(b=>b.textContent.trim()==='Календарь')||buttons[0];
@@ -75,7 +77,8 @@
             const s=lesson(),cap=window.Capacitor,native=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets')),finish=a.kind==='finish';
             get('chapter').textContent=s.chapter||'';
             get('title').textContent=finish?'Теперь ты знаешь Академию!':s.title;
-            get('text').textContent=finish&&!native?'Ты знаешь, где находятся основные инструменты.':a.text;
+            const copy=finish&&!native?'Ты знаешь, где находятся основные инструменты.':a.text;
+            if(get('text').textContent!==copy)get('text').textContent=copy;
             get('progress').textContent=(current+1)+' / '+steps.length;
             back.hidden=current===0||finish;back.disabled=saving;
             next.hidden=finish||(a.kind!=='read'&&a.kind!=='search-exit'&&!retry&&!pendingRetry);
@@ -111,7 +114,7 @@
             if(!opened)return;
             const s=lesson();
             if(!allowedPage(s)){go(sourceFor(s),current);return;}
-            held=false;searched=false;practiced=false;swipe=null;get('practice').style.transform='';retry=false;pendingRetry=null;waited=0;
+            held=false;searched=false;practiced=false;calendarShown=false;swipe=null;get('practice').style.transform='';retry=false;pendingRetry=null;waited=0;
             showError('');
             if(s.id==='focus'||s.id==='planner'||s.id==='tasks'||s.id==='quick-actions')window.dispatchEvent(new CustomEvent('guide-step-target',{detail:s.target}));
             // An immersive page can have a hidden dock. Reveal it only while guiding.
@@ -192,12 +195,15 @@
                 return;
             }
             if(saving)return;
-            if((a.kind==='planner'||a.kind==='tasks')&&a.el?.contains(e.target)){
+            if(['planner','tasks','calendar-return'].includes(a.kind)&&a.el?.contains(e.target)){
                 const id=lesson().id;
                 // Let Vue receive the real click before checking its resulting state.
                 setTimeout(()=>{
                     if(!opened||lesson().id!==id)return;
-                    if(id==='planner'&&dock('academy-planner')?.getAttribute('aria-expanded')!=='true')return;
+                    const expanded=dock('academy-planner')?.getAttribute('aria-expanded');
+                    if(a.kind==='planner'&&expanded!=='true')return;
+                    if(a.kind==='tasks'){calendarShown=true;position();return;}
+                    if(a.kind==='calendar-return'&&expanded!=='false')return;
                     advance();
                 },80);
             }
@@ -250,7 +256,13 @@
         if(!article||article.dataset.guideReleaseRevealed)return;
         article.dataset.guideReleaseRevealed='1';
         window.dispatchEvent(new Event('tris:menu-entry'));
-        requestAnimationFrame(()=>requestAnimationFrame(()=>article.scrollIntoView({block:'start',behavior:'auto'})));
+        let attempts=0;
+        const scroll=()=>{
+            if(!article.isConnected||location.hash!=='#academy-release')return;
+            if(article.getBoundingClientRect().height>0){article.scrollIntoView({block:'start',behavior:'auto'});return;}
+            if(++attempts<20)setTimeout(scroll,100);
+        };
+        requestAnimationFrame(()=>requestAnimationFrame(scroll));
     }
     function sync(){
         revealRelease();
