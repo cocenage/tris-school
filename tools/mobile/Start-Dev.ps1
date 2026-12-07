@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots, [ValidateRange(0,2147483647)][int]$DemoUserId = 0, [switch]$CompactPulse)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -173,6 +173,14 @@ $bootstrapExit = $LASTEXITCODE
 $bootstrapOutput | ForEach-Object { Write-Host $_ }
 if ($bootstrapExit -ne 0 -or !($bootstrapOutput | Where-Object { "$_" -eq 'TRIS_DEV_BOOTSTRAP_OK' })) {
     throw 'DEV database bootstrap did not confirm success. Android build stopped.'
+}
+
+# Optional local screenshot data, only after the isolated database is migrated.
+if ($DemoUserId -gt 0) {
+    Run { php tools/mobile/seed-focus-demo.php "--user=$DemoUserId" --full }
+    if ($CompactPulse) {
+        Run { php tools/mobile/seed-focus-demo.php "--user=$DemoUserId" --compact }
+    }
 }
 
 # Temporarily configure the existing debug APK to open the local Laravel server.
