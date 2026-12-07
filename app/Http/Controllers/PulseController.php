@@ -37,7 +37,7 @@ final class PulseController extends Controller
                 ? route('page-users', [], false) : null;
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
-            $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
+            $snapshot['focus']['initials'] = mb_strtoupper(mb_substr($request->user()->greetingName(), 0, 1));
             if ($request->filled('planner_date')) {
                 $data = $request->validate([
                     'planner_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
