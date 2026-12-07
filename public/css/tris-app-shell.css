@@ -14,6 +14,12 @@
 
 .tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
 .tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
+/* Native touch highlights and programmatic focus must not draw a ring on the dock. */
+.tris-dock-pill,.tris-dock-quick-item{-webkit-tap-highlight-color:transparent}
+.tris-dock-pill:focus:not(:focus-visible),.tris-dock-quick-item:focus:not(:focus-visible),[data-tris-dock-pointer] .tris-dock-pill:focus-visible{outline:none;box-shadow:none}
+[data-tris-dock-pointer] .tris-dock-quick-item:focus-visible:not([data-quick-active]){background:transparent;color:inherit;outline:none}
+.tris-dock-pill:focus-visible{outline-color:#626262}
+
 .tris-dock-badge[hidden],.tris-push-settings [hidden]{display:none!important}
 .tris-dock-badge{position:absolute;top:1px;right:1px;display:grid;place-items:center;min-width:18px;height:18px;box-sizing:border-box;padding:0 3px;border:1.5px solid white;border-radius:999px;background:#317AB4;color:#fff;font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none}
 .tris-app-shell[data-dock-hidden="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));opacity:0;pointer-events:none;visibility:hidden;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease,visibility 0s 250ms}
