@@ -132,7 +132,13 @@ protected function isProfileComplete(): bool
         $user = auth()->user();
 
         $oldAvatar = $user->profile_avatar_path;
-        $newAvatar = $this->profileAvatar ? $this->profileAvatar->store('profile-avatars/'.$user->id, 'public') : null;
+        try {
+            $newAvatar = $this->profileAvatar ? $this->profileAvatar->store('profile-avatars/'.$user->id, 'public') : null;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('profileAvatar', 'Не удалось сохранить фото. Попробуйте ещё раз.');
+            return;
+        }
         if ($this->profileAvatar && ! $newAvatar) {
             $this->addError('profileAvatar', 'Не удалось сохранить фото. Попробуйте ещё раз.');
             return;
@@ -419,9 +425,6 @@ protected function isProfileComplete(): bool
 
         <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Поддержка</h2>
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
-            @if(in_array($user->role, ['cleaner', 'supervisor', 'admin'], true) && !$preview)
-                <button type="button" @click="window.TrisOpenAcademyGuide?.()" class="tris-mobile-press flex min-h-[60px] w-full items-center gap-3 py-4 text-left text-[15px]"><x-mobile.profile-data-icon name="academic-cap" /><span class="flex-1">Знакомство с Академией</span><x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></button>
-            @endif
             <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
@@ -448,29 +451,37 @@ protected function isProfileComplete(): bool
     </x-mobile.bottom-sheet>
 @endif
 
-<x-ui.bottom-sheet x-model="profileSheetOpen">
-    <form wire:submit="saveProfile" class="p-5">
-        <h2 class="mb-5 text-[24px] font-semibold leading-none tracking-[-0.03em]">Личные данные</h2>
+<x-mobile.bottom-sheet title="Личные данные" ref="profileEdit" :compact-typography="true" wire:ignore.self data-sheet-native-scroll
+    x-effect="if (profileSheetOpen && !$el.open) $el.dispatchEvent(new CustomEvent('tris-sheet-open', { bubbles: true })); else if (!profileSheetOpen && $el.open) $el.close()"
+    x-on:close="if (profileSheetOpen) profileSheetOpen = false">
+    <form wire:submit="saveProfile" class="pb-2">
 
-        <div class="mb-6 flex flex-col items-center gap-2">
-            <label class="tris-mobile-press relative block size-[100px] cursor-pointer rounded-full focus-within:outline focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-[#317AB4]">
-                @if($profileAvatar && in_array($profileAvatar->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true))
-                    <img src="{{ $profileAvatar->temporaryUrl() }}" alt="Новое фото" class="size-full rounded-full object-cover" />
-                @elseif(auth()->user()->avatar_url)
-                    <img src="{{ auth()->user()->avatar_url }}" alt="Фото профиля" class="size-full rounded-full object-cover" />
-                @else
-                    <span class="grid size-full place-items-center rounded-full bg-[#F2F2F2] text-[#999999]">
+        <div class="mb-6 flex flex-col items-center gap-2"
+            x-data="{ previewUrl: '', uploading: false, failed: false,
+                clearPreview() { if (this.previewUrl) URL.revokeObjectURL(this.previewUrl); this.previewUrl = '' },
+                selectPhoto(event) { this.clearPreview(); this.failed = false; const file = event.target.files?.[0]; if (file) this.previewUrl = URL.createObjectURL(file) },
+                destroy() { this.clearPreview() } }"
+            x-effect="if (!profileSheetOpen) { clearPreview(); uploading = false; failed = false; $refs.avatarInput.value = '' }"
+            x-on:livewire-upload-start="uploading = true; failed = false"
+            x-on:livewire-upload-finish="uploading = false"
+            x-on:livewire-upload-error="uploading = false; failed = true; clearPreview(); $refs.avatarInput.value = ''"
+            x-on:livewire-upload-cancel="uploading = false; clearPreview(); $refs.avatarInput.value = ''">
+            <label for="profile-avatar-input" class="tris-mobile-press relative block size-[100px] cursor-pointer rounded-full">
+                <span class="relative grid size-full place-items-center overflow-hidden rounded-full bg-[#F2F2F2] text-[#999999]">
+                    @if(auth()->user()->avatar_url)
+                        <img src="{{ auth()->user()->avatar_url }}" alt="Фото профиля" class="size-full object-cover" />
+                    @else
                         <x-heroicon-o-camera class="size-9" />
-                    </span>
-                @endif
-                @if(auth()->user()->avatar_url || $profileAvatar)
-                    <span class="absolute bottom-0 right-0 grid size-8 place-items-center rounded-full border-[3px] border-white bg-[#2A1F1A] text-white"><x-heroicon-o-camera class="size-4" /></span>
-                @endif
-                <input type="file" wire:model="profileAvatar" accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото профиля" class="absolute inset-0 size-full cursor-pointer opacity-0" />
+                    @endif
+                    <img x-show="previewUrl" x-bind:src="previewUrl || null" alt="Новое фото" class="absolute inset-0 size-full object-cover" style="display:none" />
+                </span>
+                <span class="absolute bottom-0 right-0 grid size-8 place-items-center rounded-full border-[3px] border-white bg-[#2A1F1A] text-white"><x-heroicon-o-camera class="size-4" /></span>
             </label>
-            <span class="text-[13px] text-[#777777]">{{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}</span>
-            <span wire:loading wire:target="profileAvatar" class="text-[12px] text-[#777777]">Загружаем фото…</span>
-            @error('profileAvatar')<p class="text-center text-[12px] text-red-500">{{ $message }}</p>@enderror
+            <input id="profile-avatar-input" x-ref="avatarInput" type="file" wire:model="profileAvatar" x-on:change="selectPhoto($event)" accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото профиля" class="sr-only" />
+            <label for="profile-avatar-input" class="tris-mobile-press cursor-pointer rounded-full bg-[#F5F5F5] px-4 py-2 text-[13px] font-medium">{{ auth()->user()->avatar_url || $profileAvatar ? 'Изменить фото' : 'Добавить фото' }}</label>
+            <span x-show="uploading" style="display:none" class="text-[12px] text-[#777777]">Загружаем фото…</span>
+            <p x-show="failed" style="display:none" role="alert" class="text-center text-[12px] text-[#B74646]">Не удалось загрузить фото. Выберите его ещё раз (JPG, PNG или WEBP, до 5 МБ).</p>
+            @error('profileAvatar')<p role="alert" class="text-center text-[12px] text-[#B74646]">{{ $message }}</p>@enderror
         </div>
 
         <div class="space-y-3">
@@ -485,7 +496,7 @@ protected function isProfileComplete(): bool
                     <label for="{{ $field }}" class="mb-1.5 block px-1 text-[13px] text-[#777777]">{{ $label }}</label>
                     <input id="{{ $field }}" type="{{ $type }}" wire:model="{{ $field }}" autocomplete="{{ $autocomplete }}"
                         @if($length) maxlength="{{ $length }}" placeholder="{{ $label }}" @endif
-                        class="h-[54px] w-full rounded-[22px] bg-[#F5F5F5] px-4 text-[16px] outline-none focus:ring-1 focus:ring-[#317AB4]" />
+                        class="min-h-12 w-full min-w-0 rounded-[18px] border-0 bg-[#F5F5F5] px-4 text-[15px] outline-none focus:ring-1 focus:ring-[#317AB4]" />
                     @error($field)<p class="mt-1 px-1 text-[13px] text-red-500">{{ $message }}</p>@enderror
                 </div>
             @endforeach
@@ -501,5 +512,5 @@ protected function isProfileComplete(): bool
             @endunless
         </div>
     </form>
-</x-ui.bottom-sheet>
+</x-mobile.bottom-sheet>
 </div>
