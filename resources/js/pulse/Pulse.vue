@@ -247,11 +247,11 @@ function taskOffset(task) {
     return taskSwipe.value.id===task.id ? taskSwipe.value.offset : 0;
 }
 function revealTaskAction(task, direction) {
-    if (task.kind==='shift_plan' || (direction<0 && !task.editable) || (direction>0 && !task.url)) return;
+    if (['shift_plan','shift_close'].includes(task.kind) || (direction<0 && !task.editable) || (direction>0 && !task.url)) return;
     taskSwipe.value={id:task.id,offset:direction*taskSwipeWidth,dragging:false};
 }
 function startTaskSwipe(event,task) {
-    if (!event.isPrimary || event.button!==0 || task.kind==='shift_plan') return;
+    if (!event.isPrimary || event.button!==0 || ['shift_plan','shift_close'].includes(task.kind)) return;
     if (taskSwipe.value.id!==task.id) closeTaskSwipe();
     taskGesture={id:event.pointerId,taskId:task.id,x:event.clientX,y:event.clientY,initial:taskOffset(task),horizontal:false};
 }
@@ -697,23 +697,23 @@ const icons = {
                         <component :is="task.url ? 'a' : 'div'" class="tris-focus-swipe-row" :class="{'is-swiping':taskSwipe.id===task.id && taskSwipe.dragging}" :href="task.action_url || task.url || undefined" :style="{transform:'translateX('+taskOffset(task)+'px)'}"
                             @pointerdown="startTaskSwipe($event,task)" @pointermove="moveTaskSwipe($event,task)" @pointerup="finishTaskSwipe($event,task)" @pointercancel="finishTaskSwipe($event,task,true)" @lostpointercapture="finishTaskSwipe($event,task,true)"
                             @dragstart.prevent @click="openTaskRow($event,task)" @keydown.left.prevent="revealTaskAction(task,-1)" @keydown.right.prevent="revealTaskAction(task,1)" @keydown.esc.prevent="closeTaskSwipe">
-                            <span class="tris-focus-shared-icon tris-focus-type-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
+                            <span class="tris-focus-shared-icon tris-focus-type-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                             <span class="tris-focus-task-copy">
-                                <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
-                                <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : (task.apartment_name || task.title) }}</span>
+                                <span class="tris-focus-task-title">{{ ['shift_plan','shift_close'].includes(task.kind) ? task.title : (task.type_label || 'Задача') }}</span>
+                                <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : (task.subtitle || task.apartment_name || task.title) }}</span>
                             </span>
                             <time v-if="task.time">{{ task.time }}</time>
                         </component>
-                        <a v-if="task.kind!=='shift_plan' && task.url" class="tris-focus-swipe-action tris-focus-swipe-details" :class="{'is-revealed':taskOffset(task)===taskSwipeWidth && !taskSwipe.dragging}" :href="task.url" :tabindex="taskOffset(task)===taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==taskSwipeWidth" @click="go($event,task.url)" @keydown.esc.prevent="closeTaskSwipe">
+                        <a v-if="!['shift_plan','shift_close'].includes(task.kind) && task.url" class="tris-focus-swipe-action tris-focus-swipe-details" :class="{'is-revealed':taskOffset(task)===taskSwipeWidth && !taskSwipe.dragging}" :href="task.url" :tabindex="taskOffset(task)===taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==taskSwipeWidth" @click="go($event,task.url)" @keydown.esc.prevent="closeTaskSwipe">
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="4" fill="currentColor" opacity=".17"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                             <span>Подробнее</span>
                         </a>
-                        <button v-if="task.kind!=='shift_plan' && task.editable" type="button" class="tris-focus-swipe-action tris-focus-swipe-complete" :class="{'is-undo':task.done,'is-revealed':taskOffset(task)===-taskSwipeWidth && !taskSwipe.dragging}" :disabled="pendingTask!==null || phase!=='ready'" :tabindex="taskOffset(task)===-taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==-taskSwipeWidth" @click="markFromSwipe(task)" @keydown.esc.prevent="closeTaskSwipe">
+                        <button v-if="!['shift_plan','shift_close'].includes(task.kind) && task.editable" type="button" class="tris-focus-swipe-action tris-focus-swipe-complete" :class="{'is-undo':task.done,'is-revealed':taskOffset(task)===-taskSwipeWidth && !taskSwipe.dragging}" :disabled="pendingTask!==null || phase!=='ready'" :tabindex="taskOffset(task)===-taskSwipeWidth?0:-1" :aria-hidden="taskOffset(task)!==-taskSwipeWidth" @click="markFromSwipe(task)" @keydown.esc.prevent="closeTaskSwipe">
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path :d="task.done?'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10':'m5 12 4 4L19 6'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             <span>{{ task.done?'Отменить':'Выполнить' }}</span>
                         </button>
                     </div>
-                    <p v-if="expanded && visibleTasks.some(task=>task.kind!=='shift_plan' && task.editable)" class="tris-focus-swipe-hint"><span aria-hidden="true">↔</span> Смахните задачу для действий</p>
+                    <p v-if="expanded && visibleTasks.some(task=>!['shift_plan','shift_close'].includes(task.kind) && task.editable)" class="tris-focus-swipe-hint"><span aria-hidden="true">↔</span> Смахните задачу для действий</p>
             </template>
         </div>
         </div>

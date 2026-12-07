@@ -115,6 +115,32 @@ final class FocusDayService
             ];
         }
 
+        // Each configured supervisor gets a personal evening report for the shift date.
+        if ($user->role === 'supervisor' && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
+            $service = \App\Services\ShiftCloseService::class;
+            $workDate = $service::workDate($now);
+            $reportDate = $isToday ? $workDate : $selected->toDateString();
+            $report = $service::report($user, $reportDate);
+            if ($report?->submitted_at || $service::eligible($user, $reportDate, $now)) {
+                $done = $report?->submitted_at !== null;
+                $items[] = [
+                    'id' => 'shift-close-'.$user->id.'-'.$reportDate,
+                    'kind' => 'shift_close',
+                    'title' => 'Закрытие смены',
+                    'type_label' => 'Закрытие смены',
+                    'subtitle' => 'Вечерний отчёт · '.CarbonImmutable::parse($reportDate, 'Europe/Rome')->format('d.m'),
+                    'time' => null,
+                    'sort_at' => null,
+                    'done' => $done,
+                    'editable' => false,
+                    'marked_at' => $report?->submitted_at?->toIso8601String(),
+                    'overdue' => ! $done && $reportDate < $workDate,
+                    'url' => route('page-shift-close', ['date' => $reportDate], false),
+                    'completion_url' => null,
+                ];
+            }
+        }
+
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
             $start = $selected->startOfMonth()->startOfWeek(1);
