@@ -390,6 +390,20 @@ function go(event, url, kind = null) {
         openPlanner(false);
         return;
     }
+    if(target.origin===location.origin && target.pathname.replace(/\/$/,'')==='/profile/calendar'){
+        event.preventDefault();
+        selectedDate.value='';
+        skipClickUntil=0;
+        setScope('mine');
+        openPlanner(true);
+        return;
+    }
+    // Focus V2 has its own boot document; do not load it as a Livewire fragment.
+    if(target.origin===location.origin && target.pathname.startsWith('/checks/control/focus-v2')){
+        event.preventDefault();
+        location.assign(target.href);
+        return;
+    }
     if(!window.Livewire?.navigate)return;
     event.preventDefault();
     window.Livewire.navigate(url);
