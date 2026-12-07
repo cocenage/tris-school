@@ -12,10 +12,16 @@
         return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
     };
     function create(host) {
-        const config=JSON.parse(host.dataset.guideConfig),steps=config.steps;
-        if(!Array.isArray(steps)||!steps.length)throw Error('Empty Academy guide');
+        const config=JSON.parse(host.dataset.guideConfig),allSteps=config.steps;
+        if(!Array.isArray(allSteps)||allSteps.length!==12)throw Error('Unexpected Academy guide contract');
+        // Keep the existing server acknowledgement IDs, but teach the section map
+        // on Focus; contextual section lessons have their own independent keys.
+        const steps=[...allSteps.slice(0,4),
+            {id:'overview',chapter:'Навигация',title:'Куда перейти',text:'Нажатие открывает раздел, удержание — быстрые действия.',target:'academy-navigation'},
+            allSteps[11]];
+        const boundaries=[1,2,3,4,11,12];
         const get=k=>host.querySelector('[data-guide-'+k+']'),card=get('card'),mark=get('highlight'),next=get('next'),back=get('back'),error=get('error'),panes=[...host.querySelectorAll('[data-guide-pane]')];
-        const routes=Object.fromEntries(steps.map(s=>[s.id,new URL(s.url||config.home,location.origin).pathname]));
+        const routes=Object.fromEntries(allSteps.map(s=>[s.id,new URL(s.url||config.home,location.origin).pathname]));
         const dock=id=>document.querySelector('[data-guide-target="'+id+'"]');
         const quickMenu=()=>document.getElementById(dock('academy-focus')?.dataset.dockQuick||'');
         const openedQuick=()=>dock('academy-focus')?.getAttribute('aria-expanded')==='true'&&visible(quickMenu());
@@ -23,7 +29,7 @@
         const field=()=>dock('academy-search-field')?.querySelector('input');
         const sources={requests:'focus',checks:'requests',knowledge:'checks',search:'knowledge',apartments:'search',menu:'apartments',profile:'menu',widgets:'profile'};
         const navTargets={requests:'academy-requests',checks:'academy-checks',knowledge:'academy-base',menu:'academy-search'};
-        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,practiced=false,calendarShown=false,swipe=null,waited=0,retry=false,pendingRetry=null,dockState=null;
+        let progress=Math.max(0,Math.min(allSteps.length,Number(config.progress)||0)),current=0,opened=false,saving=false,replay=false,timer,observer,previousFocus,held=false,searched=false,practiced=false,calendarShown=false,swipe=null,waited=0,retry=false,pendingRetry=null,dockState=null;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
         const lesson=()=>steps[current];
         const same=path=>location.pathname===path;
@@ -35,12 +41,8 @@
             else location.assign(u.href);
         }
         // Each action lesson starts on the preceding page. Resume can start there too.
-        function sourceFor(s){return routes[sources[s.id]]||routes[s.id]||routes.focus;}
-        function allowedPage(s){
-            if(s.id==='profile')return [routes.menu,routes.focus,routes.profile].includes(location.pathname);
-            if(s.id==='widgets')return [routes.profile,routes.focus].includes(location.pathname);
-            return [sourceFor(s),routes[s.id]].includes(location.pathname);
-        }
+        function sourceFor(){return routes.focus;}
+        function allowedPage(){return same(routes.focus);}
         function action(){
             const s=lesson(),id=s.id;
             if(id==='planner')return {kind:'planner',el:dock('academy-planner'),text:'Нажми на большую дату. Здесь твой план на день.'};
@@ -53,6 +55,7 @@
                 return {kind:'tasks',el,text:el?.textContent.trim()==='Календарь'?'Нажми «Календарь»: здесь твой рабочий график.':'Нажми «Задачи», чтобы вернуться к списку.'};
             }
             if(id==='quick-actions')return {kind:'hold',el:held&&openedQuick()?quickMenu():dock('academy-focus'),text:held?'Так работает удержание каждой кнопки. Нажми вне меню, чтобы закрыть.':'Удерживай Трис. Отпусти палец на кнопке, когда появится меню.'};
+            if(id==='overview')return {kind:'read',el:document.querySelector('.tris-dock-scroll')||dock('academy-focus'),text:s.text};
             if(navTargets[id])return {kind:'nav',el:dock(navTargets[id]),path:routes[id],text:s.text+' Нажми выделенную кнопку.'};
             if(id==='search'){
                 if(!same(routes.search))return {kind:'nav',el:dock('academy-search'),path:routes.search,stay:true,text:'Нажми «Меню» в нижней навигации, чтобы открыть поиск.'};
@@ -83,7 +86,8 @@
             back.hidden=current===0||finish;back.disabled=saving;
             next.hidden=finish||(a.kind!=='read'&&a.kind!=='search-exit'&&!retry&&!pendingRetry);
             next.disabled=saving;
-            next.textContent=pendingRetry?'Повторить сохранение':retry?'Повторить':a.kind==='search-exit'?'К карточкам':'Начать';
+            next.textContent=pendingRetry?'Повторить сохранение':retry?'Повторить':a.kind==='search-exit'?'К карточкам':s.id==='overview'?'Понятно':'Начать';
+            const map=get('overview');if(map)map.hidden=s.id!=='overview';
             get('finish').hidden=!finish;
             get('article').disabled=get('done').disabled=saving;
             // Keep the real application visible; the only mock is the OS widget explanation.
@@ -134,8 +138,9 @@
         }
         function start(requested=null){
             if(opened||saving)return;
-            replay=progress>=steps.length;
-            current=Number.isInteger(requested)&&requested>=0&&requested<steps.length&&(replay||requested<=progress)?requested:(replay?0:Math.min(progress,steps.length-1));
+            replay=progress>=allSteps.length;
+            const resume=replay?0:Math.max(0,boundaries.findIndex(end=>end>progress));
+            current=Number.isInteger(requested)&&requested>=0&&requested<steps.length&&(replay||requested<=resume)?requested:resume;
             const u=urlNow();u.searchParams.delete('guide');u.searchParams.delete('guide_step');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
             opened=true;previousFocus=document.activeElement;host.hidden=false;host.style.pointerEvents='none';
             render();
@@ -150,12 +155,15 @@
         }
         async function advance(destination=null){
             if(!opened||saving)return;
-            if(!replay&&current>=progress){
+            if(!replay&&progress<boundaries[current]){
                 saving=true;pendingRetry=null;next.disabled=back.disabled=true;showError('');
                 try{
-                    const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:lesson().id})}),data=await response.json();
-                    if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<current+1)throw Error('unconfirmed');
-                    progress=data.progress;if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
+                    while(progress<boundaries[current]){
+                        const expected=progress+1;
+                        const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:allSteps[progress].id})}),data=await response.json();
+                        if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<expected||data.progress>allSteps.length)throw Error('unconfirmed');
+                        progress=data.progress;if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
+                    }
                 }catch{
                     showError('Не удалось сохранить шаг. Повтори действие.');
                     pendingRetry={destination};syncCopy(action());return;
@@ -242,7 +250,7 @@
         window.addEventListener('keydown',onKey,true);window.addEventListener('resize',position);
         window.addEventListener('click',onClick,true);window.addEventListener('tris:before-dock-navigate',onDockNavigate);
         document.addEventListener('focusin',onSearchFocus,true);
-        return {host,start,dispose(){
+        return {host,start,isOpen:()=>opened,dispose(){
             close(false);mutation.disconnect();next.removeEventListener('click',onNext);back.removeEventListener('click',onBack);get('close').removeEventListener('click',onClose);
             window.removeEventListener('keydown',onKey,true);window.removeEventListener('resize',position);window.removeEventListener('click',onClick,true);
             window.removeEventListener('tris:before-dock-navigate',onDockNavigate);document.removeEventListener('focusin',onSearchFocus,true);
