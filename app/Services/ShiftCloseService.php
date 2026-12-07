@@ -36,7 +36,7 @@ final class ShiftCloseService
 
     public static function assigned(User $user): bool
     {
-        return $user->role === 'supervisor' && in_array((int) $user->id, config('shift-close.assignee_ids', []), true);
+        return \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::CLOSE, $user);
     }
 
     public static function eligible(User $user, string $date, CarbonImmutable $now): bool
@@ -53,7 +53,7 @@ final class ShiftCloseService
             return false;
         }
         $local = $now->setTimezone('Europe/Rome');
-        $start = config('shift-close.start_time');
+        $start = \App\Services\Tasks\DailyTaskSettings::get(\App\Services\Tasks\DailyTaskSettings::CLOSE)['start_time'];
 
         return ! $isToday || $date < $local->toDateString()
             || ! is_string($start) || ! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $start)

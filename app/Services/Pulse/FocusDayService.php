@@ -95,8 +95,10 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
-        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+        // A single published plan completes the daily action for all configured assignees.
+        if ($isToday && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')
+            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)
+            && \App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
             $planningDate = $now->addDay()->toDateString();
             $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
                 ->whereNotNull('published_at')->exists();

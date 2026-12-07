@@ -90,7 +90,7 @@ final class ShiftPlanService
 
     public function publish(User $actor, string $date, array $assignments, ?string $revision = null): ShiftPlan
     {
-        abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
+        abort_unless(\App\Services\Tasks\DailyTaskSettings::canPlan($actor), 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],

@@ -30,7 +30,7 @@ new class extends Component {
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'admin', 403);
+        abort_unless(auth()->user() && \App\Services\Tasks\DailyTaskSettings::canPlan(auth()->user()), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
