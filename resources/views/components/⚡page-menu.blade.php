@@ -265,7 +265,7 @@ new class extends Component {
                                 else window.location.assign(url.href);
                             } catch {}
                         }
-                    }" x-init="load()">
+                    }" x-init="load()" x-show="loading || failed || items.length || before" x-cloak>
                     <div class="tris-menu-journal-list" aria-label="Уведомления" :aria-busy="loading">
                         <template x-for="item in items" :key="item.id">
                             <article class="tris-menu-event" :data-unread="!item.read ? 'true' : null">
