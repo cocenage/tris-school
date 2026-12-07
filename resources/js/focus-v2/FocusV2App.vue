@@ -488,7 +488,10 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
         let savedSandbox = false;
         try { savedSandbox = localStorage.getItem(sandboxPreference(viewerId.value)) === '1'; } catch (_) {}
         if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox))) {
-            const sandbox = await fetchJson(props.bootstrapUrl + '?test_mode=1');
+            const sandboxUrl = new URL(props.bootstrapUrl, location.href);
+            sandboxUrl.searchParams.delete('task');
+            sandboxUrl.searchParams.set('test_mode','1');
+            const sandbox = await fetchJson(sandboxUrl.href);
             if (!sandbox.test_mode || Number(sandbox.viewer?.id) !== Number(viewerId.value)) throw focusResponseError(401);
             data = sandbox;
             testMode.value = true;
