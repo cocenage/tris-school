@@ -214,6 +214,7 @@ protected function isProfileComplete(): bool
 
         $this->profileRequired = false;
         $this->profileEditOpen = false;
+        $this->dispatch('profile-avatar-saved');
 
         $this->toast(
             'success',
@@ -380,7 +381,7 @@ protected function isProfileComplete(): bool
     x-on:open-profile-edit.window="$wire.openProfileEdit()"
     class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#171717]">
     <x-mobile.page-header title="Профиль" data-guide-target="academy-profile-page" class="mb-5" />
-    <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" />
+    <x-mobile.profile-identity :employee="$user" :status="$summary['status']" :role="$effectiveUiRole" :preview="$preview" :edit-avatar="true" />
 
     <div id="profile-panel-0" role="tabpanel" aria-labelledby="profile-tab-0" x-show="profileTab === 0" x-transition:enter="transition ease-out duration-200 motion-reduce:transition-none" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0" class="mt-5">
         <x-mobile.profile-quality :summary="$summary" :employee-id="$user->id" :staff="$staff" />
