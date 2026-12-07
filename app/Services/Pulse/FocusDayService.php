@@ -118,9 +118,9 @@ final class FocusDayService
             if (! $done && ! $task->is_academy_onboarding && $user->isApproved() && $user->is_active) {
                 if ($user->canViewAllStaffActivity()) {
                     if ($task->taskType() === 'control') {
-                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', [], false);
+                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', ['task' => $task->id], false);
                     } elseif ($task->taskType() === 'coaching') {
-                        $url = route('page-coachings.create', [], false);
+                        $url = route('page-coachings.create', ['task' => $task->id], false);
                     }
                 }
                 if ($task->taskType() === 'antigoccia' && (! $task->apartment_id || $allowedIds->contains($task->apartment_id))) {
@@ -134,6 +134,8 @@ final class FocusDayService
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
                 'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
+                'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
                 'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
