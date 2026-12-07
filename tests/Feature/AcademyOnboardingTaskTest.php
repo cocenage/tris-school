@@ -124,3 +124,24 @@ it('renders the real interactive guide with practice and a link to the release a
     $menu = file_get_contents(resource_path('views/components/⚡page-menu.blade.php'));
     expect($menu)->toContain('id="academy-release"');
 });
+
+it('remembers first-visit tips independently of mandatory onboarding progress and other users', function (): void {
+    $key = 'tris-academy-page-v1-cleaner-search';
+    $this->postJson(route('form-guides.seen'), ['guide_key' => $key])->assertOk()->assertJson(['ok' => true]);
+    expect(\App\Models\UserFormGuide::query()->where('user_id', $this->employee->id)->where('form_key', $key)->whereNotNull('seen_at')->exists())->toBeTrue();
+    expect(\App\Models\UserFormGuide::query()->where('user_id', $this->other->id)->where('form_key', $key)->exists())->toBeFalse();
+    expect(app(AcademyOnboardingTask::class)->guideProgress($this->employee))->toBe(0);
+    expect($this->task->fresh()->status)->toBe('new');
+});
+
+it('keeps the short introductory tour on Focus and separates contextual page hints', function (): void {
+    $native = file_get_contents(public_path('js/tris-academy-guide.js'));
+    $view = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
+    $context = file_get_contents(resource_path('views/components/ui/academy-page-hint.blade.php'));
+    expect($native)->toContain('const boundaries=[1,2,3,4,11,12]')
+        ->toContain('function allowedPage(){return same(routes.focus);}')
+        ->toContain("syncPageHint('search')");
+    expect($view)->toContain('data-guide-overview')->toContain('Отдел качества')->toContain('Пользователи');
+    expect($context)->toContain('tris-academy-page-v1-')->toContain("'trigger' => 'search'")
+        ->toContain('page-applications')->toContain('page-checks');
+});
