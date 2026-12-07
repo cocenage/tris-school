@@ -3,7 +3,8 @@
     'use strict';
     if (window.__trisNativeAcademyGuide) return;
     window.__trisNativeAcademyGuide=true;
-    let active=null;
+    let active=null,pageHint=null;
+    const seenHints=new Set();
     const urlNow=()=>new URL(location.href);
     const rect=(el,x,y,w,h)=>Object.assign(el.style,{left:x+'px',top:y+'px',width:Math.max(0,w)+'px',height:Math.max(0,h)+'px'});
     const visible=el=>{
@@ -272,17 +273,49 @@
         };
         requestAnimationFrame(()=>requestAnimationFrame(scroll));
     }
+    function disposePageHint(){pageHint?.dispose();pageHint=null;}
+    function syncPageHint(){
+        const node=document.querySelector('[data-tris-page-hint]');
+        if(pageHint?.node===node)return;
+        disposePageHint();
+        if(!node||seenHints.has(node.dataset.hintKey)||active?.isOpen()||location.hash==='#academy-release')return;
+        let saving=false,disposed=false;
+        const key=node.dataset.hintKey,done=node.querySelector('[data-hint-done]'),close=node.querySelector('[data-hint-close]'),error=node.querySelector('[data-hint-error]');
+        function place(){
+            if(disposed||node.hidden)return;
+            const el=document.querySelector('[data-guide-target="'+node.dataset.hintTarget+'"]');
+            const r=visible(el)?el.getBoundingClientRect():null;
+            const vw=window.visualViewport?.width||innerWidth,vh=window.visualViewport?.height||innerHeight;
+            const width=Math.min(320,vw-28),height=node.offsetHeight;
+            const top=r&&r.top>height+24?Math.max(14,r.top-height-12):14;
+            Object.assign(node.style,{left:Math.max(14,(vw-width)/2)+'px',top:Math.min(top,Math.max(14,vh-height-14))+'px'});
+        }
+        async function dismiss(){
+            if(saving||disposed)return;
+            saving=true;done.disabled=close.disabled=true;error.hidden=true;
+            try{
+                const response=await fetch(node.dataset.hintEndpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({guide_key:key})});
+                const data=await response.json();if(!response.ok||!data.ok)throw Error('unconfirmed');
+                seenHints.add(key);node.hidden=true;
+            }catch{if(!disposed)error.hidden=false;}finally{saving=false;done.disabled=close.disabled=false;}
+        }
+        const observer=typeof ResizeObserver==='function'?new ResizeObserver(place):null;
+        pageHint={node,dispose(){disposed=true;node.hidden=true;observer?.disconnect();done.removeEventListener('click',dismiss);close.removeEventListener('click',dismiss);window.removeEventListener('resize',place);window.visualViewport?.removeEventListener('resize',place);}};
+        done.addEventListener('click',dismiss);close.addEventListener('click',dismiss);window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);
+        node.hidden=false;place();observer?.observe(node);
+    }
     function sync(){
         revealRelease();
         const host=document.querySelector('[data-tris-academy-guide][data-guide-config]');
         if(active?.host!==host){active?.dispose();active=null;if(host){try{active=create(host);}catch(e){console.error('Academy guide init',e);}}}
-        if(!active)return;
+        if(!active){syncPageHint();return;}
         const u=urlNow();if(u.searchParams.get('guide')==='1'){const s=u.searchParams.get('guide_step');try{sessionStorage.removeItem(host.dataset.guideEntryKey);}catch{}active.start(s!==null&&/^\d+$/.test(s)?Number(s):null);return;}
         try{const raw=sessionStorage.getItem(host.dataset.guideEntryKey);sessionStorage.removeItem(host.dataset.guideEntryKey);const intent=raw?JSON.parse(raw):null;if(intent&&Date.now()-intent.stamp>=0&&Date.now()-intent.stamp<60000)active.start(Number.isInteger(intent.current)?intent.current:null);}catch{}
+        syncPageHint();
     }
-    window.addEventListener('open-tris-guide',e=>{sync();if(active){e.preventDefault();active.start();}});
-    document.addEventListener('livewire:navigating',()=>{active?.dispose();active=null;});
+    window.addEventListener('open-tris-guide',e=>{sync();if(active){e.preventDefault();disposePageHint();active.start();}});
+    document.addEventListener('livewire:navigating',()=>{disposePageHint();active?.dispose();active=null;});
     document.addEventListener('livewire:navigated',sync);
-    window.addEventListener('pagehide',()=>{active?.dispose();active=null;});window.addEventListener('pageshow',sync);
+    window.addEventListener('pagehide',()=>{disposePageHint();active?.dispose();active=null;});window.addEventListener('pageshow',sync);
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sync,{once:true});else sync();
 })();
