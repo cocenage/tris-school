@@ -728,10 +728,33 @@ html.tris-widget-navigation #nprogress { display:none!important; }
     text-underline-offset:3px;
 }
 
-/* Academy onboarding: native DOM overlay, independent of framework initialization. */
-.tris-native-guide{position:fixed;inset:0;z-index:200;pointer-events:auto;font-family:Manrope,system-ui,sans-serif}
+/* Academy onboarding — compact instructional panel, not a second application. */
+.tris-native-guide{position:fixed;inset:0;z-index:200;pointer-events:none;font-family:Manrope,system-ui,sans-serif}
 .tris-native-guide[hidden],.tris-native-guide [hidden]{display:none!important}
-.tris-native-guide [data-guide-pane]{position:fixed;background:rgba(0,0,0,.30);pointer-events:none}
-.tris-native-guide [data-guide-highlight]{position:fixed;border-radius:20px;outline:2px solid #317AB4;pointer-events:none}
-.tris-native-guide-card{position:fixed;width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;border-radius:24px;padding:16px;background:white;color:#2A1F1A;outline:1px solid rgba(0,0,0,.05);pointer-events:auto;touch-action:pan-y}
+.tris-native-guide [data-guide-pane]{position:fixed;background:rgba(0,0,0,.24);pointer-events:auto}
+.tris-native-guide [data-guide-highlight]{position:fixed;border-radius:8px;outline:2px solid #317AB4;pointer-events:none}
+.tris-native-guide-card{position:fixed;box-sizing:border-box;width:min(320px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;border-radius:12px;padding:14px 16px;background:#fff;color:#171717;border:1px solid #e8e8e8;pointer-events:auto;touch-action:pan-y}
 .tris-native-guide-card button{cursor:pointer;touch-action:manipulation}
+.tris-guide-topline{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;line-height:1.4;color:#858585;font-weight:600}
+.tris-guide-topline [data-guide-progress]{margin-left:auto;font-variant-numeric:tabular-nums}
+.tris-guide-topline [data-guide-close]{display:grid;place-items:center;width:25px;height:25px;border:0;background:transparent;color:#626262}
+.tris-native-guide-card h2{margin:0 0 5px;font-weight:650;font-size:18px;line-height:1.25;letter-spacing:-.035em}
+.tris-native-guide-card [data-guide-text],.tris-guide-finish p{font-size:14px;line-height:1.5;color:#555;margin:0}
+.tris-guide-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.tris-guide-actions:has(>[hidden]):not(:has(>button:not([hidden]))){display:none}
+.tris-guide-primary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;border:0;border-radius:8px;background:#2A1F1A;color:#fff;font-size:13px;font-weight:600;margin-left:auto}
+.tris-guide-back{min-height:34px;padding:5px 0;border:0;background:transparent;color:#626262;font-size:13px;font-weight:500}
+.tris-guide-error{font-size:12px;color:#b3342b;margin-top:8px}
+.tris-guide-practice{margin-top:12px}
+.tris-guide-practice-caption{font-size:11px;color:#858585;margin-bottom:5px}
+.tris-guide-practice-track{position:relative;overflow:hidden;height:44px;background:#e5f3e9;color:#216b39;border-radius:7px}
+.tris-guide-practice-track>span{position:absolute;inset:0;display:flex;gap:6px;align-items:center;padding:0 10px;font-size:13px}
+.tris-guide-practice-row{position:absolute;inset:0;display:flex;align-items:center;gap:8px;width:100%;padding:0 10px;border:1px solid #e5e5e5;border-radius:7px;background:#f7f7f7;color:#222;text-align:left;font-size:12px;touch-action:pan-y!important}
+.tris-guide-practice-row>span{flex:1}
+.tris-native-guide-card .tris-guide-widget-preview{border-radius:8px;min-height:64px}
+.tris-native-guide-card .tris-guide-widget-grid{margin-top:12px}
+.tris-guide-finish{margin-top:14px;border-top:1px solid #e8e8e8;padding-top:12px}
+.tris-guide-release-title{font-family:Georgia,serif;font-style:italic;font-size:19px;letter-spacing:-.045em;line-height:1.25;margin-bottom:5px}
+.tris-guide-finish .tris-guide-primary{width:100%;margin:12px 0 0}
+.tris-guide-finish .tris-guide-back{display:block;width:100%;text-align:center;margin-top:3px}
+#academy-release{scroll-margin-top:12px}
