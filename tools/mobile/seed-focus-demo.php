@@ -51,21 +51,25 @@ foreach ($argv as $arg) {
 $user = $userId ? $users->whereKey($userId)->firstOrFail()
     : $users->where('email', 'mobile-qa@example.invalid')->firstOrFail();
 $marker = '[mobile-dev:focus-screenshot:v1]';
+$fullFlag = storage_path('app/mobile-dev/pulse-full-'.$user->id.'.flag');
 $fixtures = fn () => Task::query()->where('description', $marker)->where('is_academy_onboarding', false);
 
 if (in_array('--clear', $argv, true)) {
     $count = DB::transaction(fn () => $fixtures()->where('assigned_to', $user->id)->delete());
-    echo "Removed {$count} screenshot tasks.".PHP_EOL;
+    if (is_file($fullFlag)) unlink($fullFlag);
+    echo "Removed {$count} screenshot tasks and disabled full Pulse demo.".PHP_EOL;
     exit(0);
 }
 
 $rows = [
-    ['cleaning', 'Уборка квартиры · Navigli', '09:00', 'done', 'normal'],
+    ['cleaning', 'Уборка квартиры · Navigli', '09:00', 'new', 'normal'],
     ['control', 'Проверить квартиру · Lodi', '10:30', 'new', 'high'],
     ['inventory', 'Доставить инвентарь · Lambrate', '12:00', 'new', 'normal'],
     ['coaching', 'Провести коучинг сотрудника', '13:30', 'new', 'normal'],
     ['antigoccia', 'Проверить душевую · Certosa', '15:00', 'new', 'normal'],
     ['general', 'Подготовить план смены на завтра', '17:00', 'new', 'normal'],
+    ['cleaning', 'Уборка квартиры · Lodi', '08:00', 'done', 'normal'],
+    ['general', 'Проверить остатки инвентаря', '16:00', 'overdue', 'urgent'],
 ];
 
 DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
@@ -73,11 +77,25 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
     $board = $service->board();
     $default = $service->defaultColumn();
     $done = $board->columns()->where('is_done_column', true)->first() ?? $default;
-    $today = now('Europe/Rome')->startOfDay();
+    $now = now('Europe/Rome');
+    $today = $now->copy()->startOfDay();
+    $end = $today->copy()->endOfDay();
 
     foreach ($rows as $index => [$type, $title, $time, $status, $priority]) {
         [$hour, $minute] = array_map('intval', explode(':', $time));
-        $start = $today->copy()->setTime($hour, $minute)->setTimezone(config('app.timezone'));
+        $start = $today->copy()->setTime($hour, $minute);
+        $deadline = $end->copy();
+        if ($status === 'overdue') {
+            $start = $now->copy()->subHours(2);
+            $deadline = $now->copy()->subHour();
+        } elseif ($status === 'done') {
+            $start = $now->copy()->subMinutes(30)->max($today);
+        } elseif ($type === 'control') {
+            $start = $now->copy()->subMinutes(5)->max($today);
+            $deadline = $now->copy()->addMinutes(30)->min($end);
+        } else {
+            $start = $now->copy()->addMinutes(20 + $index * 15)->min($end);
+        }
         $task = $fixtures()->where('title', $title)->first() ?? new Task;
         $task->fill([
             'type' => $type,
@@ -92,7 +110,7 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
             'priority' => $priority,
             'sort_order' => $index,
             'starts_at' => $start,
-            'deadline_at' => $today->copy()->endOfDay()->setTimezone(config('app.timezone')),
+            'deadline_at' => $deadline,
             'completed_at' => $status === 'done' ? $start : null,
             'cancelled_at' => null,
         ]);
@@ -101,4 +119,13 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
         DB::table('focus_task_completions')->where('task_id', $task->id)->delete();
     }
 });
+if (in_array('--full', $argv, true)) {
+    if (file_put_contents($fullFlag, '1', LOCK_EX) === false) throw new RuntimeException('Unable to enable full Pulse demo.');
+} elseif (is_file($fullFlag)) {
+    unlink($fullFlag);
+}
 echo 'Prepared '.count($rows).' personal screenshot tasks for '.$user->name.' (ID '.$user->id.').'.PHP_EOL;
+echo 'Full Pulse demo: '.(is_file($fullFlag) ? 'ON' : 'OFF').PHP_EOL;
+foreach (\App\Services\Pulse\FocusDayService::assigned($user)->where('description', $marker)->get() as $task) {
+    echo $task->typeLabel().' | '.$task->title.' | '.$task->starts_at?->format('d.m H:i').' | '.$task->status.PHP_EOL;
+}
