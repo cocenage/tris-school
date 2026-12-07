@@ -219,8 +219,9 @@ new class extends Component {
 
 
 
+            <section class="tris-menu-feed min-w-0" aria-label="Новости и уведомления">
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
-                <div wire:ignore class="tris-menu-journal tris-menu-feed min-w-0"
+                <div wire:ignore class="tris-menu-journal min-w-0"
                     data-journal-url="{{ route('focus.journal', [], false) }}"
                     data-read-url="{{ route('focus.journal.read', ['event' => 0], false) }}"
                     data-csrf="{{ csrf_token() }}"
@@ -289,15 +290,13 @@ new class extends Component {
                             </article>
                         </template>
                     </div>
-                    <p x-show="!loading && !failed && !items.length" class="py-4 text-[14px] text-[#777777]">Новых уведомлений пока нет.</p>
                     <p x-show="loading" role="status" class="px-2 py-3 text-center text-[13px] text-[#777777]">Загрузка…</p>
                     <button x-show="failed" type="button" x-on:click="load(items.length > 0)" class="w-full py-3 text-center text-[14px] font-medium">Не удалось загрузить. Повторить</button>
                     <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
                 </div>
             @endif
 
-            <section class="tris-menu-news tris-menu-feed min-w-0" aria-label="Обновление TRIS Academy">
-                <article class="tris-menu-release">
+                <article class="tris-menu-release" aria-label="Обновление TRIS Academy">
                     <header class="tris-menu-release-hero">
                         <h2 class="tris-menu-release-version">TRIS Academy 1.0!</h2>
                     </header>
