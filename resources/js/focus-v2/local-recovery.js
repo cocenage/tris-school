@@ -36,11 +36,12 @@ export function chooseLocalRecovery(record, server, now = Date.now()) {
         || !record.setup || typeof record.setup !== 'object') return 'none';
 
     if (now - record.saved_at > FOCUS_RECOVERY_MAX_AGE_MS) return 'expired';
-    if (sameForm(record, server)) return 'synced';
-
+    // Preserve the local run identity even when its answers are identical to
+    // bootstrap: selected media may already be stored under that run ID.
     // A first, completely local run can continue only when the server has no active draft.
     if (record.draft_id == null && record.base_revision === 0
         && server.run?.draft_id == null && server.run?.revision === 0) return 'safe';
+    if (sameForm(record, server)) return 'synced';
 
     const sameRun = record.run_id === server.run?.id
         && (record.draft_id === server.run?.draft_id
@@ -62,11 +63,14 @@ const STORE = 'drafts';
 // Existing IndexedDB v2 store name remains unchanged for backwards compatibility.
 const PHOTO_STORE = 'photos';
 const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-export const VIDEO_RECOVERY_MAX_BYTES = 15 * 1024 * 1024;
+// Match the server's accepted size, including full-length inspection videos.
+// A successful transaction, not the size check, is proof of a local backup.
+export const VIDEO_RECOVERY_MAX_BYTES = 100 * 1024 * 1024;
+const STORAGE_TIMEOUT_MS = 60_000;
 export function canCacheFocusMedia(file) {
     const type = String(file?.type ?? '').toLowerCase();
-    const limit = type.startsWith('image/') ? PHOTO_MAX_BYTES
-        : type.startsWith('video/') ? VIDEO_RECOVERY_MAX_BYTES : 0;
+    const limit = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(type) ? PHOTO_MAX_BYTES
+        : ['video/mp4', 'video/quicktime', 'video/webm'].includes(type) ? VIDEO_RECOVERY_MAX_BYTES : 0;
     return limit > 0 && Number.isFinite(file?.size) && file.size > 0 && file.size <= limit;
 }
 let opening = null;
@@ -76,6 +80,11 @@ function openDatabase() {
     if (opening) return opening;
     opening = new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, 2);
+        let expired = false;
+        const timeout = setTimeout(() => {
+            expired = true;
+            reject(new Error('IndexedDB open timed out'));
+        }, STORAGE_TIMEOUT_MS);
         request.onupgradeneeded = () => {
             if (!request.result.objectStoreNames.contains(STORE)) {
                 request.result.createObjectStore(STORE, { keyPath: 'scope' });
@@ -86,15 +95,17 @@ function openDatabase() {
             }
         };
         request.onsuccess = () => {
+            clearTimeout(timeout);
             const db = request.result;
+            if (expired) { db.close(); return; }
             db.onversionchange = () => {
                 db.close();
                 opening = null;
             };
             resolve(db);
         };
-        request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
-        request.onblocked = () => reject(new Error('IndexedDB is blocked'));
+        request.onerror = () => { clearTimeout(timeout); reject(request.error || new Error('IndexedDB open failed')); };
+        request.onblocked = () => { expired = true; clearTimeout(timeout); reject(new Error('IndexedDB is blocked')); };
     }).catch(error => {
         opening = null;
         throw error;
@@ -106,12 +117,18 @@ async function transaction(mode, operation, storeName = STORE) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, mode);
-        const request = operation(tx.objectStore(storeName));
+        let request;
+        try { request = operation(tx.objectStore(storeName)); }
+        catch (error) { try { tx.abort(); } catch (_) {} reject(error); return; }
         let value;
+        const timeout = setTimeout(() => {
+            try { tx.abort(); } catch (_) {}
+            reject(new Error('IndexedDB transaction timed out'));
+        }, STORAGE_TIMEOUT_MS);
         request.onsuccess = () => { value = request.result; };
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
-        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+        tx.oncomplete = () => { clearTimeout(timeout); resolve(value); };
+        tx.onerror = () => { clearTimeout(timeout); reject(tx.error || new Error('IndexedDB transaction failed')); };
+        tx.onabort = () => { clearTimeout(timeout); reject(tx.error || new Error('IndexedDB transaction aborted')); };
     });
 }
 
@@ -151,14 +168,20 @@ export function createLocalRecoveryQueue(writer) {
 
 
 /**
- * Best-effort caching for confirmed photos and short videos (up to 15 MiB).
- * Large videos are *never* cached, avoiding quotas and stalled WebViews.
+ * Best-effort caching for all accepted photos and videos (up to 100 MiB).
+ * Write one original at a time; quota and storage errors are not success.
  * A File/Blob is structured-cloned into IndexedDB, not base64/localStorage.
  *
  * Telegram WebView may evict its origin storage; callers MUST treat errors
  * here as a warning, not as proof that an unsent photo is safe.
  */
-export async function cacheFocusPhoto({ scope, uploadId, runId, file, room, question }) {
+let photoWriteTail = Promise.resolve();
+export function cacheFocusPhoto(options) {
+    const write = photoWriteTail.then(() => writeFocusPhoto(options));
+    photoWriteTail = write.catch(() => {});
+    return write;
+}
+async function writeFocusPhoto({ scope, uploadId, runId, file, room, question }) {
     if (!scope || !/^[0-9a-f-]{36}$/i.test(uploadId) || !runId
         || !canCacheFocusMedia(file)
         || !Number.isInteger(room) || room < 0
@@ -178,7 +201,7 @@ export async function cacheFocusPhoto({ scope, uploadId, runId, file, room, ques
     return record;
 }
 
-export async function readCachedFocusPhotos(scope, now = Date.now()) {
+export async function readCachedFocusPhotos(scope, now = Date.now(), activeRunId = null) {
     if (!scope) return [];
     const records = await transaction('readonly', store =>
         store.index('by_scope').getAll(scope), PHOTO_STORE);
@@ -187,7 +210,7 @@ export async function readCachedFocusPhotos(scope, now = Date.now()) {
         if (!record || !record.blob || record.blob.size !== record.size
             || !Number.isFinite(record.saved_at)
             || record.saved_at > now + 60000
-            || now - record.saved_at > FOCUS_RECOVERY_MAX_AGE_MS) {
+            || (record.run_id !== activeRunId && now - record.saved_at > FOCUS_RECOVERY_MAX_AGE_MS)) {
             if (record?.upload_id) await forgetCachedFocusPhoto(scope, record.upload_id);
         } else {
             valid.push(record);

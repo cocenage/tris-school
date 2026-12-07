@@ -20,12 +20,13 @@ const local = {
     draft_id: 51, base_revision: 8, setup, answers: changedAnswers,
 };
 
-test('caches photos and short videos but never promises to recover a 100 MiB movie', () => {
+test('accepts the same photo and video size limits as the upload API', () => {
     assert.equal(canCacheFocusMedia({ type: 'image/heic', size: 8 * 1024 * 1024 }), true);
     assert.equal(canCacheFocusMedia({ type: 'image/jpeg', size: 11 * 1024 * 1024 }), false);
     assert.equal(canCacheFocusMedia({ type: 'video/mp4', size: VIDEO_RECOVERY_MAX_BYTES }), true);
     assert.equal(canCacheFocusMedia({ type: 'video/quicktime', size: VIDEO_RECOVERY_MAX_BYTES + 1 }), false);
-    assert.equal(canCacheFocusMedia({ type: 'video/mp4', size: 100 * 1024 * 1024 }), false);
+    assert.equal(canCacheFocusMedia({ type: 'video/mp4', size: 100 * 1024 * 1024 }), true);
+    assert.equal(canCacheFocusMedia({ type: 'video/mp4', size: 100 * 1024 * 1024 + 1 }), false);
     assert.equal(canCacheFocusMedia({ type: 'text/html', size: 123 }), false);
     assert.equal(canCacheFocusMedia(null), false);
 });
@@ -50,6 +51,8 @@ test('restores an unsaved first run when there is no server draft', () => {
     const first = { ...local, run_id: 'local-run', draft_id: null, base_revision: 0 };
     const emptyServer = { ...server, run: { id: 'new-run-id', draft_id: null, revision: 0 } };
     assert.equal(chooseLocalRecovery(first, emptyServer, savedAt + 100), 'safe');
+    // Even an unchanged form may already have locally saved media. Preserve its run.
+    assert.equal(chooseLocalRecovery({...first, answers:serverAnswers}, emptyServer, savedAt + 100), 'safe');
     assert.equal(chooseLocalRecovery(first, server, savedAt + 100), 'conflict');
 });
 

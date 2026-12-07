@@ -889,8 +889,67 @@ async function main() {
             console.log('PASS mobile UI: failed network upload resumes cached photo with identical server ID');
             await context.close();
         }
-        // Small videos use the same best-effort IndexedDB recovery as photos.
-        // Do not claim the same guarantee for videos larger than the backup limit.
+        // Strict Android-like browser acceptance: a previously unsupported
+        // >15 MiB video must recover automatically after a confirmed local
+        // backup, with no server reservation and no repeat file selection.
+        if (process.env.FOCUS_BROWSER !== 'webkit') {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 51;
+            const context = await browser.newContext({viewport:{width:390,height:844}});
+            await context.addInitScript(() => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => name === 'TrisMediaPicker',
+                };
+            });
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
+            await context.setOffline(true);
+            await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+            const size = 16 * 1024 * 1024 + 1;
+            await page.locator('#focus-native-gallery-0-0').setInputFiles({
+                name:'large-offline.mp4', mimeType:'video/mp4', buffer:Buffer.alloc(size, 65),
+            });
+            await page.locator('[data-media-status="queued"]').waitFor();
+            // The local commit must really exist, not merely a preview or a UI label.
+            const uploadId = await page.waitForFunction(async () => {
+                const records = await new Promise((resolve,reject) => {
+                    const open = indexedDB.open('tris-focus-v2-recovery',2);
+                    open.onerror = () => reject(open.error);
+                    open.onsuccess = () => {
+                        const db = open.result;
+                        const tx = db.transaction('photos','readonly');
+                        const request = tx.objectStore('photos').getAll();
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                        tx.oncomplete = () => db.close();
+                    };
+                });
+                const saved = records.find(x => x.name === 'large-offline.mp4');
+                return saved?.blob?.size === 16*1024*1024+1 ? saved.upload_id : false;
+            }, null, {timeout:90000}).then(handle => handle.jsonValue());
+            assert.equal(backend.startRequests,0);
+            assert.deepEqual(errors,[]);
+            await page.close();
+            await context.setOffline(false);
+            const reopened = await context.newPage();
+            const reopenedErrors = [];
+            reopened.on('pageerror',error=>reopenedErrors.push(error.message));
+            await backend.wire(reopened);
+            await reopened.goto(fixture,{waitUntil:'domcontentloaded'});
+            await reopened.locator('#focus-cleaner').or(reopened.locator('#focus-question-0-0')).first().waitFor({timeout:15000});
+            for(let i=0;backend.media[0][0].length!==1&&i<300;i++)await delay(100);
+            assert.equal(backend.media[0][0].length,1,'Large video must attach automatically after reopening');
+            assert.equal(backend.media[0][0][0].upload_id,uploadId);
+            assert.equal(backend.sessions.size,1);
+            assert.equal(backend.sessions.get(uploadId).received.size,17);
+            assert.equal(await reopened.locator('[data-focus-resume-originals]').count(),0);
+            assert.deepEqual(reopenedErrors,[]);
+            console.log('PASS mobile UI: 16 MiB offline video survives close and attaches under its original UUID');
+            await context.close();
+        }
+
+        // Short videos retain the same recovery behavior.
         {
             const backend = new FakeFocusBackend();
             backend.failChunksRemaining = 3;

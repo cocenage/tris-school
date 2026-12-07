@@ -155,7 +155,7 @@ function queueLocalWrite(operation) {
 
 function saveLocalSnapshot() {
     if (!recoveryKey || !run.value || !control.value || recoveryMode.value || state.value === 'conflict') return;
-    void queueLocalWrite({
+    return queueLocalWrite({
         type: 'write',
         record: {
             scope: recoveryKey,
@@ -257,7 +257,7 @@ const outstandingMedia = computed(() => new Set([
     ...uploads.value.filter(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status))
         .map(item => item.id),
 ]).size);
-const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativeQueueReadFailed.value);
+const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativeQueueReadFailed.value && !recoveringPhotos.value);
 const currentMediaTransfers = computed(() => uploads.value.filter(item =>
     ['queued', 'uploading', 'attaching'].includes(item.status)));
 const failedMediaTransfers = computed(() => uploads.value.filter(item => item.status === 'error'));
@@ -607,7 +607,7 @@ async function restoreCachedPhotos() {
     if (!recoveryKey || recoveryMode.value || !run.value || recoveringPhotos.value || resetting.value) return;
     recoveringPhotos.value = true;
     try {
-        const cached = await readCachedFocusPhotos(recoveryKey);
+        const cached = await readCachedFocusPhotos(recoveryKey, Date.now(), run.value.id);
         for (const saved of cached) {
             if (resetting.value) return;
             // Never attach a cached file to a different draft/run.
@@ -634,7 +634,7 @@ async function restoreCachedPhotos() {
         }
         pumpTransfers();
     } catch (error) {
-        cacheWarning.value = 'Не удалось прочитать локальные фото или видео. Выберите исходные файлы повторно.';
+        cacheWarning.value = 'Не удалось прочитать локальные материалы. Повторите проверку сохранённых файлов после восстановления доступа к хранилищу.';
     } finally {
         recoveringPhotos.value = false;
     }
@@ -1660,11 +1660,22 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
     mediaError.value = '';
     // New files must not depend on WorkManager scheduling or a second copy.
     // IndexedDB is the emergency backup for the ordinary resumable transfer.
+    if (!selected.length) return false;
+    // Persist the first local run ID before its files. Otherwise a reload
+    // before the initial server reservation generates a different run ID.
+    let firstRunSaved = Promise.resolve();
+    if (!run.value?.draft_id) {
+        if (changeSerial === acknowledgedSerial) touch();
+        firstRunSaved = Promise.resolve(saveLocalSnapshot()).catch(() => {
+            if (!run.value?.draft_id) throw new Error('Не удалось сохранить локальный черновик.');
+        });
+        firstRunSaved.catch(() => {});
+    }
     let accepted = 0;
     let reserved = mediaCountAt(room, question);
     for (const original of selected) {
         const mime = focusFileMime(original);
-        const file = original.type ? original : new File([original], original.name, { type: mime });
+        const file = original.type === mime ? original : new File([original], original.name, { type: mime });
         const error = allowedFocusFile(file);
         if (error) {
             mediaError.value = error;
@@ -1688,18 +1699,18 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
         const queued = uploads.value[uploads.value.length - 1];
         if (canCacheFocusMedia(file)) {
             queued.cachePending = true;
-            queued.cachePromise = cacheFocusPhoto({
-                scope: recoveryKey, uploadId: id, runId: run.value.id,
-                file, room, question,
-            }).then(() => {
+            const scope = recoveryKey, runId = run.value.id;
+            queued.cachePromise = firstRunSaved.then(() => cacheFocusPhoto({
+                scope, uploadId: id, runId, file, room, question,
+            })).then(() => {
                 queued.cached = true;
             }).catch(() => {
-                cacheWarning.value = 'Не удалось сохранить резервную копию на устройстве. Не закрывайте Telegram до подтверждения загрузки.';
+                cacheWarning.value = 'Не удалось сохранить локальную копию. Дождитесь подтверждения загрузки на сервере, прежде чем закрывать контроль.';
             }).finally(() => {
                 queued.cachePending = false;
             });
         } else if (mime.startsWith('video/')) {
-            cacheWarning.value = 'Большое видео нельзя безопасно хранить в памяти Telegram. Дождитесь сохранения на сервере или сохраните исходник для восстановления.';
+            cacheWarning.value = 'Локальная копия недоступна. Дождитесь подтверждения загрузки на сервере.';
         }
         reserved++;
         accepted++;
@@ -1731,7 +1742,8 @@ async function sendOne(item) {
     try {
         // A WebView that closes mid-upload must be able to resume this file.
         // Let emergency on-device caching finish before network transfer.
-        if (item.cachePromise) await item.cachePromise;
+        // Normal upload can proceed in parallel with backup. A slow or full
+        // IndexedDB must not prevent the original from reaching the server.
         if (controller.signal.aborted) return;
         // Before completion, the draft must be saved. Afterwards, transfers
         // resume against their original registered upload ID and result.
@@ -1834,13 +1846,11 @@ async function sendOne(item) {
         await task;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
         void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf: csrf.value }).catch(() => {});
-        if (item.cached && recoveryKey) {
-            try {
-                await forgetCachedFocusPhoto(recoveryKey, item.id);
-            } catch (_) {
-                // The next bootstrap detects the already-attached upload ID
-                // and clears its stale local copy without sending it again.
-            }
+        if (recoveryKey) {
+            const scope = recoveryKey;
+            // Wait for any in-flight local write before cleanup, without
+            // keeping an upload slot busy after confirmed attachment.
+            void Promise.resolve(item.cachePromise).then(() => forgetCachedFocusPhoto(scope, item.id)).catch(() => {});
         }
         if (item.preview_url) URL.revokeObjectURL(item.preview_url);
         dockTransferProgress.complete(item);
@@ -1897,7 +1907,7 @@ async function cancelFile(item) {
     item.controller?.abort();
     item.status = 'cancelled';
     try {
-        await cancelBackgroundMedia(item.id);
+        if (item.nativeStaged || item.record?.native_local || item.record?.native_complete) await cancelBackgroundMedia(item.id);
     } catch (error) {
         item.status = 'error';
         item.error = 'Не удалось остановить фоновую отправку. Повторите отмену.';
@@ -1933,7 +1943,7 @@ async function cancelFile(item) {
             return;
         }
     }
-    await discardCancelledBackgroundMedia(item.id).catch(() => {});
+    if (item.nativeStaged || item.record?.native_local || item.record?.native_complete) await discardCancelledBackgroundMedia(item.id).catch(() => {});
     interruptedUploads.value = interruptedUploads.value.filter(record => record.upload_id !== item.id);
     // Cancellation may happen while IndexedDB is still writing a backup.
     // Waiting avoids leaving a stale video/photo blob after server cancellation.
@@ -2357,7 +2367,7 @@ onBeforeUnmount(() => {
                 <p v-if="persistingMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">Сохраняем на устройстве · {{ persistingMedia }} {{ fileCountLabel(persistingMedia) }}. Можно продолжать контроль, но пока не закрывайте приложение.</p>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
                 <p v-if="nativeQueueReadFailed" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]">Проверяем сохранённые на устройстве материалы…</p>
-                <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
+                <p v-if="cacheWarning && unsafeLocalMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">{{ cacheWarning }}</p>
 
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
                     {{ syncError }}
