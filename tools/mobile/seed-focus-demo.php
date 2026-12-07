@@ -92,11 +92,18 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
     $apartments = app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery($user)
         ->where('is_active', true)->orderBy('id')->get();
     if ($apartments->isEmpty() && $user->role === 'admin') {
-        foreach (['Navigli', 'Lodi', 'Lambrate', 'Certosa'] as $district) {
+        foreach (['Navigli', 'Lodi', 'Lambrate', 'Certosa'] as $index => $district) {
             $apartments->push(\App\Models\Apartment::query()->firstOrCreate(
                 ['code' => 'DEV-FOCUS-'.strtoupper($district)],
-                ['name' => 'DEV · '.$district, 'address' => 'Демонстрационная квартира', 'district' => strtolower($district), 'is_active' => true, 'information_status' => 'published']
+                ['name' => 'Учебная квартира '.str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT), 'address' => 'Демонстрационный объект (не реальный адрес)', 'district' => strtolower($district), 'is_active' => true, 'information_status' => 'published']
             ));
+        }
+    }
+    // Upgrade only our old district-only synthetic apartment names in the isolated database.
+    foreach (['Navigli', 'Lodi', 'Lambrate', 'Certosa'] as $index => $district) {
+        $demo = $apartments->first(fn ($item) => $item->code === 'DEV-FOCUS-'.strtoupper($district) && $item->name === 'DEV · '.$district);
+        if ($demo) {
+            $demo->forceFill(['name' => 'Учебная квартира '.str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT)])->saveQuietly();
         }
     }
     $subject = User::query()->activeStaff()->where('role', 'cleaner')->orderBy('id')->first();
@@ -135,7 +142,13 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
         } else {
             $start = $now->copy()->addMinutes(20 + $index * 15)->min($end);
         }
-        $task = $fixtures()->where('title', $title)->first() ?? new Task;
+        // The row index is stable across reruns and legacy title changes.
+        // Never reuse another employee's fixture.
+        $task = $fixtures()->where('assigned_to', $user->id)->where('sort_order', $index)->first() ?? new Task;
+        if (in_array($type, ['cleaning', 'control'], true)) {
+            $label = $apartment?->workLabel();
+            $title = Task::TYPES[$type].' · '.(filled($label) ? $label : 'Квартира не выбрана');
+        }
         $task->fill([
             'type' => $type,
             'title' => $title,
