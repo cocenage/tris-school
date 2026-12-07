@@ -109,3 +109,18 @@ it('keeps guide lesson ids aligned with the route scenario and rejects legacy di
     $this->postJson(route('form-guides.academy'), ['lesson' => 'unknown'])->assertUnprocessable();
     $this->postJson(route('form-guides.academy'), ['step' => 1])->assertUnprocessable();
 });
+
+it('renders the real interactive guide with practice and a link to the release article', function (): void {
+    $html = \Illuminate\Support\Facades\Blade::render(
+        '<x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v3" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :steps="$steps" />',
+        ['steps' => [['id' => 'focus', 'title' => 'Фокус', 'url' => route('page-home', [], false)]]]
+    );
+    expect($html)->toContain('data-guide-config')
+        ->toContain('data-guide-entry-key')
+        ->toContain('data-guide-practice')
+        ->toContain('data-guide-article')
+        ->toContain('data-guide-done')
+        ->toContain('#academy-release');
+    $menu = file_get_contents(resource_path('views/components/⚡page-menu.blade.php'));
+    expect($menu)->toContain('id="academy-release"');
+});
