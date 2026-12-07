@@ -349,6 +349,20 @@ function closePlanner() {
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const visibleTasks = computed(() => expanded.value ? plannerTasks.value : tasks.value.filter(task=>!task.done));
+function taskOverdue(task) {
+    if(task.done) return false;
+    const deadline=Date.parse(task.deadline_at || '');
+    return Number.isFinite(deadline) ? deadline<clock.value.getTime() : !!task.overdue;
+}
+const currentTaskId = computed(() => {
+    if(expanded.value && (scope.value!=='mine'||selected.value!==todayKey.value))return null;
+    const now=clock.value.getTime();
+    const eligible=visibleTasks.value.filter(task=>{
+        const start=Date.parse(task.starts_at || '');
+        return !task.done&&!taskOverdue(task)&&Number.isFinite(start)&&start<=now;
+    });
+    return eligible.sort((a,b)=>Date.parse(b.starts_at)-Date.parse(a.starts_at))[0]?.id ?? null;
+});
 watch([visibleTasks,expanded,monthOpen],measureScrollFade,{flush:'post'});
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
 const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
@@ -367,7 +381,16 @@ const stateLabels = {
 function go(event, url, kind = null) {
     // Training is a normal navigation; do not cancel the native link.
     if (kind === 'onboarding' || (url && new URL(url, location.href).searchParams.get('guide') === '1')) return;
-    if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !window.Livewire?.navigate) return;
+    if (!url || !props.focusMode || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const target=new URL(url,location.href);
+    if(target.origin===location.origin && target.pathname.replace(/\/$/,'')==='/tasks' && !target.searchParams.has('create')){
+        event.preventDefault();
+        selectedDate.value='';
+        skipClickUntil=0;
+        openPlanner(false);
+        return;
+    }
+    if(!window.Livewire?.navigate)return;
     event.preventDefault();
     window.Livewire.navigate(url);
 }
@@ -950,7 +973,7 @@ const icons = {
                             <span class="tris-focus-task-copy"><span class="tris-focus-task-title">{{ task.type_label || 'Обучение' }}</span><span class="tris-focus-task-subtitle">{{ task.title }}</span></span>
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
-                        <div v-else class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
+                        <div v-else class="tris-focus-task" :class="{done:task.done,overdue:taskOverdue(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
@@ -961,7 +984,7 @@ const icons = {
                             <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
                             <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : task.title }}</span>
                         </component>
-                        <time v-if="task.time">{{ task.time }}</time>
+                        <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <a v-if="task.url" :href="task.url" @click="go($event,task.url,task.kind)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
                         </div>
                     </div>
@@ -1070,7 +1093,7 @@ const icons = {
 .tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
 .tris-focus-task-mark:disabled {opacity:.6}
-.tris-focus-task.overdue .tris-focus-task-mark {color:#B8862F}
+.tris-focus-task.overdue .tris-focus-task-mark {color:#C53B32}
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}
 .tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
 .tris-focus-task.done .tris-focus-task-title {color:#A5A5A5;text-decoration:none}
@@ -1283,6 +1306,10 @@ const icons = {
 .tris-focus-task-subtitle{font-size:clamp(13px,3.2vw,15px);line-height:1.35;font-weight:400;color:#777;overflow-wrap:anywhere}
 .tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
 .tris-focus-task-details svg{width:16px;height:16px}
+.tris-focus-task.current:not(.done):not(.overdue) :is(.tris-focus-task-mark,time){color:#317AB4;font-weight:600}
+.tris-focus-task.current:not(.done):not(.overdue) .tris-focus-task-title{color:#317AB4}
+.tris-focus-task.overdue:not(.done) :is(.tris-focus-task-title,.tris-focus-task-subtitle,.tris-focus-task-mark,time){color:#C53B32}
+.tris-focus-task.overdue:not(.done) time{font-weight:600}
 .tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:#fff;pointer-events:none}
 .tris-focus-create-task{flex:none;display:grid;place-items:center;width:var(--tris-nav-cell,65px);height:var(--tris-nav-height,50px);min-height:var(--tris-nav-height,50px);padding:0;border-radius:999px;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;text-decoration:none;touch-action:manipulation;pointer-events:auto}
 .tris-focus-create-task svg{width:26px;height:26px}
