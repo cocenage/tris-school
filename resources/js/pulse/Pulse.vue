@@ -6,8 +6,8 @@ import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
 
-const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
-const snapshot = ref(null);
+const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
+const snapshot = ref(props.initialSnapshot ?? null);
 const phase = ref('loading');
 const changed = ref(new Set());
 const clock = ref(new Date());
@@ -45,7 +45,7 @@ function beginEntrance() {
     if (!props.focusMode || expanded.value || document.hidden
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         || !frame.value?.animate) return;
-    entrancePending = true;
+    entrancePending = !snapshot.value;
     // The server-rendered date has already appeared with the same opening surface.
     if (!props.preludeVisible) animateEntrance(frame.value.querySelector('.tris-focus-shared-date'), 0, 420);
 }
@@ -61,10 +61,14 @@ async function revealEntranceContent() {
     }
     const root = frame.value;
     const animations = [
-        animateEntrance(root?.querySelector('.tris-pulse-copy'), 65, 420),
+        ...(!props.greeting.length ? [animateEntrance(root?.querySelector('.tris-pulse-copy'), 65, 420)] : []),
         animateEntrance(root?.querySelector('.tris-focus-shift-assignment'), 125, 400),
         animateEntrance(root?.querySelector('.tris-focus-empty'), 125, 400),
     ];
+    // Keep the already visible greeting in place; reveal only newly arrived facts.
+    if (props.greeting.length) root?.querySelectorAll('[data-focus-fact]').forEach((part, index) => {
+        animations.push(animateEntrance(part, 30 + Math.min(index, 5) * 25, 360));
+    });
     // Cap the stagger so long task lists do not add seconds to opening.
     root?.querySelectorAll('.tris-focus-task-list .tris-focus-task').forEach((row, index) => {
         animations.push(animateEntrance(row, 145 + Math.min(index, 4) * 35, 360));
@@ -259,7 +263,7 @@ const birthdayKey = computed(() => {
     return props.focusMode && snapshot.value?.date === romeDate
         ? snapshot.value?.focus?.birthday_key || null : null;
 });
-const displaySegments = computed(() => (snapshot.value?.segments ?? []).map(segment =>
+const displaySegments = computed(() => (snapshot.value?.segments ?? (props.focusMode && phase.value === 'loading' ? props.greeting : [])).map(segment =>
     birthdayKey.value && segment.id === 'greeting'
         ? { ...segment, text: snapshot.value.segments.some(s => s.id === 'name') ? 'С днём рождения, ' : 'С днём рождения!' }
         : segment));
@@ -279,7 +283,7 @@ watch([birthdayKey, expanded], ([key, isExpanded]) => {
     birthdayTimer = setTimeout(() => { confettiVisible.value = false; }, 4200);
 }, { flush: 'post' });
 const currentAvatar = computed(() => snapshot.value?.focus?.avatar || props.avatar || '');
-const avatarInitial = computed(() => snapshot.value?.focus?.initials || snapshot.value?.segments.find(s=>s.id==='name')?.text.trim().slice(0,1).toUpperCase() || '•');
+const avatarInitial = computed(() => snapshot.value?.focus?.initials || displaySegments.value.find(s=>s.id==='name')?.text.trim().slice(0,1).toUpperCase() || '•');
 watch(currentAvatar,()=>avatarFailed.value=false);
 const canViewTeam = computed(() => !!snapshot.value?.focus?.can_view_team);
 const selectedWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(selected.value)));
@@ -551,6 +555,7 @@ async function mark(task) {
                 data.planner={...data.planner,tasks:update(data.planner.tasks)};
             }
         }
+        props.rememberSnapshot?.(snapshot.value);
         if (controller) {
             refreshPending=true;
             // Keep the current request from overwriting the saved mark with
@@ -622,6 +627,7 @@ async function refresh() {
         if (response.status === 401 || response.status === 403) {
             cancelEntrance();
             snapshot.value = null;
+            props.rememberSnapshot?.(null);
             calendarCache.value={};
             changed.value = new Set();
             phase.value = 'unavailable';
@@ -646,6 +652,7 @@ async function refresh() {
         const revealOpening = entrancePending && !previous;
         if (revealOpening) void revealEntranceContent();
         snapshot.value = next;
+        props.rememberSnapshot?.(next);
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
         const remaining = Date.parse(next.valid_until) - Date.now();
@@ -805,10 +812,11 @@ const icons = {
             </div>
         </div>
         <div ref="pulseContent" class="tris-pulse-content">
-        <div v-if="snapshot" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
+        <div v-if="snapshot || (focusMode && phase === 'loading' && displaySegments.length)" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
             <component
                 v-for="segment in displaySegments"
                 :key="segment.id + ':' + JSON.stringify(segment)"
+                :data-focus-fact="segment.id !== 'greeting' && segment.id !== 'name' ? '' : undefined"
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
                 @click="phase === 'ready' && go($event, destination(segment))"
@@ -826,8 +834,8 @@ const icons = {
                     <circle cx="25" cy="7" r="6" fill="url(#tris-birthday-pom)"/><circle cx="23" cy="5" r="1.7" fill="#fff7c0"/>
                 </svg></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
-        <div v-else-if="phase === 'loading'" :class="focusMode ? 'tris-focus-loading-copy' : 'tris-pulse-skeleton'" role="status" aria-label="Загрузка Пульса">
-            <span></span><span></span><span></span>
+        <div v-else-if="phase === 'loading'" :class="focusMode ? '' : 'tris-pulse-skeleton'" role="status" aria-label="Загрузка Пульса">
+            <template v-if="!focusMode"><span></span><span></span><span></span></template>
         </div>
         <div v-else class="tris-pulse-copy" role="status">
             {{ phase === 'offline' ? 'Нет подключения к интернету.' : 'Пульс пока недоступен.' }}
@@ -936,7 +944,7 @@ const icons = {
                 </div>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <template v-if="expanded ? !currentPlanner : !snapshot?.focus">
-                        <div v-if="phase==='loading' || phase==='ready'" class="tris-focus-loading-tasks" role="status" aria-label="Загрузка задач"><span></span><span></span></div>
+                        <span v-if="phase==='loading' || phase==='ready'" class="sr-only" role="status">Загрузка задач</span>
                         <p v-else class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='unavailable'?'Задачи недоступны':'Не удалось загрузить задачи' }}</p>
                     </template>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
