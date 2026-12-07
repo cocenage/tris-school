@@ -6,7 +6,7 @@ import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
 
-const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
+const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(null);
 const phase = ref('loading');
 const changed = ref(new Set());
@@ -46,7 +46,8 @@ function beginEntrance() {
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         || !frame.value?.animate) return;
     entrancePending = true;
-    animateEntrance(frame.value.querySelector('.tris-focus-shared-date'), 0, 420);
+    // The server-rendered date has already appeared with the same opening surface.
+    if (!props.preludeVisible) animateEntrance(frame.value.querySelector('.tris-focus-shared-date'), 0, 420);
 }
 
 async function revealEntranceContent() {
@@ -825,7 +826,7 @@ const icons = {
                     <circle cx="25" cy="7" r="6" fill="url(#tris-birthday-pom)"/><circle cx="23" cy="5" r="1.7" fill="#fff7c0"/>
                 </svg></span><span v-if="focusMode && segment.accent && iconTemplates[segment.icon]" class="tris-pulse-icon tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates[segment.icon]"></span><svg v-else-if="segment.accent && icons[segment.icon]" class="tris-pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="icons[segment.icon]" /></svg>{{ segment.text }}</component>
         </div>
-        <div v-else-if="phase === 'loading'" class="tris-pulse-skeleton" role="status" aria-label="Загрузка Пульса">
+        <div v-else-if="phase === 'loading'" :class="focusMode ? 'tris-focus-loading-copy' : 'tris-pulse-skeleton'" role="status" aria-label="Загрузка Пульса">
             <span></span><span></span><span></span>
         </div>
         <div v-else class="tris-pulse-copy" role="status">
@@ -934,7 +935,10 @@ const icons = {
                     <small v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.note">{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.note }}</small>
                 </div>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
-                    <p v-if="expanded ? !currentPlanner : !snapshot?.focus" class="tris-focus-empty">{{ phase==='error'?'Не удалось загрузить задачи':'Загрузка задач…' }}</p>
+                    <template v-if="expanded ? !currentPlanner : !snapshot?.focus">
+                        <div v-if="phase==='loading' || phase==='ready'" class="tris-focus-loading-tasks" role="status" aria-label="Загрузка задач"><span></span><span></span></div>
+                        <p v-else class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='unavailable'?'Задачи недоступны':'Не удалось загрузить задачи' }}</p>
+                    </template>
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Все задачи на сегодня выполнены.':'На сегодня нет задач.' }}</p>
                     <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
