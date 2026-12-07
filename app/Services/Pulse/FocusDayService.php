@@ -73,16 +73,19 @@ final class FocusDayService
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
         $allowedIds = collect();
+        $visibleApartments = collect();
         $requestableApartments = collect();
         $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
         if ($apartmentIds->isNotEmpty()) {
             try {
-                $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)
+                    ->get(['id', 'name', 'address', 'district'])->keyBy('id');
+                $allowedIds = $visibleApartments->keys();
                 $requests = app(ApartmentAccessRequests::class);
-                $missingCleaningIds = $tasks->filter(fn (Task $task) => $task->taskType() === 'cleaning')
+                $missingWorkIds = $tasks->filter(fn (Task $task) => in_array($task->taskType(), ['cleaning', 'control'], true))
                     ->pluck('apartment_id')->filter()->unique()->diff($allowedIds);
-                if ($missingCleaningIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
-                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingCleaningIds)->pluck('name', 'id');
+                if ($missingWorkIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
+                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingWorkIds)->pluck('name', 'id');
                 }
                 if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
                     $presenter = app(TelegramTopicPresenter::class);
@@ -100,7 +103,7 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
@@ -133,7 +136,8 @@ final class FocusDayService
                 'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
-                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией'
+                    : $task->plannerTitle($visibleApartments->get($task->apartment_id), $requestableApartments->get($task->apartment_id)),
                 'partners' => $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id')
                     ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
                 'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),

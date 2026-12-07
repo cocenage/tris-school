@@ -778,3 +778,44 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-page-hint [data-hint-close]{display:grid;place-items:center;width:25px;height:25px;background:none;border:0;color:#626262}
 .tris-page-hint-copy{display:grid;gap:8px}
 .tris-page-hint-copy p{font-size:13px;line-height:1.45;color:#555;margin:0}
+
+/* Release article keeps the existing Menu background and typography. */
+[data-menu-layout="v5"] .tris-release-editorial{padding-top:24px;scroll-margin-top:16px}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-hero{align-items:flex-start;text-align:left;padding:0 0 16px}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-version{font-size:clamp(28px,8vw,40px);line-height:1.08;letter-spacing:-.05em}
+[data-menu-layout="v5"] .tris-release-editorial .tris-menu-release-emoji{display:inline;font-size:.75em;margin-left:.15em}
+.tris-release-kicker{display:block;color:#777;font-size:12px;font-weight:600;letter-spacing:.01em}
+.tris-release-figure{margin:0 0 18px;overflow:hidden;border-radius:24px}
+.tris-release-figure img{display:block;width:100%;height:auto}
+.tris-release-body{display:grid;gap:22px}
+[data-menu-layout="v5"] .tris-release-body .tris-release-lead{font-size:16px;line-height:1.55;color:inherit}
+.tris-release-body section{display:grid;gap:10px}
+[data-menu-layout="v5"] .tris-release-body h3{margin:0;font-size:20px;line-height:1.2;font-weight:700;color:inherit;letter-spacing:-.035em}
+[data-menu-layout="v5"] .tris-release-body p{margin:0;font-size:14px;line-height:1.58;color:inherit;opacity:.82}
+.tris-release-body .tris-release-figure{margin:0}
+.tris-release-body section>a:not(.tris-release-guide-cta),.tris-release-links a{display:inline-flex;align-items:center;gap:4px;width:fit-content;font-size:14px;font-weight:650;color:inherit;text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.tris-release-links{display:flex;gap:20px;flex-wrap:wrap}
+.tris-release-outro p a{text-decoration:underline;text-underline-offset:3px}
+.tris-release-guide-cta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;border-radius:24px;min-height:50px;background:#B9DCFB;color:#183C61;font-size:15px;font-weight:650}
+
+/* Native page tour: keep the actual page and dock visible, no copied UI or modal. */
+.tris-live-tour[hidden],.tris-live-tour [hidden]{display:none!important}
+.tris-live-tour{position:fixed;inset:0;z-index:230;pointer-events:none;font-family:Manrope,system-ui,sans-serif}
+.tris-live-tour-card{position:absolute;left:50%;transform:translateX(-50%);width:var(--tris-tour-width,min(420px,calc(100vw - 24px)));box-sizing:border-box;max-height:calc(100dvh - 100px);overflow:auto;background:#fff;color:#171717;border-radius:24px;padding:13px 16px 14px;box-shadow:0 6px 30px #00000014;pointer-events:auto}
+.tris-live-tour[data-position=top] .tris-live-tour-card{top:max(12px,env(safe-area-inset-top,0px))}
+.tris-live-tour:not([data-position=top]) .tris-live-tour-card{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.tris-live-tour-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:#777;font-weight:600}
+.tris-live-tour-meta [data-guide-progress]{margin-left:auto;font-variant-numeric:tabular-nums}
+.tris-live-tour-meta button{display:grid;place-items:center;min-width:32px;height:32px;border:0;border-radius:50%;background:#F2F2F2;color:#333}
+.tris-live-tour-track{height:3px;border-radius:3px;overflow:hidden;background:#EAEAEA;margin:7px 0 12px}
+.tris-live-tour-track i{height:100%;display:block;border-radius:3px;background:#89BFF0;transition:width 180ms ease}
+.tris-live-tour-card h2{margin:0 0 4px;font-size:20px;line-height:1.2;font-weight:700;letter-spacing:-.04em}
+.tris-live-tour-card [data-guide-text]{margin:0;font-size:14px;line-height:1.45;color:#666}
+.tris-live-tour-actions{display:flex;gap:8px;margin-top:12px}
+.tris-live-tour-actions button,[data-guide-article]{border:0;min-height:42px;border-radius:999px;font-size:14px;font-weight:650;cursor:pointer;touch-action:manipulation}
+.tris-live-tour-actions [data-guide-back]{padding:0 17px;background:#F2F2F2;color:#555}
+.tris-live-tour-actions [data-guide-next]{flex:1;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
+.tris-live-tour-card [data-guide-article]{margin-top:7px;background:#F2F2F2;color:#333;width:100%;display:flex;gap:6px;align-items:center;justify-content:center}
+.tris-live-tour button:disabled{opacity:.5;cursor:default}
+.tris-live-tour-card [data-guide-error]{margin:7px 0 0;font-size:12px;color:#A43D37}
+@media(prefers-reduced-motion:reduce){.tris-live-tour-track i{transition:none}}

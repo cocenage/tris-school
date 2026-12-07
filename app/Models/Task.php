@@ -68,6 +68,20 @@ class Task extends Model
         return self::TYPES[$this->taskType()];
     }
 
+    /** The caller supplies only apartment data already visible to the viewer. */
+    public function plannerTitle(?Apartment $visibleApartment = null, ?string $catalogName = null): string
+    {
+        if (! in_array($this->taskType(), ['cleaning', 'control'], true) || ! $this->apartment_id) {
+            return (string) $this->title;
+        }
+
+        $label = $visibleApartment && (int) $visibleApartment->id === (int) $this->apartment_id
+            ? $visibleApartment->workLabel() : '';
+        $catalogName = trim((string) $catalogName);
+
+        return $label !== '' ? $label : ($catalogName !== '' ? $catalogName : (string) $this->title);
+    }
+
     public function apartment(): BelongsTo
     {
         return $this->belongsTo(Apartment::class);
