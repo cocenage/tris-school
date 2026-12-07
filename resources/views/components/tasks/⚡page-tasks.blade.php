@@ -32,6 +32,7 @@ new class extends Component {
     public ?string $description = '';
     public string $type = 'general';
     public ?int $apartmentId = null;
+    public ?int $subjectEmployeeId = null;
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
 
@@ -274,6 +275,23 @@ public function getMembersProperty()
         $this->resetValidation('assigneeIds');
     }
 
+    public function selectTaskSubject(int|string|null $id): void
+    {
+        abort_unless($this->canCreateTasks && $this->createTaskOpen && in_array($this->type, ['control', 'coaching'], true), 403);
+        if ($id === '' || $id === null) {
+            $this->subjectEmployeeId = null;
+        } else {
+            abort_unless(User::query()->activeStaff()->whereIn('role', $this->type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->whereKey($id)->exists(), 422);
+            $this->subjectEmployeeId = (int) $id;
+        }
+        $this->resetValidation('subjectEmployeeId');
+    }
+
+    public function updatedType(): void
+    {
+        $this->subjectEmployeeId = null;
+    }
+
     public function selectTaskApartment(int|string|null $id): void
     {
         abort_unless($this->canCreateTasks && $this->createTaskOpen, 403);
@@ -302,6 +320,7 @@ public function getMembersProperty()
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
+        $this->subjectEmployeeId = null;
         $this->assigneeIds = [];
 
         $this->resetValidation();
@@ -322,6 +341,7 @@ public function getMembersProperty()
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
+            'subjectEmployeeId' => ['nullable', 'integer', 'exists:users,id'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
@@ -332,6 +352,11 @@ public function getMembersProperty()
 
         if ($this->apartmentId !== null) {
             abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->whereKey($this->apartmentId)->exists(), 403);
+        }
+
+        $subject = in_array($this->type, ['control', 'coaching'], true) ? $this->subjectEmployeeId : null;
+        if ($subject !== null) {
+            abort_unless(User::query()->activeStaff()->whereIn('role', $this->type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->whereKey($subject)->exists(), 422);
         }
 
         if ($this->boardId) {
@@ -382,6 +407,7 @@ public function getMembersProperty()
             'status' => $column->slug ?: 'new',
             'type' => $this->type,
             'apartment_id' => $this->apartmentId,
+            'subject_employee_id' => $subject,
             'priority' => $this->priority,
             'deadline_at' => $this->deadlineAt ?: null,
             'sort_order' => Task::query()
@@ -401,6 +427,7 @@ public function getMembersProperty()
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
+        $this->subjectEmployeeId = null;
         $this->assigneeIds = [];
         $this->createTaskOpen = false;
 
@@ -617,6 +644,8 @@ public function getMembersProperty()
             $peopleOptions = $members->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
             $apartmentOptions = app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($apartment) => ['id' => $apartment->id, 'name' => (string) $apartment->name])->values()->all();
             array_unshift($apartmentOptions, ['id' => '', 'name' => 'Без квартиры']);
+            $subjectOptions = User::query()->activeStaff()->whereIn('role', $type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->orderBy('name')->get()->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
+            array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
         <form wire:submit="createTask" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
@@ -638,6 +667,13 @@ public function getMembersProperty()
                     <div wire:ignore data-focus-field-mount></div>
                 </div>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+                @if(in_array($type, ['control', 'coaching'], true))
+                    <div wire:key="task-focus-subject-{{ $type }}" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskSubject"
+                        data-focus-props="{{ json_encode(['id'=>'task-subject','label'=>$type === 'coaching' ? 'Кого обучить' : 'Кого проверить','placeholder'=>'Выбрать сотрудника','kind'=>'person','items'=>$subjectOptions,'modelValue'=>$subjectEmployeeId ?? '','error'=>$errors->first('subjectEmployeeId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                        <div wire:ignore data-focus-field-mount></div>
+                    </div>
+                    <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+                @endif
                 <div wire:key="task-focus-apartment" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskApartment"
                     data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                     <div wire:ignore data-focus-field-mount></div>
