@@ -210,3 +210,19 @@ it('does not expand ambiguous concepts, numeric identifiers or unrelated word fr
         ->and(\App\Services\SearchConcepts::alternatives('пыл'))->toBe([])
         ->and(\App\Services\SearchConcepts::alternatives('отпуск'))->toBe([]);
 });
+
+it('finds the native introduction by name or its exact in-app path without a browser address bar', function () {
+    $previous = app()->environment();
+    app()->instance('env', 'mobiledev');
+    try {
+        $actor = new \App\Models\User(['role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+        $rows = collect(app(\App\Services\SearchRegistry::class)->pages($actor));
+        $row = $rows->first(fn ($item) => $item['url'] === route('page-home', ['guide' => 1]));
+        expect($row)->not->toBeNull();
+        expect($row['full_navigation'])->toBeTrue();
+        expect(AcademySearch::matches('обучение', $row['title'], $row['keywords']))->toBeTrue();
+        expect(AcademySearch::matches('/home?guide=1', $row['title'], $row['keywords']))->toBeTrue();
+    } finally {
+        app()->instance('env', $previous);
+    }
+});

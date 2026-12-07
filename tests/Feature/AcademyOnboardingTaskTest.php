@@ -151,10 +151,10 @@ it('opens real routes and native dock controls independently of contextual page 
         ->toContain('page-applications')->toContain('page-checks');
 });
 
-it('connects the release article and the optional introduction in both directions', function (): void {
+it('keeps the original release article and its illustration accessible from the introduction', function (): void {
     $menu = file_get_contents(resource_path('views/components/⚡page-menu.blade.php'));
     $guide = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
-    expect($menu)->toContain('id="academy-release"')->toContain('data-tris-guide-launch')
+    expect($menu)->toContain('id="academy-release"')->toContain('TRIS Academy 1.0!')->not->toContain('tris-release-editorial')
         ->toContain("is_file(public_path('images/releases/academy-1.0-widget.webp'))");
     expect($guide)->toContain('#academy-release')->toContain('data-guide-article')->toContain('data-guide-title');
 });
