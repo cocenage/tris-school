@@ -702,3 +702,28 @@ html.tris-widget-navigation #nprogress { display:none!important; }
     white-space:nowrap;
     vertical-align:.07em;
 }
+
+
+/* Long-form release copy uses the same readable Manrope as the rest of Academy.
+   Keep the editorial serif exclusively on the headline. */
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 {
+    font-family:Manrope,system-ui,sans-serif;
+    font-size:16px;
+    font-weight:500;
+    line-height:1.65;
+    letter-spacing:0;
+}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 > p {
+    font-size:inherit;
+    font-weight:inherit;
+    line-height:inherit;
+    color:inherit;
+    text-align:left;
+}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 > p + p {margin-top:18px;}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 a {
+    color:inherit;
+    font-weight:700;
+    text-decoration-thickness:1px;
+    text-underline-offset:3px;
+}
