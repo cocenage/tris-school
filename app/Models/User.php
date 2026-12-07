@@ -249,6 +249,9 @@ class User extends Authenticatable implements FilamentUser
     public function getAvatarUrlAttribute(): ?string
     {
         if ($this->profile_avatar_path) {
+            if (app()->environment('mobiledev') && \Illuminate\Support\Facades\Route::has('dev.profile-avatar')) {
+                return route('dev.profile-avatar', ['user' => $this->id, 'v' => substr(sha1($this->profile_avatar_path), 0, 12)], false);
+            }
             return Storage::disk('public')->url($this->profile_avatar_path);
         }
 
