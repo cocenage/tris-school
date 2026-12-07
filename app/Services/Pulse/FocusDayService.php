@@ -100,7 +100,7 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
@@ -112,6 +112,19 @@ final class FocusDayService
                     $url = route('page-apartments.show', ['apartment' => $task->apartment_id], false);
                 } elseif ($requestableApartments->has($task->apartment_id)) {
                     $url = route('page-apartments', ['onlyAccessible' => 0, 'search' => $requestableApartments->get($task->apartment_id)], false);
+                }
+            }
+            // Open the existing action form, without bypassing its authorization or changing its draft.
+            if (! $done && ! $task->is_academy_onboarding && $user->isApproved() && $user->is_active) {
+                if ($user->canViewAllStaffActivity()) {
+                    if ($task->taskType() === 'control') {
+                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', [], false);
+                    } elseif ($task->taskType() === 'coaching') {
+                        $url = route('page-coachings.create', [], false);
+                    }
+                }
+                if ($task->taskType() === 'antigoccia' && (! $task->apartment_id || $allowedIds->contains($task->apartment_id))) {
+                    $url = route('antigoccia.index', $task->apartment_id ? ['apartment' => $task->apartment_id] : [], false);
                 }
             }
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
