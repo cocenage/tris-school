@@ -47,6 +47,19 @@ final class ShiftCloseService
         return self::assigned($user) && in_array($date, [$workDate, $previous], true);
     }
 
+    public static function visible(User $user, string $date, CarbonImmutable $now, bool $isToday): bool
+    {
+        if (! self::eligible($user, $date, $now)) {
+            return false;
+        }
+        $local = $now->setTimezone('Europe/Rome');
+        $start = config('shift-close.start_time');
+
+        return ! $isToday || $date < $local->toDateString()
+            || ! is_string($start) || ! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $start)
+            || $local->format('H:i') >= $start;
+    }
+
     public static function report(User $user, string $date): ?ShiftCloseReport
     {
         return ShiftCloseReport::query()->where('user_id', $user->id)->whereDate('date', $date)->first();

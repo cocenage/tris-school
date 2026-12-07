@@ -5,6 +5,8 @@ use App\Services\ShiftCloseService;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
+uses(Tests\TestCase::class);
+
 function completeShiftCloseAnswers(): array
 {
     return collect(ShiftCloseService::QUESTIONS)->map(fn ($question) => array_key_first($question[1]))->all();

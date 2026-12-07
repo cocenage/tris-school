@@ -11,7 +11,7 @@ final class ShiftCloseReport extends Model
     protected function casts(): array
     {
         return [
-            'date' => 'date:Y-m-d',
+            'date' => 'string',
             'districts' => 'array',
             'answers' => 'array',
             'notes' => 'array',

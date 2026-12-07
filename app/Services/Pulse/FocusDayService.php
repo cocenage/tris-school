@@ -121,7 +121,7 @@ final class FocusDayService
             $workDate = $service::workDate($now);
             $reportDate = $isToday ? $workDate : $selected->toDateString();
             $report = $service::report($user, $reportDate);
-            if ($report?->submitted_at || $service::eligible($user, $reportDate, $now)) {
+            if ($report?->submitted_at || $service::visible($user, $reportDate, $now, $isToday)) {
                 $done = $report?->submitted_at !== null;
                 $items[] = [
                     'id' => 'shift-close-'.$user->id.'-'.$reportDate,
