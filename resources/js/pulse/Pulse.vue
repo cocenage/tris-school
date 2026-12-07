@@ -550,10 +550,13 @@ function openPlanner(showMonth=false) {
     }
 }
 let guidePlannerState = null;
+let lastGuideTarget = null;
 function onAcademyGuideTarget(event) {
     if (!props.focusMode) return;
     const target = event.detail;
     if (!['academy-focus','academy-focus-content','academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
+    if (lastGuideTarget === target) return;
+    lastGuideTarget = target;
     if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
     cancelEntrance();
     skipClickUntil = 0;
@@ -567,6 +570,7 @@ function onAcademyGuideTarget(event) {
     }
 }
 function onAcademyGuideClosed() {
+    lastGuideTarget = null;
     if (!guidePlannerState) return;
     const previous=guidePlannerState;
     guidePlannerState=null;

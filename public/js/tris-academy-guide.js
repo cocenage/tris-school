@@ -1,4 +1,4 @@
-/* Academy stories: manual entry, isolated demonstrations, sequential server progress. */
+/* Academy live tour: real pages and controls, manual entry and server progress. */
 (() => {
     'use strict';
     if (window.__trisNativeAcademyGuide) return;
@@ -12,102 +12,131 @@
         return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;
     };
     function create(host) {
-        const config=JSON.parse(host.dataset.guideConfig),allSteps=config.steps;
-        const slides=[...host.querySelectorAll('[data-story-slide]')],bars=[...host.querySelectorAll('[data-story-bar]')];
-        if(!Array.isArray(allSteps)||allSteps.length!==12||slides.length!==6)throw Error('Unexpected Academy story contract');
-        const boundaries=[2,4,7,11,11,12];
+        const config=JSON.parse(host.dataset.guideConfig),steps=config.steps;
+        if(!Array.isArray(steps)||!steps.length)throw Error('Empty Academy tour');
         const get=k=>host.querySelector('[data-guide-'+k+']');
-        const next=get('next'),back=get('back'),article=get('article'),error=get('error'),closeButton=get('close');
-        const scroll=host.querySelector('[data-story-scroll]');
-        let progress=Math.max(0,Math.min(allSteps.length,Number(config.progress)||0));
-        let current=0,opened=false,replay=false,finishing=false,saving=null,wanted=progress,disposed=false,priorFocus=null,gesture=null,controller=null,session=0;
+        const card=get('card'),next=get('next'),back=get('back'),article=get('article'),error=get('error'),closeButton=get('close');
+        let progress=Math.max(0,Math.min(steps.length,Number(config.progress)||0));
+        let current=0,opened=false,replay=false,busy=false,disposed=false,moving=false,controller=null,timer=null,session=0;
         const showError=s=>{error.textContent=s;error.hidden=!s;};
-        const resumeIndex=()=>progress>=12?0:progress>=11?4:Math.max(0,boundaries.findIndex(n=>n>progress));
+        const stopDemo=()=>window.dispatchEvent(new Event('tris:guide-quick-close'));
+        const targetFor=step=>[step.target,step.fallback].filter(Boolean).map(id=>document.querySelector('[data-guide-target="'+id+'"]')).find(visible);
+        function position(){
+            if(!opened||moving)return;
+            const step=steps[current],target=targetFor(step);
+            const r=target?.getBoundingClientRect();
+            const vh=window.visualViewport?.height||innerHeight,vw=window.visualViewport?.width||innerWidth;
+            const h=card.offsetHeight;
+            // Keep the real target visible when possible; never block advancement on a missing target.
+            const topSpace=r?r.top-12:0,bottomSpace=r?vh-r.bottom-80:vh-80;
+            const top=step.id==='quick-actions'||step.id==='tasks'||step.id==='widgets'||(r&&topSpace>=h&&topSpace>bottomSpace);
+            host.dataset.position=top?'top':'bottom';
+            host.style.setProperty('--tris-tour-width',Math.min(420,Math.max(0,vw-24))+'px');
+        }
+        function demonstrate(){
+            clearTimeout(timer);
+            stopDemo();
+            const step=steps[current];
+            let attempts=0;
+            const apply=()=>{
+                if(!opened||moving||disposed||steps[current]!==step)return;
+                attempts++;
+                window.dispatchEvent(new CustomEvent('guide-step-target',{detail:step.target}));
+                if(step.id==='quick-actions'){
+                    const event=new CustomEvent('tris:guide-quick-open',{detail:{target:'academy-focus'},cancelable:true});
+                    if(!window.dispatchEvent(event)) {position();return;}
+                }
+                position();
+                // Vue/Vite may mount after the classic guide script on a fresh page.
+                if(attempts<8)timer=setTimeout(apply,180);
+            };
+            apply();
+        }
+        function navigateTo(step,index){
+            const u=new URL(step.url||config.home,location.origin);
+            if(u.origin!==location.origin){showError('Не удалось открыть раздел.');return false;}
+            if(u.pathname===location.pathname)return false;
+            u.searchParams.set('guide','1');u.searchParams.set('guide_step',String(index));
+            // A plain document transition works in the mobile WebView even if Livewire is not mounted yet.
+            moving=true;stopDemo();clearTimeout(timer);
+            try{location.assign(u.href);return true;}catch{moving=false;showError('Не удалось открыть раздел.');return false;}
+        }
         function render(){
-            slides.forEach((slide,i)=>{slide.hidden=i!==current;});
-            bars.forEach((bar,i)=>{bar.dataset.state=i<current?'done':i===current?'current':'later';});
-            get('progress').textContent=(current+1)+' / '+slides.length;
-            back.disabled=current===0||finishing;
-            next.disabled=finishing;
-            article.disabled=finishing;
-            article.hidden=current!==slides.length-1;
-            next.textContent=finishing?'Сохраняем…':current===slides.length-1?'Готово':'Далее';
-            scroll.scrollTop=0;
+            const step=steps[current];
+            if(navigateTo(step,current))return;
+            get('chapter').textContent=step.chapter||'TRIS Academy';
+            get('progress').textContent=(current+1)+' / '+steps.length;
+            get('track').style.width=((current+1)/steps.length*100)+'%';
+            const final=current===steps.length-1;
+            const cap=window.Capacitor;
+            const widgetsAvailable=!!document.querySelector('[data-tris-widget-session]')&&!!(cap?.Plugins?.TrisWidgets||cap?.isPluginAvailable?.('TrisWidgets'));
+            get('title').textContent=final&&!widgetsAvailable?'Всё готово':step.title;
+            get('text').textContent=final&&!widgetsAvailable?'Ты познакомился с Академией. На поддерживаемой Android-сборке доступны три виджета. Подробности — в статье.':step.text;
+            back.disabled=current===0||busy;
+            next.disabled=busy;
+            next.textContent=busy?'Сохраняем…':final?'Готово':'Далее';
+            article.disabled=busy;article.hidden=!final;
+            showError('');position();demonstrate();
         }
-        async function flush(){
-            if(replay||progress>=wanted)return true;
-            if(saving)return saving;
-            saving=(async()=>{
-                try{
-                    while(!disposed&&progress<wanted){
-                        const expected=progress+1;
-                        controller=new AbortController();
-                        const timeout=setTimeout(()=>controller?.abort(),10000);
-                        try{
-                            const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:allSteps[progress].id})});
-                            const data=await response.json();
-                            if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<expected||data.progress>allSteps.length)throw Error('unconfirmed');
-                            progress=data.progress;
-                            if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
-                        }finally{clearTimeout(timeout);controller=null;}
-                    }
-                    if(!disposed)showError('');
-                    return !disposed&&progress>=wanted;
-                }catch{
-                    if(!disposed)showError('Прогресс пока не сохранён. Можно продолжить просмотр или повторить сохранение в конце.');
-                    return false;
-                }finally{saving=null;}
-            })();
-            return saving;
+        async function acknowledge(count){
+            if(replay||progress>=count)return true;
+            try{
+                while(!disposed&&progress<count){
+                    const expected=progress+1;
+                    controller=new AbortController();
+                    const timeout=setTimeout(()=>controller?.abort(),6000);
+                    try{
+                        const response=await fetch(config.endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({lesson:steps[progress].id})});
+                        const data=await response.json();
+                        if(!response.ok||!data.ok||!Number.isInteger(data.progress)||data.progress<expected||data.progress>steps.length)throw Error('unconfirmed');
+                        progress=data.progress;
+                        if(data.complete)window.dispatchEvent(new Event('tris:academy-guide-completed'));
+                    }finally{clearTimeout(timeout);controller=null;}
+                }
+                return !disposed&&progress>=count;
+            }catch{return false;}
         }
-        function start(){
+        function start(requested=null){
             if(opened||disposed)return;
-            replay=progress>=allSteps.length;
-            current=resumeIndex();wanted=progress;finishing=false;
-            disposePageHint();
+            replay=progress>=steps.length;
+            current=Number.isInteger(requested)&&requested>=0&&requested<steps.length&&(replay||requested<=progress)?requested:(replay?0:Math.min(progress,steps.length-1));
             const u=urlNow();u.searchParams.delete('guide');u.searchParams.delete('guide_step');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
-            priorFocus=document.activeElement;host.hidden=false;
-            try{host.showModal();}catch{host.hidden=true;showError('Не удалось открыть обучение.');return;}
-            opened=true;session++;showError('');render();next.focus({preventScroll:true});
+            disposePageHint();
+            opened=true;moving=false;busy=false;session++;host.hidden=false;
+            document.documentElement.setAttribute('data-tris-live-tour','');
+            render();
         }
         function close(notify=true){
             if(!opened)return;
-            opened=false;finishing=false;gesture=null;
-            host.close();host.hidden=true;
-            if(notify){window.dispatchEvent(new Event('tris:academy-guide-closed'));priorFocus?.focus?.({preventScroll:true});}
+            opened=false;moving=false;busy=false;session++;clearTimeout(timer);controller?.abort();stopDemo();host.hidden=true;
+            document.documentElement.removeAttribute('data-tris-live-tour');
+            if(notify)window.dispatchEvent(new Event('tris:academy-guide-closed'));
         }
-        function move(delta){
-            if(!opened||finishing)return;
-            if(delta>0&&current<slides.length-1){
-                wanted=Math.max(wanted,boundaries[current]);current++;render();void flush();
-            }else if(delta<0&&current>0){current--;render();}
-        }
-        async function finish(readArticle=false){
-            if(!opened||finishing||current!==slides.length-1)return;
+        async function advance(readArticle=false){
+            if(!opened||moving||busy)return;
             const ownSession=session;
-            finishing=true;wanted=allSteps.length;render();
-            const ok=await flush();
+            busy=true;back.disabled=next.disabled=article.disabled=true;next.textContent='Сохраняем…';showError('');
+            const ok=await acknowledge(current+1);
             if(disposed||!opened||session!==ownSession)return;
-            finishing=false;render();
-            if(!ok){showError('Не удалось сохранить обучение. Нажми «Готово» ещё раз или закрой его и продолжи позже.');return;}
-            close();
-            if(readArticle){const u=new URL(config.release,location.origin);if(u.origin===location.origin)location.assign(u.href);}
+            busy=false;back.disabled=current===0;next.disabled=article.disabled=false;
+            next.textContent=current===steps.length-1?'Готово':'Далее';
+            if(!ok){showError('Не удалось сохранить шаг. Можно повторить или закрыть обучение.');return;}
+            if(current===steps.length-1){
+                close();
+                if(readArticle){const u=new URL(config.release,location.origin);if(u.origin===location.origin)location.assign(u.href);}
+                return;
+            }
+            current++;render();
         }
-        const onNext=()=>current===slides.length-1?finish():move(1);
-        const onBack=()=>move(-1),onArticle=()=>finish(true),onClose=()=>close();
-        const onCancel=e=>{e.preventDefault();close();};
-        const onKey=e=>{if(e.key==='ArrowRight'){e.preventDefault();move(1);}else if(e.key==='ArrowLeft'){e.preventDefault();move(-1);}};
-        const onDown=e=>{if(e.isPrimary&&e.button===0&&!e.target.closest('button,a'))gesture={id:e.pointerId,x:e.clientX,y:e.clientY};};
-        const onUp=e=>{if(gesture?.id!==e.pointerId)return;const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;gesture=null;if(Math.abs(dx)>=65&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);};
-        const onPointerCancel=()=>{gesture=null;};
+        const onNext=()=>advance(),onBack=()=>{if(opened&&!moving&&!busy&&current>0){current--;render();}},onArticle=()=>advance(true),onClose=()=>close();
+        const onKey=e=>{if(opened&&e.key==='Escape'){e.preventDefault();close();}};
         next.addEventListener('click',onNext);back.addEventListener('click',onBack);article.addEventListener('click',onArticle);closeButton.addEventListener('click',onClose);
-        host.addEventListener('cancel',onCancel);host.addEventListener('keydown',onKey);
-        scroll.addEventListener('pointerdown',onDown);scroll.addEventListener('pointerup',onUp);scroll.addEventListener('pointercancel',onPointerCancel);
+        window.addEventListener('keydown',onKey);window.addEventListener('resize',position);window.visualViewport?.addEventListener('resize',position);
+        const observer=typeof ResizeObserver==='function'?new ResizeObserver(position):null;observer?.observe(card);
         return {host,start,isOpen:()=>opened,dispose(){
-            close(false);disposed=true;controller?.abort();
+            close(false);disposed=true;controller?.abort();observer?.disconnect();
             next.removeEventListener('click',onNext);back.removeEventListener('click',onBack);article.removeEventListener('click',onArticle);closeButton.removeEventListener('click',onClose);
-            host.removeEventListener('cancel',onCancel);host.removeEventListener('keydown',onKey);
-            scroll.removeEventListener('pointerdown',onDown);scroll.removeEventListener('pointerup',onUp);scroll.removeEventListener('pointercancel',onPointerCancel);
+            window.removeEventListener('keydown',onKey);window.removeEventListener('resize',position);window.visualViewport?.removeEventListener('resize',position);
         }};
     }
     function revealRelease(){

@@ -73,7 +73,7 @@ export function installDockQuickActions(root = document) {
         menu.style.left = dockQuickLeft(rect, width, viewport) + 'px';
         menu.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
     }
-    function open(link, keyboard = false) {
+    function open(link, keyboard = false, demo = false) {
         const target = root.getElementById(link.dataset.dockQuick);
         if (!link.isConnected || !target || !target.querySelector('[role="menuitem"]:not([hidden])') || root.querySelector('dialog[open]')) return false;
         close();
@@ -85,8 +85,8 @@ export function installDockQuickActions(root = document) {
         menu.hidden = false;
         anchor.setAttribute('aria-expanded', 'true');
         place();
-        if (!keyboard) { trisHaptics.light(); trisHaptics.selectionStart(); }
-        if (keyboard) menu.querySelector('[role="menuitem"]:not([hidden])')?.focus({ preventScroll: true });
+        if (!keyboard && !demo) { trisHaptics.light(); trisHaptics.selectionStart(); }
+        if (keyboard && !demo) menu.querySelector('[role="menuitem"]:not([hidden])')?.focus({ preventScroll: true });
         return true;
     }
     function hit(x, y) {
@@ -201,6 +201,19 @@ export function installDockQuickActions(root = document) {
         items[next].focus({ preventScroll: true });
     }, true);
     root.addEventListener('scroll', () => { if (press && !press.opened && !press.scrolling) { clearTimeout(timer); timer = null; press.moved = true; } }, { capture: true, passive: true });
+    // Open the existing role-filtered native menu for the live tour, without
+    // synthesizing a press, vibrating, focusing or executing any menu item.
+    let guideDemo = false;
+    window.addEventListener('tris:guide-quick-open', event => {
+        if (!root.querySelector('[data-tris-academy-guide]:not([hidden])')) return;
+        const link = root.querySelector('[data-guide-target="academy-focus"][data-dock-quick]')
+            || root.querySelector('[data-dock-quick]');
+        if (link && open(link, false, true)) { guideDemo = true; event.preventDefault(); }
+    });
+    window.addEventListener('tris:guide-quick-close', () => {
+        if (guideDemo) close();
+        guideDemo = false;
+    });
     window.addEventListener('resize', place);
     root.addEventListener('visibilitychange', () => { clearPress(); close(); suppressUntil = 0; });
     root.addEventListener('livewire:navigating', () => { clearPress(); close(); });
