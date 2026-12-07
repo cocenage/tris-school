@@ -84,8 +84,8 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                         }
                     } else {
                         if (layout.dateHeight > 0) {
-                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight,weather.takeIf { atmospheric })),
-                                listOfNotNull(snapshot.date,weather?.takeIf { atmospheric }?.let { "${it.temperature}°, ${it.condition}" }).joinToString(", "),
+                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)),
+                                snapshot.date,
                                 modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
                                 contentScale = ContentScale.Fit)
                         }
