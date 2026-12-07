@@ -433,7 +433,9 @@ new class extends Component {
                                 <p class="mb-2 text-[13px] text-[#777]">Кто выполняет (можно выбрать напарников)</p>
                                 <div class="flex flex-wrap gap-1.5">
                                     @foreach($this->workPeople as $person)
-                                        @php($chosen = in_array((int) $person->id, array_map('intval', $item['assignees'] ?? []), true))
+                                        @php
+                                            $chosen = in_array((int) $person->id, array_map('intval', $item['assignees'] ?? []), true);
+                                        @endphp
                                         <button type="button" wire:click="toggleWorkAssignee({{ $i }}, {{ $person->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="flex min-h-10 items-center gap-1 rounded-[15px] px-3 py-2 text-[13px] {{ $chosen ? 'bg-[#E4E4E4] font-semibold' : 'bg-[#F5F5F5]' }}">{{ $person->name }}@if($chosen)<x-heroicon-o-check class="size-4" />@endif</button>
                                     @endforeach
                                 </div>
