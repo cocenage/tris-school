@@ -56,7 +56,7 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
         drawText(safe, x * scale, top * scale - p.ascent(), p)
     }
 
-    fun date(date: String, width: Int, height: Int, weather: WidgetWeather? = null): Bitmap {
+    fun date(date: String, width: Int, height: Int): Bitmap {
         val b = bitmap(width, height)
         val canvas = Canvas(b)
         val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)
@@ -68,16 +68,11 @@ internal class SiteDesign(private val context: Context, val atmospheric: Boolean
         val metaSize = 21f
         val metaWeight = 600
         val metaLineHeight = metaSize * 1.2f
-        val metaTop = (height - metaLineHeight * (if (weather == null) 2f else 3f)).coerceAtLeast(0f) / 2f
+        val metaTop = (height - metaLineHeight * 2f).coerceAtLeast(0f) / 2f
         val monthColor = if (atmospheric) Color.WHITE else if (dark) Color.rgb(174,174,174) else Color.rgb(133,133,133)
         val weekdayColor = if (atmospheric) muted else if (dark) Color.rgb(133,133,133) else Color.rgb(181,181,181)
         canvas.line(month.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop, metaSize, monthColor, metaWeight, true)
         canvas.line(weekday.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop + metaLineHeight, metaSize, weekdayColor, metaWeight, true)
-        if (weather != null) {
-            val label = "${weather.temperature}° · ${weather.condition}"
-            val room = (width - minOf(max,height*.88f)*1.25f).coerceAtLeast(65f)
-            canvas.line(label,width.toFloat(),metaTop+metaLineHeight*2f,14f,muted,500,true,room)
-        }
         return b
     }
 
