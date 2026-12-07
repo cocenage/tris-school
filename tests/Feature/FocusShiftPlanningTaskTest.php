@@ -82,3 +82,13 @@ it('compiles the actual shift plan view into valid PHP before rendering any work
     $compiled = \Illuminate\Support\Facades\Blade::compileString($parts[1]);
     expect(token_get_all($compiled, TOKEN_PARSE))->not->toBeEmpty();
 });
+
+
+it('compiles the closing form and its shared date component', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-close.blade.php'));
+    $parts = explode('?>', $source, 2);
+    expect($parts)->toHaveCount(2);
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($parts[1]), TOKEN_PARSE))->not->toBeEmpty();
+    $date = file_get_contents(resource_path('views/components/mobile/shift-date.blade.php'));
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($date), TOKEN_PARSE))->not->toBeEmpty();
+});
