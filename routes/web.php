@@ -228,6 +228,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home', 'page-home')->name('page-home');
     Route::livewire('/menu', 'page-menu')->name('page-menu');
     Route::livewire('/shift-plan', 'tasks.page-shift-plan')->name('page-shift-plan');
+    Route::livewire('/shift-close/{date}', 'tasks.page-shift-close')->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}')->name('page-shift-close');
 
     Route::livewire('/analytics', 'page-analytics')
         ->can('view-academy-analytics')

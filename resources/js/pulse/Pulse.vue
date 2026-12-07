@@ -454,7 +454,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
     if (!g.mode) {
         if (Math.max(Math.abs(dx),Math.abs(dy))<6) return false;
         if (Math.abs(dx)>Math.abs(dy)*1.25) {
-            if (g.task && ((g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') || g.task.apartment_chat_url)) g.mode='task';
+            if (g.task && ((g.task.editable && !['shift_plan','shift_close'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready') || g.task.apartment_chat_url)) g.mode='task';
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
             if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || (g.atTop && !monthOpen.value)))) g.mode='panel';
@@ -464,7 +464,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
     }
     if (!canClaim) {endPlannerGesture(id,x,y,true);return false;}
     if (g.mode==='task') {
-        const canComplete=g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready';
+        const canComplete=g.task.editable && !['shift_plan','shift_close'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready';
         const limit=frame.value.clientWidth;
         const offset=dx>0 ? (canComplete?Math.min(limit,dx):0) : (g.task.apartment_chat_url?Math.max(-limit,dx):0);
         taskSwipe.value={id:g.task.id,offset};
@@ -485,7 +485,7 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     }
     if (g.mode) skipClickUntil=performance.now()+350;
     if (!cancelled && g.mode==='task') {
-        if (dx>=72 && g.task.editable && g.task.kind!=='shift_plan' && pendingTask.value===null && phase.value==='ready') void mark(g.task);
+        if (dx>=72 && g.task.editable && !['shift_plan','shift_close'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready') void mark(g.task);
         else if (dx<=-72 && /^https:\/\/t\.me\/c\/\d+\/\d+$/.test(g.task.apartment_chat_url || '')) {
             window.location.assign(g.task.apartment_chat_url);
         }
@@ -1010,15 +1010,15 @@ const icons = {
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
                         <div v-else class="tris-focus-task" :class="{done:task.done,overdue:taskOverdue(task)||taskBehindSchedule(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <a v-if="task.kind==='shift_plan'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
-                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
+                        <a v-if="['shift_plan','shift_close'].includes(task.kind)" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </a>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
-                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </button>
                         <component :is="opensTaskDetails(task) ? 'button' : task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url || undefined" @click="openTask($event,task)">
-                            <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
-                            <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : task.title }}<template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
+                            <span class="tris-focus-task-title">{{ ['shift_plan','shift_close'].includes(task.kind) ? task.title : (task.type_label || 'Задача') }}</span>
+                            <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : (task.subtitle || task.title) }}<template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
                         </component>
                         <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>

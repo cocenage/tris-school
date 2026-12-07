@@ -152,7 +152,9 @@ final class FocusDayService
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
         // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->canManageTasks() && $user->is_active && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+        if ($isToday && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')
+            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)
+            && \App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
             $planningDate = $now->addDay()->toDateString();
             $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
                 ->whereNotNull('published_at')->exists();
@@ -169,6 +171,32 @@ final class FocusDayService
                 'url' => route('page-shift-plan', [], false),
                 'completion_url' => null,
             ];
+        }
+
+        // Each configured supervisor gets a personal evening report for the shift date.
+        if (in_array($user->role, \App\Services\Tasks\DailyTaskSettings::roles(\App\Services\Tasks\DailyTaskSettings::CLOSE), true) && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
+            $service = \App\Services\ShiftCloseService::class;
+            $workDate = $service::workDate($now);
+            $reportDate = $isToday ? $workDate : $selected->toDateString();
+            $report = $service::report($user, $reportDate);
+            if ($report?->submitted_at || $service::visible($user, $reportDate, $now, $isToday)) {
+                $done = $report?->submitted_at !== null;
+                $items[] = [
+                    'id' => 'shift-close-'.$user->id.'-'.$reportDate,
+                    'kind' => 'shift_close',
+                    'title' => 'Закрытие смены',
+                    'type_label' => 'Закрытие смены',
+                    'subtitle' => 'Вечерний отчёт · '.CarbonImmutable::parse($reportDate, 'Europe/Rome')->format('d.m'),
+                    'time' => null,
+                    'sort_at' => null,
+                    'done' => $done,
+                    'editable' => false,
+                    'marked_at' => $report?->submitted_at?->toIso8601String(),
+                    'overdue' => ! $done && $reportDate < $workDate,
+                    'url' => route('page-shift-close', ['date' => $reportDate], false),
+                    'completion_url' => null,
+                ];
+            }
         }
 
         $days = null;
