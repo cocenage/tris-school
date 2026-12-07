@@ -670,3 +670,35 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 [data-menu-layout="v5"] .tris-menu-feed .tris-menu-event {background:transparent;border-radius:0;margin:0;}
 [data-menu-layout="v5"] .tris-menu-feed .tris-menu-event+.tris-menu-event {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 12%,transparent);}
 [data-menu-layout="v5"] .tris-menu-feed .tris-menu-journal:not([style*="display: none"]) + .tris-menu-release {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);}
+
+
+/* Editorial release headline: the entire title is one typographic unit.
+   Reuse the Academy reader's serif style; no external font dependency. */
+[data-menu-layout="v5"] .tris-menu-release-hero {
+    container-type:inline-size;
+    padding:10px 0 20px;
+}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-version {
+    width:100%;
+    font-family:Georgia,"Noto Serif",serif;
+    font-weight:400;
+    font-style:italic;
+    font-size:clamp(17px,6.8vw,32px);
+    font-size:clamp(17px,7.3cqi,34px);
+    line-height:1.22;
+    letter-spacing:-.055em;
+    text-align:center;
+    text-wrap:balance;
+    margin:0;
+}
+[data-menu-layout="v5"] .tris-menu-release-version .tris-menu-release-emoji {
+    display:inline;
+    font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;
+    font-size:.72em;
+    font-style:normal;
+    font-weight:400;
+    letter-spacing:0;
+    line-height:1;
+    white-space:nowrap;
+    vertical-align:.07em;
+}
