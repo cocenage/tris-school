@@ -233,6 +233,19 @@ class User extends Authenticatable implements FilamentUser
         return ! is_null($this->telegram_write_access_granted_at);
     }
 
+    public function greetingName(): string
+    {
+        $full = trim((string) $this->name);
+        $registration = $this->registration_data ?? [];
+        $first = trim((string) ($registration['first_name'] ?? ''));
+        $last = trim((string) ($registration['last_name'] ?? ''));
+        if ($first !== '' && ($full === '' || $full === trim($first.' '.$last))) {
+            return $first;
+        }
+        $parts = preg_split('/\s+/u', $full, 2, PREG_SPLIT_NO_EMPTY) ?: [];
+        return $parts[0] ?? trim((string) $this->telegram_first_name);
+    }
+
     public function getAvatarUrlAttribute(): ?string
     {
         if ($this->profile_avatar_path) {
