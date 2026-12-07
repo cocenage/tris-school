@@ -139,7 +139,7 @@
             @endif
         </footer>
         @if($trisMobileShell)
-                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile', 'page-menu', 'page-applications', 'page-checks', 'page-home.instructions', 'page-apartments'))
+                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$rolePreview->isActive() && request()->routeIs('page-home', 'page-profile', 'page-menu', 'page-applications', 'page-checks', 'page-home.instructions', 'page-apartments'))
                     <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v3" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :offer="false" :steps="[
                         ['id' => 'focus', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-focus-content', 'fallback' => 'academy-focus', 'title' => 'Твой рабочий день', 'text' => 'Пульс собирает всё важное на сегодня. Выделенные слова открывают подробности. Трис всегда возвращает в Фокус.'],
                         ['id' => 'planner', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-planner', 'fallback' => 'academy-focus', 'title' => 'Планер', 'text' => 'Нажми на большую дату, чтобы открыть Планер.'],

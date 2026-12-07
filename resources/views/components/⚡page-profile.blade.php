@@ -464,6 +464,9 @@ protected function isProfileComplete(): bool
 
         <section class="flex flex-col gap-2.5"><h2 class="px-1 text-[13px] font-medium text-[#777777]">Поддержка</h2>
         <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-4 py-1">
+            @unless(app(\App\Services\RolePreviewContext::class)->isActive())
+                <x-mobile.profile-link :href="route('page-home', ['guide' => 1], false)" icon="academic-cap" label="Знакомство с Академией" :navigate="false" data-tris-guide-launch />
+            @endunless
             <x-mobile.profile-link href="https://t.me/cocenage" icon="chat-bubble-left-right" label="Чат с разработчиком" :navigate="false" target="_blank" rel="noopener" />
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

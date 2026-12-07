@@ -96,7 +96,7 @@ it('requires explicit guide entry and shows practical gesture guidance', functio
     $view = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
     $pulse = file_get_contents(resource_path('js/pulse/Pulse.vue'));
     expect($guide)->toContain("@include('components.ui.academy-guide')");
-    expect($view)->toContain('data-guide-config')->toContain('data-guide-next');
+    expect($view)->toContain('data-guide-config')->toContain('data-guide-next')->toContain('<dialog')->toContain('data-story-slide');
     expect($native)->toContain("u.searchParams.get('guide')==='1'")->toContain('location.assign(u.href)');
     expect($pulse)->toContain('data-tris-guide-launch')->toContain("task.url || '/home?guide=1'");
 });
@@ -110,16 +110,16 @@ it('keeps guide lesson ids aligned with the route scenario and rejects legacy di
     $this->postJson(route('form-guides.academy'), ['step' => 1])->assertUnprocessable();
 });
 
-it('renders the real interactive guide with practice and a link to the release article', function (): void {
+it('renders six stories with isolated demonstrations and a link to the release article', function (): void {
     $html = \Illuminate\Support\Facades\Blade::render(
         '<x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v3" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :steps="$steps" />',
         ['steps' => [['id' => 'focus', 'title' => 'Фокус', 'url' => route('page-home', [], false)]]]
     );
     expect($html)->toContain('data-guide-config')
         ->toContain('data-guide-entry-key')
-        ->toContain('data-guide-practice')
+        ->toContain('data-story-slide')
         ->toContain('data-guide-article')
-        ->toContain('data-guide-done')
+        ->toContain('data-guide-close')
         ->toContain('#academy-release');
     $menu = file_get_contents(resource_path('views/components/⚡page-menu.blade.php'));
     expect($menu)->toContain('id="academy-release"');
@@ -138,10 +138,14 @@ it('keeps the short introductory tour on Focus and separates contextual page hin
     $native = file_get_contents(public_path('js/tris-academy-guide.js'));
     $view = file_get_contents(resource_path('views/components/ui/academy-guide.blade.php'));
     $context = file_get_contents(resource_path('views/components/ui/academy-page-hint.blade.php'));
-    expect($native)->toContain('const boundaries=[1,2,3,4,11,12]')
-        ->toContain('function allowedPage(){return same(routes.focus);}')
+    expect($native)->toContain('const boundaries=[2,4,7,11,11,12]')
+        ->toContain('host.showModal()')
+        ->not->toContain('guide-step-target')
         ->toContain("syncPageHint('search')");
-    expect($view)->toContain('data-guide-overview')->toContain('Отдел качества')->toContain('Пользователи');
+    expect(substr_count($view, '<section data-story-slide'))->toBe(6);
+    expect($view)->toContain('Отдел качества')->toContain('Пользователи')->toContain('Фокус + Планер');
+    $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+    expect($layout)->toContain('&& !$rolePreview->isActive() && request()->routeIs');
     expect($context)->toContain('tris-academy-page-v1-')->toContain("'trigger' => 'search'")
         ->toContain('page-applications')->toContain('page-checks');
 });
