@@ -33,7 +33,7 @@ final class ShiftPlanWork
             'work.*.subject_employee_id' => ['nullable', 'integer', 'min:1'],
             'work.*.start' => ['required', 'date_format:H:i'],
             'work.*.end' => ['nullable', 'date_format:H:i'],
-            'work.*.title' => ['nullable', 'string', 'max:160'],
+            'work.*.title' => ['nullable', 'string', 'max:255'],
             'work.*.note' => ['nullable', 'string', 'max:1000'],
         ])->validate()['work'];
         if ($data === []) return [];
@@ -90,7 +90,7 @@ final class ShiftPlanWork
             $next = $incoming->get($key);
             $previousData = $previous;
             unset($previousData['task_id']);
-            if ($next === $previousData) continue;
+            if ($next == $previousData) continue;
             $task = Task::query()->whereKey($previous['task_id'])->lockForUpdate()->first();
             if (! $task || $task->is_academy_onboarding || $task->status !== 'new'
                 || DB::table('focus_task_completions')->where('task_id', $task->id)->exists()) {
@@ -104,7 +104,7 @@ final class ShiftPlanWork
             $previous = $old->get($row['key']);
             $previousData = $previous ?? [];
             unset($previousData['task_id']);
-            if ($row === $previousData) {
+            if ($row == $previousData) {
                 $legacy[] = $previous;
                 continue;
             }
