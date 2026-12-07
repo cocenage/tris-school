@@ -55,7 +55,7 @@ it('renders only the owners pending requests without revealing their codes', fun
     $own = $make($owner, '928347');
     $foreign = $make($other, '829374');
     $this->actingAs($owner)->get(route('profile.devices'))->assertOk()
-        ->assertSee('Устройства')
+        ->assertSee('Подключённые устройства')
         ->assertSee(route('profile.devices.decision', $own), false)
         ->assertDontSee(route('profile.devices.decision', $foreign), false)
         ->assertDontSee('928347')
