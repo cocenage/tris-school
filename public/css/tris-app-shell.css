@@ -566,6 +566,7 @@ html.tris-widget-navigation #nprogress { display:none!important; }
    the original bounded viewport and keyboard clearance. No dock styles changed. */
 .tris-app-shell:not([data-keyboard-open="true"]):has(>main [data-menu-layout="v5"][data-menu-idle="true"]) > main {padding-bottom:0;}
 .tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"] .tris-global-search-scroll {
+    padding-top:max(42px,env(safe-area-inset-top,0px));
     padding-bottom:var(--tris-menu-reserve,172px);scroll-padding-bottom:var(--tris-menu-reserve,172px);
     -webkit-mask-image:none;mask-image:none;
 }
@@ -649,3 +650,23 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-guide-widget-planner i {display:block;border-bottom:1px dashed #CCC;height:11px;position:relative;}
 .tris-guide-widget-planner i::before {content:'';position:absolute;left:1px;top:2px;width:5px;height:5px;border:1px solid #777;border-radius:50%;}
 .tris-guide-widget-planner i::after {content:'';position:absolute;left:12px;right:5px;top:3px;height:3px;border-radius:3px;background:#B5B5B5;}
+
+
+/* Menu: keep the initial top gutter, but let the idle feed scroll through it
+   rather than clipping cards at an artificial 42px boundary. */
+.tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"] {
+    position:relative;padding-top:0;
+}
+@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))) {
+    .tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"]::after {
+        content:"";position:absolute;z-index:2;inset:0 0 auto;height:max(32px,env(safe-area-inset-top,0px));
+        pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+        mask-image:linear-gradient(to bottom,#000 0%,#0009 42%,transparent 100%);
+        -webkit-mask-image:linear-gradient(to bottom,#000 0%,#0009 42%,transparent 100%);
+    }
+}
+/* One continuous news and notifications surface, not nested glass cards. */
+[data-menu-layout="v5"] .tris-menu-feed > .tris-menu-journal {padding:4px 4px 0;border:0;}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-event {background:transparent;border-radius:0;margin:0;}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-event+.tris-menu-event {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 12%,transparent);}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-journal:not([style*="display: none"]) + .tris-menu-release {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);}
