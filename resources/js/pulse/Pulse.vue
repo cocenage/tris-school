@@ -1154,6 +1154,7 @@ const icons = {
 /* Inline Pulse artwork is sized to the text, not the smaller Planner icons.
    Preserve the original two-tone SVGs and their intrinsic proportions. */
 .tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon{width:1.1em;height:1.1em;vertical-align:-.18em;margin-inline-end:.12em}
+.tris-pulse-mobile .tris-pulse-copy .tris-pulse-avatar{width:1.1em;height:1.1em;vertical-align:-.18em}
 .tris-focus-task-mark:disabled {opacity:.6}
 .tris-focus-task.overdue .tris-focus-task-mark {color:#C53B32}
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}
