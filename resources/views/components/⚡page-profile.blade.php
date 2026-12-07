@@ -461,7 +461,7 @@ protected function isProfileComplete(): bool
                 clearPreview() { if (this.previewUrl) URL.revokeObjectURL(this.previewUrl); this.previewUrl = '' },
                 selectPhoto(event) { this.clearPreview(); this.failed = false; const file = event.target.files?.[0]; if (file) this.previewUrl = URL.createObjectURL(file) },
                 destroy() { this.clearPreview() } }"
-            x-effect="if (!profileSheetOpen) { clearPreview(); uploading = false; failed = false; $refs.avatarInput.value = '' }"
+            x-effect="if (!profileSheetOpen) { clearPreview(); uploading = false; failed = false; if ($refs.avatarInput) $refs.avatarInput.value = '' }"
             x-on:livewire-upload-start="uploading = true; failed = false"
             x-on:livewire-upload-finish="uploading = false"
             x-on:livewire-upload-error="uploading = false; failed = true; clearPreview(); $refs.avatarInput.value = ''"
