@@ -30,13 +30,31 @@ if (! $app->environment('mobiledev')
     throw new RuntimeException('Refusing to seed outside the isolated mobile development database.');
 }
 
-$user = User::query()->where('email', 'mobile-qa@example.invalid')->firstOrFail();
+$users = User::query()->where('status', 'approved')->where('is_active', true)
+    ->whereIn('role', ['admin', 'supervisor', 'cleaner']);
+if (in_array('--list', $argv, true)) {
+    foreach ($users->orderBy('id')->get() as $person) {
+        echo $person->id.' | '.$person->name.' | '.$person->role.PHP_EOL;
+    }
+    exit(0);
+}
+$userId = null;
+foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--user=')) {
+        $value = substr($arg, 7);
+        if (! ctype_digit($value) || (int) $value < 1) {
+            throw new RuntimeException('Use --user=ID from --list.');
+        }
+        $userId = (int) $value;
+    }
+}
+$user = $userId ? $users->whereKey($userId)->firstOrFail()
+    : $users->where('email', 'mobile-qa@example.invalid')->firstOrFail();
 $marker = '[mobile-dev:focus-screenshot:v1]';
-$fixtures = fn () => Task::query()->where('assigned_to', $user->id)
-    ->where('description', $marker)->where('is_academy_onboarding', false);
+$fixtures = fn () => Task::query()->where('description', $marker)->where('is_academy_onboarding', false);
 
 if (in_array('--clear', $argv, true)) {
-    $count = DB::transaction(fn () => $fixtures()->delete());
+    $count = DB::transaction(fn () => $fixtures()->where('assigned_to', $user->id)->delete());
     echo "Removed {$count} screenshot tasks.".PHP_EOL;
     exit(0);
 }
@@ -55,11 +73,11 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
     $board = $service->board();
     $default = $service->defaultColumn();
     $done = $board->columns()->where('is_done_column', true)->first() ?? $default;
-    $today = now()->startOfDay();
+    $today = now('Europe/Rome')->startOfDay();
 
     foreach ($rows as $index => [$type, $title, $time, $status, $priority]) {
         [$hour, $minute] = array_map('intval', explode(':', $time));
-        $start = $today->copy()->setTime($hour, $minute);
+        $start = $today->copy()->setTime($hour, $minute)->setTimezone(config('app.timezone'));
         $task = $fixtures()->where('title', $title)->first() ?? new Task;
         $task->fill([
             'type' => $type,
@@ -74,12 +92,13 @@ DB::transaction(function () use ($user, $marker, $fixtures, $rows): void {
             'priority' => $priority,
             'sort_order' => $index,
             'starts_at' => $start,
-            'deadline_at' => $today->copy()->endOfDay(),
+            'deadline_at' => $today->copy()->endOfDay()->setTimezone(config('app.timezone')),
             'completed_at' => $status === 'done' ? $start : null,
             'cancelled_at' => null,
         ]);
         $task->saveQuietly();
-        $task->assignees()->syncWithoutDetaching([$user->id]);
+        $task->assignees()->sync([$user->id]);
+        DB::table('focus_task_completions')->where('task_id', $task->id)->delete();
     }
 });
-echo 'Prepared '.count($rows).' screenshot tasks for the local QA administrator (ID '.$user->id.').'.PHP_EOL;
+echo 'Prepared '.count($rows).' personal screenshot tasks for '.$user->name.' (ID '.$user->id.').'.PHP_EOL;
