@@ -86,7 +86,7 @@ function measureScrollFade() {
     if(!el)return;
     const max=Math.max(0,el.scrollHeight-el.clientHeight);
     const position=Math.min(max,Math.max(0,el.scrollTop));
-    const top=Math.min(18,position),bottom=Math.min(18,max-position);
+    const top=Math.min(18,position),bottom=Math.min(28,max-position);
     if(scrollFade.value.top!==top||scrollFade.value.bottom!==bottom)scrollFade.value={top,bottom};
 }
 const restingTop = ref(null);
@@ -1324,7 +1324,7 @@ const icons = {
 .tris-focus-task.current:not(.done):not(.overdue) .tris-focus-task-title{color:#317AB4}
 .tris-focus-task.overdue:not(.done) :is(.tris-focus-task-title,.tris-focus-task-subtitle,.tris-focus-task-mark,time){color:#C53B32}
 .tris-focus-task.overdue:not(.done) time{font-weight:600}
-.tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:#fff;pointer-events:none}
+.tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:transparent;pointer-events:none}
 .tris-focus-create-task{flex:none;display:grid;place-items:center;width:var(--tris-nav-cell,65px);height:var(--tris-nav-height,50px);min-height:var(--tris-nav-height,50px);padding:0;border-radius:999px;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;text-decoration:none;touch-action:manipulation;pointer-events:auto}
 .tris-focus-create-task svg{width:26px;height:26px}
 .tris-focus-create-task:active{transform:scale(.94)}
@@ -1390,7 +1390,15 @@ const icons = {
 .tris-focus-task-details{transition:width var(--focus-motion),opacity 200ms ease,visibility 200ms}
 /* Keep the action in a stable dock-aligned position. Do not animate its height:
    the old grid reveal clipped the pill and resized the list during the gesture. */
-.tris-focus-scroll.has-task-action{padding-bottom:calc(20px + max(var(--tris-nav-height,50px),var(--tris-dock-lift,60px)));scroll-padding-bottom:calc(20px + max(var(--tris-nav-height,50px),var(--tris-dock-lift,60px)))}
+.tris-focus-scroll.has-task-action{
+    --focus-action-reserve:max(var(--tris-nav-height,50px),var(--tris-dock-lift,60px));
+    padding-bottom:calc(28px + var(--focus-action-reserve));
+    scroll-padding-bottom:calc(28px + var(--focus-action-reserve));
+    /* Fade into the white panel above the floating action, not behind its hit area.
+       The reserved scroll padding keeps the last task completely readable. */
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve))),transparent 100%);
+    mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve))),transparent 100%);
+}
 .tris-focus-task-action-reveal{position:absolute;inset:auto 0 0;z-index:2;opacity:0;visibility:hidden;transform:translateY(8px);pointer-events:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
 .tris-focus-task-action-reveal>.tris-focus-task-actions{padding-bottom:max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)))}
 .tris-focus-task-action-reveal.is-visible{opacity:1;visibility:visible;transform:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s}
