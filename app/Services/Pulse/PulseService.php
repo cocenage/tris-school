@@ -16,7 +16,10 @@ class PulseService
     public function snapshot(User $user, ?CarbonImmutable $now = null): array
     {
         $now = ($now ?? CarbonImmutable::now())->setTimezone('Europe/Rome');
-        $facts = $this->engine->select($this->provider->facts($user, $now), $now);
+        $provided = $this->provider->facts($user, $now);
+        $facts = DevPulse::enabled($user)
+            ? DevPulse::extend($provided, $user, $now)
+            : $this->engine->select($provided, $now);
         $segments = $this->composer->compose((string) $user->name, $facts, $now);
         $validUntil = $now->addSeconds(30);
         foreach ($facts as $fact) {
