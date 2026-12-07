@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -145,7 +145,7 @@ if ($NativeTelegram) {
     $env:TRIS_NATIVE_TELEGRAM_ENABLED = 'true'
     Write-Host 'Native Telegram DEV login enabled.'
 }
-& (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android')
+& (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android') -AllowScreenshots:$AllowScreenshots
 if ($Widgets -or $PersonalMonitor) {
     & (Join-Path $PSScriptRoot 'widgets\Install-DevWidgets.ps1') -AndroidRoot (Join-Path $mobile 'android') -Update -PersonalMonitor:$PersonalMonitor
 }
