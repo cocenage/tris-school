@@ -49,6 +49,7 @@
             this.field=document.createElement('canvas');this.field.width=this.W;this.field.height=this.H;
             this.fc=this.field.getContext('2d');this.im=this.fc.createImageData(this.W,this.H);
             this.effects=new Float32Array(this.W*this.H);
+            this.warp=new Float32Array(this.W*this.H);
             const raw={rain:['071449','103aaf','1475df','21c7ec','b4f4ff'],
                 snow:['344c9c','7290db','a7bced','dbeaff','fffaff'],
                 storm:['0b1039','25236c','4833aa','8364d6','e0a7f3'],
@@ -61,11 +62,12 @@
                 night:['070c28','101b48','23356f','44518f','8088ba']};
             this.palettes=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v.map(c=>[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)))]));
             let seed=414;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-            this.drops=Array.from({length:80},()=>({x:rnd(),y:rnd(),r:rnd(),p:rnd()*6.283,s:rnd()}));
+            this.drops=Array.from({length:160},()=>({x:rnd(),y:rnd(),r:rnd(),p:rnd()*6.283,s:rnd()}));
             this.texture=document.createElement('canvas');this.texture.width=192;this.texture.height=192;
             const nc=this.texture.getContext('2d'),ni=nc.createImageData(192,192);
             for(let i=0;i<ni.data.length;i+=4){const c=rnd()>.5?255:0;ni.data[i]=ni.data[i+1]=ni.data[i+2]=c;ni.data[i+3]=rnd()*70;}
             nc.putImageData(ni,0,0);
+            for(let i=160;i<760;i++)this.drops.push({x:rnd(),y:rnd(),r:rnd(),p:rnd()*6.283,s:rnd()});
             this.time=0;this.last=null;this.frameId=null;
             this.tick=ms=>{
                 this.frameId=null;
@@ -84,8 +86,41 @@
             const a=t*(scene==='wind'?.58:scene==='storm'?.32:.14)*(.5+f);
             const clamp=v=>Math.max(0,Math.min(1,v));
             const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
-            const effects=this.effects;effects.fill(0);
-            if(wet||snow){
+            const effects=this.effects,warp=this.warp;effects.fill(0);warp.fill(0);
+            const liquid=scene==='rain'||snow;
+            if(liquid){
+                // Approved Liquid & Frost preset: density x5, size 0, contrast 100.
+                const count=Math.round(f*(snow?750:590));
+                for(let i=0;i<count;i++){
+                    const p=this.drops[i],r=(.65+p.r*1.25)*.55*(snow?1.25:1);
+                    const velocity=snow?.008+p.s*.022:.055+p.s*.085;
+                    const yy=((p.y+t*velocity*(.65+f*.35))%1.12-.06)*H;
+                    const xx=((p.x+(snow?.034:.006)*Math.sin(t*.6+p.p)+10)%1)*W;
+                    const pulse=1+.22*Math.sin(t*.8+p.p);
+                    const rx=r*pulse,ry=r*(snow?1.25:2.9+p.s*2.7)/pulse;
+                    for(let y=Math.max(0,Math.floor(yy-ry*3.1));y<Math.min(H,yy+ry*2);y++){
+                        const dy=(y-yy)/ry;
+                        const center=xx+Math.sin(dy*.95+p.p+t*.45)*rx*(snow?.4:.18);
+                        for(let x=Math.max(0,Math.floor(center-rx*2.2));x<Math.min(W,center+rx*2.2);x++){
+                            const dx=(x-center)/rx,k=y*W+x,dist=dx*dx+dy*dy;
+                            if(snow){
+                                const bloom=Math.exp(-dist*1.25);
+                                const shadow=Math.exp(-((dx+.2)**2+(dy+.2)**2)*.85);
+                                const glint=Math.exp(-((dx-.25)**2+(dy-.3)**2)*3.1);
+                                effects[k]+=bloom*.20-shadow*.11+glint*.25;
+                                warp[k]+=bloom*.08;
+                            }else{
+                                const body=Math.exp(-dist*1.45);
+                                const edge=Math.exp(-((Math.sqrt(dist)-.8)**2)*10)*Math.exp(-dist*.40);
+                                const shade=Math.exp(-((dx+.3)**2+(dy+.28)**2)*1.6);
+                                const tail=dy<0?Math.exp(-dx*dx*4+dy*1.6):0;
+                                effects[k]+=edge*.24-body*.24-shade*.12+tail*.06;
+                                warp[k]+=body*.18;
+                            }
+                        }
+                    }
+                }
+            }else if(wet){
                 const count=Math.round(f*(snow?76:64));
                 for(let i=0;i<count;i++){
                     const p=this.drops[i],r=(3+p.r*6.5)*.4*(snow?1.12:1);
@@ -116,12 +151,13 @@
             const pal=this.palettes[scene]||this.palettes.rain,data=this.im.data;
             const dark=this.night&&scene!=='night'&&scene!=='dawn'&&scene!=='sunset'?.77:1;
             for(let iy=0;iy<H;iy++)for(let ix=0;ix<W;ix++){
-                const k=iy*W+ix,x=ix/(W-1),y=iy/(H-1),m=effects[k];
-                const u=x*2.7+y*(scene==='wind'?3.8:wet?1.4:1.9)+.55*Math.sin(y*5.2-a*.7)+m*.8;
-                const v=y*2.3-x*1.1+.45*Math.sin(x*5+a)-m*.35;
+                const k=iy*W+ix,x=ix/(W-1),y=iy/(H-1),m=liquid?warp[k]:effects[k]*.8;
+                const u=x*2.7+y*(scene==='wind'?3.8:wet?1.4:1.9)+.55*Math.sin(y*5.2-a*.7)+m;
+                const v=y*2.3-x*1.1+.45*Math.sin(x*5+a)-(liquid?m*.35:effects[k]*.35);
                 let z=.47+.22*Math.sin(u*2.2+Math.sin(v*2.4-a)*1.5+a)+.143*Math.cos(v*3.1-u*.9+a*.65)+.09*Math.sin(x*7-y*4+a);
                 if(scene==='fog')z=.25+z*.55;
-                if(wet)z+=m;if(snow)z=.12+z*.83+m;
+                if(snow)z=.12+z*.83;
+                if(wet||snow)z+=effects[k];
                 if(scene==='storm')z+=Math.pow(Math.max(0,Math.sin(t*.55-1)),12)*.17*f*Math.exp(-((x-.73)**2+(y-.28)**2)*7);
                 const q=clamp(z)*4,j=Math.min(3,Math.floor(q)),b=smooth(q-j),o=k*4;
                 for(let c=0;c<3;c++)data[o+c]=(pal[j][c]*(1-b)+pal[j+1][c]*b)*dark;
