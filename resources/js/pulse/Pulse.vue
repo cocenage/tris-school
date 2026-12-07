@@ -364,12 +364,18 @@ const stateLabels = {
     planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
 };
-function go(event, url) {
+function go(event, url, kind = null) {
+    if (kind === 'onboarding' && props.focusMode) {
+        event.preventDefault();
+        event.stopPropagation();
+        window.TrisOpenAcademyGuide?.();
+        return;
+    }
     if (url && props.focusMode && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         const target = new URL(url, location.href);
         if (target.origin === location.origin && target.pathname === location.pathname && target.searchParams.get('guide') === '1') {
             event.preventDefault();
-            window.dispatchEvent(new Event('open-tris-guide'));
+            window.TrisOpenAcademyGuide?.();
             return;
         }
     }
@@ -952,18 +958,18 @@ const icons = {
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
                         <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <div class="tris-focus-task" :class="{done:task.done,overdue:task.overdue}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <a v-if="task.kind==='shift_plan' || task.kind==='onboarding'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url)">
+                        <a v-if="task.kind==='shift_plan' || task.kind==='onboarding'" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </a>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </button>
-                        <component :is="task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :href="task.url || undefined" @click="task.url && go($event,task.url)">
+                        <component :is="task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :href="task.url || undefined" @click="task.url && go($event,task.url,task.kind)">
                             <span class="tris-focus-task-title">{{ task.kind==='shift_plan' ? task.title : (task.type_label || 'Задача') }}</span>
                             <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : task.title }}</span>
                         </component>
                         <time v-if="task.time">{{ task.time }}</time>
-                        <a v-if="task.url" :href="task.url" @click="go($event,task.url)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+                        <a v-if="task.url" :href="task.url" @click="go($event,task.url,task.kind)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
                         </div>
                     </div>
                     </TransitionGroup>

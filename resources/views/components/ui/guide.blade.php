@@ -26,237 +26,17 @@
 @endif
 
 @if ($mode === 'spotlight')
-    <div x-data="{
-        open: false,
-        seen: @js($guideSeen),
-        guideKey: @js($guideKey),
-        eventName: @js($eventName),
-        steps: @js(array_values($steps)),
-        current: 0,
-        mandatory: @js($mandatory),
-        resumeStep: @js($guideProgress),
-        saving: false,
-        saveError: '',
-        ready: false,
-        replay: false,
-        entryKey: @js('tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest')),
-        quickItems: [],
-        quickIndex: 0,
-        lockedElements: [],
-        focusTimer: null,
-        focusAttempts: 0,
-        moving: false,
-        get nativeWidgets() {
-            const cap = window.Capacitor;
-            return !!document.querySelector('[data-tris-widget-session]') && !!(cap?.Plugins?.TrisWidgets || cap?.isPluginAvailable?.('TrisWidgets'));
-        },
-        panes: [],
-        lastRect: '',
-        highlightStyle: '',
-        popupStyle: '',
-        reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        init() {
-            this.onOpen = () => this.start();
-            this.onClose = event => { if (this.open || this.eventName === 'open-guide') this.close(!this.mandatory && (event.detail?.save ?? true)); };
-            this.onReposition = () => { if (this.open) window.requestAnimationFrame(() => this.measure()); };
-            window.addEventListener(this.eventName, this.onOpen);
-            window.addEventListener('close-guide', this.onClose);
-            window.addEventListener('resize', this.onReposition);
-            window.addEventListener('scroll', this.onReposition, true);
-            this.observer = new MutationObserver(this.onReposition);
-            this.observer.observe(document.body, { childList: true, subtree: true });
-            this.popupObserver = new ResizeObserver(() => {
-                if (this.open) window.requestAnimationFrame(() => this.measure());
-            });
-            this.$nextTick(() => {
-                if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
-            });
-            if (this.mandatory) {
-                try {
-                    const raw = sessionStorage.getItem(this.entryKey);
-                    sessionStorage.removeItem(this.entryKey);
-                    const intent = raw ? JSON.parse(raw) : null;
-                    if (intent && Date.now() >= intent.stamp && Date.now() - intent.stamp < 60000) {
-                        this.$nextTick(() => this.start(intent));
-                    }
-                } catch {}
-            } else if (!this.mandatory && @js($autoStart) && !this.seen) {
-                this.autoTimer = window.setTimeout(() => this.start(), 350);
-            }
-        },
-        destroy() {
-            window.removeEventListener(this.eventName, this.onOpen);
-            window.removeEventListener('close-guide', this.onClose);
-            window.removeEventListener('resize', this.onReposition);
-            window.removeEventListener('scroll', this.onReposition, true);
-            window.clearTimeout(this.autoTimer);
-            window.clearTimeout(this.focusTimer);
-            this.unlockPage();
-            this.observer?.disconnect();
-            this.popupObserver?.disconnect();
-        },
-        lockPage() {
-            if (!this.mandatory) return;
-            this.lockedElements = [...document.querySelectorAll('.tris-app-shell > main, [data-tris-dock]')].filter(el => !el.inert);
-            this.lockedElements.forEach(el => { el.inert = true; });
-        },
-        unlockPage() {
-            this.lockedElements.forEach(el => { el.inert = false; });
-            this.lockedElements = [];
-        },
-        start(intent = null) {
-            if (!this.steps.length || this.open || this.saving) return;
-            if (this.mandatory) {
-                const url = new URL(location.href);
-                if (url.searchParams.has('guide')) {
-                    url.searchParams.delete('guide');
-                    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-                }
-            }
-            if (this.mandatory && Number.isInteger(intent?.progress)) this.resumeStep = Math.max(this.resumeStep, Math.min(this.steps.length, intent.progress));
-            this.replay = this.mandatory && this.resumeStep >= this.steps.length;
-            const requested = Number.isInteger(intent?.current) ? intent.current : null;
-            const fallback = this.mandatory && !this.replay ? Math.min(this.resumeStep, this.steps.length - 1) : 0;
-            this.current = requested !== null && requested >= 0 && requested < this.steps.length && (this.replay || requested <= this.resumeStep) ? requested : fallback;
-            this.saveError = '';
-            this.popupStyle = 'width:min(340px,calc(100vw - 32px));left:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px))';
-            this.open = true;
-            this.lockPage();
-            this.$nextTick(() => {
-                if (this.mandatory) this.$refs.popup?.querySelector('button')?.focus({preventScroll:true});
-                this.focusStep();
-            });
-        },
-        stepTarget() {
-            const step = this.steps[this.current];
-            const primary = document.querySelector('[data-guide-target=' + step.target + ']');
-            if (primary && primary.getBoundingClientRect().width > 0 && primary.getBoundingClientRect().height > 0) return primary;
-            return this.focusAttempts >= 4 && step.fallback ? document.querySelector('[data-guide-target=' + step.fallback + ']') : primary;
-        },
-        focusStep() {
-            window.clearTimeout(this.focusTimer);
-            this.lastRect = '';
-            this.ready = false;
-            this.panes = [];
-            this.highlightStyle = 'display:none';
-            this.focusAttempts = 0;
-            const step = this.steps[this.current];
-            if (this.mandatory && step.url && new URL(step.url, location.origin).pathname !== location.pathname) {
-                try {
-                    sessionStorage.setItem(this.entryKey, JSON.stringify({stamp: Date.now(), current: this.current, progress: this.resumeStep}));
-                    this.moving = true;
-                    // Deliberate route changes only, never submission of operational forms.
-                    if (window.Livewire?.navigate) window.Livewire.navigate(step.url);
-                    else location.assign(step.url);
-                    return;
-                } catch {
-                    this.moving = false;
-                    this.saveError = 'Не удалось открыть раздел. Закрой обучение и продолжи позже.';
-                    return;
-                }
-            }
-            this.moving = false;
-            this.quickItems = step.demo === 'quick' ? [...document.querySelectorAll('[data-dock-quick]')].map(link => ({
-                title: link.getAttribute('aria-label'),
-                items: [...(document.getElementById(link.dataset.dockQuick)?.querySelectorAll('[role=menuitem]:not([hidden])') || [])].map(item => (item.innerText.trim() || item.textContent.trim()).replace(/\s+/g,' ')).filter(Boolean),
-            })) : [];
-            this.quickIndex = Math.max(0, this.quickItems.findIndex(group => group.title === 'Трис'));
-            const attempt = () => {
-                if (!this.open || this.moving) return;
-                this.focusAttempts++;
-                window.dispatchEvent(new CustomEvent('guide-step-target', { detail: step.target }));
-                const target = this.stepTarget();
-                if (target) {
-                    target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'center', inline: 'nearest' });
-                    this.measure();
-                }
-                if (!this.ready && this.focusAttempts < 12) this.focusTimer = window.setTimeout(attempt, 200);
-            };
-            this.$nextTick(attempt);
-        },
-        measure() {
-            if (!this.open || this.moving) return;
-            const target = this.stepTarget();
-            if (!target) { this.ready = false; return; }
-            const rect = target.getBoundingClientRect();
-            this.ready = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-            if (!this.ready) return;
-            const height = this.$refs.popup?.offsetHeight || 210;
-            const signature = [this.current, rect.left, rect.top, rect.right, rect.bottom, window.innerWidth, window.innerHeight, height].join(':');
-            if (signature === this.lastRect) return;
-            this.lastRect = signature;
-            const left = Math.max(0, rect.left - 6);
-            const top = Math.max(0, rect.top - 6);
-            const right = Math.min(window.innerWidth, rect.right + 6);
-            const bottom = Math.min(window.innerHeight, rect.bottom + 6);
-            this.panes = [
-                { top: 0, left: 0, width: window.innerWidth, height: top },
-                { top: bottom, left: 0, width: window.innerWidth, height: window.innerHeight - bottom },
-                { top, left: 0, width: left, height: bottom - top },
-                { top, left: right, width: window.innerWidth - right, height: bottom - top },
-            ];
-            this.highlightStyle = `top:${top}px;left:${left}px;width:${right - left}px;height:${bottom - top}px`;
-            const width = Math.min(340, window.innerWidth - 32);
-            const popupLeft = Math.max(16, Math.min(window.innerWidth - width - 16, (left + right - width) / 2));
-            const preferredPopupTop = window.innerHeight - bottom >= top
-                ? bottom + 12 : top - height - 12;
-            const maxPopupTop = Math.max(16, window.innerHeight - height - 16);
-            const popupTop = Math.max(16, Math.min(maxPopupTop, preferredPopupTop));
-            this.popupStyle = `width:${width}px;left:${popupLeft}px;top:${popupTop}px`;
-        },
-        async next() {
-            if (this.saving || (this.mandatory && !this.ready)) return;
-            if (this.mandatory && !this.replay && this.current >= this.resumeStep) {
-                this.saving = true;
-                this.saveError = '';
-                try {
-                    const response = await fetch(@js(route('form-guides.academy')), {
-                        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-                        headers: {'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content ?? ''},
-                        body: JSON.stringify({lesson: this.steps[this.current].id}),
-                    });
-                    const result = await response.json();
-                    if (!response.ok || !result.ok || result.progress < this.current + 1) throw new Error('not confirmed');
-                    this.resumeStep = result.progress;
-                    this.seen = result.complete;
-                    if (result.complete) window.dispatchEvent(new Event('tris:academy-guide-completed'));
-                } catch {
-                    this.saveError = 'Не удалось сохранить шаг. Проверь подключение и повтори.';
-                    return;
-                } finally {
-                    this.saving = false;
-                }
-            }
-            if (!this.open) return;
-            if (this.current === this.steps.length - 1) return this.close(!this.mandatory);
-            this.current++;
-            this.focusStep();
-        },
-        back() {
-            if (this.current === 0 || this.saving) return;
-            this.current--;
-            this.focusStep();
-        },
-        close(save = true) {
-            this.open = false;
-            this.panes = [];
-            this.moving = false;
-            window.clearTimeout(this.focusTimer);
-            this.unlockPage();
-            if (this.mandatory) { try { sessionStorage.removeItem(this.entryKey); } catch {} }
-            if (this.mandatory) window.dispatchEvent(new Event('tris:academy-guide-closed'));
-            if (this.mandatory || !save || this.seen) return;
-            this.seen = true;
-            fetch(@js(route('form-guides.seen')), {
-                method: 'POST', credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
-                },
-                body: JSON.stringify({ guide_key: this.guideKey }),
-            }).catch(() => {});
-        }
-    }" @keydown.escape.window="if (open) close(!mandatory)">
+    @php
+        $entryKey = 'tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest');
+        $spotlightConfig = [
+            'seen' => $guideSeen, 'guideKey' => $guideKey, 'eventName' => $eventName,
+            'steps' => array_values($steps), 'mandatory' => $mandatory, 'resumeStep' => $guideProgress,
+            'entryKey' => $entryKey, 'autoStart' => $autoStart,
+            'academyEndpoint' => route('form-guides.academy'), 'seenEndpoint' => route('form-guides.seen'),
+        ];
+    @endphp
+    <div @if($mandatory) data-tris-academy-guide data-guide-entry-key="{{ $entryKey }}" data-guide-home="{{ route('page-home', [], false) }}" @endif
+        x-data="trisSpotlightGuide(@js($spotlightConfig))" @keydown.escape.window="if (open) close(!mandatory)">
         @if($offer)
             <div x-show="!seen && !open" x-cloak class="pointer-events-none fixed inset-x-0 z-[36] flex justify-center px-4" style="bottom:calc(max(40px, env(safe-area-inset-bottom, 0px)) + 60px)">
                 <div class="pointer-events-auto flex w-full max-w-[340px] items-center gap-3 rounded-[24px] bg-white px-4 py-3 ring-1 ring-black/5">
@@ -270,7 +50,7 @@
             <div x-show="open" class="fixed z-[130] bg-black/30 motion-reduce:transition-none" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
         </template>
         <div x-show="open" x-cloak class="fixed z-[131] rounded-[20px] ring-2 ring-[#317AB4]" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="highlightStyle"></div>
-        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" @if($mandatory) aria-modal="true" @endif aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
+        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="pointer-events-auto fixed z-[132] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" @if($mandatory) aria-modal="true" @endif aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
             <p x-show="steps[current]?.chapter" class="mb-1 text-[11px] font-medium text-[#858585]" x-text="steps[current]?.chapter"></p>
             <div class="mb-2 flex items-start justify-between gap-3">
                 <h2 class="text-[16px] font-semibold" x-text="steps[current]?.demo === 'widgets' && !nativeWidgets ? 'Всё готово' : steps[current]?.title"></h2>

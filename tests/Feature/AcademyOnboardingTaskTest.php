@@ -88,7 +88,10 @@ it('requires explicit guide entry and shows practical gesture guidance', functio
     $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
     $guide = file_get_contents(resource_path('views/components/ui/guide.blade.php'));
     expect($layout)->toContain(':auto-start="false"')->toContain("'target' => 'academy-tasks'")->toContain('Свайп вправо');
-    expect($guide)->toContain('sessionStorage.removeItem(this.entryKey)')->toContain('!this.mandatory && @js($autoStart)');
+    $engine = file_get_contents(resource_path('js/spotlight-guide.js'));
+    expect($guide)->toContain('trisSpotlightGuide(@js($spotlightConfig))')->toContain('data-tris-academy-guide');
+    expect($engine)->toContain('sessionStorage.removeItem(this.entryKey)')->toContain('!this.mandatory && config.autoStart');
+    expect($engine)->toContain('this.showWithoutTarget()');
 });
 
 it('keeps guide lesson ids aligned with the route scenario and rejects legacy direct acknowledgements', function (): void {

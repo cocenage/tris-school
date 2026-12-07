@@ -131,6 +131,12 @@
         <footer class="shrink-0">
             @if($trisMobileShell)
                 <x-mobile.dock />
+
+            @else
+                @includeIf('components.partials.⚡navbar')
+            @endif
+        </footer>
+        @if($trisMobileShell)
                 @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile', 'page-menu', 'page-applications', 'page-checks', 'page-home.instructions', 'page-apartments'))
                     <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v3" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :offer="false" :steps="[
                         ['id' => 'focus', 'chapter' => 'Основы', 'url' => route('page-home', [], false), 'target' => 'academy-focus-content', 'fallback' => 'academy-focus', 'title' => 'Это твой Фокус', 'text' => 'Здесь всё важное на сегодня: задачи, рабочие события и персональная сводка. Нажимай на выделенные слова, чтобы перейти к подробностям. Кнопка Трис всегда возвращает сюда.'],
@@ -147,10 +153,7 @@
                         ['id' => 'widgets', 'chapter' => 'Возможности приложения', 'url' => route('page-home', [], false), 'target' => 'academy-focus', 'title' => 'Академия на рабочем столе', 'text' => 'Удерживай свободное место на рабочем столе Android → Виджеты → TRIS Academy. Добавь Фокус, Планер или Фокус + Планер и измени высоту. Открывай приложение касанием виджета. Погода совмещённого виджета настраивается в Профиле → Данные → Интерфейс.', 'demo' => 'widgets'],
                     ]" />
                 @endif
-            @else
-                @includeIf('components.partials.⚡navbar')
-            @endif
-        </footer>
+        @endif
         @endunless
         </div>
     @endif
