@@ -10,7 +10,8 @@ internal const val WIDGET_WEATHER_URL = "$WIDGET_ORIGIN/menu/atmosphere"
 
 internal data class WidgetWeather(
     val scene: String, val night: Boolean, val temperature: Int,
-    val condition: String, val observedAt: Long
+    val condition: String, val observedAt: Long,
+    val intensity: Int = if (scene in setOf("rain","snow","storm")) 60 else 100
 ) {
     fun fresh(now: Long = System.currentTimeMillis() / 1000L): Boolean =
         observedAt in (now - 3 * 3600)..(now + 300)
@@ -26,10 +27,11 @@ internal fun decodeWidgetWeather(source: String): WidgetWeather? = runCatching {
     val scene = o.getString("scene")
     val condition = o.getString("condition")
     val temperature = o.getInt("temperature")
-    require(scene in setOf("sun","cloud","rain","fog","snow","storm","dawn","sunset","night"))
+    require(scene in setOf("sun","cloud","rain","fog","snow","storm","dawn","sunset","night","wind"))
     require(condition.length in 1..80 && condition.none { it.isISOControl() })
     require(temperature in -90..65)
-    WidgetWeather(scene,o.getBoolean("night"),temperature,condition,o.getLong("observed_at"))
+    WidgetWeather(scene,o.getBoolean("night"),temperature,condition,o.getLong("observed_at"),
+        o.optInt("intensity",if(scene in setOf("rain","snow","storm")) 60 else 100).coerceIn(0,100))
         .takeIf { it.fresh() }
 }.getOrNull()
 
