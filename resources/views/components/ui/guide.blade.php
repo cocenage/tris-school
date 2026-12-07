@@ -39,7 +39,17 @@
         saveError: '',
         ready: false,
         replay: false,
-        entryKey: @js('tris.guide.manual.'.(auth()->id() ?? 'guest')),
+        entryKey: @js('tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest')),
+        quickItems: [],
+        quickIndex: 0,
+        lockedElements: [],
+        focusTimer: null,
+        focusAttempts: 0,
+        moving: false,
+        get nativeWidgets() {
+            const cap = window.Capacitor;
+            return !!document.querySelector('[data-tris-widget-session]') && !!(cap?.Plugins?.TrisWidgets || cap?.isPluginAvailable?.('TrisWidgets'));
+        },
         panes: [],
         lastRect: '',
         highlightStyle: '',
@@ -61,13 +71,14 @@
             this.$nextTick(() => {
                 if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
             });
-            if (this.mandatory && @js(request()->routeIs('page-home'))) {
-                // A short-lived, per-account intent exists only after a deliberate click
-                // on another page. A normal app launch or a guide query never starts it.
+            if (this.mandatory) {
                 try {
-                    const stamp = Number(sessionStorage.getItem(this.entryKey) || 0);
+                    const raw = sessionStorage.getItem(this.entryKey);
                     sessionStorage.removeItem(this.entryKey);
-                    if (stamp > 0 && Date.now() >= stamp && Date.now() - stamp < 20000) this.$nextTick(() => this.start());
+                    const intent = raw ? JSON.parse(raw) : null;
+                    if (intent && Date.now() >= intent.stamp && Date.now() - intent.stamp < 60000) {
+                        this.$nextTick(() => this.start(intent));
+                    }
                 } catch {}
             } else if (!this.mandatory && @js($autoStart) && !this.seen) {
                 this.autoTimer = window.setTimeout(() => this.start(), 350);
@@ -79,17 +90,22 @@
             window.removeEventListener('resize', this.onReposition);
             window.removeEventListener('scroll', this.onReposition, true);
             window.clearTimeout(this.autoTimer);
+            window.clearTimeout(this.focusTimer);
+            this.unlockPage();
             this.observer?.disconnect();
             this.popupObserver?.disconnect();
         },
-        start() {
-            if (!this.steps.length) return;
-            if (this.open || this.saving) return;
-            if (this.mandatory && !document.querySelector('[data-tris-pulse][data-focus]')) {
-                try { sessionStorage.setItem(this.entryKey, String(Date.now())); } catch {}
-                location.assign(@js(route('page-home')));
-                return;
-            }
+        lockPage() {
+            if (!this.mandatory) return;
+            this.lockedElements = [...document.querySelectorAll('.tris-app-shell > main, [data-tris-dock]')].filter(el => !el.inert);
+            this.lockedElements.forEach(el => { el.inert = true; });
+        },
+        unlockPage() {
+            this.lockedElements.forEach(el => { el.inert = false; });
+            this.lockedElements = [];
+        },
+        start(intent = null) {
+            if (!this.steps.length || this.open || this.saving) return;
             if (this.mandatory) {
                 const url = new URL(location.href);
                 if (url.searchParams.has('guide')) {
@@ -97,28 +113,70 @@
                     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
                 }
             }
+            if (this.mandatory && Number.isInteger(intent?.progress)) this.resumeStep = Math.max(this.resumeStep, Math.min(this.steps.length, intent.progress));
             this.replay = this.mandatory && this.resumeStep >= this.steps.length;
-            this.current = this.mandatory && !this.replay ? Math.min(this.resumeStep, this.steps.length - 1) : 0;
+            const requested = Number.isInteger(intent?.current) ? intent.current : null;
+            const fallback = this.mandatory && !this.replay ? Math.min(this.resumeStep, this.steps.length - 1) : 0;
+            this.current = requested !== null && requested >= 0 && requested < this.steps.length && (this.replay || requested <= this.resumeStep) ? requested : fallback;
             this.saveError = '';
             this.popupStyle = 'width:min(340px,calc(100vw - 32px));left:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px))';
             this.open = true;
-            this.$nextTick(() => this.focusStep());
-        },
-        focusStep() {
-            this.lastRect = '';
-            this.ready = false;
-            window.dispatchEvent(new CustomEvent('guide-step-target', { detail: this.steps[this.current].target }));
-            const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
-            if (!target) return;
+            this.lockPage();
             this.$nextTick(() => {
-                target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'center' });
-                this.measure();
-                window.setTimeout(() => this.measure(), this.reduced ? 0 : 350);
+                if (this.mandatory) this.$refs.popup?.querySelector('button')?.focus({preventScroll:true});
+                this.focusStep();
             });
         },
+        stepTarget() {
+            const step = this.steps[this.current];
+            const primary = document.querySelector('[data-guide-target=' + step.target + ']');
+            if (primary && primary.getBoundingClientRect().width > 0 && primary.getBoundingClientRect().height > 0) return primary;
+            return this.focusAttempts >= 4 && step.fallback ? document.querySelector('[data-guide-target=' + step.fallback + ']') : primary;
+        },
+        focusStep() {
+            window.clearTimeout(this.focusTimer);
+            this.lastRect = '';
+            this.ready = false;
+            this.panes = [];
+            this.highlightStyle = 'display:none';
+            this.focusAttempts = 0;
+            const step = this.steps[this.current];
+            if (this.mandatory && step.url && new URL(step.url, location.origin).pathname !== location.pathname) {
+                try {
+                    sessionStorage.setItem(this.entryKey, JSON.stringify({stamp: Date.now(), current: this.current, progress: this.resumeStep}));
+                    this.moving = true;
+                    // Deliberate route changes only, never submission of operational forms.
+                    if (window.Livewire?.navigate) window.Livewire.navigate(step.url);
+                    else location.assign(step.url);
+                    return;
+                } catch {
+                    this.moving = false;
+                    this.saveError = 'Не удалось открыть раздел. Закрой обучение и продолжи позже.';
+                    return;
+                }
+            }
+            this.moving = false;
+            this.quickItems = step.demo === 'quick' ? [...document.querySelectorAll('[data-dock-quick]')].map(link => ({
+                title: link.getAttribute('aria-label'),
+                items: [...(document.getElementById(link.dataset.dockQuick)?.querySelectorAll('[role=menuitem]:not([hidden])') || [])].map(item => (item.innerText.trim() || item.textContent.trim()).replace(/\s+/g,' ')).filter(Boolean),
+            })) : [];
+            this.quickIndex = Math.max(0, this.quickItems.findIndex(group => group.title === 'Трис'));
+            const attempt = () => {
+                if (!this.open || this.moving) return;
+                this.focusAttempts++;
+                window.dispatchEvent(new CustomEvent('guide-step-target', { detail: step.target }));
+                const target = this.stepTarget();
+                if (target) {
+                    target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'center', inline: 'nearest' });
+                    this.measure();
+                }
+                if (!this.ready && this.focusAttempts < 12) this.focusTimer = window.setTimeout(attempt, 200);
+            };
+            this.$nextTick(attempt);
+        },
         measure() {
-            if (!this.open) return;
-            const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
+            if (!this.open || this.moving) return;
+            const target = this.stepTarget();
             if (!target) { this.ready = false; return; }
             const rect = target.getBoundingClientRect();
             this.ready = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
@@ -155,7 +213,7 @@
                     const response = await fetch(@js(route('form-guides.academy')), {
                         method: 'POST', credentials: 'same-origin', cache: 'no-store',
                         headers: {'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content ?? ''},
-                        body: JSON.stringify({step: this.current + 1}),
+                        body: JSON.stringify({lesson: this.steps[this.current].id}),
                     });
                     const result = await response.json();
                     if (!response.ok || !result.ok || result.progress < this.current + 1) throw new Error('not confirmed');
@@ -182,6 +240,10 @@
         close(save = true) {
             this.open = false;
             this.panes = [];
+            this.moving = false;
+            window.clearTimeout(this.focusTimer);
+            this.unlockPage();
+            if (this.mandatory) { try { sessionStorage.removeItem(this.entryKey); } catch {} }
             if (this.mandatory) window.dispatchEvent(new Event('tris:academy-guide-closed'));
             if (this.mandatory || !save || this.seen) return;
             this.seen = true;
@@ -208,12 +270,13 @@
             <div x-show="open" class="fixed z-[130] bg-black/30 motion-reduce:transition-none" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
         </template>
         <div x-show="open" x-cloak class="fixed z-[131] rounded-[20px] ring-2 ring-[#317AB4]" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="highlightStyle"></div>
-        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
+        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" @if($mandatory) aria-modal="true" @endif aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
+            <p x-show="steps[current]?.chapter" class="mb-1 text-[11px] font-medium text-[#858585]" x-text="steps[current]?.chapter"></p>
             <div class="mb-2 flex items-start justify-between gap-3">
-                <h2 class="text-[16px] font-semibold" x-text="steps[current]?.title"></h2>
+                <h2 class="text-[16px] font-semibold" x-text="steps[current]?.demo === 'widgets' && !nativeWidgets ? 'Всё готово' : steps[current]?.title"></h2>
                 <button type="button" @click="close(!mandatory)" class="text-[14px] text-[#52627A]" aria-label="Закрыть обучение">Закрыть</button>
             </div>
-            <p class="text-[14px] leading-[1.5] text-[#555]" x-text="steps[current]?.text"></p>
+            <p class="text-[14px] leading-[1.5] text-[#555]" x-text="steps[current]?.demo === 'widgets' && !nativeWidgets ? 'Теперь ты знаешь основные возможности Академии. В любой момент можешь вернуться к обучению через Профиль → Данные → Поддержка.' : steps[current]?.text"></p>
             @if($mandatory)
                 <div x-show="steps[current]?.demo === 'planner'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-planner"><span>06</span><span class="tris-guide-demo-tap"></span><span class="tris-guide-demo-sheet"><x-heroicon-o-chevron-up class="size-4" />Задачи</span></div>
@@ -221,8 +284,27 @@
                 <div x-show="steps[current]?.demo === 'swipe'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-swipe"><span class="tris-guide-demo-done"><x-heroicon-o-check class="size-5" />Готово</span><span class="tris-guide-demo-row"><x-heroicon-o-home class="size-5" />Уборка <x-heroicon-o-arrow-right class="ml-auto size-4" /></span></div>
                 </div>
-                <div x-show="steps[current]?.demo === 'hold'" class="tris-guide-demo" aria-hidden="true">
+                <div x-show="steps[current]?.demo === 'hold' || steps[current]?.demo === 'quick'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-hold"><span class="tris-guide-demo-hold-icon"><x-heroicon-o-hand-raised class="size-5" /><i></i></span><span>Удерживай → выбери → отпусти</span></div>
+                </div>
+                <div x-show="steps[current]?.demo === 'quick'" class="tris-guide-quick-preview">
+                    <div class="tris-guide-quick-tabs" role="group" aria-label="Примеры быстрых действий">
+                        <template x-for="(group,index) in quickItems" :key="group.title"><button type="button" @click="quickIndex = index" :aria-pressed="quickIndex === index" x-text="group.title"></button></template>
+                    </div>
+                    <div class="tris-guide-quick-example" aria-label="Демонстрация меню, действия не выполняются">
+                        <template x-for="(item,index) in (quickItems[quickIndex]?.items || [])" :key="index"><div><span x-text="item"></span><x-heroicon-o-chevron-right class="size-3 shrink-0 text-[#999]" /></div></template>
+                    </div>
+                    <p class="mt-1 text-[11px] text-[#777]">Выбирай кнопки для просмотра примеров. Рабочие действия не выполняются.</p>
+                </div>
+                <div x-show="steps[current]?.demo === 'search'" class="tris-guide-demo" aria-label="Пример поиска">
+                    <div class="tris-guide-search-example"><x-heroicon-o-magnifying-glass class="size-4" /><span>инвентарь</span></div>
+                    <div class="tris-guide-search-categories"><span>Все</span><span>Инструкции</span><span>Заявки</span><span>Разделы</span></div>
+                    <p class="mt-2 text-[11px] text-[#777]">Пример категорий результатов, не реальные записи.</p>
+                </div>
+                <div x-show="steps[current]?.demo === 'widgets' && nativeWidgets" class="tris-guide-widget-grid">
+                    <div><div class="tris-guide-widget-preview"><strong>07</strong><small>Добрый день!</small></div><span>Фокус</span></div>
+                    <div><div class="tris-guide-widget-preview tris-guide-widget-planner"><i></i><i></i><i></i></div><span>Планер</span></div>
+                    <div><div class="tris-guide-widget-preview"><strong>07</strong><small>Добрый день!</small><div class="tris-guide-widget-planner"><i></i><i></i></div></div><span>Фокус + Планер</span></div>
                 </div>
             @endif
             <p x-show="saveError" x-text="saveError" class="mt-2 text-[13px] text-[#C53B32]" role="alert"></p>
@@ -230,7 +312,7 @@
                 <span class="text-[12px] text-[#7D8CA3]" x-text="(current + 1) + ' / ' + steps.length"></span>
                 <div class="flex gap-2">
                     <button type="button" x-show="current > 0" @click="back()" class="rounded-full bg-[#F1F4F8] px-4 py-2 text-[14px]">Назад</button>
-                    <button type="button" @click="next()" :disabled="saving || (mandatory && !ready)" class="{{ $eventName === 'open-tris-guide' ? 'tris-action-primary' : 'rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white' }}" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
+                    <button type="button" @click="next()" :disabled="moving || saving || (mandatory && !ready)" class="{{ $eventName === 'open-tris-guide' ? 'tris-action-primary' : 'rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white' }}" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
                 </div>
             </div>
         </div>

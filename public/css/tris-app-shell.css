@@ -626,3 +626,26 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 [data-menu-layout="v5"] .tris-menu-release-sections h3 {font-size:17px;font-weight:700;line-height:1.3;}
 [data-menu-layout="v5"] .tris-menu-release-sections p {font-size:14px;line-height:1.55;}
 [data-menu-layout="v5"] .tris-menu-release-sections a {display:inline-flex;align-items:center;gap:5px;margin-top:8px;color:inherit;font-weight:650;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:32px;}
+
+/* Academy Guide: real role-filtered shortcuts and non-operational examples. */
+.tris-guide-quick-preview {margin-top:8px;}
+.tris-guide-quick-tabs {display:flex;flex-wrap:wrap;gap:4px;}
+.tris-guide-quick-tabs button {border-radius:16px;background:#F2F2F2;padding:6px 9px;font-size:11px;color:#555;}
+.tris-guide-quick-tabs button[aria-pressed=true] {background:#E4F0FF;color:#183C61;}
+.tris-guide-quick-example {margin-top:7px;border-radius:16px;background:#F5F5F5;padding:3px 10px;max-height:168px;overflow:auto;}
+.tris-guide-quick-example>div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;font-size:12px;color:#333;border-bottom:1px solid #E5E5E5;}
+.tris-guide-quick-example>div:last-child {border-bottom:0;}
+.tris-guide-quick-example span {overflow-wrap:anywhere;}
+.tris-guide-search-example {display:flex;align-items:center;gap:8px;background:#fff;border-radius:20px;padding:8px 10px;color:#222;}
+.tris-guide-search-categories {display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+.tris-guide-search-categories span {border-radius:16px;background:#E4E4E4;padding:4px 8px;font-size:10px;}
+.tris-guide-search-categories span:first-child {background:#222;color:white;}
+.tris-guide-widget-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px;}
+.tris-guide-widget-grid>div {display:grid;gap:5px;text-align:center;font-size:10px;color:#555;}
+.tris-guide-widget-preview {background:#F2F2F2;border-radius:14px;min-height:84px;text-align:left;padding:8px;color:#111;display:flex;flex-direction:column;gap:3px;}
+.tris-guide-widget-preview strong {font-size:26px;line-height:1;font-weight:700;letter-spacing:-.05em;}
+.tris-guide-widget-preview small {font-size:8px;}
+.tris-guide-widget-planner {display:grid;gap:5px;align-content:center;}
+.tris-guide-widget-planner i {display:block;border-bottom:1px dashed #CCC;height:11px;position:relative;}
+.tris-guide-widget-planner i::before {content:'';position:absolute;left:1px;top:2px;width:5px;height:5px;border:1px solid #777;border-radius:50%;}
+.tris-guide-widget-planner i::after {content:'';position:absolute;left:12px;right:5px;top:3px;height:3px;border-radius:3px;background:#B5B5B5;}

@@ -24,3 +24,9 @@
 - История движения заявки: пока не расширяем. Карточка уже показывает текущий статус, ответы, дату завершения/последнего ответа, решения по дням и позициям. Вернуться к отдельному таймлайну, если будет практическая необходимость.
 
 Статусы реализации выше не означают завершённую приёмку. Первый Guide не отправляет реальные заявки, не меняет рабочие данные и не предназначен для обучения супервайзеров.
+
+## Guide 3.0
+- Twelve stable lesson ids, explicit manual entry, server-confirmed completion and cross-page resume.
+- Actual read-only app routes, role-aware shortcuts, synthetic search example and native-widget availability check.
+- Old completed onboarding tasks are not reopened; unfinished v2 guides start the new version from its first lesson.
+- Android acceptance remains required: all roles, back/close/reopen, narrow viewport, native and browser builds, and no mutations outside guide progress.

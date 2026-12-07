@@ -17,7 +17,7 @@ class FormGuideController extends Controller
         ]);
 
         app(RolePreviewContext::class)->assertWritable();
-        abort_if(str_starts_with($data['guide_key'], AcademyOnboardingTask::GUIDE_PREFIX), 422);
+        abort_if(str_starts_with($data['guide_key'], 'tris-academy-intro-'), 422);
 
         UserFormGuide::updateOrCreate(
             [
@@ -35,8 +35,9 @@ class FormGuideController extends Controller
     public function academy(Request $request, AcademyOnboardingTask $onboarding): JsonResponse
     {
         app(RolePreviewContext::class)->assertWritable();
-        $data = $request->validate(['step' => ['required', 'integer', 'min:1', 'max:'.AcademyOnboardingTask::GUIDE_STEPS]]);
-        $progress = $onboarding->acknowledgeGuideStep($request->user(), (int) $data['step']);
+        $data = $request->validate(['lesson' => ['required', 'string', \Illuminate\Validation\Rule::in(AcademyOnboardingTask::GUIDE_IDS)]]);
+        $step = array_search($data['lesson'], AcademyOnboardingTask::GUIDE_IDS, true) + 1;
+        $progress = $onboarding->acknowledgeGuideStep($request->user(), $step);
         return response()->json(['ok' => true, 'progress' => $progress, 'complete' => $progress === AcademyOnboardingTask::GUIDE_STEPS])->header('Cache-Control', 'private, no-store');
     }
 }

@@ -500,7 +500,7 @@ let guidePlannerState = null;
 function onAcademyGuideTarget(event) {
     if (!props.focusMode) return;
     const target = event.detail;
-    if (!['academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
+    if (!['academy-focus','academy-focus-content','academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
     if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
     cancelEntrance();
     skipClickUntil = 0;
@@ -811,7 +811,7 @@ const icons = {
                 <span>{{ weekday }}</span>
             </div>
         </div>
-        <div ref="pulseContent" class="tris-pulse-content">
+        <div ref="pulseContent" data-guide-target="academy-focus-content" class="tris-pulse-content">
         <div v-if="snapshot || (focusMode && phase === 'loading' && displaySegments.length)" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
             <component
                 v-for="segment in displaySegments"

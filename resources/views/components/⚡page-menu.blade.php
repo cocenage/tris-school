@@ -100,7 +100,7 @@ new class extends Component {
                         @endforeach
                     </div>
                 @endif
-                <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
+                <div data-guide-target="academy-search-field" class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
                     <x-heroicon-o-magnifying-glass class="tris-menu-search-icon size-5 shrink-0" aria-hidden="true"/>
                     <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                         x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
@@ -175,7 +175,7 @@ new class extends Component {
                     ->concat($menuCards->where('title', 'Квартиры')->take(1))->values();
                 $otherCards = $menuCards->reject(fn ($item) => $primaryCards->contains('url', $item['url']));
             @endphp
-            <div class="tris-menu-tiles grid grid-cols-2 gap-2">
+            <div data-guide-target="academy-menu-cards" class="tris-menu-tiles grid grid-cols-2 gap-2">
                 @foreach($primaryCards as $item)
                     @php
                         $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);

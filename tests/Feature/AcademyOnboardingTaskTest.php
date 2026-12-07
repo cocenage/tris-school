@@ -46,19 +46,19 @@ it('blocks manually closing or deleting a mandatory learning task', function ():
     expect($this->task->fresh()->status)->toBe('new');
 });
 
-it('keeps the first task until all six guide steps have been acknowledged in order', function (): void {
-    $this->postJson(route('form-guides.academy'), ['step' => 6])->assertUnprocessable();
-    $this->postJson(route('form-guides.seen'), ['guide_key' => AcademyOnboardingTask::GUIDE_PREFIX.'6'])->assertUnprocessable();
-    for ($step = 1; $step <= 5; $step++) {
-        $this->postJson(route('form-guides.academy'), ['step' => $step])->assertOk()->assertJson(['progress' => $step, 'complete' => false]);
+it('keeps the first task until all twelve stable guide lessons have been acknowledged in order', function (): void {
+    $this->postJson(route('form-guides.academy'), ['lesson' => 'widgets'])->assertUnprocessable();
+    $this->postJson(route('form-guides.seen'), ['guide_key' => AcademyOnboardingTask::GUIDE_PREFIX.'widgets'])->assertUnprocessable();
+    for ($step = 1; $step < AcademyOnboardingTask::GUIDE_STEPS; $step++) {
+        $this->postJson(route('form-guides.academy'), ['lesson' => AcademyOnboardingTask::GUIDE_IDS[$step - 1]])->assertOk()->assertJson(['progress' => $step, 'complete' => false]);
         expect($this->task->fresh()->status)->toBe('new');
     }
-    $this->actingAs($this->other)->postJson(route('form-guides.academy'), ['step' => 1])->assertOk();
+    $this->actingAs($this->other)->postJson(route('form-guides.academy'), ['lesson' => 'focus'])->assertOk();
     expect($this->task->fresh()->status)->toBe('new');
-    $this->actingAs($this->employee)->postJson(route('form-guides.academy'), ['step' => 6])->assertOk()->assertJson(['progress' => 6, 'complete' => true]);
+    $this->actingAs($this->employee)->postJson(route('form-guides.academy'), ['lesson' => 'widgets'])->assertOk()->assertJson(['progress' => 12, 'complete' => true]);
     expect($this->task->fresh()->status)->toBe('done');
     $completed = $this->task->fresh()->completed_at;
-    $this->postJson(route('form-guides.academy'), ['step' => 6])->assertOk();
+    $this->postJson(route('form-guides.academy'), ['lesson' => 'widgets'])->assertOk();
     expect($this->task->fresh()->completed_at->equalTo($completed))->toBeTrue();
 });
 it('does not close the onboarding task by completing professional learning', function (): void {
@@ -77,7 +77,7 @@ it('assigns the guide to an existing admin once and closes it only after all ste
     expect($query()->count())->toBe(1);
     expect($query()->sole()->status)->toBe('new');
     for ($step = 1; $step <= AcademyOnboardingTask::GUIDE_STEPS; $step++) {
-        $this->postJson(route('form-guides.academy'), ['step' => $step])->assertOk();
+        $this->postJson(route('form-guides.academy'), ['lesson' => AcademyOnboardingTask::GUIDE_IDS[$step - 1]])->assertOk();
     }
     expect($query()->sole()->status)->toBe('done');
     $service->ensureFor($admin->fresh());
@@ -89,4 +89,13 @@ it('requires explicit guide entry and shows practical gesture guidance', functio
     $guide = file_get_contents(resource_path('views/components/ui/guide.blade.php'));
     expect($layout)->toContain(':auto-start="false"')->toContain("'target' => 'academy-tasks'")->toContain('Свайп вправо');
     expect($guide)->toContain('sessionStorage.removeItem(this.entryKey)')->toContain('!this.mandatory && @js($autoStart)');
+});
+
+it('keeps guide lesson ids aligned with the route scenario and rejects legacy direct acknowledgements', function (): void {
+    $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+    expect(count(AcademyOnboardingTask::GUIDE_IDS))->toBe(AcademyOnboardingTask::GUIDE_STEPS);
+    foreach (AcademyOnboardingTask::GUIDE_IDS as $id) expect($layout)->toContain("'id' => '".$id."'");
+    $this->postJson(route('form-guides.seen'), ['guide_key' => AcademyOnboardingTask::LEGACY_GUIDE_PREFIX.'1'])->assertUnprocessable();
+    $this->postJson(route('form-guides.academy'), ['lesson' => 'unknown'])->assertUnprocessable();
+    $this->postJson(route('form-guides.academy'), ['step' => 1])->assertUnprocessable();
 });
