@@ -1316,10 +1316,12 @@ const icons = {
 .tris-focus-task-subtitle{font-size:clamp(13px,3.2vw,15px);line-height:1.35;font-weight:400;color:#777;overflow-wrap:anywhere}
 .tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
 .tris-focus-task-details svg{width:16px;height:16px}
-.tris-focus-task.current:not(.done):not(.overdue) :is(.tris-focus-task-mark,time){color:#317AB4;font-weight:600}
-.tris-focus-task.current:not(.done):not(.overdue) .tris-focus-task-title{color:#317AB4}
-.tris-focus-task.overdue:not(.done) :is(.tris-focus-task-title,.tris-focus-task-subtitle,.tris-focus-task-mark,time){color:#C53B32}
-.tris-focus-task.overdue:not(.done) time{font-weight:600}
+/* Timing state belongs to the existing two-tone task icon, not the text. */
+.tris-focus-task.current:not(.done):not(.overdue) .tris-focus-task-mark{color:#317AB4;--task-icon-tint:#B5D6EF}
+.tris-focus-task.overdue:not(.done) .tris-focus-task-mark{color:#C53B32;--task-icon-tint:#F1BDB8}
+.tris-focus-task:is(.current,.overdue):not(.done) .tris-focus-task-mark :deep([fill="#B5B5B5"]){fill:var(--task-icon-tint,#B5B5B5)}
+.tris-focus-task:is(.current,.overdue):not(.done) .tris-focus-task-mark :deep([fill="#222"]){fill:currentColor}
+.tris-focus-task:is(.current,.overdue):not(.done) .tris-focus-task-mark :deep([stroke="#222"]){stroke:currentColor}
 .tris-focus-task-actions{display:flex;flex:none;align-items:center;justify-content:center;padding:0 0 max(0px,calc(var(--tris-dock-lift,60px) - var(--tris-nav-height,50px)));background:transparent;pointer-events:none}
 .tris-focus-create-task{flex:none;display:grid;place-items:center;width:var(--tris-nav-cell,65px);height:var(--tris-nav-height,50px);min-height:var(--tris-nav-height,50px);padding:0;border-radius:999px;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61;text-decoration:none;touch-action:manipulation;pointer-events:auto}
 .tris-focus-create-task svg{width:26px;height:26px}
