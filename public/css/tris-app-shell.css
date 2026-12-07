@@ -758,3 +758,17 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-guide-finish .tris-guide-primary{width:100%;margin:12px 0 0}
 .tris-guide-finish .tris-guide-back{display:block;width:100%;text-align:center;margin-top:3px}
 #academy-release{scroll-margin-top:12px}
+
+/* The section map stays on Focus; contextual tips never lock the actual page. */
+.tris-guide-overview{display:grid;gap:8px;margin-top:12px}
+.tris-guide-overview>div{display:flex;align-items:flex-start;gap:9px;padding:4px 0}
+.tris-guide-overview svg{flex:none;color:#555}
+.tris-guide-overview span{display:grid;gap:2px;min-width:0}
+.tris-guide-overview b{font-size:13px;font-weight:650;line-height:1.2}
+.tris-guide-overview small{font-size:12px;line-height:1.35;color:#666}
+.tris-page-hint{z-index:135;font-family:Manrope,system-ui,sans-serif;max-height:calc(100dvh - 28px);pointer-events:auto}
+.tris-page-hint[hidden],.tris-page-hint [hidden]{display:none!important}
+.tris-page-hint .tris-guide-topline{justify-content:space-between}
+.tris-page-hint [data-hint-close]{display:grid;place-items:center;width:25px;height:25px;background:none;border:0;color:#626262}
+.tris-page-hint-copy{display:grid;gap:8px}
+.tris-page-hint-copy p{font-size:13px;line-height:1.45;color:#555;margin:0}
