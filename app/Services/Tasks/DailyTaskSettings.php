@@ -31,7 +31,7 @@ final class DailyTaskSettings
 
     public static function subjectOptions(): array
     {
-        return User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor', 'cleaner'])
+        return User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])
             ->orderBy('name')->pluck('name', 'id')->all();
     }
 
@@ -46,7 +46,7 @@ final class DailyTaskSettings
         $query = User::query()->activeStaff()->whereIn('role', $roles);
         $ids = self::subjectIds($kind);
 
-        return $ids === null ? $query : $query->whereIn('id', $ids);
+        return $ids === null ? $query : $query->whereIn('role', ['admin', 'supervisor'])->whereIn('id', $ids);
     }
 
     public static function get(string $kind): array
