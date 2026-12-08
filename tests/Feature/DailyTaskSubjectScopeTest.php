@@ -32,7 +32,7 @@ it('separates form executors from subject scope and snapshots the evening report
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }
-        foreach ([[1, 'Admin', 'admin'], [2, 'Supervisor', 'supervisor'], [3, 'Cleaner A', 'cleaner'], [4, 'Cleaner B', 'cleaner'], [5, 'Inactive', 'cleaner']] as [$id, $name, $role]) {
+        foreach ([[1, 'Admin', 'admin'], [2, 'Supervisor', 'supervisor'], [3, 'Supervisor A', 'supervisor'], [4, 'Supervisor B', 'supervisor'], [5, 'Inactive', 'supervisor'], [6, 'Cleaner', 'cleaner']] as [$id, $name, $role]) {
             DB::table('users')->insert(['id' => $id, 'name' => $name, 'role' => $role, 'status' => 'approved', 'is_active' => $id !== 5]);
         }
         $admin = User::findOrFail(1);
@@ -42,23 +42,25 @@ it('separates form executors from subject scope and snapshots the evening report
         app()->instance(RolePreviewContext::class, $preview);
 
         expect(DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN))->toBeNull();
+        expect(array_keys(DailyTaskSettings::subjectOptions()))->not->toContain(6, 5);
         $settings = ['enabled' => true, 'assignee_ids' => [2], 'restrict_subjects' => true, 'subject_ids' => [1, 3]];
         DailyTaskSettings::save($admin, DailyTaskSettings::PLAN, $settings);
         expect(DailyTaskSettings::assigned(DailyTaskSettings::PLAN, $supervisor))->toBeTrue()
             ->and(DailyTaskSettings::assigned(DailyTaskSettings::PLAN, $admin))->toBeFalse()
             ->and(DailyTaskSettings::subjects(DailyTaskSettings::PLAN)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all())->toBe([1, 3])
-            ->and(DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->pluck('id')->map(fn ($id) => (int) $id)->all())->toBe([1]);
+            ->and(DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->pluck('id')->map(fn ($id) => (int) $id)->all())->toBe([1, 3]);
+        expect(fn () => DailyTaskSettings::save($admin, DailyTaskSettings::PLAN, array_replace($settings, ['subject_ids' => [6]])))->toThrow(ValidationException::class);
         expect(fn () => DailyTaskSettings::save($admin, DailyTaskSettings::PLAN, array_replace($settings, ['subject_ids' => [5]])))->toThrow(ValidationException::class);
         expect(fn () => DailyTaskSettings::save($admin, DailyTaskSettings::PLAN, array_replace($settings, ['subject_ids' => []])))->toThrow(ValidationException::class);
 
         DailyTaskSettings::save($admin, DailyTaskSettings::CLOSE, array_replace($settings, ['subject_ids' => [3]]));
         $service = new ShiftCloseService;
         $first = $service->save($supervisor, '2026-12-09', ['extra' => 'none'], [], false);
-        expect($first->covered_people)->toBe([['id' => 3, 'name' => 'Cleaner A']]);
+        expect($first->covered_people)->toBe([['id' => 3, 'name' => 'Supervisor A']]);
         DailyTaskSettings::save($admin, DailyTaskSettings::CLOSE, array_replace($settings, ['subject_ids' => [4]]));
         $again = $service->save($supervisor, '2026-12-09', ['extra' => 'none'], [], false);
         expect($again->covered_people)->toBe($first->covered_people)
-            ->and(ShiftCloseService::coveredPeople())->toBe([['id' => 4, 'name' => 'Cleaner B']])
+            ->and(ShiftCloseService::coveredPeople())->toBe([['id' => 4, 'name' => 'Supervisor B']])
             ->and(DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN))->toBe([1, 3]);
         DailyTaskSettings::save($admin, DailyTaskSettings::PLAN, array_replace($settings, ['restrict_subjects' => false, 'subject_ids' => []]));
         expect(DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN))->toBeNull();
