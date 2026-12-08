@@ -46,6 +46,12 @@ new class extends Component {
         return $this->report?->districts ?? ShiftCloseService::districts(auth()->user(), $this->date);
     }
 
+    #[Computed]
+    public function coveredPeople(): ?array
+    {
+        return $this->report ? $this->report->covered_people : ShiftCloseService::coveredPeople();
+    }
+
     public function selectAnswer(string $key, string $value): void
     {
         abort_unless(isset(ShiftCloseService::QUESTIONS[$key][1][$value]), 422);
@@ -133,11 +139,17 @@ new class extends Component {
         @endphp
         <x-mobile.shift-date :date="$date" />
 
-        <section aria-label="Закрытие смены">
+        <section aria-label="Итоги дня">
             <div class="flex min-h-[44px] items-center justify-between gap-2">
-                <h1 class="tris-shift-title">Закрытие смены</h1>
+                <h1 class="tris-shift-title">Итоги дня</h1>
                 @if($readonly)<span class="text-[12px] text-[#417850]">Сохранено</span>@endif
             </div>
+            @if($this->coveredPeople !== null)
+                <div class="mb-3 text-[14px] leading-5 text-[#777777]">
+                    <p class="font-medium text-[#111111]">Сотрудники</p>
+                    <p>{{ implode(' · ', array_column($this->coveredPeople, 'name')) ?: 'Нет активных сотрудников' }}</p>
+                </div>
+            @endif
             @if($this->districts)
                 <p class="mb-2 text-[14px] leading-5 text-[#777777]">{{ implode(' · ', $this->districts) }}</p>
             @endif
@@ -180,7 +192,7 @@ new class extends Component {
         </section>
 
         @if($readonly)
-            <button type="button" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftCloseService::formatTelegram($date, auth()->user()->name, $this->districts, $answers, $notes))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
+            <button type="button" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftCloseService::formatTelegram($date, auth()->user()->name, $this->districts, $answers, $notes, $this->coveredPeople))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
                 <x-heroicon-o-document-duplicate class="size-4"/>
                 <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
             </button>

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ShiftCloseReport;
 use App\Models\ShiftDuty;
 use App\Models\User;
+use App\Services\Tasks\DailyTaskSettings;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,17 @@ final class ShiftCloseService
 
         return ShiftDuty::query()->where('user_id', $user->id)->whereDate('date', $date)
             ->pluck('district_key')->unique()->map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key)->values()->all();
+    }
+
+    /** Snapshot the report's selected employees, not the form's executors. */
+    public static function coveredPeople(): ?array
+    {
+        if (DailyTaskSettings::subjectIds(DailyTaskSettings::CLOSE) === null) {
+            return null;
+        }
+
+        return DailyTaskSettings::subjects(DailyTaskSettings::CLOSE)->orderBy('name')->get(['id', 'name'])
+            ->map(fn (User $user): array => ['id' => (int) $user->id, 'name' => $user->name])->all();
     }
 
     public static function noteVisible(string $key, ?string $status): bool
@@ -157,9 +169,13 @@ final class ShiftCloseService
         [$answers, $notes] = $submit ? self::validated($answers, $notes) : self::normalized($answers, $notes);
 
         return DB::transaction(function () use ($actor, $date, $answers, $notes, $submit): ShiftCloseReport {
+            $initial = ['districts' => self::districts($actor, $date), 'answers' => [], 'notes' => []];
+            if (Schema::hasColumn('shift_close_reports', 'covered_people')) {
+                $initial['covered_people'] = self::coveredPeople();
+            }
             $report = ShiftCloseReport::query()->firstOrCreate(
                 ['user_id' => $actor->id, 'date' => $date],
-                ['districts' => self::districts($actor, $date), 'answers' => [], 'notes' => []],
+                $initial,
             );
             $report = ShiftCloseReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
             if ($report->submitted_at !== null) {
@@ -175,11 +191,14 @@ final class ShiftCloseService
         });
     }
 
-    public static function formatTelegram(string $date, string $name, array $districts, array $answers, array $notes): string
+    public static function formatTelegram(string $date, string $name, array $districts, array $answers, array $notes, ?array $coveredPeople = null): string
     {
         $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m.Y').' · '.$name];
         if ($districts !== []) {
             $lines[] = implode(', ', $districts);
+        }
+        if ($coveredPeople !== null) {
+            $lines[] = 'Сотрудники: '.implode(', ', array_column($coveredPeople, 'name'));
         }
         $groups = [
             '1. ' => 'extra', '2. ' => 'linen', '2.1. ' => 'both', '3. ' => 'cleaning',

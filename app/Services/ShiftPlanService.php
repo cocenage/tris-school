@@ -7,6 +7,7 @@ use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
 use App\Services\Tasks\ShiftPlanWork;
+use App\Services\Tasks\DailyTaskSettings;
 use App\Services\Telegram\ScheduledControlTypes;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOutboundMonitor;
@@ -99,16 +100,20 @@ final class ShiftPlanService
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
-            'assignments' => ['required', 'array', 'min:1', 'max:50'],
+            'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
             'assignments.*.activities' => ['present', 'array', 'max:6'],
             'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
             'assignments.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['date.in' => 'Планирование доступно только на завтра. Обновите страницу.'])->validate();
+        ], ['date.in' => 'График доступен только на завтра. Обновите страницу.'])->validate();
 
-        $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->get()->keyBy('id');
+        $scope = DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN);
+        $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->get()->keyBy('id');
+        if ($people->isEmpty() && ($scope === null || empty($work))) {
+            throw ValidationException::withMessages(['assignments' => 'Нет сотрудников или поручений для публикации.']);
+        }
         $statuses = $this->calendarStatuses($people, $date);
         $rows = [];
         $districts = [];
@@ -150,10 +155,18 @@ final class ShiftPlanService
         $normalized = $work === null ? null : $workService->normalize($actor, $date, $work);
         $telegramText = self::formatTelegram($date, $rows);
 
-        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $normalized): ShiftPlan {
+        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $normalized, $scope): ShiftPlan {
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
+            }
+
+            if ($scope !== null && $plan !== null) {
+                foreach ($plan->assignments ?? [] as $assignment) {
+                    if (! isset($rows[(int) $assignment['user_id']])) {
+                        throw ValidationException::withMessages(['assignments' => 'Состав опубликованного графика изменился. Верните прежний состав перед редактированием, чтобы не потерять назначения.']);
+                    }
+                }
             }
 
             $previousDistricts = [];
@@ -173,6 +186,9 @@ final class ShiftPlanService
             foreach ($existing as $district => $duty) {
                 if (isset($previousDistricts[$district])) {
                     continue;
+                }
+                if ($scope !== null && ! in_array((int) $duty->user_id, $scope, true) && ! isset($districts[$district])) {
+                    continue; // An independent duty outside this form's scope must remain untouched.
                 }
                 if (($districts[$district] ?? null) !== (int) $duty->user_id) {
                     throw ValidationException::withMessages(['assignments' => 'Назначения отличаются от сохранённых назначений ОКС. Согласуйте их перед сохранением.']);
@@ -246,10 +262,10 @@ final class ShiftPlanService
             return;
         }
 
-        $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n".e($text);
+        $message = '<b>'.($updated ? 'График дежурств обновлён' : 'График дежурств').'</b>'."\n\n".e($text);
         if (mb_strlen(strip_tags($message)) > 4096) {
-            $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n"
-                .e(mb_substr($text, 0, 3800))."…\n".'<a href="'.e(route('page-shift-plan')).'">Открыть полный план</a>';
+            $message = '<b>'.($updated ? 'График дежурств обновлён' : 'График дежурств').'</b>'."\n\n"
+                .e(mb_substr($text, 0, 3800))."…\n".'<a href="'.e(route('page-shift-plan')).'">Открыть график</a>';
         }
         $receipt = $monitor->withContext($context, fn () => app(TelegramBotService::class)
             ->sendMessage($chat, $message, $thread));

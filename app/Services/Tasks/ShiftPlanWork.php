@@ -38,7 +38,7 @@ final class ShiftPlanWork
         ])->validate()['work'];
         if ($data === []) return [];
 
-        $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor', 'cleaner'])->get()->keyBy('id');
+        $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN)->get()->keyBy('id');
         $statuses = app(ShiftPlanService::class)->calendarStatuses($people, $date);
         $apartments = app(ApartmentAccessService::class)->visibleQuery($actor)->where('is_active', true)->get()->keyBy('id');
         $result = [];

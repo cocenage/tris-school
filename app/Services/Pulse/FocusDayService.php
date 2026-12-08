@@ -161,7 +161,7 @@ final class FocusDayService
             $items[] = [
                 'id' => 'shift-plan-'.$planningDate,
                 'kind' => 'shift_plan',
-                'title' => 'Планирование смены',
+                'title' => 'График дежурств',
                 'time' => null,
                 'sort_at' => null,
                 'done' => $published,
@@ -184,8 +184,8 @@ final class FocusDayService
                 $items[] = [
                     'id' => 'shift-close-'.$user->id.'-'.$reportDate,
                     'kind' => 'shift_close',
-                    'title' => 'Закрытие смены',
-                    'type_label' => 'Закрытие смены',
+                    'title' => 'Итоги дня',
+                    'type_label' => 'Итоги дня',
                     'subtitle' => 'Вечерний отчёт · '.CarbonImmutable::parse($reportDate, 'Europe/Rome')->format('d.m'),
                     'time' => null,
                     'sort_at' => null,
