@@ -55,7 +55,7 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         $cleaner = (new User)->forceFill(['id' => 3, 'role' => 'cleaner', 'is_active' => true, 'status' => 'approved']);
 
         $tasks = $service->snapshot($admin, $now)['tasks'];
-        expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'Планирование смены'])
+        expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'График дежурств'])
             ->and($tasks[2]['url'])->toBe(route('page-shift-plan', [], false))
             ->and($tasks[2]['done'])->toBeFalse()
             ->and($tasks[2]['editable'])->toBeFalse()
