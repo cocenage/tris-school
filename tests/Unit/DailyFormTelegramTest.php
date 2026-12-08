@@ -28,3 +28,13 @@ it('includes the individual report author and its actual covered roster', functi
         ['extra' => 'none'], [], [['name' => '@another_user']]);
     expect($text)->toContain('08.12.26 вторник', '@example_user', 'Lambrate', 'Сотрудники: @another_user', 'EXTRA TIME: Не было');
 });
+
+it('starts Telegram messages with the form date only, not a title', function () {
+    $today = \Carbon\CarbonImmutable::parse('2026-12-09 20:00', 'Europe/Rome');
+    $schedule = ShiftPlanService::formatTelegram($today->addDay()->toDateString(), []);
+    $report = ShiftCloseService::formatTelegram(ShiftCloseService::workDate($today), '@example_user', [], [], []);
+    expect(DailyFormTelegram::messageBody($schedule))->toBe('<b>10.12.26 четверг</b>')
+        ->and(DailyFormTelegram::messageBody($report))->toStartWith("<b>09.12.26 среда</b>\n\n@example_user")
+        ->not->toContain('Итоги дня', 'График дежурств')
+        ->and(DailyFormTelegram::messageBody('<test>', 1))->toBe('&lt;test&gt;');
+});

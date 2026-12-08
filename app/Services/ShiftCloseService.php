@@ -203,7 +203,7 @@ final class ShiftCloseService
                         }
                         $text = self::formatTelegram($report->date, DailyFormTelegram::person($actor->name, $actor->telegram_username),
                             $report->districts ?? [], $report->answers, $report->notes, $covered);
-                        app(DailyFormTelegram::class)->send('shift_close', 'ShiftCloseReport', (int) $report->id, 'Итоги дня', $text);
+                        app(DailyFormTelegram::class)->send('shift_close', 'ShiftCloseReport', (int) $report->id, $text);
                     } catch (\Throwable $exception) {
                         report($exception);
                         \Illuminate\Support\Facades\Log::warning('Day report saved, but Telegram delivery is not confirmed.', ['report_id' => $report->id]);

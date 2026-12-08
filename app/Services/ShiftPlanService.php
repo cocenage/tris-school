@@ -237,10 +237,9 @@ final class ShiftPlanService
             return $plan;
         }));
 
-        DB::afterCommit(function () use ($plan, $revision): void {
+        DB::afterCommit(function () use ($plan): void {
             try {
-                app(DailyFormTelegram::class)->send('shift_plan', 'ShiftPlan', (int) $plan->id,
-                    $revision !== null ? 'График дежурств · обновление' : 'График дежурств', $plan->telegram_text);
+                app(DailyFormTelegram::class)->send('shift_plan', 'ShiftPlan', (int) $plan->id, $plan->telegram_text);
             } catch (\Throwable $exception) {
                 report($exception);
                 Log::warning('Shift plan saved, but Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
