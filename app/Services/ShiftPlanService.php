@@ -9,10 +9,8 @@ use App\Services\Calendar\EmployeeWorkCalendarService;
 use App\Services\Tasks\ShiftPlanWork;
 use App\Services\Tasks\DailyTaskSettings;
 use App\Services\Telegram\ScheduledControlTypes;
-use App\Services\Telegram\TelegramBotService;
-use App\Services\Telegram\TelegramOutboundMonitor;
+use App\Services\Telegram\DailyFormTelegram;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +35,7 @@ final class ShiftPlanService
         'coaching' => 'Коучинг',
         'admin' => 'Админ',
         'home' => 'Работа из дома',
+        'training' => 'Обучение',
     ];
 
     public function calendarStatuses(iterable $people, string $date): array
@@ -82,10 +81,20 @@ final class ShiftPlanService
 
     public static function formatTelegram(string $date, array $assignments): string
     {
-        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y · l'), ''];
+        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y l')];
         foreach ($assignments as $row) {
             $districtLabels = array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []);
-            $lines[] = $row['name'].' — '.self::assignmentTitle($row).($districtLabels ? ' · '.(count($districtLabels) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' + ', $districtLabels)) : '');
+            $activities = self::activitiesFor($row);
+            $title = self::assignmentTitle($row);
+            if (in_array('duty', $activities, true) && $districtLabels !== []) {
+                $parts = ['Дежурство '.implode(' + ', $districtLabels)];
+                foreach (array_diff($activities, ['duty']) as $activity) {
+                    $parts[] = $activity === 'admin' ? 'админ в этих зонах' : (self::ACTIVITIES[$activity] ?? $activity);
+                }
+                $title = implode(' + ', $parts);
+            }
+            $lines[] = '';
+            $lines[] = DailyFormTelegram::person($row['name'], $row['telegram_username'] ?? null).' — '.$title;
             if (filled($row['note'] ?? null)) {
                 $lines[] = $row['note'];
             }
@@ -102,7 +111,7 @@ final class ShiftPlanService
             'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
             'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
-            'assignments.*.activities' => ['present', 'array', 'max:6'],
+            'assignments.*.activities' => ['present', 'array', 'max:7'],
             'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
@@ -146,8 +155,9 @@ final class ShiftPlanService
             $legacyDuty = in_array('duty', $activities, true) ? 'duty' : ($activities[0] ?? ($status === 'unknown' ? 'unknown' : 'off'));
             $rows[$id] = [
                 'user_id' => $id, 'name' => $people[$id]->name,
+                'telegram_username' => $people[$id]->telegram_username,
                 'duty' => $legacyDuty, 'activities' => $activities, 'calendar_status' => $status,
-                'districts' => $selected, 'note' => $status === 'work' ? trim($row['note'] ?? '') : '',
+                'districts' => $selected, 'note' => trim($row['note'] ?? ''),
             ];
         }
 
@@ -229,7 +239,8 @@ final class ShiftPlanService
 
         DB::afterCommit(function () use ($plan, $revision): void {
             try {
-                $this->notifyTelegram($plan, $plan->telegram_text, $revision !== null);
+                app(DailyFormTelegram::class)->send('shift_plan', 'ShiftPlan', (int) $plan->id,
+                    $revision !== null ? 'График дежурств · обновление' : 'График дежурств', $plan->telegram_text);
             } catch (\Throwable $exception) {
                 report($exception);
                 Log::warning('Shift plan saved, but Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
@@ -239,38 +250,4 @@ final class ShiftPlanService
         return $plan;
     }
 
-    private function notifyTelegram(ShiftPlan $plan, string $text, bool $updated): void
-    {
-        $chat = (string) config('services.telegram.shift_plan_chat_id');
-        $thread = (string) config('services.telegram.shift_plan_thread_id');
-        if (! filled(config('services.telegram.bot_token')) || $chat === '' || ! ctype_digit($thread) || (int) $thread < 1) {
-            return;
-        }
-
-        $context = [
-            'operation_key' => 'shift_plan:'.$plan->id.':'.substr(hash('sha256', $chat.'|'.$thread.'|'.$text), 0, 32),
-            'notification_type' => 'shift_plan',
-            'method' => 'sendMessage',
-            'bot' => 'work',
-            'source_type' => 'ShiftPlan',
-            'source_id' => $plan->id,
-            'chat_id' => $chat,
-            'message_thread_id' => $thread,
-        ];
-        $monitor = app(TelegramOutboundMonitor::class);
-        if (! Schema::hasTable('telegram_outbound_operations') || ! $monitor->reserveExpected($context)) {
-            return;
-        }
-
-        $message = '<b>'.($updated ? 'График дежурств обновлён' : 'График дежурств').'</b>'."\n\n".e($text);
-        if (mb_strlen(strip_tags($message)) > 4096) {
-            $message = '<b>'.($updated ? 'График дежурств обновлён' : 'График дежурств').'</b>'."\n\n"
-                .e(mb_substr($text, 0, 3800))."…\n".'<a href="'.e(route('page-shift-plan')).'">Открыть график</a>';
-        }
-        $receipt = $monitor->withContext($context, fn () => app(TelegramBotService::class)
-            ->sendMessage($chat, $message, $thread));
-        if (! $receipt) {
-            Log::warning('Shift plan Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
-        }
-    }
 }

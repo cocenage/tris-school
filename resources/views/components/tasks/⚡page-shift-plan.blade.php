@@ -113,7 +113,7 @@ new class extends Component {
                 'user_id' => $person->id, 'name' => $person->name,
                 'activities' => $working ? ShiftPlanService::activitiesFor($row) : [],
                 'districts' => $working ? ($row['districts'] ?? []) : [],
-                'note' => $working ? ($row['note'] ?? '') : '',
+                'note' => $row['note'] ?? '',
             ];
         })->all();
         $this->work = \App\Services\Tasks\ShiftPlanWork::rows($plan);
