@@ -59,6 +59,21 @@ class Apartment extends Model
         return self::districtOptions()[$this->district] ?? null;
     }
 
+    /** Compact operational label; a district is only the last available fallback. */
+    public function workLabel(): string
+    {
+        $name = trim((string) $this->name);
+        $address = trim((string) $this->address);
+        $district = trim((string) ($this->district_label ?? $this->district));
+
+        // Some imported records use the district itself as their name.
+        if ($address !== '' && $district !== '' && mb_strtolower($name) === mb_strtolower($district)) {
+            return $address;
+        }
+
+        return $name !== '' ? $name : ($address !== '' ? $address : $district);
+    }
+
     public function controlResponses(): HasMany
     {
         return $this->hasMany(ControlResponse::class);

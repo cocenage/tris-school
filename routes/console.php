@@ -109,12 +109,12 @@ Schedule::command('controls:dispatch-completion-notifications')
     ->everyMinute()
     ->withoutOverlapping();
 
-// Experimental uploads must not schedule DB queries on production while
-// Focus V2 is disabled or before its isolated staging migrations exist.
+// Production cleanup requires an explicit opt-in; the command preserves active drafts.
 Schedule::command('focus-v2:prune-media')
     ->dailyAt('03:25')
     ->timezone('Europe/Rome')
-    ->when(fn (): bool => config('focus-v2.enabled', false) && ! app()->environment('production'))
+    ->when(fn (): bool => config('focus-v2.enabled', false)
+        && (! app()->environment('production') || config('focus-v2.production_media_prune', false)))
     ->withoutOverlapping();
 
 // Unlike the legacy preview-only media pruner, the new sandbox cleanup

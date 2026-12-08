@@ -29,6 +29,9 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/download', [\App\Http\Controllers\AndroidDownloadController::class, 'show'])->name('academy.download');
+Route::get('/download/android', [\App\Http\Controllers\AndroidDownloadController::class, 'download'])->name('academy.download.android');
+
 Route::get('/.well-known/assetlinks.json', \App\Http\Controllers\AndroidAssetLinksController::class)
     ->name('android.asset-links');
 
@@ -54,6 +57,15 @@ if (app()->environment('mobiledev')) {
             'commit' => is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null,
         ])->header('Cache-Control', 'no-store');
     });
+    Route::get('/__dev-avatar/{user}', function (\App\Models\User $user) {
+        $path = $user->profile_avatar_path;
+        $prefix = 'profile-avatars/'.$user->id.'/';
+        abort_unless(is_string($path) && str_starts_with($path, $prefix)
+            && preg_match('/\A[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/i', substr($path, strlen($prefix))), 404);
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        abort_unless($disk->exists($path), 404);
+        return $disk->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    })->middleware(['auth', 'approved'])->name('dev.profile-avatar');
     Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
 } else {
     Route::livewire('/login', 'landing')->name('landing.page');
@@ -156,6 +168,24 @@ Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalControl
     ->whereNumber('event')->middleware(['auth', 'throttle:60,1'])->name('focus.journal.read');
 Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::class, 'publish'])
     ->middleware(['auth', 'throttle:10,1'])->name('focus.journal.publish');
+
+// Launcher shortcuts are navigation hints only; the server always rechecks the actual role.
+Route::get('/mobile/quick-action/{action}', function (string $action) {
+    abort_unless(app()->environment('mobiledev'), 404);
+    $user = auth()->user();
+    $role = $user?->role;
+    abort_unless($user?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive(), 403);
+    $destination = match ($action) {
+        'search' => in_array($role, ['admin', 'supervisor', 'cleaner'], true) ? route('page-menu') : null,
+        'control' => $role === 'supervisor' ? route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus') : null,
+        'coaching' => $role === 'supervisor' ? route('page-coachings.create') : null,
+        'supervisor' => $role === 'supervisor' ? url('/admin/supervisor') : null,
+        'admin' => $role === 'admin' ? url('/admin') : null,
+        default => null,
+    };
+    abort_unless($destination !== null, 403);
+    return redirect()->to($destination);
+})->where('action', 'search|control|coaching|supervisor|admin')->middleware(['auth', 'approved'])->name('mobile.quick-action');
 
 Route::get('/menu/atmosphere', \App\Http\Controllers\MenuAtmosphereController::class)
     ->middleware(['auth', 'throttle:20,1'])->name('menu.atmosphere');

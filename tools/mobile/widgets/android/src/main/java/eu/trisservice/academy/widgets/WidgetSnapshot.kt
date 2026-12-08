@@ -6,9 +6,10 @@ import org.json.JSONObject
 /** Presentation adapter for the existing authorized endpoint. */
 internal data class WidgetSnapshot(
     val date: String, val segments: List<WidgetSegment>,
-    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null
+    val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null,
+    val weather: WidgetWeather? = null
 )
-internal data class WidgetSegment(val text: String, val accent: Boolean)
+internal data class WidgetSegment(val text: String, val accent: Boolean, val icon: String? = null)
 internal data class WidgetItem(
     val title: String, val typeLabel: String?, val time: String?,
     val done: Boolean?, val overdue: Boolean, val url: String?, val kind: String,
@@ -28,7 +29,7 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
         val text = if (birthday && it.optString("id") == "greeting") {
             if (rawSegments.any { s -> s.optString("id") == "name" }) "С днём рождения, " else "С днём рождения!"
         } else it.getString("text")
-        WidgetSegment(text, it.optBoolean("accent"))
+        WidgetSegment(text, it.optBoolean("accent"), it.nullableString("icon"))
     }
     val tasks = focus.getJSONArray("tasks").objects().map { item ->
         val shift = item.optString("kind") == "shift_plan"
@@ -46,7 +47,9 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
         WidgetItem(item.getString("title"), item.nullableString("label"), item.nullableString("time"),
             null, false, WidgetDestination.allowed(item.nullableString("url")), item.optString("type", "calendar"))
     }.filterNot { it.url != null && it.url in taskUrls }
-    return WidgetSnapshot(requestedDate, segments, tasks, events)
+    val demo = root.optJSONObject("widget_weather_demo")?.toString()?.let(::decodeWidgetWeather)
+        ?.takeIf { it.condition.startsWith("Демо · ") }
+    return WidgetSnapshot(requestedDate, segments, tasks, events, weather = demo)
 }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)

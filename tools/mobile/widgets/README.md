@@ -43,3 +43,23 @@ Direct launcher-to-activity PendingIntent with SINGLE_TOP reuses the running Aca
 
 ### Planner width and single launch transition
 Standalone Planner defaults to 4 columns and may expand horizontally to the available launcher grid (e.g. 5 columns); vertical resizing remains enabled. Do not force a 5-cell default on 4-cell grids. Re-add the widget if Nothing Launcher caches provider metadata. Focus and Combined size settings remain unchanged. The widget bridge may handle a native intent while the WebView is hidden; current Focus/Planner changes immediately without an additional 440ms panel transition or 220ms content animation. Normal in-app gestures keep their animations. Cold process starts and actual network navigation can still be visible; no screenshot or disabling FLAG_SECURE. Device verification required.
+
+
+## W.6 Atmosphere experiment (DEV branch only)
+
+The combined widget uses the existing authorized /menu/atmosphere endpoint for the declared supported staff city (Milan, Como, Rome). No new weather provider, location permission, backend changes, or weather credentials. Requests are independent of task snapshots, fenced by the native session owner and generation, and attempted only when the combined widget is installed. Refresh follows the existing widget lifecycle, with a ten-minute success cooldown and two-minute failure cooldown; no exact-time promise. Invalid, stale or unavailable weather leaves the original widget. Logout/expiry drops weather together with the existing task data.
+
+Nine original procedural scenes with layered soft cloud noise, sun glow, stars, rain/snow and twilight palettes. The native Glance root overlays the original interactive date, Pulse and Planner above the scenery, with white typography and actual temperature. The two other widgets retain their nonweather layout. This is a material/motion prototype, not a finished photorealistic Apple-quality asset pack.
+
+Motion experiment: ViewFlipper in AndroidRemoteViews plays 16 small precomputed frames at 125ms each, a two-second loop (8fps), with no per-frame provider update, timer, service or network request. System animator scale zero selects a single still. Rendering errors when constructing frames fall back to still or the original surface; a launcher rejecting RemoteViews may need a rebuild with motion disabled. Host compatibility and resource usage are NOT verified yet. No lightning flashes. Real moon phase, higher-resolution art and the in-app profile preference are deferred. Existing site menu is not changed.
+
+Build with the usual DEV installer and assembleDebug instructions above. For acceptance on the actual Nothing launcher: test real weather with a configured provider, supported city, all three widgets, resize, row taps/task completion, animation at rest, launcher background/foreground, battery, system reduced motion, logout/account switch, offline and process death. Verify no animation when weather is unavailable. Use synthetic data. No merge or production rollout before native compilation and device tests.
+
+
+## W.7 Widget appearance and launcher shortcuts (DEV)
+
+Profile > Interface > Weather in widget is a separate native device-local preference, initially off. It affects every instance of Focus + Planner only, not the menu atmosphere or the other two widgets. Turning it off cancels the optional weather request and returns to the ordinary widget surface. Turning it on requires an authorized snapshot and current supported-city weather. In isolated mobiledev, set WEATHERAPI_KEY in the local, untracked .env.mobiledev file and select a supported staff city; do not commit keys. A new widget provider is intentionally not registered.
+
+After sign-in the Android bridge publishes role-specific dynamic shortcuts: supervisor (control, coaching, supervisor panel, search), cleaner (search), admin (admin panel, search). Existing Laravel permissions are rechecked through /mobile/quick-action/{action}; pinned or stale shortcuts do not grant access. The supervisor panel still requires its existing panel permission. Role previews and logout on the Academy shell remove unavailable actions. Launcher limits, cold and warm starts, Filament logout and shortcut visibility after switching accounts require device acceptance; no release integration yet.
+
+Test on Nothing: hold the app icon after signing into each actual DEV role; open each action from a cold and warm app; try role changes, logout, pinned shortcuts and revoked access. Enable and disable weather in profile, confirm persistence after restart, original surface when disabled or unavailable, and no effect on menu or standalone widgets. Build using Start-Dev.ps1 -Widgets -NativeTelegram (preserve any other previously used flags).

@@ -241,6 +241,7 @@ it('keeps ordinary lateness out of daily problems unless the source proves opera
     $render = fn (array $problem): string => $formatter->eveningIntelligence([
         'district' => ['label' => 'Como'],
         'date' => '2026-09-20',
+        'data_quality' => ['source_status' => 'available'],
         'daily_problems' => [$problem],
     ]);
     $ordinaryCard = $ordinary + ['quote' => 'Я немного опоздаю минут на 10.'];
@@ -280,17 +281,17 @@ it('requires a meaningful location and factual source before a daily problem is 
         '_citation_candidates' => [['text' => 'Не работает свет.', 'role' => 'report']],
     ];
     expect($formatter->eveningIntelligence([
-        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'daily_problems' => [$item],
+        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'data_quality' => ['source_status' => 'available'], 'daily_problems' => [$item],
     ]))->toContain('Новых значимых событий не зафиксировано.');
     $item['context_label'] = null;
     $item['quote'] = 'Не работает свет.';
     expect($formatter->eveningIntelligence([
-        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'daily_problems' => [$item],
+        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'data_quality' => ['source_status' => 'available'], 'daily_problems' => [$item],
     ]))->toContain('Новых значимых событий не зафиксировано.');
     $item['context_label'] = 'Via Resolved';
     $item['quote'] = null;
     expect($formatter->eveningIntelligence([
-        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'daily_problems' => [$item],
+        'district' => ['label' => 'Como'], 'date' => '2026-09-20', 'data_quality' => ['source_status' => 'available'], 'daily_problems' => [$item],
     ]))->toContain('Новых значимых событий не зафиксировано.');
 });
 

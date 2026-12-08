@@ -49,6 +49,56 @@ public final class TrisBackgroundMediaPlugin extends Plugin {
         return false;
     }
 
+    /** Authorize exactly one native picker for this immutable control/question. */
+    @PluginMethod public void armPicker(PluginCall call) {
+        run(call, () -> {
+            String scope = call.getString("scope");
+            String runId = call.getString("runId");
+            String schema = call.getString("schemaVersion");
+            Integer control = call.getInt("controlId");
+            Integer draft = call.getInt("draftId");
+            Integer room = call.getInt("room");
+            Integer question = call.getInt("question");
+            Integer limit = call.getInt("limit");
+            String csrf = call.getString("csrf");
+            boolean testMode = Boolean.TRUE.equals(call.getBoolean("testMode", false));
+            if (scope == null || !scope.matches("focus-v2:[1-9][0-9]*:[1-9][0-9]*:[a-fA-F0-9]{64}(:sandbox)?")
+                || !TrisBackgroundMediaWorker.validId(runId) || control == null || control < 1
+                || draft == null || draft < 1 || room == null || room < 0 || question == null || question < 0
+                || limit == null || limit < 1 || limit > 12 || csrf == null || csrf.isEmpty() || csrf.length() > 512
+                || !scope.split(":")[2].equals(String.valueOf(control))
+                || !scope.split(":")[3].equals(schema) || scope.endsWith(":sandbox") != testMode) {
+                throw new IllegalArgumentException("Invalid control identity");
+            }
+            JSONObject registration = new JSONObject();
+            registration.put("control_id", control);
+            registration.put("draft_id", draft);
+            registration.put("run_id", runId);
+            registration.put("schema_version", schema);
+            registration.put("room_index", room);
+            registration.put("question_index", question);
+            registration.put("test_mode", testMode);
+            JSONObject selection = new JSONObject();
+            selection.put("scope", scope);
+            selection.put("registration", registration);
+            selection.put("limit", limit);
+            selection.put("csrf", csrf);
+            JSObject result = new JSObject();
+            result.put("token", TrisNativePickerHandoff.arm(selection));
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod public void pickerStatus(PluginCall call) {
+        run(call, () -> {
+            String token = call.getString("token");
+            if (!TrisBackgroundMediaWorker.validId(token)) throw new IllegalArgumentException();
+            JSObject result = new JSObject();
+            result.put("state", TrisNativePickerHandoff.status(token));
+            call.resolve(result);
+        });
+    }
+
     /** Stage a previously registered file. Never accept arbitrary URLs or paths. */
     @PluginMethod public void prepare(PluginCall call) {
         run(call, () -> {

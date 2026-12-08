@@ -25,6 +25,7 @@ afterEach(function (): void {
 });
 
 it('uses an immediate transaction for short analytics writes', function () {
+    expect(PHP_VERSION_ID)->toBeGreaterThanOrEqual(80400, 'Laravel 12 SQLite transaction_mode requires PHP 8.4 or newer.');
     $database = tempnam(sys_get_temp_dir(), 'tris-analytics-lock-');
     $analytics = null;
     $competitor = null;

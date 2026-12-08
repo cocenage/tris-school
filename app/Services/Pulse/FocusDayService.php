@@ -67,22 +67,25 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get()
+        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
         $allowedIds = collect();
+        $visibleApartments = collect();
         $requestableApartments = collect();
         $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
         if ($apartmentIds->isNotEmpty()) {
             try {
-                $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)
+                    ->get(['id', 'name', 'address', 'district'])->keyBy('id');
+                $allowedIds = $visibleApartments->keys();
                 $requests = app(ApartmentAccessRequests::class);
-                $missingCleaningIds = $tasks->filter(fn (Task $task) => $task->taskType() === 'cleaning')
+                $missingWorkIds = $tasks->filter(fn (Task $task) => in_array($task->taskType(), ['cleaning', 'control'], true))
                     ->pluck('apartment_id')->filter()->unique()->diff($allowedIds);
-                if ($missingCleaningIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
-                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingCleaningIds)->pluck('name', 'id');
+                if ($missingWorkIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
+                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingWorkIds)->pluck('name', 'id');
                 }
                 if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
                     $presenter = app(TelegramTopicPresenter::class);
@@ -100,7 +103,7 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments): array {
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
@@ -114,15 +117,35 @@ final class FocusDayService
                     $url = route('page-apartments', ['onlyAccessible' => 0, 'search' => $requestableApartments->get($task->apartment_id)], false);
                 }
             }
+            // Open the existing action form, without bypassing its authorization or changing its draft.
+            if (! $done && ! $task->is_academy_onboarding && $user->isApproved() && $user->is_active) {
+                if ($user->canViewAllStaffActivity()) {
+                    if ($task->taskType() === 'control') {
+                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', ['task' => $task->id], false);
+                    } elseif ($task->taskType() === 'coaching') {
+                        $url = route('page-coachings.create', ['task' => $task->id], false);
+                    }
+                }
+                if ($task->taskType() === 'antigoccia' && (! $task->apartment_id || $allowedIds->contains($task->apartment_id))) {
+                    $url = route('antigoccia.index', $task->apartment_id ? ['apartment' => $task->apartment_id] : [], false);
+                }
+            }
             $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
             return [
                 'id' => $task->id,
                 'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
                 'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
-                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией'
+                    : $task->plannerTitle($visibleApartments->get($task->apartment_id), $requestableApartments->get($task->apartment_id)),
+                'partners' => $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id')
+                    ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
+                'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
+                'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
+                'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
+                'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
@@ -133,7 +156,7 @@ final class FocusDayService
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
         // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
+        if ($isToday && $user->canManageTasks() && $user->is_active && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
             $planningDate = $now->addDay()->toDateString();
             $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
                 ->whereNotNull('published_at')->exists();

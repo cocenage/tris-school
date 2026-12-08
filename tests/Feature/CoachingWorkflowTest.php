@@ -23,6 +23,7 @@ beforeEach(function () {
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name')->nullable();
         $table->string('role')->default('cleaner');
         $table->string('status')->default('approved');
@@ -150,12 +151,15 @@ it('registers entry, history, create, and detail routes for coaching', function 
         ->and(Route::has('page-coachings.show'))->toBeTrue();
 });
 
-it('links the existing coaching tile to the working list', function () {
+it('exposes coaching history in the unified checks tabs without manager creation actions', function () {
     $user = coachingWorkflowUser('Cleaner', 'cleaner');
 
     Livewire::actingAs($user)
         ->test('page-checks')
-        ->assertSee(route('page-coachings'), false);
+        ->assertSee('Коучинги')
+        ->set('type', 'coaching')
+        ->assertSet('type', 'coaching')
+        ->assertDontSee(route('page-coachings.create'), false);
 });
 
 it('opens the creation form directly for managers and history for cleaners', function (string $role) {
@@ -327,7 +331,10 @@ it('defaults to today and retains an earlier date and cleaner after validation e
 
     Livewire::actingAs($admin)->test('forms.page-coaching-create')
         ->assertSet('conductedDate', '2026-10-24')
-        ->assertSee(route('page-coachings.history'), false)
+        ->assertSee(route('page-checks'), false)
+        ->assertSee('coaching-control', false)
+        ->assertSee('$wire.cleanerId && $wire.conductedDate', false)
+        ->assertDontSee('$wire.cleanerId && $wire.sourceControlId', false)
         ->set('cleanerId', $cleaner->id)
         ->set('conductedDate', '2026-10-20')
         ->set('description', '')

@@ -37,7 +37,7 @@ final class PulseController extends Controller
                 ? route('page-users', [], false) : null;
             $snapshot['focus']['avatar'] = $request->user()->avatar_url;
             $snapshot['focus']['birthday_key'] = FocusBirthday::key($request->user(), $now);
-            $snapshot['focus']['initials'] = mb_strtoupper(mb_substr(trim((string) $request->user()->name), 0, 1));
+            $snapshot['focus']['initials'] = mb_strtoupper(mb_substr($request->user()->greetingName(), 0, 1));
             if ($request->filled('planner_date')) {
                 $data = $request->validate([
                     'planner_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
@@ -47,6 +47,11 @@ final class PulseController extends Controller
                 $selected = CarbonImmutable::parse($data['planner_date'], 'Europe/Rome');
                 $snapshot['planner'] = $day->planner($request->user(), $now, $selected, $data['scope'] ?? 'mine', isset($data['employee']) ? (int) $data['employee'] : null);
             }
+        }
+
+        // Synthetic atmosphere is a presentation-only DEV fixture, not operational weather.
+        if ($request->boolean('focus') && ($demo = \App\Services\Weather\DevAtmosphere::snapshot())) {
+            $snapshot['widget_weather_demo'] = $demo;
         }
 
         return response()->json($snapshot)

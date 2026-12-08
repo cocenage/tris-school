@@ -509,6 +509,116 @@ async function main() {
             await context.close();
         }
 
+        // Entering another room must not accuse the employee of missing
+        // an answer before they have had a chance to work in that room.
+        {
+            const backend = new FakeFocusBackend();
+            backend.answers = [...initialAnswers(), ...initialAnswers()];
+            backend.media = [[[]], [[]]];
+            const bootstrap = backend.bootstrap.bind(backend);
+            backend.bootstrap = (...args) => ({
+                ...bootstrap(...args),
+                rooms: [rooms[0], { ...rooms[0], title: 'Ванная' }],
+            });
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+            const { page, errors } = await pageFor(context, backend);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await page.locator('#focus-question-0-0').getByRole('button', { name: 'Да', exact: true }).click();
+            await page.getByRole('button', { name: 'Следующая комната', exact: true }).click();
+            const question = page.locator('#focus-question-1-0');
+            await question.waitFor();
+            assert.equal(await question.getByText('Без ответа', { exact: true }).count(), 0);
+            assert.equal(await question.evaluate(el => el.classList.contains('focus-question-invalid')), false);
+            await page.getByRole('button', { name: 'Далее', exact: true }).click();
+            await question.getByText('Без ответа', { exact: true }).waitFor();
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
+        // A broken/older Android background bridge must not prevent normal
+        // photo or video selection and upload. The chooser opens in the
+        // original user gesture, with ordinary File objects and no job token.
+        {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 7;
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            await context.addInitScript(() => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => ['TrisMediaPicker', 'TrisBackgroundMedia'].includes(name),
+                    Plugins: { TrisBackgroundMedia: {
+                        armPicker: async () => { throw Error('Broken native picker'); },
+                        prepare: async () => { throw Error('Broken native staging'); },
+                        listStaged: async () => ({records:[]}),
+                        status: async () => ({state:'failed'}),
+                        resume: async () => ({resumed:false}),
+                    }},
+                };
+                document.addEventListener('click', event => {
+                    if (event.target.id?.startsWith('focus-native-gallery-')) {
+                        event.preventDefault();
+                        window.__pickerAccept = event.target.accept;
+                    }
+                }, true);
+            });
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
+            await page.getByRole('button', {name:'Добавить фото и видео', exact:true}).click();
+            assert.ok(await page.evaluate(() => window.__pickerAccept?.includes('application/x-tris-gallery-')));
+            assert.equal(await page.evaluate(() => window.__pickerAccept.includes('application/x-tris-job-')), false);
+            await page.locator('#focus-native-gallery-0-0').setInputFiles([
+                {name:'native-photo.png', mimeType:'image/png', buffer:image},
+                {name:'native-video.mp4', mimeType:'video/mp4', buffer:Buffer.from('native-video-fixture')},
+            ]);
+            for (let i=0; backend.media[0][0].length < 2 && i<150; i++) await delay(100);
+            assert.equal(backend.media[0][0].length, 2, 'Both ordinary files must attach without native staging');
+            assert.equal(backend.sessions.size, 2);
+            assert.equal(new Set(backend.media[0][0].map(file=>file.upload_id)).size, 2);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
+        // Preserve previously committed native jobs. A paused native worker
+        // must never ask the employee to reselect a saved original.
+        {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 7;
+            const uploadId = '30000000-0000-4000-8000-000000000001';
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+            backend.sessions.set(uploadId, {id:uploadId, room:0, question:0, name:'native.png',
+                size:image.length, mime:'image/png', status:'pending', received:new Set(), sandbox:false});
+            await context.addInitScript(({uploadId,size}) => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => ['TrisMediaPicker', 'TrisBackgroundMedia'].includes(name),
+                    Plugins: { TrisBackgroundMedia: {
+                        listStaged: async ({scope,runId}) => ({records:[{
+                            scope, run_id:runId, draft_id:7, control_id:1,
+                            schema_version:'a'.repeat(64), room_index:0, question_index:0,
+                            upload_id:uploadId, original_name:'native.png', mime:'image/png', size, local_complete:true,
+                        }]}),
+                        status: async () => ({state:'failed'}),
+                        resume: async () => ({resumed:false}),
+                    }},
+                };
+            }, {uploadId,size:image.length});
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
+            await page.locator('[data-focus-media-grid] [data-media-status="pending"]').waitFor();
+            await page.getByText('Сохранено на устройстве', {exact:true}).waitFor({timeout:15000});
+            assert.equal(await page.locator('[data-focus-resume-originals]').count(), 0);
+            assert.equal(backend.startRequests, 0, 'WebView must not start a duplicate native upload');
+            backend.sessions.get(uploadId).status = 'ready';
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.locator('#focus-cleaner').or(page.locator('#focus-question-0-0')).first().waitFor({timeout:15000});
+            for (let i=0; backend.media[0][0].length === 0 && i<100; i++) await delay(100);
+            assert.equal(backend.media[0][0].length, 1);
+            assert.equal(backend.media[0][0][0].upload_id, uploadId);
+            assert.equal(backend.startRequests, 0);
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+
         // Room navigation remains compact and horizontally scrollable.
         {
             const backend = new FakeFocusBackend();
@@ -779,8 +889,67 @@ async function main() {
             console.log('PASS mobile UI: failed network upload resumes cached photo with identical server ID');
             await context.close();
         }
-        // Small videos use the same best-effort IndexedDB recovery as photos.
-        // Do not claim the same guarantee for videos larger than the backup limit.
+        // Strict Android-like browser acceptance: a previously unsupported
+        // >15 MiB video must recover automatically after a confirmed local
+        // backup, with no server reservation and no repeat file selection.
+        if (process.env.FOCUS_BROWSER !== 'webkit') {
+            const backend = new FakeFocusBackend();
+            backend.draftId = 51;
+            const context = await browser.newContext({viewport:{width:390,height:844}});
+            await context.addInitScript(() => {
+                window.Capacitor = {
+                    isNativePlatform: () => true, getPlatform: () => 'android',
+                    isPluginAvailable: name => name === 'TrisMediaPicker',
+                };
+            });
+            const {page, errors} = await pageFor(context, backend);
+            await page.getByRole('button', {name:'Далее', exact:true}).click();
+            await context.setOffline(true);
+            await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+            const size = 16 * 1024 * 1024 + 1;
+            await page.locator('#focus-native-gallery-0-0').setInputFiles({
+                name:'large-offline.mp4', mimeType:'video/mp4', buffer:Buffer.alloc(size, 65),
+            });
+            await page.locator('[data-media-status="queued"]').waitFor();
+            // The local commit must really exist, not merely a preview or a UI label.
+            const uploadId = await page.waitForFunction(async () => {
+                const records = await new Promise((resolve,reject) => {
+                    const open = indexedDB.open('tris-focus-v2-recovery',2);
+                    open.onerror = () => reject(open.error);
+                    open.onsuccess = () => {
+                        const db = open.result;
+                        const tx = db.transaction('photos','readonly');
+                        const request = tx.objectStore('photos').getAll();
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                        tx.oncomplete = () => db.close();
+                    };
+                });
+                const saved = records.find(x => x.name === 'large-offline.mp4');
+                return saved?.blob?.size === 16*1024*1024+1 ? saved.upload_id : false;
+            }, null, {timeout:90000}).then(handle => handle.jsonValue());
+            assert.equal(backend.startRequests,0);
+            assert.deepEqual(errors,[]);
+            await page.close();
+            await context.setOffline(false);
+            const reopened = await context.newPage();
+            const reopenedErrors = [];
+            reopened.on('pageerror',error=>reopenedErrors.push(error.message));
+            await backend.wire(reopened);
+            await reopened.goto(fixture,{waitUntil:'domcontentloaded'});
+            await reopened.locator('#focus-cleaner').or(reopened.locator('#focus-question-0-0')).first().waitFor({timeout:15000});
+            for(let i=0;backend.media[0][0].length!==1&&i<300;i++)await delay(100);
+            assert.equal(backend.media[0][0].length,1,'Large video must attach automatically after reopening');
+            assert.equal(backend.media[0][0][0].upload_id,uploadId);
+            assert.equal(backend.sessions.size,1);
+            assert.equal(backend.sessions.get(uploadId).received.size,17);
+            assert.equal(await reopened.locator('[data-focus-resume-originals]').count(),0);
+            assert.deepEqual(reopenedErrors,[]);
+            console.log('PASS mobile UI: 16 MiB offline video survives close and attaches under its original UUID');
+            await context.close();
+        }
+
+        // Short videos retain the same recovery behavior.
         {
             const backend = new FakeFocusBackend();
             backend.failChunksRemaining = 3;

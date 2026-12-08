@@ -19,6 +19,8 @@ import androidx.glance.action.clickable
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.layout.Box
+import androidx.glance.unit.ColorProvider
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -59,13 +61,20 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                 val size = LocalSize.current
                 val width = (size.width.value.toInt() - 28).coerceIn(120,600)
                 val layout = layoutFor(kind, size.height.value, width)
-                val design = remember(context, context.resources.configuration.uiMode) { SiteDesign(context) }
+                val weather = snapshot?.weather?.takeIf { kind == WidgetKind.COMBINED && WidgetRuntime.atmosphereEnabled(context) && it.fresh() }
+                // First validate a standard Glance background on the device.
+                // Keep the frame engine, but do not send a nested ViewFlipper until host acceptance.
+                val weatherBitmap = remember(weather?.scene, weather?.night, weather?.intensity, size) {
+                    weather?.let { currentWeather ->
+                        runCatching { WidgetAtmosphereScene.still(context,currentWeather,size.width.value.toInt(),size.height.value.toInt()) }
+                            .onFailure { android.util.Log.w("TrisAtmosphere", "Background render failed: " + it.javaClass.simpleName) }
+                            .getOrNull()
+                    }
+                }
+                val atmospheric = weatherBitmap != null
+                val design = remember(context, context.resources.configuration.uiMode, atmospheric) { SiteDesign(context,atmospheric) }
                 val destination = if (kind == WidgetKind.PLANNER) WidgetDestination.PLANNER else WidgetDestination.HOME
-                Column(modifier = GlanceModifier.fillMaxSize()
-                    .background(ImageProvider(R.drawable.tris_widget_surface))
-                    .appWidgetBackground()
-                    .cornerRadius(R.dimen.tris_widget_radius)
-                    .padding(14.dp)) {
+                val contents: @Composable () -> Unit = {
                     if (snapshot == null) {
                         Column(modifier = GlanceModifier.fillMaxWidth().open(context, destination)) {
                             if (kind != WidgetKind.PLANNER) {
@@ -75,7 +84,8 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                         }
                     } else {
                         if (layout.dateHeight > 0) {
-                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)), snapshot.date,
+                            Image(ImageProvider(design.date(snapshot.date,width,layout.dateHeight)),
+                                snapshot.date,
                                 modifier = GlanceModifier.fillMaxWidth().height(layout.dateHeight.dp).open(context,destination),
                                 contentScale = ContentScale.Fit)
                         }
@@ -85,14 +95,26 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
                                 modifier = GlanceModifier.fillMaxWidth().height(layout.pulseHeight.dp).open(context,WidgetDestination.HOME),
                                 contentScale = ContentScale.Fit)
                         }
-                        if (layout.focus && layout.planner) Spacer(GlanceModifier.height(6.dp))
                         if (kind == WidgetKind.PLANNER) {
                             StandalonePlanner(context, snapshot, width, design)
-                        } else if (layout.planner) {
-                            Planner(context, snapshot, layout.plannerRows, width, design)
+                        } else if (kind == WidgetKind.COMBINED) {
+                            val placement = combinedPlacement(layout, size.height.value, snapshot.tasks.size + snapshot.events.size)
+                            // One bounded Planner child, rather than flattening every row
+                            // into the root RemoteViews column (which has a child limit).
+                            if (placement.gap > 0) Spacer(GlanceModifier.height(placement.gap.dp))
+                            if (placement.plannerHeight > 0) {
+                                Column(modifier = GlanceModifier.fillMaxWidth().height(placement.plannerHeight.dp)) {
+                                    Planner(context, snapshot, placement.rows, width, design)
+                                }
+                            }
                         }
                     }
                 }
+                val surface = GlanceModifier.fillMaxSize()
+                    .background(if (weatherBitmap != null) ImageProvider(weatherBitmap) else ImageProvider(R.drawable.tris_widget_surface))
+                    .appWidgetBackground()
+                    .cornerRadius(R.dimen.tris_widget_radius)
+                Column(modifier = surface.padding(14.dp)) { contents() }
             }
         }
     }
@@ -109,11 +131,11 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     return clickable(actionStartActivity(intent))
 }
 
-@Composable private fun ink(size: Int, bold: Boolean = false) =
-    TextStyle(color = GlanceTheme.colors.onSurface, fontSize = size.sp,
+@Composable private fun ink(size: Int, bold: Boolean = false, atmospheric: Boolean = false) =
+    TextStyle(color = if (atmospheric) ColorProvider(androidx.compose.ui.graphics.Color.White) else GlanceTheme.colors.onSurface, fontSize = size.sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
-@Composable private fun muted(size: Int) =
-    TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = size.sp)
+@Composable private fun muted(size: Int, atmospheric: Boolean = false) =
+    TextStyle(color = if (atmospheric) ColorProvider(androidx.compose.ui.graphics.Color(0xFFDFE9F4)) else GlanceTheme.colors.onSurfaceVariant, fontSize = size.sp)
 @Composable private fun Label(text: String) {
     Text(text, style = ink(15, true), maxLines = 1)
 }
@@ -122,11 +144,16 @@ private fun GlanceModifier.open(context: Context, path: String): GlanceModifier 
     val items = snapshot.tasks + snapshot.events
     Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp).open(context, WidgetDestination.PLANNER),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("Планер", modifier = GlanceModifier.defaultWeight(), style = ink(15, true), maxLines = 1)
-        Text("›", style = muted(20), maxLines = 1)
+        Text("Планер", modifier = GlanceModifier.defaultWeight(), style = ink(15, true, design.atmospheric), maxLines = 1)
+        Text("›", style = muted(20, design.atmospheric), maxLines = 1)
     }
     if (items.isEmpty()) {
-        if (capacity > 0) Text("Нет запланированных событий", style = muted(13), maxLines = 1)
+        if (capacity > 0) {
+            Row(modifier = GlanceModifier.fillMaxWidth().height(50.dp).open(context, WidgetDestination.PLANNER),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Нет запланированных событий", style = muted(13, design.atmospheric), maxLines = 1)
+            }
+        }
         return
     }
     for (item in items.take(capacity)) {

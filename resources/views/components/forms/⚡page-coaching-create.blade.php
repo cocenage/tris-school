@@ -40,6 +40,9 @@ new class extends Component
             $this->fromControl = true;
             $this->sourceControlId = $source->id;
             $this->cleanerId = $source->cleaner_id;
+        } elseif (request()->filled('task')) {
+            $suggestions = \App\Services\Tasks\TaskActionContext::resolve(Auth::user(), request()->query('task'), 'coaching');
+            $this->cleanerId = $suggestions['cleaner_id'] ?? null;
         }
     }
 
@@ -163,7 +166,7 @@ new class extends Component
             $controls[] = ['id' => $source->id, 'name' => ($source->apartment?->name ?? 'Контроль').' · '.($source->inspection_date ?? $source->created_at)?->format('d.m.Y')];
         }
     @endphp
-    <form wire:submit="save" x-data="{ get ready() { return Boolean($wire.cleanerId && $wire.sourceControlId && $wire.conductedDate && $wire.conductedDate <= @js(today()->toDateString()) && ($wire.description || '').trim()); } }" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
+    <form wire:submit="save" x-data="{ get ready() { return Boolean($wire.cleanerId && $wire.conductedDate && $wire.conductedDate <= @js(today()->toDateString()) && ($wire.description || '').trim()); } }" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
         <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Коучинг</h1>
         <section class="rounded-[24px] bg-white p-1" aria-label="Данные коучинга">
             <div wire:key="coach-focus-cleaner" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectCleaner"
@@ -172,7 +175,7 @@ new class extends Component
             </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             <div wire:key="coach-focus-control" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectControl"
-                data-focus-props="{{ json_encode(['id'=>'coaching-control','label'=>'Контроль','placeholder'=>'Выбрать контроль','kind'=>'control','items'=>$controls,'modelValue'=>$sourceControlId,'disabled'=>$fromControl || !$cleanerId], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                data-focus-props="{{ json_encode(['id'=>'coaching-control','label'=>'Контроль (необязательно)','placeholder'=>'Выбрать контроль','kind'=>'control','items'=>$controls,'modelValue'=>$sourceControlId,'disabled'=>$fromControl || !$cleanerId], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                 <div wire:ignore data-focus-field-mount></div>
             </div>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>

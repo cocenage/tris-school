@@ -14,6 +14,12 @@
 
 .tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
 .tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
+/* Native touch highlights and programmatic focus must not draw a ring on the dock. */
+.tris-dock-pill,.tris-dock-quick-item{-webkit-tap-highlight-color:transparent}
+.tris-dock-pill:focus:not(:focus-visible),.tris-dock-quick-item:focus:not(:focus-visible),[data-tris-dock-pointer] .tris-dock-pill:focus-visible{outline:none;box-shadow:none}
+[data-tris-dock-pointer] .tris-dock-quick-item:focus-visible:not([data-quick-active]){background:transparent;color:inherit;outline:none}
+.tris-dock-pill:focus-visible{outline-color:#626262}
+
 .tris-dock-badge[hidden],.tris-push-settings [hidden]{display:none!important}
 .tris-dock-badge{position:absolute;top:1px;right:1px;display:grid;place-items:center;min-width:18px;height:18px;box-sizing:border-box;padding:0 3px;border:1.5px solid white;border-radius:999px;background:#317AB4;color:#fff;font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none}
 .tris-app-shell[data-dock-hidden="true"] .tris-dock{transform:translateY(calc(100% + var(--tris-dock-bottom) + 8px));opacity:0;pointer-events:none;visibility:hidden;transition:transform 250ms cubic-bezier(.22,.61,.36,1),opacity 200ms ease,visibility 0s 250ms}
@@ -186,7 +192,7 @@
 
 /* Focus has a real, independent navigation strip, not a floating hit area. */
 .tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate;min-height:0}
-.tris-app-shell:has(>main>.tris-focus-root)>footer{position:relative;z-index:40;flex:none;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:#fff}
+.tris-app-shell:has(>main>.tris-focus-root)>footer{position:absolute;inset:auto 0 0;z-index:40;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:#fff;pointer-events:none}
 .tris-app-shell:has(>main>.tris-focus-root) .tris-dock{z-index:41}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock{transform:none;visibility:visible;opacity:1;pointer-events:none}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock-scroll{pointer-events:auto;touch-action:pan-x}
@@ -472,7 +478,12 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-shift-date-meta {font-size:clamp(18px,4.8vw,24px);line-height:1.35;font-weight:500;letter-spacing:-.035em;}
 /* Shared planner tab and shift heading typography. */
 :root {--tris-planner-heading-font: Manrope, Akt, sans-serif; --tris-planner-heading-size: clamp(16px,4.6vw,19px); --tris-planner-heading-weight: 700; --tris-planner-heading-leading: 1.3; --tris-planner-heading-tracking: -.025em;}
-.tris-shift-title {font-family:var(--tris-planner-heading-font);font-size:var(--tris-planner-heading-size);font-weight:var(--tris-planner-heading-weight);line-height:var(--tris-planner-heading-leading);letter-spacing:var(--tris-planner-heading-tracking);color:#111;}
+.tris-app-shell [data-tris-shift-planner] h1.tris-shift-title, .tris-shift-title {font-family:var(--tris-planner-heading-font);font-size:var(--tris-planner-heading-size);font-style:normal;font-weight:var(--tris-planner-heading-weight);line-height:var(--tris-planner-heading-leading);letter-spacing:var(--tris-planner-heading-tracking);padding-block-start:0;color:#111;}
+/* The task form uses the same compact row treatment for optional settings. */
+.tris-task-options > summary {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;list-style:none;}
+.tris-task-options > summary::-webkit-details-marker {display:none;}
+.tris-task-options[open] > summary .tris-task-options-chevron {transform:rotate(90deg);}
+.tris-task-options select {appearance:none;-webkit-appearance:none;background-image:none;padding-inline-end:24px;text-overflow:ellipsis;}
 .tris-shift-person {min-height:clamp(58px,15vw,72px);gap:10px;border-bottom:1px dashed #D9D9D9;}
 .tris-shift-avatar {width:40px;height:40px;}
 .tris-shift-person-copy {min-height:inherit;}
@@ -522,7 +533,7 @@ html.tris-widget-navigation #nprogress { display:none!important; }
     box-sizing:border-box;flex:1 1 0;min-height:0;height:auto;overflow:hidden;
     padding-top:42px;padding-bottom:0;
 }
-.tris-app-shell [data-menu-layout="v5"] > div {flex:1 1 0;min-height:0;overflow:visible;}
+.tris-app-shell [data-menu-layout="v5"] > div {flex:1 1 0;min-height:0;overflow:visible;gap:0;}
 .tris-app-shell [data-menu-layout="v5"] .tris-global-search-scroll {
     flex:1 1 0;min-height:0;max-height:100%;overflow-x:hidden;overflow-y:auto;
     padding-bottom:20px;scroll-padding-bottom:20px;
@@ -561,6 +572,7 @@ html.tris-widget-navigation #nprogress { display:none!important; }
    the original bounded viewport and keyboard clearance. No dock styles changed. */
 .tris-app-shell:not([data-keyboard-open="true"]):has(>main [data-menu-layout="v5"][data-menu-idle="true"]) > main {padding-bottom:0;}
 .tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"] .tris-global-search-scroll {
+    padding-top:max(42px,env(safe-area-inset-top,0px));
     padding-bottom:var(--tris-menu-reserve,172px);scroll-padding-bottom:var(--tris-menu-reserve,172px);
     -webkit-mask-image:none;mask-image:none;
 }
@@ -581,3 +593,214 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 @keyframes tris-guide-planner{0%,25%,100%{transform:translateY(0)}55%,80%{transform:translateY(-21px)}}
 @keyframes tris-guide-swipe{0%,20%,100%{transform:translateX(0)}50%,75%{transform:translateX(45%)}}
 @media(prefers-reduced-motion:reduce){.tris-guide-demo *{animation:none!important}.tris-guide-demo-sheet{transform:translateY(-21px)}.tris-guide-demo-row{transform:translateX(45%)}.tris-guide-demo-tap{opacity:1}}
+
+/* One opening motion on the island survives the Blade-to-Vue handoff. */
+@property --tris-focus-rise {syntax:"<length>";inherits:true;initial-value:0px;}
+.tris-focus-island[data-focus-opening]:not(:has(.is-widget-arrival)) {animation:tris-focus-opening 440ms cubic-bezier(.16,1,.3,1) backwards;}
+@keyframes tris-focus-opening {from{opacity:.72;--tris-focus-rise:28px}to{opacity:1;--tris-focus-rise:0px}}
+.tris-focus-island .tris-focus-panel,.tris-focus-island .tris-focus-prelude-panel {translate:0 var(--tris-focus-rise,0px);}
+.tris-focus-prelude {--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));position:relative;height:100%;overflow:hidden;background:var(--tris-background,#F5F5F5);font-family:Manrope,Akt,sans-serif;font-synthesis:none;}
+.tris-focus-prelude-date {position:absolute;inset:var(--focus-date-top) var(--focus-gutter) auto;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.tris-focus-prelude-digits {display:inline-flex;font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums tabular-nums;color:#111;}
+.tris-focus-prelude-digits span {display:inline-grid;width:.6em;height:1.04em;line-height:1.02;place-items:center;}
+.tris-focus-prelude-meta {display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:21px;font-weight:600;line-height:1.2;letter-spacing:-.035em;color:#B5B5B5;text-transform:capitalize;}
+.tris-focus-prelude-meta span:first-child {color:#858585;}
+.tris-focus-prelude-copy {position:absolute;top:calc(var(--focus-date-top) + 72px + clamp(30px,8vw,42px));left:var(--focus-gutter);right:var(--focus-gutter);font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;color:#858585;overflow-wrap:break-word;}
+.tris-focus-prelude-name {color:#111;font-weight:650;white-space:nowrap;}
+.tris-focus-prelude-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600;}
+.tris-focus-prelude-avatar>span {font-size:.58em;}
+.tris-focus-prelude-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+.tris-focus-prelude-panel {position:absolute;inset:56% 0 0;background:#fff;border-radius:34px 34px 0 0;}
+@media(prefers-reduced-motion:reduce){.tris-focus-island[data-focus-opening]:not(:has(.is-widget-arrival)){animation:none;}}
+
+
+/* Academy 1.0 release: separate from the newest-first operational journal. */
+.tris-app-shell [data-menu-layout="v5"] {padding-top:max(42px,env(safe-area-inset-top,0px));}
+[data-menu-layout="v5"] .tris-menu-journal {border:0;padding:8px;}
+[data-menu-layout="v5"] .tris-menu-journal .tris-menu-event:last-child {margin-bottom:0;}
+[data-menu-layout="v5"] .tris-menu-release {padding:24px 8px 18px;}
+[data-menu-layout="v5"] .tris-menu-release-hero {display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:8px 0 18px;}
+[data-menu-layout="v5"] .tris-menu-release-symbol {margin:0 0 5px;}
+[data-menu-layout="v5"] .tris-menu-release-symbol svg {width:52px;height:52px;filter:drop-shadow(0 3px 12px currentColor);}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-kicker {font-size:12px;font-weight:650;letter-spacing:.01em;color:inherit;opacity:.8;}
+[data-menu-layout="v5"] .tris-menu-release-version {font-size:clamp(23px,6.6vw,34px);line-height:1.04;font-weight:750;letter-spacing:-.05em;margin:0;color:inherit;}
+[data-menu-layout="v5"] .tris-menu-release-version span {display:block;font-size:clamp(60px,19vw,96px);line-height:1.04;color:inherit;letter-spacing:-.075em;}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-intro {max-width:290px;font-size:15px;line-height:1.5;color:inherit;}
+[data-menu-layout="v5"] .tris-menu-release-details {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);padding-top:14px;margin-top:0;}
+[data-menu-layout="v5"] .tris-menu-release-details summary {justify-content:center;min-height:36px;font-size:15px;}
+[data-menu-layout="v5"] .tris-menu-release-details .tris-menu-release-sections {display:grid;gap:16px;padding-top:18px;}
+[data-menu-layout="v5"] .tris-menu-release-sections section+section {padding-top:16px;border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);}
+[data-menu-layout="v5"] .tris-menu-release-sections h3 {font-size:17px;font-weight:700;line-height:1.3;}
+[data-menu-layout="v5"] .tris-menu-release-sections p {font-size:14px;line-height:1.55;}
+[data-menu-layout="v5"] .tris-menu-release-sections a {display:inline-flex;align-items:center;gap:5px;margin-top:8px;color:inherit;font-weight:650;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:32px;}
+
+/* Academy Guide: real role-filtered shortcuts and non-operational examples. */
+.tris-guide-quick-preview {margin-top:8px;}
+.tris-guide-quick-tabs {display:flex;flex-wrap:wrap;gap:4px;}
+.tris-guide-quick-tabs button {border-radius:16px;background:#F2F2F2;padding:6px 9px;font-size:11px;color:#555;}
+.tris-guide-quick-tabs button[aria-pressed=true] {background:#E4F0FF;color:#183C61;}
+.tris-guide-quick-example {margin-top:7px;border-radius:16px;background:#F5F5F5;padding:3px 10px;max-height:168px;overflow:auto;}
+.tris-guide-quick-example>div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;font-size:12px;color:#333;border-bottom:1px solid #E5E5E5;}
+.tris-guide-quick-example>div:last-child {border-bottom:0;}
+.tris-guide-quick-example span {overflow-wrap:anywhere;}
+.tris-guide-search-example {display:flex;align-items:center;gap:8px;background:#fff;border-radius:20px;padding:8px 10px;color:#222;}
+.tris-guide-search-categories {display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+.tris-guide-search-categories span {border-radius:16px;background:#E4E4E4;padding:4px 8px;font-size:10px;}
+.tris-guide-search-categories span:first-child {background:#222;color:white;}
+.tris-guide-widget-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px;}
+.tris-guide-widget-grid>div {display:grid;gap:5px;text-align:center;font-size:10px;color:#555;}
+.tris-guide-widget-preview {background:#F2F2F2;border-radius:14px;min-height:84px;text-align:left;padding:8px;color:#111;display:flex;flex-direction:column;gap:3px;}
+.tris-guide-widget-preview strong {font-size:26px;line-height:1;font-weight:700;letter-spacing:-.05em;}
+.tris-guide-widget-preview small {font-size:8px;}
+.tris-guide-widget-planner {display:grid;gap:5px;align-content:center;}
+.tris-guide-widget-planner i {display:block;border-bottom:1px dashed #CCC;height:11px;position:relative;}
+.tris-guide-widget-planner i::before {content:'';position:absolute;left:1px;top:2px;width:5px;height:5px;border:1px solid #777;border-radius:50%;}
+.tris-guide-widget-planner i::after {content:'';position:absolute;left:12px;right:5px;top:3px;height:3px;border-radius:3px;background:#B5B5B5;}
+
+
+/* Menu: keep the initial top gutter, but let the idle feed scroll through it
+   rather than clipping cards at an artificial 42px boundary. */
+.tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"] {
+    position:relative;padding-top:0;
+}
+@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))) {
+    .tris-app-shell:not([data-keyboard-open="true"]) [data-menu-layout="v5"][data-menu-idle="true"]::after {
+        content:"";position:absolute;z-index:2;inset:0 0 auto;height:max(32px,env(safe-area-inset-top,0px));
+        pointer-events:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+        mask-image:linear-gradient(to bottom,#000 0%,#0009 42%,transparent 100%);
+        -webkit-mask-image:linear-gradient(to bottom,#000 0%,#0009 42%,transparent 100%);
+    }
+}
+/* One continuous news and notifications surface, not nested glass cards. */
+[data-menu-layout="v5"] .tris-menu-feed > .tris-menu-journal {padding:4px 4px 0;border:0;}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-event {background:transparent;border-radius:0;margin:0;}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-event+.tris-menu-event {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 12%,transparent);}
+[data-menu-layout="v5"] .tris-menu-feed .tris-menu-journal:not([style*="display: none"]) + .tris-menu-release {border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);}
+
+
+/* Editorial release headline: the entire title is one typographic unit.
+   Reuse the Academy reader's serif style; no external font dependency. */
+[data-menu-layout="v5"] .tris-menu-release-hero {
+    container-type:inline-size;
+    padding:10px 0 20px;
+}
+[data-menu-layout="v5"] .tris-menu-release-hero .tris-menu-release-version {
+    width:100%;
+    font-family:Georgia,"Noto Serif",serif;
+    font-weight:400;
+    font-style:italic;
+    font-size:clamp(17px,6.8vw,32px);
+    font-size:clamp(17px,7.3cqi,34px);
+    line-height:1.22;
+    letter-spacing:-.055em;
+    text-align:center;
+    text-wrap:balance;
+    margin:0;
+}
+[data-menu-layout="v5"] .tris-menu-release-version .tris-menu-release-emoji {
+    display:inline;
+    font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;
+    font-size:.72em;
+    font-style:normal;
+    font-weight:400;
+    letter-spacing:0;
+    line-height:1;
+    white-space:nowrap;
+    vertical-align:.07em;
+}
+
+
+/* Long-form release copy uses the same readable Manrope as the rest of Academy.
+   Keep the editorial serif exclusively on the headline. */
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 {
+    font-family:Manrope,system-ui,sans-serif;
+    font-size:16px;
+    font-weight:500;
+    line-height:1.65;
+    letter-spacing:0;
+}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 > p {
+    font-size:inherit;
+    font-weight:inherit;
+    line-height:inherit;
+    color:inherit;
+    text-align:left;
+}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 > p + p {margin-top:18px;}
+[data-menu-layout="v5"] .tris-menu-release > .space-y-4 a {
+    color:inherit;
+    font-weight:700;
+    text-decoration-thickness:1px;
+    text-underline-offset:3px;
+}
+
+/* Academy onboarding — compact instructional panel, not a second application. */
+.tris-native-guide{position:fixed;inset:0;z-index:200;pointer-events:none;font-family:Manrope,system-ui,sans-serif}
+.tris-native-guide[hidden],.tris-native-guide [hidden]{display:none!important}
+.tris-native-guide [data-guide-pane]{position:fixed;background:rgba(0,0,0,.24);pointer-events:auto}
+.tris-native-guide [data-guide-highlight]{position:fixed;border-radius:8px;outline:2px solid #317AB4;pointer-events:none}
+.tris-native-guide-card{position:fixed;box-sizing:border-box;width:min(320px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;border-radius:12px;padding:14px 16px;background:#fff;color:#171717;border:1px solid #e8e8e8;pointer-events:auto;touch-action:pan-y}
+.tris-native-guide-card button{cursor:pointer;touch-action:manipulation}
+.tris-guide-topline{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;line-height:1.4;color:#858585;font-weight:600}
+.tris-guide-topline [data-guide-progress]{margin-left:auto;font-variant-numeric:tabular-nums}
+.tris-guide-topline [data-guide-close]{display:grid;place-items:center;width:25px;height:25px;border:0;background:transparent;color:#626262}
+.tris-native-guide-card h2{margin:0 0 5px;font-weight:650;font-size:18px;line-height:1.25;letter-spacing:-.035em}
+.tris-native-guide-card [data-guide-text],.tris-guide-finish p{font-size:14px;line-height:1.5;color:#555;margin:0}
+.tris-guide-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.tris-guide-actions:has(>[hidden]):not(:has(>button:not([hidden]))){display:none}
+.tris-guide-primary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;border:0;border-radius:8px;background:#2A1F1A;color:#fff;font-size:13px;font-weight:600;margin-left:auto}
+.tris-guide-back{min-height:34px;padding:5px 0;border:0;background:transparent;color:#626262;font-size:13px;font-weight:500}
+.tris-guide-error{font-size:12px;color:#b3342b;margin-top:8px}
+.tris-guide-practice{margin-top:12px}
+.tris-guide-practice-caption{font-size:11px;color:#858585;margin-bottom:5px}
+.tris-guide-practice-track{position:relative;overflow:hidden;height:44px;background:#e5f3e9;color:#216b39;border-radius:7px}
+.tris-guide-practice-track>span{position:absolute;inset:0;display:flex;gap:6px;align-items:center;padding:0 10px;font-size:13px}
+.tris-guide-practice-row{position:absolute;inset:0;display:flex;align-items:center;gap:8px;width:100%;padding:0 10px;border:1px solid #e5e5e5;border-radius:7px;background:#f7f7f7;color:#222;text-align:left;font-size:12px;touch-action:pan-y!important}
+.tris-guide-practice-row>span{flex:1}
+.tris-native-guide-card .tris-guide-widget-preview{border-radius:8px;min-height:64px}
+.tris-native-guide-card .tris-guide-widget-grid{margin-top:12px}
+.tris-guide-finish{margin-top:14px;border-top:1px solid #e8e8e8;padding-top:12px}
+.tris-guide-release-title{font-family:Georgia,serif;font-style:italic;font-size:19px;letter-spacing:-.045em;line-height:1.25;margin-bottom:5px}
+.tris-guide-finish .tris-guide-primary{width:100%;margin:12px 0 0}
+.tris-guide-finish .tris-guide-back{display:block;width:100%;text-align:center;margin-top:3px}
+#academy-release{scroll-margin-top:12px}
+
+/* The section map stays on Focus; contextual tips never lock the actual page. */
+.tris-guide-overview{display:grid;gap:8px;margin-top:12px}
+.tris-guide-overview>div{display:flex;align-items:flex-start;gap:9px;padding:4px 0}
+.tris-guide-overview svg{flex:none;color:#555}
+.tris-guide-overview span{display:grid;gap:2px;min-width:0}
+.tris-guide-overview b{font-size:13px;font-weight:650;line-height:1.2}
+.tris-guide-overview small{font-size:12px;line-height:1.35;color:#666}
+.tris-page-hint{z-index:135;font-family:Manrope,system-ui,sans-serif;max-height:calc(100dvh - 28px);pointer-events:auto}
+.tris-page-hint[hidden],.tris-page-hint [hidden]{display:none!important}
+.tris-page-hint .tris-guide-topline{justify-content:space-between}
+.tris-page-hint [data-hint-close]{display:grid;place-items:center;width:25px;height:25px;background:none;border:0;color:#626262}
+.tris-page-hint-copy{display:grid;gap:8px}
+.tris-page-hint-copy p{font-size:13px;line-height:1.45;color:#555;margin:0}
+
+/* Release illustration; all original article typography and layout are unchanged. */
+[data-menu-layout="v5"] .tris-release-figure{margin:0 0 18px;overflow:hidden;border-radius:24px}
+[data-menu-layout="v5"] .tris-release-figure img{display:block;width:100%;height:auto}
+
+/* Native page tour: keep the actual page and dock visible, no copied UI or modal. */
+.tris-live-tour[hidden],.tris-live-tour [hidden]{display:none!important}
+.tris-live-tour{position:fixed;inset:0;z-index:230;pointer-events:none;font-family:Manrope,system-ui,sans-serif}
+.tris-live-tour-card{position:absolute;left:50%;transform:translateX(-50%);width:var(--tris-tour-width,min(420px,calc(100vw - 24px)));box-sizing:border-box;max-height:calc(100dvh - 100px);overflow:auto;background:#fff;color:#171717;border-radius:24px;padding:13px 16px 14px;box-shadow:0 6px 30px #00000014;pointer-events:auto}
+.tris-live-tour[data-position=top] .tris-live-tour-card{top:max(12px,env(safe-area-inset-top,0px))}
+.tris-live-tour:not([data-position=top]) .tris-live-tour-card{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.tris-live-tour-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:#777;font-weight:600}
+.tris-live-tour-meta [data-guide-progress]{margin-left:auto;font-variant-numeric:tabular-nums}
+.tris-live-tour-meta button{display:grid;place-items:center;min-width:32px;height:32px;border:0;border-radius:50%;background:#F2F2F2;color:#333}
+.tris-live-tour-track{height:3px;border-radius:3px;overflow:hidden;background:#EAEAEA;margin:7px 0 12px}
+.tris-live-tour-track i{height:100%;display:block;border-radius:3px;background:#89BFF0;transition:width 180ms ease}
+.tris-live-tour-card h2{margin:0 0 4px;font-size:20px;line-height:1.2;font-weight:700;letter-spacing:-.04em}
+.tris-live-tour-card [data-guide-text]{margin:0;font-size:14px;line-height:1.45;color:#666}
+.tris-live-tour-actions{display:flex;gap:8px;margin-top:12px}
+.tris-live-tour-actions button,[data-guide-article]{border:0;min-height:42px;border-radius:999px;font-size:14px;font-weight:650;cursor:pointer;touch-action:manipulation}
+.tris-live-tour-actions [data-guide-back]{padding:0 17px;background:#F2F2F2;color:#555}
+.tris-live-tour-actions [data-guide-next]{flex:1;background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
+.tris-live-tour-card [data-guide-article]{margin-top:7px;background:#F2F2F2;color:#333;width:100%;display:flex;gap:6px;align-items:center;justify-content:center}
+.tris-live-tour button:disabled{opacity:.5;cursor:default}
+.tris-live-tour-card [data-guide-error]{margin:7px 0 0;font-size:12px;color:#A43D37}
+@media(prefers-reduced-motion:reduce){.tris-live-tour-track i{transition:none}}

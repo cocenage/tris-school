@@ -6,7 +6,7 @@
     $trisBottomFade = match (true) {
         request()->routeIs('page-apartments.show', 'page-shift-plan') => 'instruction',
         request()->routeIs('page-tasks') && request()->boolean('create') => 'requests',
-        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department', 'mobile.push') => 'requests',
+        request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department', 'mobile.push', 'profile.devices', 'profile.devices.decision') => 'requests',
         request()->routeIs('page-home.instructions.single') => 'instruction',
         request()->routeIs('page-home.instructions', 'page-home.instructions.category') => 'knowledge',
         request()->routeIs('page-menu') => 'menu',
@@ -52,7 +52,7 @@
 
 <body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
     @if(app()->environment('mobiledev') && auth()->user()?->isApproved() && !$previewRoleLabel)
-        <span hidden data-tris-widget-session></span>
+        <span hidden data-tris-widget-session data-tris-widget-role="{{ auth()->user()->role }}"></span>
     @endif
     @if($trisWelcomeScreen)
         <main class="tris-auth-viewport">{{ $slot }}</main>
@@ -64,9 +64,11 @@
             @if(auth()->user()?->isApproved() && ! $trisMobileShell)
                 <div class="flex justify-end px-4"><x-ui.copy-page-link :compact="true" /></div>
             @endif
+            @unless(request()->routeIs('profile.devices', 'profile.devices.decision'))
             @includeIf('components.partials.⚡header', [
                 'header' => $header ?? null,
             ])
+            @endunless
         </header>
 
         <main class="min-h-0 flex-1 overflow-y-auto rounded-[50px] bg-white">
@@ -131,20 +133,30 @@
         <footer class="shrink-0">
             @if($trisMobileShell)
                 <x-mobile.dock />
-                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$previewRoleLabel && request()->routeIs('page-home', 'page-profile'))
-                    <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v2" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :offer="false" :steps="[
-                        ['target' => 'academy-planner', 'title' => 'Открой Планер', 'text' => 'Нажми на большую дату или потяни список задач вверх. Нажми на месяц, чтобы сразу открыть календарь.', 'demo' => 'planner'],
-                        ['target' => 'academy-tasks', 'title' => 'Работай с задачами', 'text' => auth()->user()->role === 'admin' ? 'Свайп вправо отмечает обычную задачу выполненной. В календаре команды проверяй состав смены, а в конце списка открывай планирование на завтра.' : 'Свайп вправо отмечает обычную задачу выполненной. Если к уборке привязан чат квартиры, свайп влево открывает его. Вкладка «Календарь» показывает график.', 'demo' => 'swipe'],
-                        ['target' => 'academy-search', 'title' => 'Найди квартиру быстрее', 'text' => 'Нажми на лупу и введи название квартиры. Или удерживай лупу, чтобы сразу открыть список квартир. Нет доступа? Открой карточку и нажми «Запросить доступ».', 'demo' => 'hold'],
-                        ['target' => 'academy-requests', 'title' => 'Создай заявку за секунды', 'text' => 'Удерживай значок заявок, проведи пальцем до нужного пункта и отпусти. Так можно сразу запросить инвентарь или выходной. Статус и решение появятся в заявках.', 'demo' => 'hold'],
-                        ['target' => 'academy-checks', 'title' => 'Проверяй качество', 'text' => in_array(auth()->user()->role, ['supervisor', 'admin'], true) ? 'Удерживай значок контролей, чтобы создать контроль, коучинг или Антикаплю. Синяя отметка незавершённой работы в меню позволяет продолжить контроль.' : 'Открой контроли, чтобы увидеть нарушения, фотографии и рекомендации. Удерживай значок, чтобы сразу перейти к Антикапле.', 'demo' => 'hold'],
-                        ['target' => 'academy-base', 'title' => 'Вернись к инструкции', 'text' => 'Удерживай Базу знаний для быстрого перехода к разделам. Если прервал чтение, выбери «Продолжить чтение» в этом же меню. В Фокус всегда возвращает кнопка Трис.', 'demo' => 'hold'],
-                    ]" />
-                @endif
+
             @else
                 @includeIf('components.partials.⚡navbar')
             @endif
         </footer>
+        @if($trisMobileShell)
+                @if(in_array(auth()->user()?->role, ['cleaner', 'supervisor', 'admin'], true) && !$rolePreview->isActive() && request()->routeIs('page-home', 'page-profile', 'page-menu', 'page-applications', 'page-checks', 'page-home.instructions', 'page-apartments'))
+                    <x-ui.guide mode="spotlight" guide-key="tris-academy-intro-v3" event-name="open-tris-guide" :mandatory="true" :auto-start="false" :offer="false" :steps="[
+                        ['id' => 'focus', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-focus-content', 'fallback' => 'academy-focus', 'title' => 'Твой рабочий день', 'text' => 'Пульс собирает всё важное на сегодня. Выделенные слова открывают подробности. Трис всегда возвращает в Фокус.'],
+                        ['id' => 'planner', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-planner', 'fallback' => 'academy-focus', 'title' => 'Планер', 'text' => 'Большая дата открывает Планер. Можно также потянуть панель задач вверх.'],
+                        ['id' => 'tasks', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-tasks', 'fallback' => 'academy-focus', 'title' => 'Задачи и календарь', 'text' => 'Свайп вправо завершает обычную задачу, влево открывает привязанный чат. Во вкладке Календарь — рабочий график.'],
+                        ['id' => 'quick-actions', 'chapter' => 'Фокус', 'url' => route('page-home', [], false), 'target' => 'academy-focus', 'title' => 'Быстрые действия', 'text' => 'Это настоящее меню быстрых действий. Удерживай любую из пяти кнопок навбара, чтобы открыть её меню.'],
+                        ['id' => 'requests', 'chapter' => 'Разделы', 'url' => route('page-applications', [], false), 'target' => 'academy-requests', 'title' => 'Заявки', 'text' => 'Инвентарь, зарплата, выходной, отпуск, график и обратная связь. Здесь видны статус и ответы.'],
+                        ['id' => 'checks', 'chapter' => 'Разделы', 'url' => route('page-checks', [], false), 'target' => 'academy-checks', 'title' => 'Контроли', 'text' => auth()->user()->canViewAllStaffActivity() ? 'Проверки, коучинги и Антикапля.' : 'Твои проверки и рекомендации.'],
+                        ['id' => 'knowledge', 'chapter' => 'Разделы', 'url' => route('page-home.instructions', [], false), 'target' => 'academy-base', 'title' => 'База знаний', 'text' => 'Рабочие инструкции и профессиональное обучение. Открой категорию, чтобы найти материал.'],
+                        ['id' => 'search', 'chapter' => 'Разделы', 'url' => route('page-menu', [], false), 'target' => 'academy-search-field', 'fallback' => 'academy-search', 'title' => 'Глобальный поиск', 'text' => 'Ищи квартиры, инструкции, заявки, файлы и доступных сотрудников. Категории помогают сузить результаты.'],
+                        ['id' => 'apartments', 'chapter' => 'Разделы', 'url' => route('page-apartments', [], false), 'target' => 'academy-apartments-page', 'fallback' => 'academy-search', 'title' => 'Квартиры', 'text' => 'Карточки квартир, сведения и доступные файлы.'],
+                        ['id' => 'menu', 'chapter' => 'Разделы', 'url' => route('page-menu', [], false), 'target' => 'academy-menu-cards', 'fallback' => 'academy-search', 'title' => 'Меню', 'text' => 'Справочники, новости и уведомления.'],
+                        ['id' => 'profile', 'chapter' => 'Разделы', 'url' => route('page-profile', [], false), 'target' => 'academy-profile-page', 'fallback' => 'academy-focus', 'title' => 'Профиль', 'text' => 'Твои данные, качество, развитие и настройки. Из Фокуса профиль открывается нажатием на своё имя.'],
+                        ['id' => 'widgets', 'chapter' => 'Готово', 'url' => route('page-home', [], false), 'target' => 'academy-focus', 'title' => 'Виджеты', 'text' => 'Удерживай рабочий стол Android → Виджеты → TRIS Academy. Добавь Фокус, Планер или Фокус + Планер и настрой высоту. Подробнее — в статье.'],
+                    ]" />
+                    @include('components.ui.academy-page-hint')
+                @endif
+        @endif
         @endunless
         </div>
     @endif
@@ -157,6 +169,7 @@
     @endif
     @if($trisMobileShell)
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
+        <script src="{{ asset('js/tris-academy-guide.js').'?v='.filemtime(public_path('js/tris-academy-guide.js')) }}" defer data-navigate-once></script>
     @endif
 
 </body>

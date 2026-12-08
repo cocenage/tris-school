@@ -122,6 +122,7 @@ it('queues one HTML OKS opening in the existing control topic and saves assignme
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -441,7 +442,8 @@ it('does not attempt the same scheduled occurrence twice', function (): void {
 
 it('retries a connection exception and marks the same delivery sent on a later attempt', function (): void {
     makeScheduledTelegramMessage();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['queue.connections.database.connection' => 'sqlite']);
     $attempt = 0;
     Http::fake(function () use (&$attempt) {
         $attempt++;
@@ -499,7 +501,7 @@ it('retries a connection exception and marks the same delivery sent on a later a
 it('retries transient Telegram server responses and completes the original delivery later', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fakeSequence()
         ->push(['ok' => false], 503)
         ->push(['ok' => true, 'result' => ['message_id' => 5686]], 200);
@@ -524,7 +526,7 @@ it('retries transient Telegram server responses and completes the original deliv
 it('records a retryable error as final when the queue retry policy is exhausted', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fake(['*' => Http::response(['ok' => false], 503)]);
 
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
@@ -550,7 +552,7 @@ it('records a retryable error as final when the queue retry policy is exhausted'
 it('marks a permanent Telegram 4xx failed and does not retry it', function (): void {
     makeScheduledTelegramMessage();
     Queue::fake();
-    config(['services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
+    config(['services.telegram.bot_token' => 'work-test-token', 'services.telegram.scheduled_bot_token' => 'scheduled-test-token']);
     Http::fake(['*' => Http::response(['ok' => false], 403)]);
 
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
@@ -852,6 +854,7 @@ it('keeps the two OKS questions independent and saves a reason in the original p
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -937,6 +940,7 @@ it('keeps the first cleaning check open when there are no second cleanings and r
     (require database_path('migrations/2026_10_14_000000_support_scheduled_control_button_responses.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1014,6 +1018,7 @@ it('starts the new OKS shift with individual district answers and only sends con
     (require database_path('migrations/2026_11_15_000000_create_shift_duties_table.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1108,6 +1113,7 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     (require database_path('migrations/2026_11_15_000000_create_shift_duties_table.php'))->up();
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');
@@ -1151,7 +1157,7 @@ it('runs interactive OKS cards in the requested topic without altering the work 
     $opening = TelegramScheduledMessageDelivery::query()->withOksTests()->sole();
     expect($opening->message_thread_id)->toBe('134');
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendRichMessage')
-        && str_contains((string) ($request['rich_message']['html'] ?? ''), '<details><summary>Отметить районы</summary>')
+        && str_contains((string) ($request['rich_message']['html'] ?? ''), '<details><summary>Отметить районы / дежурство</summary>')
         && ! isset($request['reply_markup']));
 
     $initData = function (TelegramScheduledMessageDelivery $delivery, int $id, ?string $startParam = null): string {
@@ -1287,6 +1293,7 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status');

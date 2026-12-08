@@ -12,6 +12,9 @@
         @case('device-phone-mobile')
             <rect x="5" y="2" width="14" height="20" rx="4" fill="#B5B5B5"/><rect x="8" y="5" width="8" height="12" rx="1.5" fill="#fff"/><path d="M10 19h4" stroke="#222" stroke-width="2" stroke-linecap="round"/>
             @break
+        @case('arrow-down-tray')
+            <path d="M3 15v5h18v-5" stroke="#B5B5B5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3v12m-5-5 5 5 5-5" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            @break
         @case('bell')
             <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3v-4Z" fill="#B5B5B5"/><path d="M10 20h4M12 2v2" stroke="#222" stroke-width="2" stroke-linecap="round"/>
             @break

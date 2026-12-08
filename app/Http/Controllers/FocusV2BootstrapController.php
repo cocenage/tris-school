@@ -127,6 +127,8 @@ final class FocusV2BootstrapController extends Controller
         }
         unset($clientRoom);
 
+        $suggestions = ! $isSandbox && ! $draft ? \App\Services\Tasks\TaskActionContext::resolve($user, $request->query('task'), 'control') : [];
+
         return response()->json([
             'viewer' => ['id' => (int) $user->getKey(), 'role' => $user->role],
             'test_mode' => $isSandbox,
@@ -152,8 +154,8 @@ final class FocusV2BootstrapController extends Controller
                 ] : null,
             ],
             'setup' => [
-                'cleaner_id' => $isSandbox ? '__test__' : ($conflict ? null : $draft?->cleaner_id),
-                'apartment_id' => $conflict ? null : $draft?->apartment_id,
+                'cleaner_id' => $isSandbox ? '__test__' : ($conflict ? null : ($draft?->cleaner_id ?? $suggestions['cleaner_id'] ?? null)),
+                'apartment_id' => $conflict ? null : ($draft?->apartment_id ?? $suggestions['apartment_id'] ?? null),
                 'is_assigned' => ! $conflict && (bool) $draft?->is_assigned,
                 'previous_cleaner' => $conflict ? '' : (string) ($draft?->previous_cleaner ?? ''),
                 'cleaning_date' => $conflict ? now()->toDateString() : ($draft?->cleaning_date?->toDateString() ?? now()->toDateString()),

@@ -23,6 +23,7 @@
     <form class="tris-auth-form tris-auth-registration" action="{{ route('access.registration.store') }}" method="POST" data-auth-form>
         @csrf
         <div class="tris-auth-registration-header">
+            @include('auth.mobile-scene-brand')
             <h1>Личные данные</h1>
             <p>Проверьте данные и заполните недостающие поля.</p>
         </div>

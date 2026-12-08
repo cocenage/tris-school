@@ -49,7 +49,7 @@ it('requires authenticated approved access', function (): void {
     $this->get('/knowledge')->assertRedirect(route('landing'));
     $this->get('/knowledge/entities')->assertRedirect(route('landing'));
     $this->get(route('knowledge.show', $entity))->assertRedirect(route('landing'));
-    $pending = new User(['status' => 'pending']);
+    $pending = new User(['status' => 'pending', 'is_active' => true]);
     $pending->id = 2;
     $this->actingAs($pending)->get('/knowledge')->assertRedirect(route('access.pending'));
     $this->actingAs($this->reader)->get('/knowledge')->assertOk();

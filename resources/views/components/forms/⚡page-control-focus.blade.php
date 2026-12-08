@@ -117,6 +117,11 @@ new class extends Component
         $this->cleaning_date = now()->toDateString();
         $this->inspection_date = now()->toDateString();
         $this->restoreDraft();
+        if ($this->draftId === null && ! $this->draftSchemaConflict) {
+            $suggestions = \App\Services\Tasks\TaskActionContext::resolve(Auth::user(), request()->query('task'), 'control');
+            $this->cleaner_id = $suggestions['cleaner_id'] ?? null;
+            $this->apartment_id = $suggestions['apartment_id'] ?? null;
+        }
 
         $this->peopleOptions = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
             ->orderBy('name')->get(['id', 'name', 'telegram_avatar_path', 'telegram_photo_url'])

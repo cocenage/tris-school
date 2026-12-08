@@ -45,3 +45,6 @@ Thumbs.db
 /mobile/android/tris-telegram-sdk/
 
 /mobile/android/tris-widgets/
+
+# Generated shared weather artwork (recreated by npm run build).
+/public/images/atmosphere-v2/
