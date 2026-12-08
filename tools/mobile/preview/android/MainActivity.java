@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
             setIntent(new Intent(this, MainActivity.class));
         }
         registerPlugin(TrisPreviewLoginPlugin.class);
+        registerPlugin(TrisReleaseDownloadPlugin.class);
         super.onCreate(state);
     }
 

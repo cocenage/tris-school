@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         registerPlugin(TrisTelegramLoginPlugin.class);
+        registerPlugin(TrisReleaseDownloadPlugin.class);
         super.onCreate(savedInstanceState);
         enforceSecureWindow();
     }

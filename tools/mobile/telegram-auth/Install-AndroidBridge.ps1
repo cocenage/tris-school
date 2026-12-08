@@ -61,6 +61,7 @@ New-Item -ItemType Directory -Path $module -Force | Out-Null
 Copy-Item (Join-Path $source 'sdk\*') -Destination $module -Recurse -Force
 Copy-Item (Join-Path $source 'MainActivity.java') -Destination $main -Force
 Copy-Item (Join-Path $source 'TrisTelegramLoginPlugin.java') -Destination $java -Force
+Copy-Item (Join-Path $source 'TrisReleaseDownloadPlugin.java') -Destination $java -Force
 $xml.Save($manifest)
 Append-Once $settings '// TRIS DEV TELEGRAM SDK' @'
 // TRIS DEV TELEGRAM SDK
