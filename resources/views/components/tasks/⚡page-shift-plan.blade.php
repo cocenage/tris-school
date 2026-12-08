@@ -44,10 +44,25 @@ new class extends Component {
 
     public function mount(): void
     {
-        $this->date = now('Europe/Rome')->addDay()->toDateString();
+        $now = CarbonImmutable::now('Europe/Rome');
+        $requested = request()->query('date');
+        abort_unless($requested === null || (is_string($requested) && in_array($requested, ShiftPlanService::allowedDates($now), true)), 404);
+        $this->date = $requested ?? ($this->ready ? ShiftPlanService::defaultDate($now) : $now->addDay()->toDateString());
         if ($this->ready) {
             $this->loadDay();
         }
+    }
+
+    public function selectDate(string $date): void
+    {
+        abort_unless($this->ready && in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true), 422);
+        if ($date === $this->date) {
+            return;
+        }
+        $this->date = $date;
+        $this->loadDay();
+        $this->dispatch('shift-menu-close');
+        $this->dispatch('shift-scroll-top');
     }
 
     #[Computed]
@@ -326,6 +341,18 @@ new class extends Component {
         @php
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
+        @if($this->ready && $stage === 'setup')
+            <div class="mb-4 grid grid-cols-2 gap-2" aria-label="Дата графика">
+                @foreach(ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')) as $i => $option)
+                    <button type="button" wire:key="shift-date-{{ $option }}" wire:click="selectDate('{{ $option }}')"
+                        @if($option !== $date && (!$this->published || $editing)) wire:confirm="Переключить дату? Несохранённые изменения будут потеряны." @endif
+                        aria-pressed="{{ $option === $date ? 'true' : 'false' }}"
+                        @class(['min-h-11 rounded-[15px] px-3 text-[15px] font-medium', 'bg-[#222] text-white' => $option === $date, 'bg-[#F5F5F5] text-[#555]' => $option !== $date])>
+                        {{ $i === 0 ? 'Сегодня' : 'Завтра' }}
+                    </button>
+                @endforeach
+            </div>
+        @endif
         <x-mobile.shift-date :date="$date" />
 
         @if($pageErrors)
@@ -465,10 +492,6 @@ new class extends Component {
             </section>
 
             @if($readonly)
-                <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js($plan->telegram_text ?? ShiftPlanService::formatTelegram($date, $plan->assignments))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
-                    <x-heroicon-o-document-duplicate class="size-4" />
-                    <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
-                </button>
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
                     <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
                 </x-mobile.page-action-bar>

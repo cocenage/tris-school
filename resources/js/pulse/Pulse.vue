@@ -370,7 +370,7 @@ function formatTaskDate(value){
     return Number.isFinite(time)?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Rome',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(time):'';
 }
 function taskOverdue(task) {
-    return isTaskOverdue(task, clock.value.getTime());
+    return !task.done && (task.overdue === true || isTaskOverdue(task, clock.value.getTime()));
 }
 const latestSlot = computed(() => latestStartedSlot(tasks.value, clock.value.getTime()));
 function taskBehindSchedule(task) {
@@ -1022,7 +1022,7 @@ const icons = {
                         </button>
                         <component :is="opensTaskDetails(task) ? 'button' : task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url || undefined" @click="openTask($event,task)">
                             <span class="tris-focus-task-title">{{ ['shift_plan','shift_close'].includes(task.kind) ? task.title : (task.type_label || 'Задача') }}</span>
-                            <span class="tris-focus-task-subtitle">{{ task.kind==='shift_plan' ? 'На завтра' : (task.subtitle || task.title) }}<template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
+                            <span class="tris-focus-task-subtitle">{{ task.subtitle || (task.kind==='shift_plan' ? 'На завтра' : task.title) }}<template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
                         </component>
                         <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>

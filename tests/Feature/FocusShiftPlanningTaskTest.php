@@ -54,9 +54,10 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         $supervisor = (new User)->forceFill(['id' => 2, 'role' => 'supervisor', 'is_active' => true, 'status' => 'approved']);
         $cleaner = (new User)->forceFill(['id' => 3, 'role' => 'cleaner', 'is_active' => true, 'status' => 'approved']);
 
+        DB::table('shift_plans')->insert(['date' => $now->toDateString(), 'published_at' => $now->subDay(), 'assignments' => '[]']);
         $tasks = $service->snapshot($admin, $now)['tasks'];
         expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'График дежурств'])
-            ->and($tasks[2]['url'])->toBe(route('page-shift-plan', [], false))
+            ->and($tasks[2]['url'])->toBe(route('page-shift-plan', ['date' => $now->addDay()->toDateString()], false))
             ->and($tasks[2]['done'])->toBeFalse()
             ->and($tasks[2]['editable'])->toBeFalse()
             ->and(array_column($service->snapshot($supervisor, $now)['tasks'], 'kind'))->toBe(['shift_plan'])
@@ -69,6 +70,26 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         expect($publishedTasks[2]['done'])->toBeTrue()
             ->and($publishedTasks[2]['kind'])->toBe('shift_plan')
             ->and($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue();
+
+        DB::table('shift_plans')->whereDate('date', $now->toDateString())->delete();
+        Schema::create('daily_task_settings', function (Blueprint $table) {
+            $table->string('kind')->primary();
+            $table->boolean('enabled');
+            $table->text('assignee_ids');
+            $table->string('start_time')->nullable();
+        });
+        DB::table('daily_task_settings')->insert(['kind' => 'shift_plan', 'enabled' => true, 'assignee_ids' => '[1,2]', 'start_time' => '18:00']);
+        $late = $service->snapshot($supervisor, $now)['tasks'];
+        expect($late)->toHaveCount(1)
+            ->and($late[0]['subtitle'])->toBe('На сегодня')
+            ->and($late[0]['overdue'])->toBeTrue()
+            ->and($late[0]['url'])->toBe(route('page-shift-plan', ['date' => $now->toDateString()], false))
+            ->and(\App\Services\ShiftPlanService::defaultDate($now))->toBe($now->toDateString());
+        $evening = $service->snapshot($supervisor, $now->addHours(7))['tasks'];
+        expect(array_column($evening, 'subtitle'))->toBe(['На сегодня', 'На завтра']);
+        DB::table('shift_plans')->insert(['date' => $now->toDateString(), 'published_at' => $now, 'assignments' => '[]']);
+        expect($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue()
+            ->and(\App\Services\ShiftPlanService::defaultDate($now))->toBe($now->addDay()->toDateString());
     } finally {
         DB::purge('focus_shift_test');
         config(['database.default' => $original]);

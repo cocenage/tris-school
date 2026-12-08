@@ -38,6 +38,22 @@ final class ShiftPlanService
         'training' => 'Обучение',
     ];
 
+    /** Late planning is limited to the current Rome calendar day and tomorrow. */
+    public static function allowedDates(CarbonImmutable $now): array
+    {
+        $local = $now->setTimezone('Europe/Rome');
+
+        return [$local->toDateString(), $local->addDay()->toDateString()];
+    }
+
+    public static function defaultDate(CarbonImmutable $now): string
+    {
+        [$today, $tomorrow] = self::allowedDates($now);
+
+        return ShiftPlan::query()->whereDate('date', $today)->whereNotNull('published_at')->exists()
+            ? $tomorrow : $today;
+    }
+
     public function calendarStatuses(iterable $people, string $date): array
     {
         $people = collect($people);
@@ -108,7 +124,7 @@ final class ShiftPlanService
         abort_unless(\App\Services\Tasks\DailyTaskSettings::canPlan($actor), 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
-            'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
+            'date' => ['required', 'date_format:Y-m-d', 'in:'.implode(',', self::allowedDates(CarbonImmutable::now('Europe/Rome')))],
             'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
             'assignments.*.activities' => ['present', 'array', 'max:7'],
@@ -116,7 +132,7 @@ final class ShiftPlanService
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
             'assignments.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['date.in' => 'График доступен только на завтра. Обновите страницу.'])->validate();
+        ], ['date.in' => 'График доступен только на сегодня или завтра. Обновите страницу.'])->validate();
 
         $scope = DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN);
         $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->get()->keyBy('id');
