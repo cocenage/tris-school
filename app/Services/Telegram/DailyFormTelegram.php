@@ -52,7 +52,17 @@ final class DailyFormTelegram
             && ctype_digit($thread) && (int) $thread > 0;
     }
 
-    public function send(string $kind, string $source, int $id, string $title, string $text): void
+    public static function messageBody(string $chunk, int $index = 0): string
+    {
+        if ($index !== 0) {
+            return e($chunk);
+        }
+        $lines = explode("\n", $chunk, 2);
+
+        return '<b>'.e($lines[0]).'</b>'.(isset($lines[1]) ? "\n".e($lines[1]) : '');
+    }
+
+    public function send(string $kind, string $source, int $id, string $text): void
     {
         $chat = (string) config('services.telegram.'.$kind.'_chat_id');
         $thread = (string) config('services.telegram.'.$kind.'_thread_id');
@@ -76,13 +86,9 @@ final class DailyFormTelegram
                 continue;
             }
 
-            $heading = $title.(count($chunks) > 1 ? ' · '.($index + 1).'/'.count($chunks) : '');
-            $lines = explode("\n", $chunk, 2);
-            $body = $index === 0
-                ? '<b>'.e($lines[0]).'</b>'.(isset($lines[1]) ? "\n".e($lines[1]) : '')
-                : e($chunk);
+            $body = self::messageBody($chunk, $index);
             $receipt = $monitor->withContext($context, fn () => app(TelegramBotService::class)
-                ->sendMessage($chat, '<b>'.e($heading).'</b>'."\n".$body, $thread));
+                ->sendMessage($chat, $body, $thread));
             if (! $receipt) {
                 Log::warning('Daily form Telegram delivery unconfirmed.', ['kind' => $kind, 'source_id' => $id, 'part' => $index]);
                 break;
