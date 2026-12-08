@@ -2,10 +2,15 @@
 
 use Illuminate\Support\Facades\Blade;
 
+beforeEach(function (): void {
+    $this->withoutVite();
+});
+
 it('shows a public download page without authentication and hides the unpublished APK', function () {
     config(['android_download.enabled' => false]);
     $this->get(route('academy.download'))->assertOk()
         ->assertSee('TRIS Academy')->assertSee('Скоро будет доступно')
+        ->assertSee('data-state="download"', false)->assertSee('tris-auth-primary', false)
         ->assertDontSee('href="'.route('academy.download.android', [], false).'"', false);
     $this->get(route('academy.download.android'))->assertNotFound();
 });

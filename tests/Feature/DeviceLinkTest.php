@@ -64,3 +64,20 @@ it('renders only the owners pending requests without revealing their codes', fun
         ->assertRedirect(route('profile.devices'));
     expect($own->fresh()->status)->toBe('rejected');
 });
+
+
+it('renders the same branded TRIS ID form and waiting state without exposing authentication', function () {
+    $this->withoutVite();
+    $this->get(route('access.connect'))->assertOk()
+        ->assertSee('data-state="connect"', false)
+        ->assertSee('Войти по TRIS ID')
+        ->assertSee('name="tris_id"', false)
+        ->assertSee('pattern="[1-9][0-9]{7}"', false);
+    $this->post(route('access.connect.start'), ['tris_id' => '12345678'])->assertRedirect(route('access.connect'));
+    $this->get(route('access.connect'))->assertOk()
+        ->assertSee('Код подтверждения')
+        ->assertSee('Ожидание подтверждения')
+        ->assertSee('data-auth-poll-claim', false)
+        ->assertSee(route('access.connect.claim'), false);
+    $this->assertGuest();
+});
