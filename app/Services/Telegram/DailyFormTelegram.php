@@ -18,33 +18,45 @@ final class DailyFormTelegram
     /** Keep every character, even for long evening reports. Escape user text only after splitting. */
     public static function chunks(string $text, int $limit = 3500): array
     {
-        $chunks = [];
-        $current = '';
-        foreach (explode("\n", $text) as $line) {
-            if ($current !== '' && mb_strlen($current."\n".$line) > $limit) {
-                $chunks[] = $current;
-                $current = '';
-            }
-            while (mb_strlen($line) > $limit) {
-                $chunks[] = mb_substr($line, 0, $limit);
-                $line = mb_substr($line, $limit);
-            }
-            $current = $current === '' ? $line : $current."\n".$line;
+        if ($limit < 2) {
+            throw new \InvalidArgumentException('Chunk limit is too small.');
         }
-        if ($current !== '') {
-            $chunks[] = $current;
+        $chunks = [];
+        $length = static fn (string $value): int => strlen(mb_convert_encoding($value, 'UTF-16LE', 'UTF-8')) / 2;
+        while ($length($text) > $limit) {
+            $count = min($limit, mb_strlen($text));
+            while ($length(mb_substr($text, 0, $count)) > $limit) {
+                $count--;
+            }
+            $prefix = mb_substr($text, 0, $count);
+            $lastBreak = mb_strrpos($prefix, "\n");
+            if ($lastBreak !== false && $lastBreak > $count / 2) {
+                $count = $lastBreak + 1;
+            }
+            $chunks[] = mb_substr($text, 0, $count);
+            $text = mb_substr($text, $count);
+        }
+        if ($text !== '') {
+            $chunks[] = $text;
         }
 
         return $chunks;
+    }
+
+    public static function configured(string $kind): bool
+    {
+        $chat = (string) config('services.telegram.'.$kind.'_chat_id');
+        $thread = (string) config('services.telegram.'.$kind.'_thread_id');
+
+        return filled(config('services.telegram.bot_token')) && preg_match('/\A-100[0-9]+\z/D', $chat)
+            && ctype_digit($thread) && (int) $thread > 0;
     }
 
     public function send(string $kind, string $source, int $id, string $title, string $text): void
     {
         $chat = (string) config('services.telegram.'.$kind.'_chat_id');
         $thread = (string) config('services.telegram.'.$kind.'_thread_id');
-        if (! filled(config('services.telegram.bot_token')) || ! preg_match('/\A-100[0-9]+\z/D', $chat)
-            || ! ctype_digit($thread) || (int) $thread < 1
-            || ! Schema::hasTable('telegram_outbound_operations')) {
+        if (! self::configured($kind) || ! Schema::hasTable('telegram_outbound_operations')) {
             Log::warning('Daily form Telegram destination or transport unavailable.', ['kind' => $kind, 'source_id' => $id]);
             return;
         }

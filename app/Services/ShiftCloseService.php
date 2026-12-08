@@ -191,6 +191,9 @@ final class ShiftCloseService
             if ($submit) {
                 DB::afterCommit(function () use ($report, $actor): void {
                     try {
+                        if (! DailyFormTelegram::configured('shift_close')) {
+                            return;
+                        }
                         $covered = $report->covered_people;
                         if (is_array($covered) && $covered !== []) {
                             $users = User::query()->whereIn('id', array_column($covered, 'id'))->get()->keyBy('id');
