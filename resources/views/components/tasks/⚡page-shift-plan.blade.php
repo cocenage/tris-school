@@ -93,6 +93,11 @@ new class extends Component {
         $this->activeIndex = null;
         $this->work = \App\Services\Tasks\ShiftPlanWork::rows($this->published);
         if ($this->published) {
+            if ($this->published->published_at === null) {
+                $this->editPlan();
+
+                return;
+            }
             $this->assignments = $this->published->assignments;
 
             return;

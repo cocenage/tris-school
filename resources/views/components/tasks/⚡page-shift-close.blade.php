@@ -46,12 +46,6 @@ new class extends Component {
         return $this->report?->districts ?? ShiftCloseService::districts(auth()->user(), $this->date);
     }
 
-    #[Computed]
-    public function coveredPeople(): ?array
-    {
-        return $this->report ? $this->report->covered_people : ShiftCloseService::coveredPeople();
-    }
-
     public function selectAnswer(string $key, string $value): void
     {
         abort_unless(isset(ShiftCloseService::QUESTIONS[$key][1][$value]), 422);
@@ -144,12 +138,6 @@ new class extends Component {
                 <h1 class="tris-shift-title">Итоги дня</h1>
                 @if($readonly)<span class="text-[12px] text-[#417850]">Сохранено</span>@endif
             </div>
-            @if($this->coveredPeople !== null)
-                <div class="mb-3 text-[14px] leading-5 text-[#777777]">
-                    <p class="font-medium text-[#111111]">Сотрудники</p>
-                    <p>{{ implode(' · ', array_column($this->coveredPeople, 'name')) ?: 'Нет активных сотрудников' }}</p>
-                </div>
-            @endif
             @if($this->districts)
                 <p class="mb-2 text-[14px] leading-5 text-[#777777]">{{ implode(' · ', $this->districts) }}</p>
             @endif

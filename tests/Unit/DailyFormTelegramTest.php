@@ -23,10 +23,10 @@ it('preserves long report text including unicode and blank lines', function () {
     }
 });
 
-it('includes the individual report author and its actual covered roster', function () {
+it('includes the individual report author but hides the covered roster', function () {
     $text = ShiftCloseService::formatTelegram('2026-12-08', '@example_user', ['Lambrate'],
         ['extra' => 'none'], [], [['name' => '@another_user']]);
-    expect($text)->toContain('08.12.26 вторник', '@example_user', 'Lambrate', 'Сотрудники: @another_user', 'EXTRA TIME: Не было');
+    expect($text)->toContain('08.12.26 вторник', '@example_user', 'Lambrate', 'EXTRA TIME: Не было')->not->toContain('Сотрудники:', '@another_user');
 });
 
 it('starts Telegram messages with the form date only, not a title', function () {

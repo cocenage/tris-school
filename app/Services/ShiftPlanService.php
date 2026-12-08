@@ -92,7 +92,7 @@ final class ShiftPlanService
 
     public static function revision(ShiftPlan $plan): string
     {
-        return hash('sha256', json_encode([$plan->id, $plan->assignments, $plan->tasks, $plan->telegram_text], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$plan->id, $plan->assignments, $plan->tasks, $plan->telegram_text, $plan->published_at?->toISOString()], JSON_THROW_ON_ERROR));
     }
 
     public static function formatTelegram(string $date, array $assignments): string
@@ -248,6 +248,7 @@ final class ShiftPlanService
                 'assignments' => array_values($rows),
                 'tasks' => $tasks,
                 'telegram_text' => $telegramText.($workLines ? "\n\nПоручения\n".implode("\n", $workLines) : ''),
+                'published_at' => $plan->published_at ?? now(),
             ]);
 
             return $plan;

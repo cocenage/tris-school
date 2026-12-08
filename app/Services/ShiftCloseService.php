@@ -194,15 +194,8 @@ final class ShiftCloseService
                         if (! DailyFormTelegram::configured('shift_close')) {
                             return;
                         }
-                        $covered = $report->covered_people;
-                        if (is_array($covered) && $covered !== []) {
-                            $users = User::query()->whereIn('id', array_column($covered, 'id'))->get()->keyBy('id');
-                            $covered = array_map(fn (array $person): array => [
-                                'name' => DailyFormTelegram::person($person['name'], $users->get($person['id'])?->telegram_username),
-                            ], $covered);
-                        }
                         $text = self::formatTelegram($report->date, DailyFormTelegram::person($actor->name, $actor->telegram_username),
-                            $report->districts ?? [], $report->answers, $report->notes, $covered);
+                            $report->districts ?? [], $report->answers, $report->notes);
                         app(DailyFormTelegram::class)->send('shift_close', 'ShiftCloseReport', (int) $report->id, $text);
                     } catch (\Throwable $exception) {
                         report($exception);
@@ -220,9 +213,6 @@ final class ShiftCloseService
         $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y l'), '', $name];
         if ($districts !== []) {
             $lines[] = implode(', ', $districts);
-        }
-        if ($coveredPeople !== null) {
-            $lines[] = 'Сотрудники: '.implode(', ', array_column($coveredPeople, 'name'));
         }
         $groups = [
             '1. ' => 'extra', '2. ' => 'linen', '2.1. ' => 'both', '3. ' => 'cleaning',
