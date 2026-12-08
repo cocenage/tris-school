@@ -384,6 +384,12 @@ new class extends Component {
                             </span>
                             @if($editablePerson)<span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]"><svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif
                         @if($editablePerson)</button>@else</div>@endif
+                        @if(!$readonly && !$editablePerson)
+                            <input type="text" wire:model="assignments.{{ $index }}.note" maxlength="300"
+                                aria-label="Комментарий к отсутствию: {{ $row['name'] }}"
+                                placeholder="Комментарий (необязательно)"
+                                class="mb-2 w-full rounded-[15px] border-0 bg-[#F5F5F5] px-3 py-2 text-[14px]">
+                        @endif
                     @empty
                         <p class="py-4 text-[14px] text-[#777777]">Нет сотрудников</p>
                     @endforelse
