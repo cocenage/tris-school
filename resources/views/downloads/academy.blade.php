@@ -13,7 +13,7 @@
         .back{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:inherit;text-decoration:none;font-size:14px;font-weight:600}
         .brand{display:grid;place-items:center;padding:clamp(28px,8vh,80px) 0 24px;text-align:center}
         .tris-auth-brand{display:grid;justify-items:center;gap:10px;font-size:12px;letter-spacing:.08em;font-weight:650}
-        .tris-auth-brand svg{width:70px;height:70px;color:#183C61}.tris-auth-brand span{display:none}
+        .tris-auth-brand img{display:block;width:90px;height:90px;object-fit:contain}.tris-auth-brand span{display:none}
         h1{font-size:clamp(32px,9vw,44px);line-height:1.04;letter-spacing:-.055em;margin:19px 0 10px;font-weight:750}
         .brand p{margin:0;color:#44617A;font-size:15px;line-height:1.5}
         .mockup{display:block;width:100%;height:auto;border-radius:24px;margin:0 0 14px}

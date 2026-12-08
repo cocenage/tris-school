@@ -198,6 +198,7 @@ try {
     [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 30), $utf8)
     Set-Location $mobile
     Run { npx.cmd cap sync android }
+    & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot (Join-Path $mobile 'android')
     Set-Location (Join-Path $mobile 'android')
     Run { .\gradlew.bat assembleDebug }
     Assert-DevPortFree
