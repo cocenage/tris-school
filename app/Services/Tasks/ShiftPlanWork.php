@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Apartments\ApartmentAccessService;
 use App\Services\ShiftPlanService;
+use App\Services\Telegram\DailyFormTelegram;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -135,7 +136,7 @@ final class ShiftPlanWork
     public static function telegramLines(array $rows): array
     {
         $lines = [];
-        $people = User::query()->whereIn('id', collect($rows)->pluck('assignees')->flatten()->merge(collect($rows)->pluck('subject_employee_id'))->filter()->unique())->pluck('name', 'id');
+        $people = User::query()->whereIn('id', collect($rows)->pluck('assignees')->flatten()->merge(collect($rows)->pluck('subject_employee_id'))->filter()->unique())->get(['id', 'name', 'telegram_username'])->mapWithKeys(fn (User $user) => [$user->id => DailyFormTelegram::person($user->name, $user->telegram_username)]);
         foreach ($rows as $row) {
             $names = collect($row['assignees'])->map(fn ($id) => $people[$id] ?? 'Сотрудник')->implode(' + ');
             $lines[] = $row['start'].($row['end'] ? '–'.$row['end'] : '').' · '.$row['title'].' — '.$names

@@ -7,6 +7,7 @@ use App\Models\ShiftDuty;
 use App\Models\User;
 use App\Services\Tasks\DailyTaskSettings;
 use App\Services\Telegram\ScheduledControlTypes;
+use App\Services\Telegram\DailyFormTelegram;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -187,13 +188,33 @@ final class ShiftCloseService
             }
             $report->save();
 
+            if ($submit) {
+                DB::afterCommit(function () use ($report, $actor): void {
+                    try {
+                        $covered = $report->covered_people;
+                        if (is_array($covered) && $covered !== []) {
+                            $users = User::query()->whereIn('id', array_column($covered, 'id'))->get()->keyBy('id');
+                            $covered = array_map(fn (array $person): array => [
+                                'name' => DailyFormTelegram::person($person['name'], $users->get($person['id'])?->telegram_username),
+                            ], $covered);
+                        }
+                        $text = self::formatTelegram($report->date, DailyFormTelegram::person($actor->name, $actor->telegram_username),
+                            $report->districts ?? [], $report->answers, $report->notes, $covered);
+                        app(DailyFormTelegram::class)->send('shift_close', 'ShiftCloseReport', (int) $report->id, 'Итоги дня', $text);
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        \Illuminate\Support\Facades\Log::warning('Day report saved, but Telegram delivery is not confirmed.', ['report_id' => $report->id]);
+                    }
+                });
+            }
+
             return $report;
         });
     }
 
     public static function formatTelegram(string $date, string $name, array $districts, array $answers, array $notes, ?array $coveredPeople = null): string
     {
-        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m.Y').' · '.$name];
+        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y l'), '', $name];
         if ($districts !== []) {
             $lines[] = implode(', ', $districts);
         }
