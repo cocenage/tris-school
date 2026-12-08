@@ -474,6 +474,9 @@ protected function isProfileComplete(): bool
             </form>
         </div>
         </section>
+        @unless($preview)
+            <x-mobile.academy-download-card />
+        @endunless
         </div>
     </div>
 

@@ -29,6 +29,9 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/download', [\App\Http\Controllers\AndroidDownloadController::class, 'show'])->name('academy.download');
+Route::get('/download/android', [\App\Http\Controllers\AndroidDownloadController::class, 'download'])->name('academy.download.android');
+
 Route::get('/.well-known/assetlinks.json', \App\Http\Controllers\AndroidAssetLinksController::class)
     ->name('android.asset-links');
 

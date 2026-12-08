@@ -11,8 +11,10 @@
 .tris-auth-content{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;min-height:100dvh;width:100%;max-width:440px;margin:auto;padding:max(28px,env(safe-area-inset-top)) clamp(25px,8.75vw,40px) max(46px,calc(env(safe-area-inset-bottom) + 24px));transition:opacity .28s,transform .28s}
 .tris-auth-content.is-changing{opacity:0;transform:translateX(9px)}
 .tris-auth-middle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 0 35px}
-.tris-auth-brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:750;letter-spacing:-1px;margin-bottom:16px}
-.tris-auth-brand svg{width:34px;height:34px}
+.tris-auth-brand{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:24px;font-weight:650;letter-spacing:-.045em;line-height:1.15;margin-bottom:20px}
+.tris-auth-brand img{display:block;width:94px;height:94px;object-fit:contain}
+.tris-auth-registration-header .tris-auth-brand{align-items:flex-start;gap:6px;margin-bottom:16px;font-size:19px}
+.tris-auth-registration-header .tris-auth-brand img{width:55px;height:55px}
 .tris-auth-content h1{font-size:clamp(24px,6.7vw,29px);line-height:1.23;letter-spacing:-.035em;margin:4px 0;font-weight:700;color:inherit}
 .tris-auth-content p{font-size:14px;line-height:1.5;margin:9px 0;opacity:.9}
 .tris-auth-actions{display:flex;flex-direction:column;gap:8px}
