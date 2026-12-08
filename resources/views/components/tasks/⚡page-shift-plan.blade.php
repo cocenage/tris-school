@@ -5,6 +5,7 @@ use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\RolePreviewContext;
 use App\Services\ShiftPlanService;
+use App\Services\Tasks\DailyTaskSettings;
 use App\Services\StaffDirectory;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
@@ -64,7 +65,7 @@ new class extends Component {
     #[Computed]
     public function people()
     {
-        return User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->orderBy('name')->get();
+        return DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->orderBy('name')->get();
     }
 
     private function loadDay(): void
@@ -252,7 +253,7 @@ new class extends Component {
     #[Computed]
     public function workPeople()
     {
-        $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor', 'cleaner'])->orderBy('name')->get();
+        $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN)->orderBy('name')->get();
         $statuses = app(ShiftPlanService::class)->calendarStatuses($people, $this->date);
 
         return $people->filter(fn ($person) => ($statuses[$person->id] ?? null) === 'work')->values();
@@ -261,7 +262,7 @@ new class extends Component {
     #[Computed]
     public function workSubjects()
     {
-        return User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->orderBy('name')->get();
+        return DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['cleaner', 'supervisor'])->orderBy('name')->get();
     }
 
     #[Computed]
@@ -334,25 +335,25 @@ new class extends Component {
         @endif
 
         @if(!$this->ready)
-            <p class="py-4 text-[14px] text-[#858585]">Планирование смены пока недоступно.</p>
+            <p class="py-4 text-[14px] text-[#858585]">График дежурств пока недоступен.</p>
             <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
         @else
             @php
                 $plan = $this->published;
                 $readonly = $plan && !$editing;
-                $peopleById = $this->people->keyBy('id');
+                $peopleById = ($readonly ? User::query()->whereIn('id', collect($plan->assignments)->pluck('user_id'))->get() : $this->people)->keyBy('id');
                 $rows = collect($readonly ? $plan->assignments : $assignments);
                 $statusFor = fn ($row) => $readonly
                     ? ($row['calendar_status'] ?? (($row['duty'] ?? '') === 'off' ? 'off' : 'work'))
                     : ($calendarStatuses[$row['user_id']] ?? 'unknown');
                 $working = $rows->filter(fn ($row) => $statusFor($row) === 'work');
                 $ordered = $working->union($rows->diffKeys($working));
-                $canPublish = $rows->isNotEmpty() && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
+                $canPublish = ($rows->isNotEmpty() || (DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN) !== null && count($work) > 0)) && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
             @endphp
 
-            <section aria-label="Планирование смены">
+            <section aria-label="График дежурств">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
-                    <h1 class="tris-shift-title">Планирование смены</h1>
+                    <h1 class="tris-shift-title">График дежурств</h1>
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
                 <div>
@@ -463,15 +464,15 @@ new class extends Component {
                     <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
                 </button>
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить план</button>
+                    <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
                 </x-mobile.page-action-bar>
             @else
                 @if($editing)
                     <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="mt-4 w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения плана?' : 'Опубликовать план на завтра?' }}">
-                        <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать план' }}</span>
+                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на завтра?' }}">
+                        <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать график' }}</span>
                         <span wire:loading wire:target="publish">Сохраняем…</span>
                     </button>
                 </x-mobile.page-action-bar>

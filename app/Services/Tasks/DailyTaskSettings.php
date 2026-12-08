@@ -29,6 +29,26 @@ final class DailyTaskSettings
             ->orderBy('name')->pluck('name', 'id')->all();
     }
 
+    public static function subjectOptions(): array
+    {
+        return User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor', 'cleaner'])
+            ->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    /** Null preserves the existing unrestricted roster; an explicit list limits it. */
+    public static function subjectIds(string $kind): ?array
+    {
+        return self::get($kind)['subject_ids'];
+    }
+
+    public static function subjects(string $kind, array $roles = ['admin', 'supervisor', 'cleaner']): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = User::query()->activeStaff()->whereIn('role', $roles);
+        $ids = self::subjectIds($kind);
+
+        return $ids === null ? $query : $query->whereIn('id', $ids);
+    }
+
     public static function get(string $kind): array
     {
         $row = Schema::hasTable('daily_task_settings')
@@ -40,6 +60,7 @@ final class DailyTaskSettings
                 'enabled' => (bool) $row->enabled,
                 'assignee_ids' => array_map('intval', json_decode($row->assignee_ids, true, 512, JSON_THROW_ON_ERROR)),
                 'start_time' => $row->start_time,
+                'subject_ids' => isset($row->subject_ids) ? array_values(array_map('intval', json_decode($row->subject_ids, true, 512, JSON_THROW_ON_ERROR))) : null,
                 'configured' => true,
             ];
         }
@@ -49,6 +70,7 @@ final class DailyTaskSettings
             'assignee_ids' => $kind === self::CLOSE ? array_map('intval', config('shift-close.assignee_ids', [])) : [],
             'start_time' => $kind === self::CLOSE ? config('shift-close.start_time') : null,
             'configured' => false,
+            'subject_ids' => null,
         ];
     }
 
@@ -60,6 +82,9 @@ final class DailyTaskSettings
         }
         // Removed or deactivated users should not prevent editing the settings.
         $settings['assignee_ids'] = array_values(array_intersect($settings['assignee_ids'], array_keys(self::options($kind))));
+
+        $settings['restrict_subjects'] = $settings['subject_ids'] !== null;
+        $settings['subject_ids'] = array_values(array_intersect($settings['subject_ids'] ?? [], array_keys(self::subjectOptions())));
 
         return $settings;
     }
@@ -105,16 +130,28 @@ final class DailyTaskSettings
             'assignee_ids' => ['present', 'array'],
             'assignee_ids.*' => ['required', 'integer', 'distinct', Rule::in(array_keys(self::options($kind)))],
             'start_time' => ['nullable', 'date_format:H:i'],
+            'restrict_subjects' => ['sometimes', 'boolean'],
+            'subject_ids' => ['required_if:restrict_subjects,true', 'nullable', 'array'],
+            'subject_ids.*' => ['required', 'integer', 'distinct', Rule::in(array_keys(self::subjectOptions()))],
         ])->validate();
 
         $now = now();
-        DB::table('daily_task_settings')->upsert([[
+        $row = [
             'kind' => $kind,
             'enabled' => (bool) $data['enabled'],
             'assignee_ids' => json_encode(array_values(array_map('intval', $data['assignee_ids'])), JSON_THROW_ON_ERROR),
             'start_time' => $data['start_time'] ?? null,
             'created_at' => $now,
             'updated_at' => $now,
-        ]], ['kind'], ['enabled', 'assignee_ids', 'start_time', 'updated_at']);
+        ];
+        $columns = ['enabled', 'assignee_ids', 'start_time', 'updated_at'];
+        if (array_key_exists('restrict_subjects', $data)) {
+            abort_unless(Schema::hasColumn('daily_task_settings', 'subject_ids'), 503);
+            $row['subject_ids'] = $data['restrict_subjects']
+                ? json_encode(array_values(array_map('intval', $data['subject_ids'] ?? [])), JSON_THROW_ON_ERROR)
+                : null;
+            $columns[] = 'subject_ids';
+        }
+        DB::table('daily_task_settings')->upsert([$row], ['kind'], $columns);
     }
 }
