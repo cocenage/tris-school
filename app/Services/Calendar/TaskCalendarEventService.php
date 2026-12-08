@@ -3,6 +3,9 @@
 namespace App\Services\Calendar;
 
 use App\Models\Task;
+use App\Models\ShiftPlan;
+use App\Services\Tasks\ShiftPlanWork;
+use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -11,7 +14,14 @@ class TaskCalendarEventService
 {
     public function getEvents(User $user, Carbon $rangeStart, Carbon $rangeEnd): Collection
     {
+        // Shift work belongs to personal planners, not the shared calendar.
+        $shiftTaskIds = Schema::hasTable('shift_plans')
+            ? ShiftPlan::query()->get(['tasks'])->flatMap(fn (ShiftPlan $plan) => collect(ShiftPlanWork::rows($plan))->pluck('task_id'))
+                ->filter()->unique()->values()->all()
+            : [];
+
         return Task::query()
+            ->when($shiftTaskIds !== [], fn ($query) => $query->whereIntegerNotInRaw('id', $shiftTaskIds))
             ->with(['room', 'board', 'column', 'assignees', 'assignee'])
             ->visibleFor($user)
             ->whereNotNull('deadline_at')

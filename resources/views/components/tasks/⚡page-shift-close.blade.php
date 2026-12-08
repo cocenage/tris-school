@@ -192,10 +192,6 @@ new class extends Component {
         </section>
 
         @if($readonly)
-            <button type="button" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftCloseService::formatTelegram($date, auth()->user()->name, $this->districts, $answers, $notes, $this->coveredPeople))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
-                <x-heroicon-o-document-duplicate class="size-4"/>
-                <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
-            </button>
             <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
         @else
             @foreach($questions as $key => [$label, $options])

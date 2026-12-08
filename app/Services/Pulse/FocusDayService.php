@@ -155,26 +155,35 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
-        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')
-            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)
-            && \App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
-            $planningDate = $now->addDay()->toDateString();
-            $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
-                ->whereNotNull('published_at')->exists();
-            $items[] = [
-                'id' => 'shift-plan-'.$planningDate,
-                'kind' => 'shift_plan',
-                'title' => 'График дежурств',
-                'time' => null,
-                'sort_at' => null,
-                'done' => $published,
-                'editable' => false,
-                'marked_at' => null,
-                'overdue' => false,
-                'url' => route('page-shift-plan', [], false),
-                'completion_url' => null,
-            ];
+        // Today's missed plan remains available even before tomorrow's configured start time.
+        if ($isToday && Schema::hasTable('shift_plans')
+            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)) {
+            [$today, $tomorrow] = \App\Services\ShiftPlanService::allowedDates($now);
+            $todayPlan = \App\Models\ShiftPlan::query()->whereDate('date', $today)->whereNotNull('published_at')->first();
+            $late = ! $todayPlan || $todayPlan->published_at->setTimezone('Europe/Rome')->toDateString() === $today;
+            $dates = $late ? [$today] : [];
+            if (\App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
+                $dates[] = $tomorrow;
+            }
+            foreach ($dates as $planningDate) {
+                $isLate = $planningDate === $today;
+                $published = $isLate ? $todayPlan !== null : \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
+                    ->whereNotNull('published_at')->exists();
+                $items[] = [
+                    'id' => 'shift-plan-'.$planningDate,
+                    'kind' => 'shift_plan',
+                    'title' => 'График дежурств',
+                    'subtitle' => $isLate ? 'На сегодня' : 'На завтра',
+                    'time' => null,
+                    'sort_at' => null,
+                    'done' => $published,
+                    'editable' => false,
+                    'marked_at' => null,
+                    'overdue' => $isLate && ! $published,
+                    'url' => route('page-shift-plan', ['date' => $planningDate], false),
+                    'completion_url' => null,
+                ];
+            }
         }
 
         // Each configured supervisor gets a personal evening report for the shift date.
