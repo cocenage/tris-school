@@ -1380,3 +1380,53 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && in_array((int) $request['message_id'], [501, 502, 503], true));
 });
+
+it('recovers a missed current OKS occurrence within the opt-in window only once', function (): void {
+    config(['services.telegram.oks_current_controls_enabled' => true,
+        'services.telegram.oks_recovery_enabled' => true, 'services.telegram.scheduled_delivery_grace_minutes' => 5]);
+    makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-09-28 09:39:00', 'Europe/Rome'));
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    $row = TelegramScheduledMessageDelivery::query()->sole();
+    expect($row->control_type)->toBe('oks_schedule')
+        ->and($row->sequence_context['oks_recovery_deadline'])->toBe('2026-09-28T09:45:00+02:00');
+    Queue::assertPushed(DeliverScheduledTelegramMessage::class, 1);
+});
+
+it('does not recover a superseded OKS checkpoint', function (): void {
+    config(['services.telegram.oks_current_controls_enabled' => true,
+        'services.telegram.oks_recovery_enabled' => true, 'services.telegram.scheduled_delivery_grace_minutes' => 5]);
+    makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-09-28 11:09:00', 'Europe/Rome'));
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    expect(TelegramScheduledMessageDelivery::query()->pluck('control_type')->all())->toBe(['oks_linen']);
+    Queue::assertPushed(DeliverScheduledTelegramMessage::class, 1);
+});
+
+it('requeues only the pre-transport skipped OKS occurrence after an opening assignment exists', function (): void {
+    config(['services.telegram.oks_current_controls_enabled' => true,
+        'services.telegram.oks_recovery_enabled' => true, 'services.telegram.scheduled_delivery_grace_minutes' => 5]);
+    (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    $anchor->deliveries()->create([
+        'control_type' => 'oks_shift_opening', 'bot_type' => 'work', 'status' => 'sent',
+        'scheduled_for' => '2026-09-28 09:00:00', 'telegram_message_id' => 101,
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['opening_quick' => true, 'opening_draft' => ['navigli' => 7]],
+    ]);
+    $row = $anchor->deliveries()->create([
+        'control_type' => 'oks_schedule', 'bot_type' => 'work', 'status' => 'skipped',
+        'failure_reason' => 'oks_no_active_districts', 'scheduled_for' => '2026-09-28 09:30:00',
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+    ]);
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-09-28 09:39:00', 'Europe/Rome'));
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    expect($row->fresh()->status)->toBe('pending')
+        ->and($row->fresh()->sequence_context['recovered_without_send'])->toBeTrue();
+    Queue::assertPushed(DeliverScheduledTelegramMessage::class, 1);
+});

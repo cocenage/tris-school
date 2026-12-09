@@ -55,6 +55,16 @@ class DeliverScheduledTelegramMessage implements ShouldQueue
             return;
         }
 
+        $recoveryDeadline = $delivery->sequence_context['oks_recovery_deadline'] ?? null;
+        if (is_string($recoveryDeadline)
+            && CarbonImmutable::now('Europe/Rome')->gte(CarbonImmutable::parse($recoveryDeadline))) {
+            TelegramScheduledMessageDelivery::query()->whereKey($delivery->id)
+                ->whereIn('status', ['pending', 'retrying'])
+                ->update(['status' => 'skipped', 'failure_reason' => 'oks_recovery_window_expired']);
+
+            return;
+        }
+
         if ($delivery->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             $this->deliverOpening($delivery, $telegram);
 
