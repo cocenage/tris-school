@@ -68,6 +68,9 @@
             if (!requestKinds.includes(data.request_kind) || !/^[1-9][0-9]{0,17}$/.test(data.request_id ?? '')) return;
             path = '/applications?request=' + encodeURIComponent(data.request_kind + ':' + data.request_id);
             message = 'Новый ответ на заявку';
+        } else if (data.kind === 'tris_operations') {
+            path = '/admin';
+            message = 'TRIS Status · Требуется проверка';
         } else if (data.kind !== 'tris_test') return;
         // Do not display or follow callbacks from a previous login or revoked device.
         if (!enabled || meta()?.content !== 'enabled') return;

@@ -1,0 +1,14 @@
+[Unit]
+Description=TRIS administrator incident notifications
+After=network.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/tris/current
+ExecStart=/usr/bin/php artisan telegram:operations-alerts --apply --infrastructure
+TimeoutStartSec=90
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
