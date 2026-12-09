@@ -127,6 +127,8 @@ return [
         'evening_intelligence_delivery_mode' => env('TELEGRAM_EVENING_INTELLIGENCE_DELIVERY_MODE', 'centralized'),
         'evening_intelligence_central_chat_id' => env('TELEGRAM_EVENING_INTELLIGENCE_CENTRAL_CHAT_ID'),
         'evening_intelligence_central_thread_id' => env('TELEGRAM_EVENING_INTELLIGENCE_CENTRAL_THREAD_ID'),
+        // Set only after the atomic morning sender is deployed, before the first eligible 08:00.
+        'morning_recovery_from' => env('TELEGRAM_MORNING_RECOVERY_FROM'),
         'digest_districts' => [
             'navigli' => [
                 'label' => env('TELEGRAM_DISTRICT_NAVIGLI_LABEL', 'Navigli'),

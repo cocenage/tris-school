@@ -27,7 +27,16 @@ Schedule::command('mobility:sync')
 
 Schedule::command('mobility:digest')
     ->dailyAt('08:00')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
+
+Schedule::command('mobility:digest-recover --apply')
+    ->everyFiveMinutes()
+    ->between('08:10', '09:00')
+    ->timezone('Europe/Rome')
+    ->when(fn (): bool => filled(config('services.telegram.morning_recovery_from')))
+    ->withoutOverlapping(10)
+    ->runInBackground();
 
 Schedule::command('telegram:operational-replay --through-now')
     ->dailyAt('20:25')
