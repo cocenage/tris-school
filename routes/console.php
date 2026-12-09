@@ -62,7 +62,8 @@ if ((bool) config('services.telegram.analytics_polling_enabled', false)) {
         ->withoutOverlapping();
 }
 
-if ((bool) config('services.telegram.work_polling_enabled', false)) {
+if ((bool) config('services.telegram.work_polling_enabled', false)
+    && ! config('services.telegram.work_polling_systemd_enabled', false)) {
     Schedule::command('telegram:work-poll --listen-seconds=50')
         ->everyTwoMinutes()
         ->runInBackground()

@@ -1,0 +1,11 @@
+[Unit]
+Description=Restart bounded TRIS Work polling independently of scheduler
+
+[Timer]
+OnBootSec=20s
+OnUnitInactiveSec=20s
+AccuracySec=1s
+Unit=tris-work-poll.service
+
+[Install]
+WantedBy=timers.target
