@@ -1,16 +1,31 @@
 import { trisHaptics } from './tris-haptics';
 
 // Tap navigates normally; hold opens the same compact menu for touch, mouse and keyboard.
+// Align to the visible position of the pill, including after horizontal scrolling.
+export function dockQuickLeft(rect, menuWidth, viewportWidth) {
+    const center = (rect.left + rect.right) / 2;
+    const preferred = center < viewportWidth / 3 ? rect.left
+        : center > viewportWidth * 2 / 3 ? rect.right - menuWidth
+        : center - menuWidth / 2;
+    return Math.max(8, Math.min(viewportWidth - menuWidth - 8, preferred));
+}
+
 export function installDockQuickActions(root = document) {
     if (root.__trisDockQuickActions) return;
     root.__trisDockQuickActions = true;
     const selector = '[data-dock-quick]';
-    const HOLD = 420, MOVE = 10;
+    const HOLD = 420, MOVE = 18;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
-    let suppressUntil = 0, backdrop = null;
+    let suppressUntil = 0, backdrop = null, keyboardInput = false;
+    function setInputMode(keyboard) {
+        keyboardInput = keyboard;
+        root.documentElement?.toggleAttribute('data-tris-dock-pointer', !keyboard);
+    }
     function navigate(link) {
         const href = link?.href;
         if (!href) return;
+        // The Academy guide may acknowledge a real dock selection before navigation.
+        if (!window.dispatchEvent(new CustomEvent('tris:before-dock-navigate', { cancelable: true, detail: { link } }))) return;
         const destination = new URL(href, location.href);
         if (link.hasAttribute('data-tris-menu-entry') && destination.origin === location.origin && destination.pathname === '/menu') {
             if (location.pathname === '/menu' && root.querySelector('[data-tris-global-search]')) {
@@ -19,7 +34,7 @@ export function installDockQuickActions(root = document) {
             }
             window.__trisFreshMenuEntry = true;
         }
-        const standalone = root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
+        const standalone = link.hasAttribute('data-dock-full-navigation') || root.querySelector('#focus-v2-app') || /^\/checks\/control\/focus-v2(?:\/|$)/.test(destination.pathname);
         if (!standalone && destination.origin === location.origin && window.Livewire?.navigate) window.Livewire.navigate(href);
         else window.location.assign(href);
     }
@@ -47,7 +62,7 @@ export function installDockQuickActions(root = document) {
         backdrop?.remove(); backdrop = null;
         anchor?.setAttribute('aria-expanded', 'false');
         menu = anchor = null;
-        if (restore) previous?.focus({ preventScroll: true });
+        if (restore && keyboardInput) previous?.focus({ preventScroll: true });
     }
     function place() {
         if (!menu || !anchor) return;
@@ -55,7 +70,7 @@ export function installDockQuickActions(root = document) {
         menu.style.maxHeight = Math.max(46, rect.top - 16) + 'px';
         const width = menu.offsetWidth;
         const viewport = document.documentElement.clientWidth;
-        menu.style.left = Math.max(8, Math.min(viewport - width - 8, rect.right - width)) + 'px';
+        menu.style.left = dockQuickLeft(rect, width, viewport) + 'px';
         menu.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
     }
     function open(link, keyboard = false) {
@@ -74,12 +89,25 @@ export function installDockQuickActions(root = document) {
         if (keyboard) menu.querySelector('[role="menuitem"]:not([hidden])')?.focus({ preventScroll: true });
         return true;
     }
+    // The timer and Android's native contextmenu may race. Open only once.
+    function openHeld(current) {
+        if (!current || current !== press || current.moved || current.scrolling) return false;
+        if (current.opened) return true;
+        if (!open(current.link)) return false;
+        current.opened = true;
+        clearTimeout(timer);
+        timer = null;
+        suppressUntil = Infinity;
+        try { current.link.setPointerCapture(current.id); } catch (_) {}
+        return true;
+    }
     function hit(x, y) {
         const item = document.elementFromPoint(x, y)?.closest('[role="menuitem"]');
         return item && menu?.contains(item) ? item : null;
     }
     root.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
+        setInputMode(false);
         clearPress();
         suppressUntil = 0;
         if (menu) {
@@ -90,19 +118,15 @@ export function installDockQuickActions(root = document) {
         if (!link) return;
         const scroller = link.closest('.tris-dock-scroll');
         press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false, scrolling: false, scroller, scrollLeft: scroller?.scrollLeft ?? 0, touch: event.pointerType === 'touch' };
-        timer = setTimeout(() => {
-            if (!press || press.moved || press.scrolling || !open(press.link)) return;
-            press.opened = true;
-            suppressUntil = Infinity;
-            try { press.link.setPointerCapture(press.id); } catch (_) {}
-        }, HOLD);
+        const current = press;
+        timer = setTimeout(() => openHeld(current), HOLD);
     }, { capture: true, passive: true });
     root.addEventListener('pointermove', event => {
         if (!press || press.id !== event.pointerId) return;
         const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE;
         if (!press.opened) {
             const dx = event.clientX - press.x, dy = event.clientY - press.y;
-            if (press.scrolling || (moved && press.touch && press.scroller && Math.abs(dx) > Math.abs(dy))) {
+            if (press.scrolling || (moved && press.touch && press.scroller && press.scroller.scrollWidth > press.scroller.clientWidth + 2 && Math.abs(dx) > Math.abs(dy))) {
                 clearTimeout(timer); timer = null;
                 press.scrolling = true;
                 press.scroller.scrollLeft = press.scrollLeft - dx;
@@ -139,7 +163,9 @@ export function installDockQuickActions(root = document) {
     root.addEventListener('pointercancel', event => {
         if (press?.id !== event.pointerId) return;
         if (press.opened || press.scrolling || press.moved) suppressUntil = performance.now() + 550;
-        if (press.opened) close();
+        // WebView can cancel a stationary touch after delivering contextmenu.
+        // Leave an already-open menu available for a second tap; a real drag cancels.
+        if (press.opened && (press.moved || press.scrolling)) close();
         clearPress();
     }, true);
     root.addEventListener('click', event => {
@@ -162,9 +188,23 @@ export function installDockQuickActions(root = document) {
         const link = event.target.closest?.(selector);
         if (!link && !press?.opened) return;
         event.preventDefault();
-        if (link && !press && event.pointerType !== 'touch') open(link, true);
+        if (!link) return;
+        const touchContext = event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents;
+        if (press?.link === link && (press.touch || touchContext)) {
+            openHeld(press);
+            return;
+        }
+        // Some Android WebViews emit contextmenu after pointercancel.
+        // Only accept a native touch contextmenu, not an ordinary synthetic click.
+        if (!press && touchContext) {
+            if (anchor !== link && !open(link)) return;
+            suppressUntil = performance.now() + 550;
+        } else if (!press && (event.pointerType === 'mouse' || (keyboardInput && !event.pointerType))) {
+            open(link, keyboardInput);
+        }
     }, true);
     root.addEventListener('keydown', event => {
+        if (!event.ctrlKey && !event.metaKey && !event.altKey) setInputMode(true);
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
             const link = event.target.closest?.(selector);
             if (link && open(link, true)) event.preventDefault();
@@ -183,7 +223,13 @@ export function installDockQuickActions(root = document) {
             (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
         items[next].focus({ preventScroll: true });
     }, true);
-    root.addEventListener('scroll', () => { if (press && !press.opened && !press.scrolling) { clearTimeout(timer); timer = null; press.moved = true; } }, { capture: true, passive: true });
+    root.addEventListener('scroll', event => {
+        if (!press || press.opened || press.scrolling || event.target !== press.scroller) return;
+        if (Math.abs(press.scroller.scrollLeft - press.scrollLeft) <= MOVE) return;
+        clearTimeout(timer);
+        timer = null;
+        press.moved = true;
+    }, { capture: true, passive: true });
     window.addEventListener('resize', place);
     root.addEventListener('visibilitychange', () => { clearPress(); close(); suppressUntil = 0; });
     root.addEventListener('livewire:navigating', () => { clearPress(); close(); });
