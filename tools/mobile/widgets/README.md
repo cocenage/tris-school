@@ -43,3 +43,7 @@ Direct launcher-to-activity PendingIntent with SINGLE_TOP reuses the running Aca
 
 ### Planner width and single launch transition
 Standalone Planner defaults to 4 columns and may expand horizontally to the available launcher grid (e.g. 5 columns); vertical resizing remains enabled. Do not force a 5-cell default on 4-cell grids. Re-add the widget if Nothing Launcher caches provider metadata. Focus and Combined size settings remain unchanged. The widget bridge may handle a native intent while the WebView is hidden; current Focus/Planner changes immediately without an additional 440ms panel transition or 220ms content animation. Normal in-app gestures keep their animations. Cold process starts and actual network navigation can still be visible; no screenshot or disabling FLAG_SECURE. Device verification required.
+
+## TRIS Status — fifth widget
+
+Admin-only operational projection through the authenticated pulse endpoint. Android widget picker cannot enforce account roles. Displays delivery problems, OKS opening and polling health with timestamp; missing coverage must not be interpreted as healthy. Uses the existing best-effort refresh; no immediate alerts, external watchdog or production host integration yet. Preserve PersonalMonitor and all previous widgets. Verify on device before release.

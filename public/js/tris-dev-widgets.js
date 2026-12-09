@@ -35,7 +35,8 @@
     function openDestination(result) {
         const path = result?.path;
         if (typeof path !== 'string' || !allowed()) return;
-        if (!['/home','/home?widget=planner','/shift-plan'].includes(path) && !/^\/tasks\/[1-9][0-9]{0,17}$/.test(path)) return;
+        if (!['/home','/home?widget=planner','/shift-plan','/admin'].includes(path) && !/^\/tasks\/[1-9][0-9]{0,17}$/.test(path)) return;
+        if (path === '/admin') { location.assign(path); return; }
         const home = path === '/home' || path === '/home?widget=planner';
         const mode = path === '/home?widget=planner' ? 'planner' : 'focus';
         if (home && location.pathname === '/home') {
@@ -106,12 +107,13 @@
         try {
             const date = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'}).format(new Date());
             const url = new URL('/focus/pulse', location.origin);
-            url.search = new URLSearchParams({focus:'1',planner_date:date,scope:'mine'});
+            url.search = new URLSearchParams({focus:'1',planner_date:date,scope:'mine',widget_status:'1'});
             const response = await fetch(url, {credentials:'same-origin', redirect:'error', cache:'no-store', headers:{Accept:'application/json'}, signal:request.signal});
             if (!response.ok) throw new Error('Snapshot rejected');
             const data = await response.json();
             if (token !== generation || !allowed()) return;
             const projection = {schema_version:data.schema_version,date:data.date,
+                widget_status:data.widget_status ?? null,
                 segments:data.segments.map(({id,text,accent})=>({id,text,accent})),
                 focus:{birthday_key:data.focus.birthday_key ?? null,tasks:data.focus.tasks.map(item=>pick(item,true))},
                 planner:{date:data.planner.date,scope:data.planner.scope,events:data.planner.events.map(item=>pick(item))}};

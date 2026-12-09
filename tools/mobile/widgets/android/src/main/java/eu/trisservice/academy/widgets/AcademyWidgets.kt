@@ -98,7 +98,7 @@ internal class AcademyWidget(private val kind: WidgetKind) : GlanceAppWidget() {
     }
 }
 
-private fun GlanceModifier.open(context: Context, path: String): GlanceModifier {
+internal fun GlanceModifier.open(context: Context, path: String): GlanceModifier {
     val target = WidgetDestination.allowed(path) ?: return this
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return this
     intent.action = WidgetDestination.ACTION

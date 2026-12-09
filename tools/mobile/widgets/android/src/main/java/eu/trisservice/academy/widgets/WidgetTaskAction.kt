@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 internal const val WIDGET_ORIGIN = "http://127.0.0.1:8765"
 internal const val WIDGET_PULSE_URL = "$WIDGET_ORIGIN/focus/pulse"
-internal fun widgetPulseUrl(date: String = romeDate()) = "$WIDGET_PULSE_URL?focus=1&planner_date=$date&scope=mine"
+internal fun widgetPulseUrl(date: String = romeDate()) = "$WIDGET_PULSE_URL?focus=1&planner_date=$date&scope=mine&widget_status=1"
 internal fun completionPath(id: Long) = "/focus/tasks/$id/completion"
 internal fun widgetCookieFingerprint(cookie: String?): String? {
     if (cookie.isNullOrBlank()) return null

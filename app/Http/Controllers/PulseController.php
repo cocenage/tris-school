@@ -49,6 +49,15 @@ final class PulseController extends Controller
             }
         }
 
+        if ($request->boolean('widget_status') && $request->user()->isAdmin()) {
+            try {
+                $snapshot['widget_status'] = app(\App\Services\Telegram\TelegramOperationsStatus::class)->snapshot($now);
+            } catch (\Throwable $error) {
+                report($error);
+                $snapshot['widget_status'] = null;
+            }
+        }
+
         return response()->json($snapshot)
             ->header('Cache-Control', 'private, no-store');
     }
