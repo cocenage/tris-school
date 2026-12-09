@@ -10,7 +10,7 @@ async function scenario() {
     let allowed = true;
     let release;
     let hits = 0;
-    const payload = {schema_version:1,date:'2026-12-03',segments:[{text:'Synthetic greeting'}],focus:{tasks:[{title:'Synthetic task',done:false,id:123,editable:true,completion_url:'/focus/tasks/123/completion'}]},planner:{date:'2026-12-03',scope:'mine',events:[]}};
+    const payload = {schema_version:1,date:'2026-12-03',widget_status:{state:'incident',summary_problems:5},segments:[{text:'Synthetic greeting'}],focus:{tasks:[{title:'Synthetic task',done:false,id:123,editable:true,completion_url:'/focus/tasks/123/completion'}]},planner:{date:'2026-12-03',scope:'mine',events:[]}};
     const document = {hidden:false,readyState:'complete',querySelector:selector=>selector.includes('csrf-token')?{content:'synthetic-csrf-token-for-test-only'}:(allowed?{}:null),addEventListener:(key,fn)=>{listeners[key]=fn}};
     const location = {origin:'http://127.0.0.1:8765'};
     const window = {Capacitor:{getPlatform:()=> 'android',Plugins:{TrisWidgets:{
@@ -24,6 +24,7 @@ async function scenario() {
     const flush=()=>new Promise(resolve=>setImmediate(resolve));
     await flush();
     assert.equal(calls[0][0],'publish');
+    assert.equal(calls[0][1].widget_status.summary_problems,5);
     assert.equal(calls[0][1].focus.tasks[0].title,'Synthetic task');
     assert.equal(calls[0][1].focus.tasks[0].id,123);
     assert.equal(calls[0][1].focus.tasks[0].editable,true);

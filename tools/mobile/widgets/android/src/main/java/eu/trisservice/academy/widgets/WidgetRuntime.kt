@@ -160,6 +160,11 @@ object WidgetRuntime {
                     PlannerReceiver::class.java to WidgetKind.PLANNER,
                     CombinedReceiver::class.java to WidgetKind.COMBINED
                 )
+                runCatching {
+                    val ids = android.appwidget.AppWidgetManager.getInstance(app)
+                        .getAppWidgetIds(android.content.ComponentName(app, OperationsStatusReceiver::class.java))
+                    for (id in ids) OperationsStatusWidget().update(app, manager.getGlanceIdBy(id))
+                }
                 for ((receiver, kind) in providers) {
                     runCatching {
                         val ids = android.appwidget.AppWidgetManager.getInstance(app)
