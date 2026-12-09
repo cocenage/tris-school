@@ -159,5 +159,9 @@
         <script src="{{ asset('js/tris-app-shell.js').'?v='.filemtime(public_path('js/tris-app-shell.js')) }}" defer data-navigate-once></script>
     @endif
 
+    @if(auth()->user()?->isApproved() && $rolePreview->displayRole() === null)
+        <span hidden data-tris-device-probe="{{ route('profile.devices.pending', [], false) }}" data-device-page="{{ route('profile.devices', [], false) }}"></span>
+        <script src="{{ asset('js/tris-device-link.js').'?v='.filemtime(public_path('js/tris-device-link.js')) }}" defer data-navigate-once></script>
+    @endif
 </body>
 </html>

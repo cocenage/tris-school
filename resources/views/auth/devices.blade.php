@@ -1,6 +1,10 @@
 @extends('layouts.tris-recovery')
 @section('title', 'Подключение устройств')
 @section('content')
+    @if(app(\App\Services\RolePreviewContext::class)->displayRole() === null)
+        <span hidden data-tris-device-probe="{{ route('profile.devices.pending', [], false) }}" data-device-page="{{ route('profile.devices', [], false) }}" data-rendered-count="{{ $links->count() }}"></span>
+        <script src="{{ asset('js/tris-device-link.js').'?v='.filemtime(public_path('js/tris-device-link.js')) }}" defer></script>
+    @endif
     <header class="actions" style="align-items:center">
         <a class="button back" href="{{ route('page-profile') }}" aria-label="Назад">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
