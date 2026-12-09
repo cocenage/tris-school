@@ -210,7 +210,7 @@ internal class PersonalMonitorWidget : GlanceAppWidget() {
                 .background(ImageProvider(R.drawable.tris_personal_surface))
                 .appWidgetBackground().cornerRadius(28.dp)
                 .clickable(actionRunCallback<PersonalMonitorRefresh>())) {
-                Image(ImageProvider(bitmap),"SERVER ${server.status}, DOROTY ${doroty.status}. Tap to refresh.",
+                Image(ImageProvider(bitmap),"TRIS ${server.status}, DOROTY ${doroty.status}. Tap to refresh.",
                     modifier = GlanceModifier.fillMaxSize(),contentScale = ContentScale.Fit)
             }
         }
@@ -265,7 +265,7 @@ private fun monitorImage(width: Float,height: Float,a: Probe,b: Probe,checked: L
         }
         text(detail,82f,centerY+21f,10f,muted)
     }
-    row("SERVER",a,48f,false)
+    row("TRIS",a,48f,false)
     row("DOROTY",b,118f,true)
     // Keep an absolute timestamp visible so a retained launcher bitmap is not mistaken for a fresh result.
     val time=if(checked>0) java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(checked)) else "–"
