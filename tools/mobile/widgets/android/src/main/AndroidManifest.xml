@@ -16,5 +16,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_widget_combined" />
         </receiver>
+        <receiver android:name=".OperationsStatusReceiver" android:exported="false" android:label="@string/tris_widget_status">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tris_widget_status" />
+        </receiver>
     </application>
 </manifest>

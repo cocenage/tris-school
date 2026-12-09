@@ -2,6 +2,7 @@
     <string name="tris_widget_focus">Фокус</string>
     <string name="tris_widget_planner">Планер</string>
     <string name="tris_widget_combined">Фокус + Планер</string>
+    <string name="tris_widget_status">TRIS Status</string>
     <string name="tris_widget_placeholder">TRIS Academy</string>
     <string name="tris_widget_unavailable">Откройте Academy</string>
 </resources>

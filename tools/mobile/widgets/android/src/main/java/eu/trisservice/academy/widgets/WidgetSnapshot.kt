@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal data class WidgetSnapshot(
     val date: String, val segments: List<WidgetSegment>,
     val tasks: List<WidgetItem>, val events: List<WidgetItem>, val actionNonce: String? = null,
-    val weather: WidgetWeather? = null
+    val weather: WidgetWeather? = null, val operations: OperationsStatus? = null
 )
 internal data class WidgetSegment(val text: String, val accent: Boolean, val icon: String? = null)
 internal data class WidgetItem(
@@ -49,7 +49,7 @@ internal fun decodeSnapshot(source: String, requestedDate: String): WidgetSnapsh
     }.filterNot { it.url != null && it.url in taskUrls }
     val demo = root.optJSONObject("widget_weather_demo")?.toString()?.let(::decodeWidgetWeather)
         ?.takeIf { it.condition.startsWith("Демо · ") }
-    return WidgetSnapshot(requestedDate, segments, tasks, events, weather = demo)
+    return WidgetSnapshot(requestedDate, segments, tasks, events, weather = demo, operations = root.optJSONObject("widget_status")?.let { runCatching { OperationsStatus.read(it) }.getOrNull() })
 }
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else getString(key)
