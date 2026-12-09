@@ -81,3 +81,25 @@ it('does not silently reset an already completed personal assignment', function 
     expect(Task::findOrFail($id)->status)->toBe('new');
     expect(DB::table('focus_task_completions')->where('task_id', $id)->count())->toBe(1);
 });
+
+
+it('creates separate untimed duties without duplicating explicit work or creating fake controls', function (): void {
+    ($this->sync)([$this->row]);
+    $rows = ShiftPlanWork::activityRows([
+        ['user_id' => $this->actor->id, 'activities' => ['schedule', 'duty', 'admin', 'control', 'home'], 'districts' => ['lambrate', 'lodi'], 'note' => 'Комментарий'],
+        ['user_id' => $this->first->id, 'activities' => [], 'calendar_status' => 'off'],
+    ]);
+    expect(array_column($rows, 'title'))->toBe(['Дежурство · Lambrate + Lodi', 'Админ · Lambrate + Lodi', 'Контроль'])
+        ->and(array_unique(array_column($rows, 'type')))->toBe(['general']);
+    $sync = function () use ($rows): array {
+        $this->plan->tasks = DB::transaction(fn () => app(ShiftPlanWork::class)->sync($this->plan, $this->actor, $this->date, $rows, ShiftPlanWork::ACTIVITY_SOURCE));
+        return ShiftPlanWork::rows($this->plan, ShiftPlanWork::ACTIVITY_SOURCE);
+    };
+    $ids = array_column($sync(), 'task_id');
+    expect($ids)->toHaveCount(3)
+        ->and(array_column($sync(), 'task_id'))->toBe($ids)
+        ->and(Task::query()->count())->toBe(4)
+        ->and(ShiftPlanWork::rows($this->plan))->toHaveCount(1)
+        ->and(FocusDayService::assigned($this->actor)->count())->toBe(3)
+        ->and(Task::findOrFail($ids[0])->deadline_at)->toBeNull();
+});

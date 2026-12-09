@@ -243,6 +243,8 @@ final class ShiftPlanService
             }
 
             $tasks = $normalized === null ? ($plan->tasks ?? []) : $workService->sync($plan, $actor, $date, $normalized);
+            $plan->tasks = $tasks;
+            $tasks = $workService->sync($plan, $actor, $date, ShiftPlanWork::activityRows($rows), ShiftPlanWork::ACTIVITY_SOURCE);
             $workLines = ShiftPlanWork::telegramLines(array_values(array_filter($tasks, fn ($row) => is_array($row) && ($row['source'] ?? null) === 'shift-work-v2')));
             $plan->update([
                 'assignments' => array_values($rows),

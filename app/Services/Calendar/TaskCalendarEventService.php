@@ -16,7 +16,7 @@ class TaskCalendarEventService
     {
         // Shift work belongs to personal planners, not the shared calendar.
         $shiftTaskIds = Schema::hasTable('shift_plans')
-            ? ShiftPlan::query()->get(['tasks'])->flatMap(fn (ShiftPlan $plan) => collect(ShiftPlanWork::rows($plan))->pluck('task_id'))
+            ? ShiftPlan::query()->get(['tasks'])->flatMap(fn (ShiftPlan $plan) => collect(array_merge(ShiftPlanWork::rows($plan), ShiftPlanWork::rows($plan, ShiftPlanWork::ACTIVITY_SOURCE)))->pluck('task_id'))
                 ->filter()->unique()->values()->all()
             : [];
 

@@ -17,9 +17,45 @@ final class ShiftPlanWork
 {
     private const SOURCE = 'shift-work-v2';
 
-    public static function rows(?ShiftPlan $plan): array
+    public const ACTIVITY_SOURCE = 'shift-activity-v1';
+
+    public static function rows(?ShiftPlan $plan, string $source = self::SOURCE): array
     {
-        return array_values(array_filter($plan?->tasks ?? [], fn ($row) => is_array($row) && ($row['source'] ?? null) === self::SOURCE));
+        return array_values(array_filter($plan?->tasks ?? [], fn ($row) => is_array($row) && ($row['source'] ?? null) === $source));
+    }
+
+    /** Only actual duties are actionable. Work schedule, home and absences are statuses. */
+    public static function activityRows(array $assignments): array
+    {
+        $rows = [];
+        foreach ($assignments as $assignment) {
+            $id = (int) $assignment['user_id'];
+            $zones = array_map(fn ($key) => \App\Services\Telegram\ScheduledControlTypes::DISTRICTS[$key] ?? $key, $assignment['districts'] ?? []);
+            foreach (array_unique(ShiftPlanService::activitiesFor($assignment)) as $activity) {
+                if (! in_array($activity, ['duty', 'control', 'coaching', 'admin', 'training'], true)) {
+                    continue;
+                }
+                $label = ShiftPlanService::ACTIVITIES[$activity];
+                $subtitle = in_array($activity, ['duty', 'admin'], true) && $zones !== [] ? implode(' + ', $zones) : 'На весь день';
+                $rows[] = [
+                    'source' => self::ACTIVITY_SOURCE,
+                    'key' => 'activity:'.$id.':'.$activity,
+                    'activity' => $activity,
+                    'label' => $label,
+                    'subtitle' => $subtitle,
+                    'type' => 'general',
+                    'assignees' => [$id],
+                    'apartment_id' => null,
+                    'subject_employee_id' => null,
+                    'start' => '00:00',
+                    'end' => null,
+                    'title' => $label.($subtitle !== 'На весь день' ? ' · '.$subtitle : ''),
+                    'note' => trim((string) ($assignment['note'] ?? '')),
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     public function normalize(User $actor, string $date, array $work): array
@@ -79,10 +115,10 @@ final class ShiftPlanWork
     }
 
     /** Called inside the same locked transaction as plan publication. Never touch unrelated tasks. */
-    public function sync(ShiftPlan $plan, User $actor, string $date, array $rows): array
+    public function sync(ShiftPlan $plan, User $actor, string $date, array $rows, string $source = self::SOURCE): array
     {
-        $old = collect(self::rows($plan))->keyBy('key');
-        $legacy = array_values(array_filter($plan->tasks ?? [], fn ($row) => ! is_array($row) || ($row['source'] ?? null) !== self::SOURCE));
+        $old = collect(self::rows($plan, $source))->keyBy('key');
+        $legacy = array_values(array_filter($plan->tasks ?? [], fn ($row) => ! is_array($row) || ($row['source'] ?? null) !== $source));
         $incoming = collect($rows)->keyBy('key');
         $service = app(DefaultTaskBoardService::class);
         $board = null;
