@@ -30,6 +30,13 @@ class TelegramOperationsWatchdogCommand extends Command
                     continue;
                 }
                 $value = $slot['status'];
+                if (($slot['due'] ?? null) instanceof CarbonImmutable && $slot['due']->addMinutes(10)->lt($now)) {
+                    $value = match ($value) {
+                        'expected' => 'missed',
+                        'pending' => 'uncertain',
+                        default => $value,
+                    };
+                }
                 $morning[$district] = in_array($value, ['sent', 'edited', 'failed', 'missed', 'skipped', 'uncertain', 'expected', 'pending', 'unmonitored'], true)
                     ? $value : 'unknown';
             }
