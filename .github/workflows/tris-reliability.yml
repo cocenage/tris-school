@@ -1,0 +1,95 @@
+name: TRIS Reliability checks
+
+on:
+  push:
+    branches: ['feature/tris-1.1-reliability']
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'app/Services/Telegram/**'
+      - 'app/Services/MobilePush/**'
+      - 'app/Console/Commands/Telegram*'
+      - 'app/Console/Commands/MobilityDigest*'
+      - 'app/Jobs/DeliverScheduledTelegramMessage.php'
+      - 'app/Http/Controllers/DeviceLinkController.php'
+      - 'public/js/tris-device-link.js'
+      - 'ops/systemd/**'
+      - '.github/workflows/tris-reliability.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  reliability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      DB_ANALYTICS_DATABASE: ':memory:'
+      DB_OLD_DATABASE: ':memory:'
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      TELEGRAM_BOT_TOKEN: test-work-token
+      TELEGRAM_ANALYTICS_BOT_TOKEN: test-analytics-token
+      TELEGRAM_SCHEDULED_BOT_TOKEN: test-scheduled-token
+      TELEGRAM_WORK_POLLING_SYSTEMD_ENABLED: 'false'
+      TELEGRAM_SCHEDULED_DELIVERY_SYSTEMD_ENABLED: 'false'
+      TELEGRAM_OKS_RECOVERY_ENABLED: 'false'
+      TELEGRAM_OPERATIONS_ALERTS_ENABLED: 'false'
+      PULSE_ENABLED: 'false'
+      TELESCOPE_ENABLED: 'false'
+      NIGHTWATCH_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, pdo_sqlite, sqlite3, gd, intl, zip
+          coverage: none
+          tools: composer:v2
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Prepare isolated application
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+      - name: Syntax and existing native bridge checks
+        run: |
+          node --check public/js/tris-device-link.js
+          node --check public/js/tris-mobile-push.js
+          node tools/mobile/widgets/tests/BridgeSmoke.cjs
+          node tools/mobile/widgets/tests/WidgetNavigationSmoke.cjs
+          php artisan view:cache
+      - name: Reliability and authorization tests
+        run: |
+          php vendor/pestphp/pest/bin/pest --compact \
+            tests/Feature/TelegramOperationsWatchdogTest.php \
+            tests/Feature/TelegramInfrastructureHealthTest.php \
+            tests/Feature/TelegramOperationsAlertTest.php \
+            tests/Feature/MobilityDigestRecoveryTest.php \
+            tests/Feature/MobilityDigestCommandTest.php \
+            tests/Feature/TelegramOutboundMonitorTest.php \
+            tests/Feature/TelegramDeliveryCenterTest.php \
+            tests/Feature/TelegramWorkPollOwnershipTest.php \
+            tests/Feature/TelegramDeliveryOwnershipTest.php \
+            tests/Feature/TelegramPollingReliabilityTest.php \
+            tests/Feature/TelegramPollingHealthTest.php \
+            tests/Feature/DeviceLinkTest.php \
+            tests/Feature/MobilePushTest.php \
+            tests/Feature/PulseApiTest.php
+      - name: OKS scheduling and Work callbacks
+        run: |
+          php vendor/pestphp/pest/bin/pest --compact tests/Feature/OksControlCopyTest.php tests/Feature/TelegramScheduledMessagesTest.php
+          php vendor/pestphp/pest/bin/pest --compact tests/Feature/TelegramWorkWebhookTest.php
