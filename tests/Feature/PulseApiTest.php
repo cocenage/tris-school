@@ -8,7 +8,7 @@ it('returns only the signed-in user snapshot and disables HTTP caching', functio
     $user = new User(['name' => 'Коке', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     $user->id = 1;
     $this->mock(PulseService::class, function ($mock) use ($user): void {
-        $mock->shouldReceive('snapshot')->once()->with($user)->andReturn(['segments' => [], 'schema_version' => 1]);
+        $mock->shouldReceive('snapshot')->once()->with($user, \Mockery::on(fn ($now) => $now instanceof \Carbon\CarbonImmutable && $now->getTimezone()->getName() === 'Europe/Rome'))->andReturn(['segments' => [], 'schema_version' => 1]);
     });
     $this->actingAs($user)->getJson('/focus/pulse?user_id=999')
         ->assertOk()->assertJsonPath('schema_version', 1)->assertHeader('Cache-Control', 'no-store, private');
