@@ -211,7 +211,15 @@ class TelegramShiftOpening
                 }
             }
 
-            return app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows, 'Отметить районы', $sections);
+            $editUrl = TelegramOksRichCard::miniAppUrl('oks_card_'.$delivery->id);
+            if ($choices !== [] && $editUrl !== null) {
+                $sections[] = ['name' => 'Исправление отметки · администратор', 'questions' => [['buttons' => [
+                    ['text' => 'Изменить сводку', 'url' => $editUrl],
+                ]]]];
+            }
+
+            return app(TelegramOksRichCard::class)->render($delivery, 'Открытие смены', $rows,
+                $this->remainingDistricts($delivery) === [] ? 'Изменить сводку' : 'Отметить районы', $sections);
         }
         $lines = ['<b>ОКС · Открытие смены</b>', $this->day($delivery)->format('d.m.Y').' · Europe/Rome', '', 'Есть уборки в вашем районе?'];
         if ($delivery->isOksTest()) {
@@ -252,6 +260,14 @@ class TelegramShiftOpening
         return array_diff_key(ScheduledControlTypes::DISTRICTS, $delivery->sequence_context['opening_draft'] ?? []);
     }
 
+    public function districtRevision(TelegramScheduledMessageDelivery $delivery, string $district): int
+    {
+        $context = $delivery->sequence_context ?? [];
+        $choices = $context['opening_draft'] ?? [];
+
+        return (int) ($context['opening_revisions'][$district] ?? (array_key_exists($district, $choices) ? 1 : 0));
+    }
+
     private function quickAnswer(array $callback, array $parts, TelegramBotService $telegram): string
     {
         [, $id, $district, $action] = $parts;
@@ -275,18 +291,27 @@ class TelegramShiftOpening
     }
 
     /** @return array{bool, bool} */
-    public function mark(TelegramScheduledMessageDelivery $delivery, string $district, User $actor, string $action, TelegramBotService $telegram, bool $deferSync = false): array
+    public function mark(TelegramScheduledMessageDelivery $delivery, string $district, User $actor, string $action, TelegramBotService $telegram, bool $deferSync = false, ?int $expectedRevision = null): array
     {
         abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]) && in_array($action, ['yes', 'no'], true), 422);
 
-        return Cache::lock('oks-opening:'.$delivery->id, 30)->block(3, function () use ($delivery, $district, $actor, $action, $telegram, $deferSync): array {
-            $saved = DB::transaction(function () use ($delivery, $district, $actor, $action): bool {
+        return Cache::lock('oks-opening:'.$delivery->id, 30)->block(3, function () use ($delivery, $district, $actor, $action, $telegram, $deferSync, $expectedRevision): array {
+            $saved = DB::transaction(function () use ($delivery, $district, $actor, $action, $expectedRevision): bool {
                 $current = TelegramScheduledMessageDelivery::query()->withOksTests()->lockForUpdate()->findOrFail($delivery->id);
                 abort_unless($this->canMark($current, $actor), 403);
                 $context = $current->sequence_context;
                 $choices = $context['opening_draft'] ?? [];
-                if (array_key_exists($district, $choices)) {
-                    return false;
+                $alreadyMarked = array_key_exists($district, $choices);
+                $revision = $this->districtRevision($current, $district);
+                if ($expectedRevision !== null) {
+                    abort_unless($actor->role === 'admin', 403);
+                    abort_unless($revision === $expectedRevision, 409, 'Отметка уже изменилась. Откройте сводку заново.');
+                }
+                if ($alreadyMarked) {
+                    // Ordinary callback replays must never overwrite a saved answer.
+                    if ($expectedRevision === null || (($choices[$district] > 0) === ($action === 'yes'))) {
+                        return false;
+                    }
                 }
                 if (! $current->isOksTest()) {
                     $date = $this->day($current)->toDateString();
@@ -296,8 +321,24 @@ class TelegramShiftOpening
                         ShiftDuty::query()->where('date', $date)->where('district_key', $district)->delete();
                     }
                 }
+                $previous = $choices[$district] ?? null;
                 $choices[$district] = $action === 'yes' ? $actor->id : 0;
-                $current->update(['sequence_context' => [...$context, 'opening_draft' => $choices]]);
+                $revisions = $context['opening_revisions'] ?? [];
+                $revisions[$district] = $revision + 1;
+                $corrections = $context['opening_corrections'] ?? [];
+                if ($alreadyMarked) {
+                    $corrections[] = [
+                        'district' => $district,
+                        'previous' => $previous,
+                        'current' => $choices[$district],
+                        'actor_id' => $actor->id,
+                        'corrected_at' => now('Europe/Rome')->toIso8601String(),
+                    ];
+                }
+                $current->update(['sequence_context' => [
+                    ...$context, 'opening_draft' => $choices, 'opening_revisions' => $revisions,
+                    'opening_corrections' => $corrections,
+                ]]);
 
                 return true;
             });

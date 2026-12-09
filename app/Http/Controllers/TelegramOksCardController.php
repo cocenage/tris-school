@@ -9,6 +9,7 @@ use App\Services\Telegram\TelegramBotService;
 use App\Services\Telegram\TelegramOksControlCards;
 use App\Services\Telegram\TelegramOksRichCard;
 use App\Services\Telegram\TelegramShiftOpening;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,25 @@ class TelegramOksCardController extends Controller
         private readonly TelegramShiftOpening $opening,
     ) {}
 
+    public function today(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+        $day = CarbonImmutable::now('Europe/Rome')->startOfDay();
+        $cards = TelegramScheduledMessageDelivery::query()
+            ->where('control_type', ScheduledControlTypes::SHIFT_OPENING)
+            ->where('bot_type', 'work')->where('status', 'sent')
+            ->where('scheduled_for', '>=', $day->format('Y-m-d H:i:s'))
+            ->where('scheduled_for', '<', $day->addDay()->format('Y-m-d H:i:s'))
+            ->get()
+            ->filter(fn (TelegramScheduledMessageDelivery $card): bool => TelegramOksRichCard::enabled($card)
+                && $this->opening->canMark($card, $request->user()));
+
+        abort_if($cards->isEmpty(), 404, 'Открытие сегодняшней смены не найдено.');
+        abort_unless($cards->count() === 1, 409, 'Найдено несколько открытий смены. Откройте нужную карточку.');
+
+        return redirect()->route('oks.card.show', $cards->first());
+    }
+
     public function show(Request $request, string $delivery, ?string $district = null): View|RedirectResponse
     {
         $card = $this->findCard($delivery);
@@ -30,7 +50,7 @@ class TelegramOksCardController extends Controller
         }
         abort_unless($district === null || isset($districts[$district]), 403);
 
-        return $this->page($card, $districts, $district);
+        return $this->page($card, $districts, $district, allowOpeningCorrection: $request->user()->role === 'admin');
     }
 
     public function store(Request $request, string $delivery, string $district, TelegramBotService $telegram): View
@@ -39,11 +59,19 @@ class TelegramOksCardController extends Controller
         $districts = $this->districts($request, $card);
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless(isset(ScheduledControlTypes::DISTRICTS[$district]), 403);
-            $validated = $request->validate(['answers.opening.choice' => ['required', Rule::in(['yes', 'no'])]]);
-            [$saved, $synced] = $this->opening->mark($card, $district, $request->user(), $validated['answers']['opening']['choice'], $telegram);
+            $admin = $request->user()->role === 'admin';
+            $validated = $request->validate([
+                'answers.opening.choice' => ['required', Rule::in(['yes', 'no'])],
+                'answers.opening.version' => $admin ? ['required', 'integer', 'min:0'] : ['prohibited'],
+            ]);
+            $revision = $admin ? (int) $validated['answers']['opening']['version'] : null;
+            [$saved, $synced] = $this->opening->mark($card, $district, $request->user(),
+                $validated['answers']['opening']['choice'], $telegram, expectedRevision: $revision);
+            $card->refresh();
 
-            return $this->page($card, $this->opening->remainingDistricts($card), $district,
-                $saved ? 'Отметка сохранена.' : 'Район уже отмечен.', $synced);
+            return $this->page($card, $this->districts($request, $card), $district,
+                $saved ? ($revision > 0 ? 'Отметка исправлена.' : 'Отметка сохранена.') : 'Район уже отмечен.', $synced,
+                allowOpeningCorrection: $admin);
         }
 
         abort_unless(isset($districts[$district]), 403);
@@ -74,6 +102,18 @@ class TelegramOksCardController extends Controller
         if ($card->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             abort_unless($this->opening->canMark($card, $request->user()), 403);
 
+            if ($request->user()->role === 'admin') {
+                $choices = $card->sequence_context['opening_draft'] ?? [];
+
+                return collect(ScheduledControlTypes::DISTRICTS)->map(function (string $name, string $key) use ($choices): string {
+                    return $name.' · '.match (true) {
+                        ! array_key_exists($key, $choices) => 'Не отмечен',
+                        $choices[$key] > 0 => 'Есть уборки',
+                        default => 'Нет уборок',
+                    };
+                })->all();
+            }
+
             return $this->opening->remainingDistricts($card);
         }
 
@@ -83,12 +123,18 @@ class TelegramOksCardController extends Controller
         return $districts;
     }
 
-    private function page(TelegramScheduledMessageDelivery $card, array $districts, ?string $district, ?string $result = null, ?bool $synced = null): View
+    private function page(TelegramScheduledMessageDelivery $card, array $districts, ?string $district, ?string $result = null, ?bool $synced = null, bool $allowOpeningCorrection = false): View
     {
         $opening = $card->control_type === ScheduledControlTypes::SHIFT_OPENING;
+        $choice = $opening && $district !== null ? ($card->sequence_context['opening_draft'][$district] ?? null) : null;
         $questions = match (true) {
             $district === null || $result !== null => [],
-            $opening => ['opening' => ['title' => 'Есть уборки в этом районе?', 'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'], 'selected' => null]],
+            $opening => ['opening' => [
+                'title' => 'Есть уборки в этом районе?',
+                'options' => ['yes' => 'Есть', 'no' => 'Нет уборок'],
+                'selected' => $allowOpeningCorrection && $choice !== null ? ($choice > 0 ? 'yes' : 'no') : null,
+                ...($allowOpeningCorrection ? ['version' => $this->opening->districtRevision($card, $district)] : []),
+            ]],
             default => $this->cards->formQuestions($card, $district),
         };
 
