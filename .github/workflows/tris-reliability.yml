@@ -2,7 +2,7 @@ name: TRIS Reliability checks
 
 on:
   push:
-    branches: ['feature/tris-1.1-reliability']
+    branches: ['feature/tris-1.1-reliability', 'feature/tris-1.1-control-dev-test']
   workflow_dispatch:
   pull_request:
     paths:
@@ -30,6 +30,7 @@ jobs:
       DB_URL: ''
       DB_ANALYTICS_DATABASE: ':memory:'
       DB_OLD_DATABASE: ':memory:'
+      DB_QUEUE_DATABASE: ':memory:'
       CACHE_STORE: array
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
@@ -93,3 +94,7 @@ jobs:
         run: |
           php vendor/pestphp/pest/bin/pest --compact tests/Feature/OksControlCopyTest.php tests/Feature/TelegramScheduledMessagesTest.php
           php vendor/pestphp/pest/bin/pest --compact tests/Feature/TelegramWorkWebhookTest.php
+
+      - name: Control rate limit regression
+        if: ${{ !cancelled() }}
+        run: php -d memory_limit=1024M vendor/pestphp/pest/bin/pest --compact tests/Feature/ControlWorkflowTest.php --filter 'does not let media requests exhaust'
