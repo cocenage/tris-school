@@ -1,0 +1,11 @@
+[Unit]
+Description=Check TRIS Telegram operations every minute independently of Laravel Scheduler
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=tris-operations-watchdog.service
+
+[Install]
+WantedBy=timers.target

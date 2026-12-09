@@ -99,6 +99,10 @@ return [
 
         'work_webhook_secret' => env('TELEGRAM_WORK_WEBHOOK_SECRET'),
         'work_polling_enabled' => env('TELEGRAM_WORK_POLLING_ENABLED', false),
+        'work_polling_systemd_enabled' => env('TELEGRAM_WORK_POLLING_SYSTEMD_ENABLED', false),
+        'oks_recovery_enabled' => env('TELEGRAM_OKS_RECOVERY_ENABLED', false),
+        'scheduled_delivery_systemd_enabled' => env('TELEGRAM_SCHEDULED_DELIVERY_SYSTEMD_ENABLED', false),
+        'operations_alerts_enabled' => env('TELEGRAM_OPERATIONS_ALERTS_ENABLED', false),
         'work_action_max_age_minutes' => env('TELEGRAM_WORK_ACTION_MAX_AGE_MINUTES', 30),
         'work_backlog_callback_guard_enabled' => env('TELEGRAM_WORK_BACKLOG_CALLBACK_GUARD_ENABLED', false),
         // Save callback actions before acknowledging them; defer only Telegram message edits.
@@ -127,6 +131,8 @@ return [
         'evening_intelligence_delivery_mode' => env('TELEGRAM_EVENING_INTELLIGENCE_DELIVERY_MODE', 'centralized'),
         'evening_intelligence_central_chat_id' => env('TELEGRAM_EVENING_INTELLIGENCE_CENTRAL_CHAT_ID'),
         'evening_intelligence_central_thread_id' => env('TELEGRAM_EVENING_INTELLIGENCE_CENTRAL_THREAD_ID'),
+        // Set only after the atomic morning sender is deployed, before the first eligible 08:00.
+        'morning_recovery_from' => env('TELEGRAM_MORNING_RECOVERY_FROM'),
         'digest_districts' => [
             'navigli' => [
                 'label' => env('TELEGRAM_DISTRICT_NAVIGLI_LABEL', 'Navigli'),

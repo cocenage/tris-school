@@ -1,0 +1,11 @@
+[Unit]
+Description=Evaluate TRIS incident notifications independently of Laravel Scheduler
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=120s
+AccuracySec=5s
+Unit=tris-operations-alerts.service
+
+[Install]
+WantedBy=timers.target

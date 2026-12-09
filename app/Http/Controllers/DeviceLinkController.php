@@ -53,6 +53,18 @@ class DeviceLinkController extends Controller
         return redirect()->route('access.connect');
     }
 
+    public function pending(Request $request)
+    {
+        abort_unless($request->user()?->isApproved(), 403);
+        abort_if(app(RolePreviewContext::class)->displayRole() !== null, 403);
+
+        $count = DeviceLinkRequest::query()->where('user_id', $request->user()->id)
+            ->where('status', 'pending')->where('expires_at', '>', now())->count();
+
+        return response()->json(['pending' => $count])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function requests(Request $request)
     {
         app(RolePreviewContext::class)->assertWritable();

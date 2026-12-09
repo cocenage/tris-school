@@ -96,7 +96,10 @@ final class JournalService
 
     public function visible(int $userId)
     {
-        return DB::table('journal_events')->where(function ($query) use ($userId): void {
+        $admin = User::query()->activeStaff()->whereKey($userId)->where('role', 'admin')->exists();
+        return DB::table('journal_events')
+            ->when(! $admin, fn ($query) => $query->where('journal_events.event_key', 'not like', 'ops-incident:%'))
+            ->where(function ($query) use ($userId): void {
             $query->whereNull('journal_events.user_id')->orWhere('journal_events.user_id', $userId);
         })->where('journal_events.published_at', '<=', now());
     }

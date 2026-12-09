@@ -59,7 +59,7 @@ class FcmTransport
                             'body' => $payload['body'],
                         ],
                         'data' => [...$payload['data'], 'notification_id' => $id],
-                        'android' => ['priority' => 'high', 'ttl' => ($payload['data']['kind'] ?? null) === 'tris_test' ? '300s' : '86400s'],
+                        'android' => ['priority' => 'high', 'ttl' => in_array($payload['data']['kind'] ?? null, ['tris_test', 'tris_operations'], true) ? '300s' : '86400s'],
                     ],
                 ]);
             if ($response->successful() && is_string($response->json('name'))) {

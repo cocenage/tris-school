@@ -64,3 +64,24 @@ it('renders only the owners pending requests without revealing their codes', fun
         ->assertRedirect(route('profile.devices'));
     expect($own->fresh()->status)->toBe('rejected');
 });
+
+it('reports only the current approved account pending device count without codes', function () {
+    $owner = User::factory()->create(['status' => 'approved', 'is_active' => true]);
+    $other = User::factory()->create(['status' => 'approved', 'is_active' => true]);
+    foreach ([[$owner, 'pending', 5], [$owner, 'pending', -1], [$owner, 'approved', 5], [$other, 'pending', 5]] as [$user, $status, $minutes]) {
+        DeviceLinkRequest::create([
+            'user_id' => $user->id, 'secret_hash' => hash('sha256', random_bytes(16)),
+            'comparison_code' => '123456', 'status' => $status, 'expires_at' => now()->addMinutes($minutes),
+        ]);
+    }
+
+    $this->getJson(route('profile.devices.pending'))->assertUnauthorized();
+    $this->actingAs($owner)->getJson(route('profile.devices.pending'))
+        ->assertOk()->assertExactJson(['pending' => 1])->assertHeader('Cache-Control', 'no-store, private');
+});
+
+it('does not expose pending device counts in an administrator role preview', function () {
+    $admin = User::factory()->create(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin)->withSession([\App\Services\RolePreviewContext::SESSION_KEY => 'cleaner'])
+        ->getJson(route('profile.devices.pending'))->assertForbidden();
+});

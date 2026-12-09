@@ -27,7 +27,16 @@ Schedule::command('mobility:sync')
 
 Schedule::command('mobility:digest')
     ->dailyAt('08:00')
+    ->timezone('Europe/Rome')
     ->withoutOverlapping();
+
+Schedule::command('mobility:digest-recover --apply')
+    ->everyFiveMinutes()
+    ->between('08:10', '09:00')
+    ->timezone('Europe/Rome')
+    ->when(fn (): bool => filled(config('services.telegram.morning_recovery_from')))
+    ->withoutOverlapping(10)
+    ->runInBackground();
 
 Schedule::command('telegram:operational-replay --through-now')
     ->dailyAt('20:25')
@@ -39,9 +48,11 @@ Schedule::command('telegram:evening-intelligence-send')
     ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
-Schedule::command('telegram:scheduled-messages-send')
-    ->everyMinute()
-    ->withoutOverlapping();
+if (! config('services.telegram.scheduled_delivery_systemd_enabled', false)) {
+    Schedule::command('telegram:scheduled-messages-send')
+        ->everyMinute()
+        ->withoutOverlapping();
+}
 
 Schedule::command('telegram:scheduled-poll')
     ->everyFiveMinutes()
@@ -53,7 +64,8 @@ if ((bool) config('services.telegram.analytics_polling_enabled', false)) {
         ->withoutOverlapping();
 }
 
-if ((bool) config('services.telegram.work_polling_enabled', false)) {
+if ((bool) config('services.telegram.work_polling_enabled', false)
+    && ! config('services.telegram.work_polling_systemd_enabled', false)) {
     Schedule::command('telegram:work-poll --listen-seconds=50')
         ->everyTwoMinutes()
         ->runInBackground()

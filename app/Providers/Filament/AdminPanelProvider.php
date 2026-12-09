@@ -53,7 +53,8 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(110),
             ])
 
-            ->sidebarCollapsibleOnDesktop()
+            ->topNavigation()
+            ->renderHook(\Filament\View\PanelsRenderHook::BODY_END, fn () => view('filament.admin.bottom-nav'))
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->maxContentWidth('full')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

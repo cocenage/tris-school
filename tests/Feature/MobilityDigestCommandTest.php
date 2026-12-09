@@ -865,3 +865,41 @@ it('names all forecast times when WeatherAPI is unavailable', function () {
         )
         ->not->toContain('WeatherAPI.com', 'href=', 'Сегодня важно', 'Navigli');
 });
+
+it('does not send a district morning digest twice after a confirmed receipt', function () {
+    config([
+        'services.telegram.digest_districts' => [
+            'lodi' => ['label' => 'Lodi', 'chat_id' => 'test-chat', 'duty_thread_id' => '11', 'latitude' => 45.45, 'longitude' => 9.17],
+        ],
+        'services.telegram.analytics_bot_token' => 'analytics-test-token',
+    ]);
+    Http::fake([
+        'api.weatherapi.com/*' => Http::response(['forecast' => ['forecastday' => [['date' => '2026-10-07', 'hour' => []]]]]),
+        'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 91]]),
+    ]);
+    expect(Artisan::call('mobility:digest', ['--date' => '2026-10-07']))->toBe(0)
+        ->and(Artisan::call('mobility:digest', ['--date' => '2026-10-07']))->toBe(0);
+    $sends = Http::recorded(fn ($request) => str_contains($request->url(), '/sendMessage'));
+    expect($sends)->toHaveCount(1)
+        ->and(TelegramOutboundOperation::query()->sole()->attempts)->toBe(1);
+});
+
+it('blocks repeat district sends when a previous transport result is uncertain', function () {
+    config([
+        'services.telegram.digest_districts' => [
+            'lodi' => ['label' => 'Lodi', 'chat_id' => 'test-chat', 'duty_thread_id' => '11', 'latitude' => 45.45, 'longitude' => 9.17],
+        ],
+        'services.telegram.analytics_bot_token' => 'analytics-test-token',
+    ]);
+    Http::fake([
+        'api.weatherapi.com/*' => Http::response(['forecast' => ['forecastday' => [['date' => '2026-10-07', 'hour' => []]]]]),
+    ]);
+    TelegramOutboundOperation::query()->create([
+        'operation_key' => 'morning_digest:2026-10-07:lodi',
+        'notification_type' => 'morning_digest', 'method' => 'sendMessage', 'bot' => 'analytics',
+        'status' => 'uncertain', 'attempts' => 1,
+    ]);
+    expect(Artisan::call('mobility:digest', ['--date' => '2026-10-07']))->toBe(1)
+        ->and(TelegramOutboundOperation::query()->sole()->status)->toBe('uncertain');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.telegram.org'));
+});

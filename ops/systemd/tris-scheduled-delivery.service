@@ -1,0 +1,16 @@
+[Unit]
+Description=TRIS independent scheduled Telegram delivery dispatcher
+After=network.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/tris/current
+ExecStart=/usr/bin/php artisan telegram:scheduled-messages-send --supervised
+TimeoutStartSec=45
+TimeoutStopSec=10
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true

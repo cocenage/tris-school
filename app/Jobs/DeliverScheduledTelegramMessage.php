@@ -55,6 +55,38 @@ class DeliverScheduledTelegramMessage implements ShouldQueue
             return;
         }
 
+        if ($delivery->control_type === ScheduledControlTypes::SHIFT_OPENING || isset(OksControlSchedule::LABELS[$delivery->control_type])) {
+            $lock = Cache::lock('oks-delivery-job:'.$delivery->id, 120);
+            if (! $lock->get()) {
+                // A duplicate queue entry must not interfere with the current worker.
+                return;
+            }
+            try {
+                $delivery = $delivery->fresh();
+                if ($delivery && in_array($delivery->status, ['pending', 'retrying'], true)) {
+                    $this->handleDelivery($delivery, $telegram);
+                }
+            } finally {
+                $lock->release();
+            }
+
+            return;
+        }
+        $this->handleDelivery($delivery, $telegram);
+    }
+
+    private function handleDelivery(TelegramScheduledMessageDelivery $delivery, TelegramBotService $telegram): void
+    {
+        $recoveryDeadline = $delivery->sequence_context['oks_recovery_deadline'] ?? null;
+        if (is_string($recoveryDeadline)
+            && CarbonImmutable::now('Europe/Rome')->gte(CarbonImmutable::parse($recoveryDeadline))) {
+            TelegramScheduledMessageDelivery::query()->whereKey($delivery->id)
+                ->whereIn('status', ['pending', 'retrying'])
+                ->update(['status' => 'skipped', 'failure_reason' => 'oks_recovery_window_expired']);
+
+            return;
+        }
+
         if ($delivery->control_type === ScheduledControlTypes::SHIFT_OPENING) {
             $this->deliverOpening($delivery, $telegram);
 
@@ -356,7 +388,13 @@ class DeliverScheduledTelegramMessage implements ShouldQueue
             default => 'retry_window_or_attempt_limit_exhausted:'.class_basename($exception),
         };
 
-        $this->failDelivery($delivery, $reason);
+        if ($delivery->control_type === ScheduledControlTypes::SHIFT_OPENING || isset(OksControlSchedule::LABELS[$delivery->control_type])) {
+            TelegramScheduledMessageDelivery::query()->whereKey($delivery->id)
+                ->whereIn('status', ['pending', 'retrying'])
+                ->update(['status' => 'failed', 'failure_reason' => $reason]);
+        } else {
+            $this->failDelivery($delivery, $reason);
+        }
         Log::error('Scheduled Telegram delivery exhausted its retry policy.', [
             'delivery_id' => $delivery->getKey(),
             'exception' => class_basename($exception),

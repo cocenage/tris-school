@@ -177,17 +177,36 @@ class MobilityDigestCommand extends Command
                         continue;
                     }
 
-                    $messageId = app(TelegramOutboundMonitor::class)->withContext($context ?? [
-                        'notification_type' => 'morning_digest',
-                        'district' => $route['key'],
-                        'scheduled_for' => $date->copy()->setTime(8, 0),
-                    ], fn () => $bot->sendAnalyticsMessage(
+                    // The monitoring journal alone is not a delivery lock. Claim the
+                    // business key before transport; never replay an uncertain send.
+                    $monitor = app(TelegramOutboundMonitor::class);
+                    if ($context === null || ! $monitor->reserveExpected($context)) {
+                        $existing = $context === null ? null : \App\Models\TelegramOutboundOperation::query()
+                            ->where('operation_key', $context['operation_key'])->first();
+                        if ($existing?->status === 'sent' && $existing->telegram_message_id > 0) {
+                            $this->info('District '.$route['key'].' morning digest already delivered.');
+                            continue;
+                        }
+                        $failed = true;
+                        $this->error('District '.$route['key'].' morning digest blocked; verify its delivery journal.');
+                        continue;
+                    }
+                    $messageId = $monitor->withContext($context, fn () => $bot->sendAnalyticsMessage(
                         (string) $route['chat_id'],
                         $message,
                         (string) $route['duty_thread_id'],
                     ));
 
-                    if ($messageId === null) {
+                    // Persist the explicit receipt even if the diagnostic HTTP listener
+                    // failed. Do not retry if the transport result remains unknown.
+                    if (is_int($messageId) && $messageId > 0) {
+                        \App\Models\TelegramOutboundOperation::query()
+                            ->where('operation_key', $context['operation_key'])
+                            ->where('status', 'pending')
+                            ->update(['status' => 'sent', 'telegram_message_id' => $messageId, 'finished_at' => now()]);
+                    }
+
+                    if ($messageId === null || $messageId <= 0) {
                         $failed = true;
                         $this->error('District '.$route['key'].' morning digest was not sent.');
                     }

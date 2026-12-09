@@ -50,3 +50,30 @@ html:not(.dark) .fi-sidebar { background: var(--tris-surface); }
 [data-tris-workspace] button[hidden], [data-tris-shortcuts][hidden], [data-tris-shortcuts] [hidden] {
     display: none !important;
 }
+
+/* Admin-only TRIS floating dock; education panel stays unchanged. */
+.fi-body:has([data-tris-admin-dock]) .fi-topbar nav .fi-topbar-nav-groups,
+.fi-body:has([data-tris-admin-dock]) .fi-topbar-open-sidebar-btn,
+.fi-body:has([data-tris-admin-dock]) .fi-topbar-close-sidebar-btn,
+.fi-body:has([data-tris-admin-dock]) .fi-sidebar { display:none !important; }
+.fi-body:has([data-tris-admin-dock]) .fi-main { padding-bottom:calc(120px + env(safe-area-inset-bottom,0px)); }
+.tris-admin-dock { position:fixed; z-index:35; bottom:max(20px,env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; width:min(calc(100% - 16px),460px); }
+.tris-admin-dock > :is(a,button) { min-width:0; min-height:58px; border:0; border-radius:999px; background:#fff; color:#767676; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:10px; font-weight:600; text-decoration:none; cursor:pointer; }
+.tris-admin-dock svg { width:26px; height:26px; flex:none; }
+.tris-admin-dock > [aria-current="page"] { color:#202020; }
+.tris-admin-dock > :nth-child(3) { color:#202020; }
+.tris-admin-dock > :disabled { opacity:.4; cursor:default; }
+.tris-admin-dock > :focus-visible,.tris-admin-menu button:focus-visible,.tris-admin-menu a:focus-visible { outline:2px solid #317ab4; outline-offset:2px; }
+.tris-admin-menu { position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,680px); max-height:85dvh; padding:0; border:0; border-radius:28px 28px 0 0; background:#fff; color:#202020; overflow:auto; }
+.tris-admin-menu::backdrop { background:rgba(20,20,24,.22); backdrop-filter:blur(12px); }
+.tris-admin-menu-content { padding:20px 20px max(24px,env(safe-area-inset-bottom,0px)); }
+.tris-admin-menu header { display:flex; align-items:center; justify-content:space-between; }
+.tris-admin-menu header button { min-width:44px; min-height:44px; cursor:pointer; }
+.tris-admin-menu h2 { font-size:12px; color:#767676; margin:16px 0 4px; }
+.tris-admin-menu a { display:block; min-height:44px; padding:12px 8px; border-radius:12px; }
+.tris-admin-menu a[aria-current="page"] { background:#f3f3f3; font-weight:600; }
+.tris-admin-menu a.tris-admin-menu-child { padding-left:24px; }
+.dark .tris-admin-dock > :is(a,button),.dark .tris-admin-menu { background:#27272a; color:#d4d4d8; }
+.dark .tris-admin-dock > [aria-current="page"],.dark .tris-admin-dock > :nth-child(3) { color:#fff; }
+.dark .tris-admin-menu a[aria-current="page"] { background:#3f3f46; }
+@media(prefers-reduced-motion:no-preference) { .tris-admin-dock > :is(a,button) { transition:color 150ms,transform 150ms; } .tris-admin-dock > :is(a,button):active { transform:scale(.94); } }

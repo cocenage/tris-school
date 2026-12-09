@@ -17,7 +17,9 @@ class TelegramOperationsStatus
             'morning_digest', 'evening_intelligence', 'calendar', 'scheduled_control_summary',
         ])->filter(fn (array $slot) => $slot['due']->lte($now));
         $bad = ['failed', 'missed', 'skipped', 'uncertain'];
-        $summaryProblems = $summaries->whereIn('status', $bad)->count();
+        $summaryProblems = $summaries->filter(fn (array $slot) => in_array($slot['status'], $bad, true)
+            || (in_array($slot['status'], ['expected', 'pending'], true)
+                && $slot['due']->addMinutes(10)->lt($now)))->count();
         $unknown = ! $journal['journal_available'] || filled($journal['source_error'])
             || $summaries->contains(fn (array $slot) => $slot['status'] === 'unmonitored'
                 || (! in_array($slot['status'], ['sent', 'edited', ...$bad], true)

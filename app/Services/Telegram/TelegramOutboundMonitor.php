@@ -76,6 +76,8 @@ class TelegramOutboundMonitor
             return TelegramOutboundOperation::query()
                 ->where('operation_key', $operationKey)
                 ->where('status', 'expected')
+                ->when(($context['notification_type'] ?? null) === 'morning_digest', fn ($query) => $query
+                    ->where('attempts', 0)->whereNull('attempted_at')->whereNull('telegram_message_id'))
                 ->update([
                     'status' => 'pending',
                     'updated_at' => now(),

@@ -19,7 +19,7 @@ use Throwable;
 
 class TelegramWorkPollCommand extends Command
 {
-    protected $signature = 'telegram:work-poll {--limit=50 : Maximum updates fetched by each poll (1-100)} {--listen-seconds=0 : Bounded long-poll duration (0-50)}';
+    protected $signature = 'telegram:work-poll {--limit=50 : Maximum updates fetched by each poll (1-100)} {--listen-seconds=0 : Bounded long-poll duration (0-50)} {--supervised : Dedicated systemd poller with a hard process timeout}';
 
     protected $description = 'Poll a bounded batch of inbound updates for the Work Telegram bot';
 
@@ -33,6 +33,20 @@ class TelegramWorkPollCommand extends Command
         TelegramPollingHealthMonitor $health,
         TelegramHtmlBubblesTargetGuard $htmlBubblesTarget,
     ): int {
+        // The dedicated service owns polling only when explicitly selected. Its
+        // hard 180-second process timeout is shorter than the 300-second lease.
+        $supervised = (bool) $this->option('supervised');
+        $dedicated = (bool) config('services.telegram.work_polling_systemd_enabled', false);
+        if ($supervised && (! $dedicated || ! config('services.telegram.work_polling_enabled', false))) {
+            $this->info('Dedicated Work polling is disabled.');
+
+            return self::SUCCESS;
+        }
+        if ($dedicated && ! $supervised) {
+            $this->error('Dedicated Work polling owns this bot; stop it and disable dedicated mode before manual polling.');
+
+            return self::FAILURE;
+        }
         $startedAt = hrtime(true);
         $token = (string) config('services.telegram.bot_token');
         $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, [
@@ -64,7 +78,7 @@ class TelegramWorkPollCommand extends Command
         }
 
         try {
-            $lock = Cache::lock('telegram-work-poll', 3600);
+            $lock = Cache::lock('telegram-work-poll', $supervised ? 300 : 3600);
 
             if (! $lock->get()) {
                 $health->recordFailure('work', 'lock', 'ConcurrentPollUnavailable', $this->elapsedMs($startedAt));

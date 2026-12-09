@@ -4,10 +4,12 @@ namespace App\Services\Telegram;
 
 use App\Jobs\DeliverScheduledTelegramMessage;
 use App\Models\TelegramScheduledMessage;
+use App\Models\TelegramOutboundOperation;
 use App\Models\TelegramScheduledMessageDelivery;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -37,7 +39,8 @@ class TelegramScheduledMessageDeliveryService
         if ($oksAnchor !== null) {
             foreach (OksControlSchedule::TIMES as $time => $type) {
                 $scheduledFor = $this->scheduledFor($now, $time, 'Europe/Rome');
-                if ($now->gte($scheduledFor) && $now->lte($scheduledFor->addMinutes($graceMinutes))) {
+                if (($now->gte($scheduledFor) && $now->lte($scheduledFor->addMinutes($graceMinutes)))
+                    || $this->oksRecoveryWindow($scheduledFor, $now)) {
                     $due->push([$oksAnchor, $scheduledFor, $type]);
                 }
             }
@@ -47,6 +50,28 @@ class TelegramScheduledMessageDeliveryService
         foreach ($due as [$message, $scheduledFor, $type]) {
             try {
                 $delivery = $this->reserveOccurrence($message, $scheduledFor, $type);
+                if ($delivery === null && $oksAnchor?->getKey() === $message->getKey()
+                    && isset(OksControlSchedule::LABELS[$type]) && $this->oksRecoveryWindow($scheduledFor, $now)) {
+                    $recovered = $this->recoverUnsentOks($message, $scheduledFor, $type, $now);
+                    if ($recovered !== null) {
+                        // This existing row has a verified destination and recovery deadline.
+                        // Do not overwrite it after another worker may have started.
+                        try {
+                            Bus::dispatch(new DeliverScheduledTelegramMessage(
+                                (int) $recovered->getKey(), $this->oksRecoveryDeadline($scheduledFor),
+                            ));
+                            $result['queued']++;
+                        } catch (Throwable $exception) {
+                            // Dispatch acknowledgement may itself have been lost. The
+                            // same pending row can be inspected again after the cooldown.
+                            $result['failed']++;
+                            Log::warning('OKS recovery dispatch could not be confirmed.', [
+                                'delivery_id' => $recovered->id, 'exception' => class_basename($exception),
+                            ]);
+                        }
+                        continue;
+                    }
+                }
             } catch (Throwable $exception) {
                 $result['failed']++;
                 Log::warning('Telegram scheduled message could not reserve its delivery occurrence.', [
@@ -74,6 +99,14 @@ class TelegramScheduledMessageDeliveryService
             ]);
 
             $this->prepareSequentialOccurrence($message, $delivery, $scheduledFor);
+            if (isset(OksControlSchedule::LABELS[$type]) && $this->oksRecoveryWindow($scheduledFor, $now)
+                && ($now->gt($scheduledFor->addMinutes($graceMinutes))
+                    || ($delivery->sequence_context['recovered_without_send'] ?? false))) {
+                $delivery->update(['sequence_context' => [
+                    ...($delivery->sequence_context ?? []),
+                    'oks_recovery_deadline' => $this->oksRecoveryDeadline($scheduledFor)->toIso8601String(),
+                ]]);
+            }
             if ($delivery->fresh()?->status === 'skipped') {
                 continue;
             }
@@ -137,6 +170,92 @@ class TelegramScheduledMessageDeliveryService
         return $result;
     }
 
+    /** A recovered card is useful for at most 15 minutes, never after the next checkpoint. */
+    private function oksRecoveryDeadline(CarbonImmutable $scheduledFor): CarbonImmutable
+    {
+        $deadline = $scheduledFor->addMinutes(15);
+        foreach (array_keys(OksControlSchedule::TIMES) as $time) {
+            $next = $this->scheduledFor($scheduledFor, $time, 'Europe/Rome');
+            if ($next->gt($scheduledFor) && $next->lt($deadline)) {
+                $deadline = $next;
+            }
+        }
+
+        return $deadline;
+    }
+
+    private function oksRecoveryWindow(CarbonImmutable $scheduledFor, CarbonImmutable $now): bool
+    {
+        return (bool) config('services.telegram.oks_recovery_enabled', false)
+            && $scheduledFor->isSameDay($now) && $now->gte($scheduledFor)
+            && $now->lt($this->oksRecoveryDeadline($scheduledFor));
+    }
+
+    /** Recover only a pre-transport skip or a stale, unattempted pending occurrence. */
+    private function recoverUnsentOks(TelegramScheduledMessage $anchor, CarbonImmutable $scheduledFor, string $type, CarbonImmutable $now): ?TelegramScheduledMessageDelivery
+    {
+        if (! Schema::hasTable('telegram_outbound_operations')
+            || config('queue.connections.'.config('queue.default').'.driver') === 'sync') {
+            return null;
+        }
+        $row = TelegramScheduledMessageDelivery::query()
+            ->where('scheduled_message_id', $anchor->getKey())->where('control_type', $type)
+            ->where('scheduled_for', $scheduledFor->format('Y-m-d H:i:s'))
+            ->whereIn('status', ['pending', 'skipped'])->first();
+        if ($row === null) {
+            return null;
+        }
+
+        // Same lock as the OKS worker. The worker's timeout is 30s; the lease is 120s.
+        // Never force-release an unknown owner.
+        $lock = Cache::lock('oks-delivery-job:'.$row->id, 120);
+        if (! $lock->get()) {
+            return null;
+        }
+        try {
+            $row = $row->fresh();
+            if ($row === null || $row->telegram_message_id !== null || $row->sent_at !== null
+                || $row->getRawOriginal('sent_at_utc') !== null || $row->responses()->exists()
+                || TelegramOutboundOperation::query()->where('operation_key', 'scheduled_delivery:'.$row->id)->exists()) {
+                return null;
+            }
+            $eligible = ($row->status === 'skipped' && in_array($row->failure_reason, ['oks_opening_unavailable', 'oks_no_active_districts'], true))
+                || ($row->status === 'pending' && $row->failure_reason === null
+                    && $row->updated_at?->lte($now->subMinutes(2)));
+            if (! $eligible) {
+                return null;
+            }
+
+            $chat = (string) $anchor->telegramChat?->telegram_chat_id;
+            $thread = (string) $anchor->telegramTopic?->telegram_thread_id;
+            if ($chat === '' || $thread === ''
+                || ($row->chat_id !== null && (string) $row->chat_id !== $chat)
+                || ($row->message_thread_id !== null && (string) $row->message_thread_id !== $thread)) {
+                return null;
+            }
+            // A crash directly after reservation may have left these fields empty.
+            // Validate against today's active anchor, not an arbitrary new target.
+            $row->chat_id = $chat;
+            $row->message_thread_id = $thread;
+            if (! app(TelegramShiftOpening::class)->assignmentsFor($row)) {
+                return null;
+            }
+            $context = [...($row->sequence_context ?? []), 'recovered_without_send' => true,
+                'oks_recovery_deadline' => $this->oksRecoveryDeadline($scheduledFor)->toIso8601String()];
+            $claimed = TelegramScheduledMessageDelivery::query()->whereKey($row->id)
+                ->where('status', $row->status)->where('failure_reason', $row->failure_reason)
+                ->where('updated_at', $row->getRawOriginal('updated_at'))
+                ->whereNull('telegram_message_id')->whereNull('sent_at')->whereNull('sent_at_utc')
+                ->update(['status' => 'pending', 'failure_reason' => null, 'chat_id' => $chat,
+                    'message_thread_id' => $thread, 'sequence_context' => json_encode($context, JSON_THROW_ON_ERROR),
+                    'updated_at' => $now->format('Y-m-d H:i:s')]);
+
+            return $claimed === 1 ? $row->fresh() : null;
+        } finally {
+            $lock->release();
+        }
+    }
+
     public function currentOksAnchor(CarbonImmutable $now): ?TelegramScheduledMessage
     {
         if (! config('services.telegram.oks_current_controls_enabled')) {
@@ -162,11 +281,15 @@ class TelegramScheduledMessageDeliveryService
             return;
         }
         $opening = $now->setTimezone('Europe/Rome')->startOfDay()->setTimeFromTimeString($time);
-        if ($now->lt($opening) || $opening->diffInSeconds($now) > $graceMinutes * 60 || ! Schema::hasTable('shift_duties')) {
+        if ($now->lt($opening) || ! Schema::hasTable('shift_duties')) {
             return;
         }
 
         $currentAnchor = $this->currentOksAnchor($opening);
+        $lateRecovery = $opening->diffInSeconds($now) > $graceMinutes * 60;
+        if ($lateRecovery && ($currentAnchor === null || ! $this->oksRecoveryWindow($opening, $now))) {
+            return;
+        }
         $anchors = TelegramScheduledMessage::query()->enabled()
             ->where('control_type', 'schedule_checked')->whereNotNull('telegram_topic_record_id')
             ->with(['telegramChat', 'telegramTopic'])->orderBy('id')->get()
@@ -200,7 +323,10 @@ class TelegramScheduledMessageDeliveryService
             $delivery->update([
                 'chat_id' => $anchor->telegramChat->telegram_chat_id,
                 'message_thread_id' => $anchor->telegramTopic->telegram_thread_id,
-                ...($currentAnchor === null ? [] : ['sequence_context' => ['opening_quick' => true]]),
+                ...($currentAnchor === null ? [] : ['sequence_context' => [
+                    'opening_quick' => true,
+                    ...($lateRecovery ? ['oks_recovery_deadline' => $this->oksRecoveryDeadline($opening)->toIso8601String()] : []),
+                ]]),
             ]);
             if (config('queue.connections.'.config('queue.default').'.driver') === 'sync') {
                 $this->fail($delivery, 'queue_connection_sync');
@@ -551,9 +677,8 @@ class TelegramScheduledMessageDeliveryService
 
     private function fail(TelegramScheduledMessageDelivery $delivery, string $reason): void
     {
-        $delivery->update([
-            'status' => 'failed',
-            'failure_reason' => $reason,
-        ]);
+        TelegramScheduledMessageDelivery::query()->whereKey($delivery->id)
+            ->whereIn('status', ['pending', 'retrying'])
+            ->update(['status' => 'failed', 'failure_reason' => $reason]);
     }
 }
