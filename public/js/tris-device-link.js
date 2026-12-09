@@ -18,7 +18,7 @@
         if (node.dataset.renderedCount !== undefined) {
             clear();
             // Never interrupt a user entering their comparison code.
-            if (count !== Number(node.dataset.renderedCount)
+            if (Math.min(count, 20) !== Number(node.dataset.renderedCount)
                 && ![...document.querySelectorAll('input[name="comparison_code"]')].some(input => input.value.trim())
                 && !document.querySelector('[aria-invalid="true"]')) {
                 location.reload();

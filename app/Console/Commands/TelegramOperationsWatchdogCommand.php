@@ -10,7 +10,7 @@ use Throwable;
 
 class TelegramOperationsWatchdogCommand extends Command
 {
-    protected $signature = 'telegram:operations-watchdog';
+    protected $signature = 'telegram:operations-watchdog {--infrastructure : Also inspect local systemd and queue health}';
 
     protected $description = 'Read-only operational health check; exit 0 healthy, 1 incident, 2 incomplete or degraded';
 
@@ -60,6 +60,12 @@ class TelegramOperationsWatchdogCommand extends Command
                 'coverage_complete' => false,
                 'error' => 'snapshot_unavailable',
             ];
+        }
+        if ($this->option('infrastructure')) {
+            $infra = app(\App\Services\Telegram\TelegramInfrastructureHealth::class)->snapshot();
+            $result['infrastructure'] = $infra;
+            $result['state'] = $infra['state'] === 'incident' || $result['state'] === 'incident'
+                ? 'incident' : ($infra['state'] === 'warning' || $result['state'] === 'warning' ? 'warning' : 'ok');
         }
         $this->line(json_encode($result, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 

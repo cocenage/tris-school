@@ -48,9 +48,11 @@ Schedule::command('telegram:evening-intelligence-send')
     ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
-Schedule::command('telegram:scheduled-messages-send')
-    ->everyMinute()
-    ->withoutOverlapping();
+if (! config('services.telegram.scheduled_delivery_systemd_enabled', false)) {
+    Schedule::command('telegram:scheduled-messages-send')
+        ->everyMinute()
+        ->withoutOverlapping();
+}
 
 Schedule::command('telegram:scheduled-poll')
     ->everyFiveMinutes()
