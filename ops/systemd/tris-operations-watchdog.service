@@ -1,0 +1,14 @@
+[Unit]
+Description=TRIS independent read-only Telegram operations watchdog
+After=network.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/tris/current
+ExecStart=/usr/bin/php artisan telegram:operations-watchdog
+TimeoutStartSec=45
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true

@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\Telegram\TelegramDeliveryCenter;
+use App\Services\Telegram\TelegramOperationsStatus;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+use Throwable;
+
+class TelegramOperationsWatchdogCommand extends Command
+{
+    protected $signature = 'telegram:operations-watchdog';
+
+    protected $description = 'Read-only operational health check; exit 0 healthy, 1 incident, 2 incomplete or degraded';
+
+    public function handle(TelegramOperationsStatus $operations, TelegramDeliveryCenter $journal): int
+    {
+        $now = CarbonImmutable::now('Europe/Rome');
+        try {
+            $status = $operations->snapshot($now);
+            $delivery = $journal->snapshot($now);
+            $morning = [];
+            foreach ($delivery['slots'] as $slot) {
+                if ($slot['type'] !== 'morning_digest') {
+                    continue;
+                }
+                $district = (string) ($slot['district'] ?? '');
+                if (! preg_match('/^[a-z0-9_-]{1,40}$/D', $district)) {
+                    continue;
+                }
+                $value = $slot['status'];
+                $morning[$district] = in_array($value, ['sent', 'edited', 'failed', 'missed', 'skipped', 'uncertain', 'expected', 'pending', 'unmonitored'], true)
+                    ? $value : 'unknown';
+            }
+            ksort($morning);
+            $incomplete = count($morning) !== 5 || ! $delivery['journal_available'] || filled($delivery['source_error']);
+            $state = $status['state'];
+            if ($state === 'ok' && ($incomplete || ! $status['coverage_complete'])) {
+                $state = 'warning';
+            }
+            if (! in_array($state, ['ok', 'warning', 'incident'], true)) {
+                $state = 'warning';
+            }
+            $result = [
+                'checked_at' => $now->toIso8601String(),
+                'state' => $state,
+                'summary_problems' => (int) $status['summary_problems'],
+                'oks_problems' => (int) $status['oks_problems'],
+                'opening' => $status['opening'],
+                'bots' => $status['bots'],
+                'coverage_complete' => ! $incomplete && $status['coverage_complete'],
+                'morning_districts' => $morning,
+            ];
+        } catch (Throwable $error) {
+            // Never print exception messages, credentials, chat IDs or message bodies.
+            $result = [
+                'checked_at' => $now->toIso8601String(),
+                'state' => 'warning',
+                'coverage_complete' => false,
+                'error' => 'snapshot_unavailable',
+            ];
+        }
+        $this->line(json_encode($result, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+        return match ($result['state']) {
+            'ok' => self::SUCCESS,
+            'incident' => self::FAILURE,
+            default => 2,
+        };
+    }
+}
