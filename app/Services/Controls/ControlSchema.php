@@ -249,7 +249,7 @@ final class ControlSchema
             $values[] = 'option_'.$index;
         }
 
-        return array_values(array_unique($values));
+        return array_values(array_unique(array_map("trim", $values)));
     }
 
     private static function hasAnswerData(mixed $answer): bool
