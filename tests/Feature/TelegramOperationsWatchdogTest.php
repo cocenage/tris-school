@@ -2,6 +2,7 @@
 
 use App\Services\Telegram\TelegramDeliveryCenter;
 use App\Services\Telegram\TelegramOperationsStatus;
+use Illuminate\Support\Facades\Artisan;
 
 it('exposes an incident and all five missed morning slots without destinations', function () {
     $this->mock(TelegramOperationsStatus::class, function ($mock) {
@@ -20,11 +21,13 @@ it('exposes an incident and all five missed morning slots without destinations',
             ], ['a', 'b', 'c', 'd', 'e']),
         ]);
     });
-    $this->artisan('telegram:operations-watchdog')
-        ->expectsOutputToContain('"summary_problems":5')
-        ->expectsOutputToContain('"morning_districts":{"a":"missed","b":"missed","c":"missed","d":"missed","e":"missed"}')
-        ->doesntExpectOutputToContain('private-target')
-        ->assertExitCode(1);
+    $exitCode = Artisan::call('telegram:operations-watchdog');
+    $output = Artisan::output();
+    fwrite(STDERR, 'WATCHDOG-DEBUG: '.$output.PHP_EOL);
+    expect($output)->toContain('"summary_problems":5')
+        ->toContain('"morning_districts":{"a":"missed","b":"missed","c":"missed","d":"missed","e":"missed"}')
+        ->not->toContain('private-target');
+    expect($exitCode)->toBe(1);
 });
 
 it('does not report healthy when the delivery journal has incomplete coverage', function () {
@@ -39,11 +42,13 @@ it('does not report healthy when the delivery journal has incomplete coverage', 
             'journal_available' => false, 'source_error' => 'private-error', 'slots' => [],
         ]);
     });
-    $this->artisan('telegram:operations-watchdog')
-        ->expectsOutputToContain('"state":"warning"')
-        ->expectsOutputToContain('"coverage_complete":false')
-        ->doesntExpectOutputToContain('private-error')
-        ->assertExitCode(2);
+    $exitCode = Artisan::call('telegram:operations-watchdog');
+    $output = Artisan::output();
+    fwrite(STDERR, 'WATCHDOG-DEBUG: '.$output.PHP_EOL);
+    expect($output)->toContain('"state":"warning"')
+        ->toContain('"coverage_complete":false')
+        ->not->toContain('private-error');
+    expect($exitCode)->toBe(2);
 });
 
 it('fails closed without leaking a snapshot exception', function () {
