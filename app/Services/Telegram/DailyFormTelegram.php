@@ -106,7 +106,7 @@ final class DailyFormTelegram
                     ->where('source_type', $source)
                     ->where('source_id', (string) $id)
                     ->where('method', 'editMessageText')
-                    ->where('telegram_message_id', $previousMessage->telegram_message_id)
+                    ->where('operation_key', 'like', $kind.':'.$id.':%:'.$index.':edit:'.$previousMessage->id)
                     ->whereIn('status', ['edited', 'failed', 'pending', 'uncertain'])
                     ->orderByDesc('id')
                     ->first();
