@@ -94,25 +94,43 @@ final class DailyFormTelegram
 
         foreach ($chunks as $index => $chunk) {
             $sendKey = $kind.':'.$id.':'.$fingerprint.':'.$index;
-            $editKey = $sendKey.':edit';
             $previousMessage = $previous->first(
                 fn (TelegramOutboundOperation $operation): bool => str_ends_with((string) $operation->operation_key, ':'.$index)
             );
+
+            $latestEdit = null;
             if ($previousMessage?->telegram_message_id) {
                 $retainedMessageIds[] = (int) $previousMessage->telegram_message_id;
-            }
+                $latestEdit = TelegramOutboundOperation::query()
+                    ->where('notification_type', $kind)
+                    ->where('source_type', $source)
+                    ->where('source_id', (string) $id)
+                    ->where('method', 'editMessageText')
+                    ->where('telegram_message_id', $previousMessage->telegram_message_id)
+                    ->whereIn('status', ['edited', 'failed', 'pending', 'uncertain'])
+                    ->orderByDesc('id')
+                    ->first();
 
-            $alreadyApplied = TelegramOutboundOperation::query()
-                ->whereIn('operation_key', [$sendKey, $editKey])
-                ->whereIn('status', ['sent', 'edited'])
-                ->exists();
+                if ($latestEdit && in_array($latestEdit->status, ['pending', 'uncertain', 'failed'], true)) {
+                    Log::warning('Daily form Telegram edit has an unresolved prior attempt.', [
+                        'kind' => $kind, 'source_id' => $id, 'part' => $index, 'status' => $latestEdit->status,
+                    ]);
+                    return;
+                }
 
-            if ($alreadyApplied) {
-                continue;
+                $latestEditFingerprint = $latestEdit
+                    ? (explode(':', (string) $latestEdit->operation_key)[2] ?? null)
+                    : null;
+                $originalFingerprint = explode(':', (string) $previousMessage->operation_key)[2] ?? null;
+                if (($latestEdit && $latestEditFingerprint === $fingerprint)
+                    || (! $latestEdit && $originalFingerprint === $fingerprint)) {
+                    continue;
+                }
             }
 
             $body = self::messageBody($chunk, $index);
             if ($previousMessage?->telegram_message_id) {
+                $editKey = $sendKey.':edit:'.($latestEdit?->id ?? $previousMessage->id);
                 $context = [
                     'operation_key' => $editKey,
                     'notification_type' => $kind,
@@ -144,6 +162,33 @@ final class DailyFormTelegram
                 }
 
                 continue;
+            }
+
+            $latestSend = TelegramOutboundOperation::query()
+                ->where('notification_type', $kind)
+                ->where('source_type', $source)
+                ->where('source_id', (string) $id)
+                ->where('method', 'sendMessage')
+                ->orderByDesc('id')
+                ->get()
+                ->first(fn (TelegramOutboundOperation $operation): bool => str_ends_with((string) $operation->operation_key, ':'.$index));
+
+            if ($latestSend && in_array($latestSend->status, ['pending', 'uncertain'], true)) {
+                Log::warning('Daily form Telegram previous delivery is unresolved; duplicate send prevented.', [
+                    'kind' => $kind, 'source_id' => $id, 'part' => $index, 'status' => $latestSend->status,
+                ]);
+                return;
+            }
+
+            if ($latestSend && $latestSend->status === 'sent') {
+                Log::warning('Daily form Telegram delivery has no message receipt; duplicate send prevented.', [
+                    'kind' => $kind, 'source_id' => $id, 'part' => $index,
+                ]);
+                return;
+            }
+
+            if ($latestSend) {
+                $sendKey .= ':resend:'.$latestSend->id;
             }
 
             $context = [
@@ -179,7 +224,7 @@ final class DailyFormTelegram
             }
 
             $deleteContext = [
-                'operation_key' => $kind.':'.$id.':'.$fingerprint.':delete:'.$index,
+                'operation_key' => $kind.':'.$id.':'.$fingerprint.':delete:'.$index.':'.$operation->id,
                 'notification_type' => $kind,
                 'method' => 'deleteMessage',
                 'bot' => 'work',
