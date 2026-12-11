@@ -59,10 +59,6 @@ class TelegramOperationsWatchdogCommand extends Command
                 'coverage_complete' => ! $incomplete && $status['coverage_complete'],
                 'morning_districts' => $morning,
             ];
-            if (app()->environment('testing')) {
-                $result['_debug_delivery_slots'] = count($delivery['slots'] ?? []);
-                $result['_debug_delivery_class'] = get_class(app(TelegramDeliveryCenter::class));
-            }
         } catch (Throwable $error) {
             // Never print exception messages, credentials, chat IDs or message bodies.
             $result = [
