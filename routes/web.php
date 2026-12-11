@@ -97,6 +97,14 @@ Route::controller(\App\Http\Controllers\NativeTelegramLoginController::class)->g
 
 Route::get('/mobile-preview/login', \App\Http\Controllers\MobilePreviewLoginController::class)->name('mobile-preview.login');
 
+Route::controller(\App\Http\Controllers\TelegramBrowserLoginController::class)
+    ->prefix('telegram/oauth')->name('telegram.oauth.')
+    ->group(function () {
+        Route::post('/start', 'start')->middleware('throttle:10,1')->name('start');
+        Route::get('/callback', 'callback')->middleware('throttle:20,1')->name('callback');
+        Route::get('/poll', 'poll')->middleware('throttle:60,1')->name('poll');
+    });
+
 Route::controller(\App\Http\Controllers\PreviewTelegramLoginController::class)->group(function () {
     Route::post('/telegram/preview/start', 'start')->middleware('throttle:5,1')->name('telegram.preview.start');
     Route::post('/telegram/preview/complete', 'complete')->middleware('throttle:5,1')->name('telegram.preview.complete');
