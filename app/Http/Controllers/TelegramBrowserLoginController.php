@@ -78,6 +78,10 @@ final class TelegramBrowserLoginController extends Controller
         if (!is_string($state) || !preg_match('/^[a-f0-9]{64}$/D', $state)) {
             return $this->result(false);
         }
+        $sessionState = $request->session()->get(self::SESSION);
+        if (! is_string($sessionState) || ! hash_equals($sessionState, $state)) {
+            return $this->result(false);
+        }
 
         $cache = $this->cache();
         $key = $this->key($state);
@@ -159,7 +163,7 @@ final class TelegramBrowserLoginController extends Controller
         $state = $request->session()->get(self::SESSION);
 
         if (!is_string($state)) {
-            return response()->json(['status' => 'idle']);
+            return response()->json(['status' => 'idle'])->header('Cache-Control', 'no-store');
         }
 
         $cache = $this->cache();
@@ -167,7 +171,7 @@ final class TelegramBrowserLoginController extends Controller
         $lock = $cache->lock($key.':lock', 60);
 
         if (!$lock->get()) {
-            return response()->json(['status' => 'pending']);
+            return response()->json(['status' => 'pending'])->header('Cache-Control', 'no-store');
         }
 
         try {
@@ -175,7 +179,7 @@ final class TelegramBrowserLoginController extends Controller
 
             if (!$attempt || $attempt['expires'] <= time()) {
                 $request->session()->forget(self::SESSION);
-                return response()->json(['status' => 'expired']);
+                return response()->json(['status' => 'expired'])->header('Cache-Control', 'no-store');
             }
 
             if ($attempt['status'] === 'pending') {
@@ -188,7 +192,7 @@ final class TelegramBrowserLoginController extends Controller
             $user = User::find($attempt['user_id'] ?? null);
 
             if ($attempt['status'] !== 'ready' || !MobilePreview::allowed($user)) {
-                return response()->json(['status' => 'failed']);
+                return response()->json(['status' => 'failed'])->header('Cache-Control', 'no-store');
             }
 
             Auth::login($user, false);
