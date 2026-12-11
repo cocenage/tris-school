@@ -248,7 +248,14 @@ final class DailyFormTelegram
                 continue;
             }
 
-            TelegramOutboundOperation::query()->whereKey($operation->getKey())->update(['status' => 'deleted']);
+            TelegramOutboundOperation::query()
+                ->where('notification_type', $kind)
+                ->where('source_type', $source)
+                ->where('source_id', (string) $id)
+                ->where('method', 'sendMessage')
+                ->where('chat_id', (string) $operation->chat_id)
+                ->where('telegram_message_id', (int) $operation->telegram_message_id)
+                ->update(['status' => 'deleted']);
         }
     }
 }
