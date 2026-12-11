@@ -106,12 +106,12 @@ final class DailyFormTelegram
                     ->where('source_type', $source)
                     ->where('source_id', (string) $id)
                     ->where('method', 'editMessageText')
-                    ->where('operation_key', 'like', $kind.':'.$id.':%:'.$index.':edit:'.$previousMessage->id)
+                    ->where('operation_key', 'like', $kind.':'.$id.':%:'.$index.':edit:'.$previousMessage->id.':%')
                     ->whereIn('status', ['edited', 'failed', 'pending', 'uncertain'])
                     ->orderByDesc('id')
                     ->first();
 
-                if ($latestEdit && in_array($latestEdit->status, ['pending', 'uncertain', 'failed'], true)) {
+                if ($latestEdit && in_array($latestEdit->status, ['pending', 'uncertain'], true)) {
                     Log::warning('Daily form Telegram edit has an unresolved prior attempt.', [
                         'kind' => $kind, 'source_id' => $id, 'part' => $index, 'status' => $latestEdit->status,
                     ]);
@@ -122,7 +122,7 @@ final class DailyFormTelegram
                     ? (explode(':', (string) $latestEdit->operation_key)[2] ?? null)
                     : null;
                 $originalFingerprint = explode(':', (string) $previousMessage->operation_key)[2] ?? null;
-                if (($latestEdit && $latestEditFingerprint === $fingerprint)
+                if (($latestEdit && $latestEdit->status === 'edited' && $latestEditFingerprint === $fingerprint)
                     || (! $latestEdit && $originalFingerprint === $fingerprint)) {
                     continue;
                 }
@@ -130,7 +130,7 @@ final class DailyFormTelegram
 
             $body = self::messageBody($chunk, $index);
             if ($previousMessage?->telegram_message_id) {
-                $editKey = $sendKey.':edit:'.($latestEdit?->id ?? $previousMessage->id);
+                $editKey = $sendKey.':edit:'.$previousMessage->id.':'.($latestEdit?->id ?? 0);
                 $context = [
                     'operation_key' => $editKey,
                     'notification_type' => $kind,
