@@ -77,6 +77,7 @@ Route::controller(\App\Http\Controllers\DeviceLinkController::class)->group(func
     Route::post('/access/connect/claim', 'claim')->middleware('throttle:30,1')->name('access.connect.claim');
     Route::middleware(['auth', 'approved', SafeguardRolePreviewData::class])->group(function () {
         Route::get('/profile/devices', 'requests')->name('profile.devices');
+        Route::get('/profile/devices/pending', 'pending')->middleware('throttle:30,1')->name('profile.devices.pending');
         Route::post('/profile/devices/{link}/decision', 'decide')->middleware('throttle:15,1')->name('profile.devices.decision');
     });
 });
