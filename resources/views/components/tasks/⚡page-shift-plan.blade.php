@@ -386,6 +386,9 @@ new class extends Component {
             <section aria-label="График дежурств">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
                     <h1 class="tris-shift-title">График дежурств</h1>
+                    @if(auth()->user()?->role === 'supervisor')
+                        <a href="{{ route('page-profile.calendar') }}" class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
+                    @endif
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
                 <div>
