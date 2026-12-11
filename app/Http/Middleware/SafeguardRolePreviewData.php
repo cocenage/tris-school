@@ -16,6 +16,11 @@ class SafeguardRolePreviewData
             return $next($request);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Forbidden'], 403)
+                ->header('Cache-Control', 'no-store, private');
+        }
+
         $roleLabel = match (app(RolePreviewContext::class)->previewRole()) {
             'supervisor' => 'Супервайзер',
             'cleaner' => 'Клинер',
