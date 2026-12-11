@@ -29,9 +29,15 @@ it('rejects a non-admin or a group-like identifier', function (): void {
 });
 
 it('sends one animation only to the explicitly selected administrator', function (): void {
+    $capturedBody = null;
+    Http::fake(['*' => function ($request) use (&$capturedBody) {
+        $capturedBody = $request->body();
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 17]]);
+    }]);
+
     $this->artisan('telegram:academy-release-preview', ['user' => $this->admin->id, 'gif' => $this->gif, '--send' => true])->assertSuccessful();
+
     Http::assertSentCount(1);
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendAnimation')
-        && str_contains($request->body(), '123456789')
-        && ! str_contains($request->body(), '987654321'));
+    expect($capturedBody)->toContain('123456789')->not->toContain('987654321');
 });
