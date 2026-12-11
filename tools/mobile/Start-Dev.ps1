@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots)
+param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots, [ValidateRange(0,2147483647)][int]$DemoUserId = 0, [switch]$CompactPulse)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -83,6 +83,7 @@ SESSION_COOKIE=tris_mobile_dev_session
 SESSION_LIFETIME=43200
 SESSION_SECURE_COOKIE=false
 CACHE_STORE=array
+WEATHERAPI_KEY=
 QUEUE_CONNECTION=sync
 MAIL_MAILER=array
 BROADCAST_CONNECTION=log
@@ -174,6 +175,14 @@ if ($bootstrapExit -ne 0 -or !($bootstrapOutput | Where-Object { "$_" -eq 'TRIS_
     throw 'DEV database bootstrap did not confirm success. Android build stopped.'
 }
 
+# Optional local screenshot data, only after the isolated database is migrated.
+if ($DemoUserId -gt 0) {
+    Run { php tools/mobile/seed-focus-demo.php "--user=$DemoUserId" --full }
+    if ($CompactPulse) {
+        Run { php tools/mobile/seed-focus-demo.php "--user=$DemoUserId" --compact }
+    }
+}
+
 # Temporarily configure the existing debug APK to open the local Laravel server.
 # Do not commit this cleartext server URL or use it in release builds.
 $original = [IO.File]::ReadAllBytes($configFile)
@@ -189,6 +198,7 @@ try {
     [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 30), $utf8)
     Set-Location $mobile
     Run { npx.cmd cap sync android }
+    & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot (Join-Path $mobile 'android')
     Set-Location (Join-Path $mobile 'android')
     Run { .\gradlew.bat assembleDebug }
     Assert-DevPortFree
