@@ -1,9 +1,9 @@
 <?php
 
-use App\\Models\\TelegramOutboundOperation;
-use App\\Services\\Telegram\\DailyFormTelegram;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Models\TelegramOutboundOperation;
+use App\Services\Telegram\DailyFormTelegram;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 beforeEach(function (): void {
     Schema::dropIfExists('telegram_outbound_operations');
