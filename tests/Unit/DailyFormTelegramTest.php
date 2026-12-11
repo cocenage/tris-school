@@ -1,5 +1,7 @@
 <?php
 
+uses(Tests\TestCase::class);
+
 use App\Services\ShiftPlanService;
 use App\Services\ShiftCloseService;
 use App\Services\Telegram\DailyFormTelegram;
