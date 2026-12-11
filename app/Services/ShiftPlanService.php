@@ -24,6 +24,7 @@ final class ShiftPlanService
         'schedule' => 'В графике',
         'control' => 'В графике + контроль',
         'home' => 'Работа из дома',
+        'office' => 'Работа в офисе',
         'admin' => 'Админ',
         'off' => 'Выходной',
     ];
@@ -35,6 +36,7 @@ final class ShiftPlanService
         'coaching' => 'Коучинг',
         'admin' => 'Админ',
         'home' => 'Работа из дома',
+        'office' => 'Работа в офисе',
         'training' => 'Обучение',
     ];
 
@@ -127,7 +129,7 @@ final class ShiftPlanService
             'date' => ['required', 'date_format:Y-m-d', 'in:'.implode(',', self::allowedDates(CarbonImmutable::now('Europe/Rome')))],
             'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
-            'assignments.*.activities' => ['present', 'array', 'max:7'],
+            'assignments.*.activities' => ['present', 'array', 'max:8'],
             'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
