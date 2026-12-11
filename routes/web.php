@@ -103,7 +103,7 @@ Route::controller(\App\Http\Controllers\TelegramBrowserLoginController::class)
     ->group(function () {
         Route::post('/start', 'start')->middleware('throttle:10,1')->name('start');
         Route::get('/callback', 'callback')->middleware('throttle:20,1')->name('callback');
-        Route::get('/poll', 'poll')->middleware('throttle:60,1')->name('poll');
+        Route::post('/poll', 'poll')->middleware('throttle:60,1')->name('poll');
     });
 
 Route::controller(\App\Http\Controllers\PreviewTelegramLoginController::class)->group(function () {

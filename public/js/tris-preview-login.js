@@ -84,13 +84,7 @@
                     return;
                 }
                 try {
-                    const response = await fetch('/telegram/oauth/poll', {
-                        credentials: 'same-origin',
-                        cache: 'no-store',
-                        headers: { 'Accept': 'application/json' },
-                    });
-                    if (!response.ok) throw new Error('HTTP_' + response.status);
-                    const result = await response.json();
+                    const result = await post('/telegram/oauth/poll', {});
                     if (result.status === 'ready') {
                         finished = true;
                         if (popup && !popup.closed) popup.close();

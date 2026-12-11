@@ -63,7 +63,7 @@ it('completes OAuth with a verified allowlisted Telegram account and logs in on 
         ->assertSee('Вход подтверждён');
 
     $this->withServerVariables(['HTTPS' => 'on'])
-        ->getJson(route('telegram.oauth.poll'))
+        ->postJson(route('telegram.oauth.poll'))
         ->assertOk()
         ->assertJsonPath('status', 'ready')
         ->assertSessionHas(MobilePreview::SESSION_KEY, $user->id);
@@ -90,7 +90,7 @@ it('rejects a valid OAuth state when it belongs to another browser session', fun
 
 it('returns idle when the browser session has no pending OAuth attempt', function () {
     $this->withServerVariables(['HTTPS' => 'on'])
-        ->getJson(route('telegram.oauth.poll'))
+        ->postJson(route('telegram.oauth.poll'))
         ->assertOk()
         ->assertJsonPath('status', 'idle');
 });
