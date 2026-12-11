@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/tris-1.1-stability
+      - integration/tris-academy-1.1-core-source
     paths:
       - 'tools/mobile/media-picker/**'
       - 'tools/mobile/background-media/**'
