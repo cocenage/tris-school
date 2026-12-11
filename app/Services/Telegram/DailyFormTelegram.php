@@ -188,7 +188,7 @@ final class DailyFormTelegram
             }
 
             if ($latestSend) {
-                $sendKey .= ':resend:'.$latestSend->id;
+                $sendKey .= ':resend:'.$latestSend->id.':'.$index;
             }
 
             $context = [
