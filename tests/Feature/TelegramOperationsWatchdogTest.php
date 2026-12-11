@@ -2,6 +2,7 @@
 
 use App\Services\Telegram\TelegramDeliveryCenter;
 use App\Services\Telegram\TelegramOperationsStatus;
+use Illuminate\Support\Facades\Artisan;
 
 it('exposes an incident and all five missed morning slots without destinations', function () {
     $this->mock(TelegramOperationsStatus::class, function ($mock) {
