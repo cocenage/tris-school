@@ -8,11 +8,11 @@ use Carbon\CarbonImmutable;
 /** Read-only, compact operational projection for the authenticated admin widget. */
 class TelegramOperationsStatus
 {
-    public function snapshot(CarbonImmutable $now): array
+    public function snapshot(CarbonImmutable $now, ?array $deliverySnapshot = null): array
     {
         $now = $now->setTimezone('Europe/Rome');
         $date = $now->toDateString();
-        $journal = app(TelegramDeliveryCenter::class)->snapshot($now);
+        $journal = $deliverySnapshot ?? app(TelegramDeliveryCenter::class)->snapshot($now);
         $summaries = collect($journal['slots'])->whereIn('type', [
             'morning_digest', 'evening_intelligence', 'calendar', 'scheduled_control_summary',
         ])->filter(fn (array $slot) => $slot['due']->lte($now));
