@@ -87,14 +87,21 @@ final class DailyFormTelegram
             ->where('method', 'sendMessage')
             ->whereIn('status', ['sent', 'edited'])
             ->whereNotNull('telegram_message_id')
-            ->orderBy('id')
+            ->orderByDesc('id')
             ->get(['operation_key', 'telegram_message_id']);
 
-        $usedPrevious = [];
+        $retainedMessageIds = [];
 
         foreach ($chunks as $index => $chunk) {
             $sendKey = $kind.':'.$id.':'.$fingerprint.':'.$index;
             $editKey = $sendKey.':edit';
+            $previousMessage = $previous->first(
+                fn (TelegramOutboundOperation $operation): bool => str_ends_with((string) $operation->operation_key, ':'.$index)
+            );
+            if ($previousMessage?->telegram_message_id) {
+                $retainedMessageIds[] = (int) $previousMessage->telegram_message_id;
+            }
+
             $alreadyApplied = TelegramOutboundOperation::query()
                 ->whereIn('operation_key', [$sendKey, $editKey])
                 ->whereIn('status', ['sent', 'edited'])
@@ -103,10 +110,6 @@ final class DailyFormTelegram
             if ($alreadyApplied) {
                 continue;
             }
-
-            $previousMessage = $previous->first(
-                fn (TelegramOutboundOperation $operation): bool => str_ends_with((string) $operation->operation_key, ':'.$index)
-            );
 
             $body = self::messageBody($chunk, $index);
             if ($previousMessage?->telegram_message_id) {
@@ -125,7 +128,6 @@ final class DailyFormTelegram
                     continue;
                 }
 
-                $usedPrevious[] = (int) $previousMessage->telegram_message_id;
                 $edited = $monitor->withContext($context, fn () => $bot->editMessage(
                     $chat,
                     (int) $previousMessage->telegram_message_id,
@@ -171,7 +173,7 @@ final class DailyFormTelegram
         foreach ($previous as $operation) {
             $key = (string) $operation->operation_key;
             $index = (int) substr($key, strrpos($key, ':') + 1);
-            if ($index < count($chunks) || in_array((int) $operation->telegram_message_id, $usedPrevious, true)) {
+            if (in_array((int) $operation->telegram_message_id, $retainedMessageIds, true)) {
                 continue;
             }
 
