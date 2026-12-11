@@ -9,6 +9,7 @@ on:
       - 'feature/tris-1.1-widgets'
       - 'feature/tris-1.1-unified-dev'
       - 'feature/tris-1.1-stability'
+      - 'integration/tris-academy-1.1-core-source'
     paths:
       - 'app/Http/Controllers/FocusV2*.php'
       - 'app/Http/Middleware/EnsureFocusV2PreviewEnabled.php'
@@ -267,7 +268,7 @@ jobs:
 
   academy-full-suite:
     name: Academy full regression suite (Stability)
-    if: github.ref_name == 'feature/tris-1.1-stability' || github.head_ref == 'feature/tris-1.1-stability'
+    if: github.ref_name == 'feature/tris-1.1-stability' || github.head_ref == 'feature/tris-1.1-stability' || github.ref_name == 'integration/tris-academy-1.1-core-source' || github.head_ref == 'integration/tris-academy-1.1-core-source'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
