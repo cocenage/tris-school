@@ -662,7 +662,7 @@ class TelegramWorkWebhookController extends Controller
                 return;
             }
 
-            $reviewedAt = now('UTC');
+            $reviewedAt = now('Europe/Rome');
 
             $lockedDay->forceFill([
                 'status' => $status,
