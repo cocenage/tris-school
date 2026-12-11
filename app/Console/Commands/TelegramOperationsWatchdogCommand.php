@@ -14,11 +14,11 @@ class TelegramOperationsWatchdogCommand extends Command
 
     protected $description = 'Read-only operational health check; exit 0 healthy, 1 incident, 2 incomplete or degraded';
 
-    public function handle(TelegramOperationsStatus $operations, TelegramDeliveryCenter $journal): int
+    public function handle(TelegramOperationsStatus $operations): int
     {
         $now = CarbonImmutable::now('Europe/Rome');
         try {
-            $delivery = $journal->snapshot($now);
+            $delivery = app(TelegramDeliveryCenter::class)->snapshot($now);
             $status = $operations->snapshot($now, $delivery);
             $morning = [];
             foreach ($delivery['slots'] as $slot) {
