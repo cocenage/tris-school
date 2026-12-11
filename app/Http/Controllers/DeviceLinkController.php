@@ -53,12 +53,6 @@ class DeviceLinkController extends Controller
         return redirect()->route('access.connect');
     }
 
-    public function requests(Request $request)
-    {
-        app(RolePreviewContext::class)->assertWritable();
-        return $this->renderRequests($request);
-    }
-
     public function pending(Request $request)
     {
         if (! $request->user()?->isApproved() || app(RolePreviewContext::class)->displayRole() !== null) {
@@ -70,7 +64,13 @@ class DeviceLinkController extends Controller
             ->where('status', 'pending')->where('expires_at', '>', now())->count();
 
         return response()->json(['pending' => $count])
-            ->header('Cache-Control', 'no-store, private');
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function requests(Request $request)
+    {
+        app(RolePreviewContext::class)->assertWritable();
+        return $this->renderRequests($request);
     }
 
     private function renderRequests(Request $request, ?string $wrongCodeLink = null)
