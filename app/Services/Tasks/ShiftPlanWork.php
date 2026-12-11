@@ -24,7 +24,7 @@ final class ShiftPlanWork
         return array_values(array_filter($plan?->tasks ?? [], fn ($row) => is_array($row) && ($row['source'] ?? null) === $source));
     }
 
-    /** Only actual duties are actionable. Work schedule, home and absences are statuses. */
+    /** Only actual duties are actionable. Work schedule, home, office and absences are statuses. */
     public static function activityRows(array $assignments): array
     {
         $rows = [];
