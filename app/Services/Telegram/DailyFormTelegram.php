@@ -248,7 +248,7 @@ final class DailyFormTelegram
                 continue;
             }
 
-            $operation->update(['status' => 'deleted']);
+            TelegramOutboundOperation::query()->whereKey($operation->getKey())->update(['status' => 'deleted']);
         }
     }
 }
