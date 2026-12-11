@@ -23,7 +23,7 @@ it('starts a server-side Telegram OAuth attempt with PKCE and a session-bound st
 
     $response->assertOk()
         ->assertJsonStructure(['url'])
-        ->assertHeader('Cache-Control', 'no-store');
+        ->assertHeader('Cache-Control', 'no-store, private');
 
     $url = $response->json('url');
     expect($url)->toStartWith('https://oauth.telegram.org/auth?');
