@@ -31,27 +31,32 @@ class UserApplicationBadgeService
             $models[] = \App\Models\ApartmentAccessRequest::class;
         }
 
-        return collect($models)->sum(fn (string $model) => $model::query()
-            ->where('user_id', $userId)
-            ->whereNull('answer_seen_at')
-            ->where(function ($query) {
-                $query
-                    ->whereNotNull('answered_at')
-                    ->orWhereNotNull('admin_comment')
-                    ->orWhereIn('status', [
-                        'in_progress',
-                        'approved',
-                        'rejected',
-                        'partially_approved',
-                        'issued',
-                        'partially_issued',
-                        'cancelled',
-                        'reviewed',
-                        'closed',
-                    ]);
-            })
-            ->count()
-        );
+        return collect($models)->sum(function (string $model) use ($userId): int {
+            if (! Schema::hasTable((new $model)->getTable())) {
+                return 0;
+            }
+
+            return $model::query()
+                ->where('user_id', $userId)
+                ->whereNull('answer_seen_at')
+                ->where(function ($query) {
+                    $query
+                        ->whereNotNull('answered_at')
+                        ->orWhereNotNull('admin_comment')
+                        ->orWhereIn('status', [
+                            'in_progress',
+                            'approved',
+                            'rejected',
+                            'partially_approved',
+                            'issued',
+                            'partially_issued',
+                            'cancelled',
+                            'reviewed',
+                            'closed',
+                        ]);
+                })
+                ->count();
+        });
     }
 
     public static function statusCounts(int $userId, array $availableTables): ?array
