@@ -6,6 +6,7 @@ use App\Models\DeviceLinkRequest;
 use App\Models\User;
 use App\Services\PageLinkDestination;
 use App\Services\RolePreviewContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,20 @@ class DeviceLinkController extends Controller
     {
         app(RolePreviewContext::class)->assertWritable();
         return $this->renderRequests($request);
+    }
+
+    public function pending(Request $request): JsonResponse
+    {
+        app(RolePreviewContext::class)->assertWritable();
+
+        $count = DeviceLinkRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'pending')
+            ->where('expires_at', '>', now())
+            ->count();
+
+        return response()->json(['pending' => $count])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     private function renderRequests(Request $request, ?string $wrongCodeLink = null)
