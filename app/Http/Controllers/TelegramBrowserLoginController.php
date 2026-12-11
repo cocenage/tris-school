@@ -133,7 +133,7 @@ final class TelegramBrowserLoginController extends Controller
                 }
             }
 
-            $ok = MobilePreview::loginAllowed($user);
+            $ok = MobilePreview::allowed($user);
 
             if ($attempt['expires'] <= time()) {
                 return $this->result(false);
@@ -187,7 +187,7 @@ final class TelegramBrowserLoginController extends Controller
 
             $user = User::find($attempt['user_id'] ?? null);
 
-            if ($attempt['status'] !== 'ready' || !MobilePreview::loginAllowed($user)) {
+            if ($attempt['status'] !== 'ready' || !MobilePreview::allowed($user)) {
                 return response()->json(['status' => 'failed']);
             }
 
