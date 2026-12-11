@@ -1,8 +1,6 @@
 <?php
 
 use App\Services\MobilePreview;
-use Illuminate\Support\Facades\Cache;
-
 beforeEach(function (): void {
     config([
         'mobile_preview.enabled' => true,
@@ -11,7 +9,6 @@ beforeEach(function (): void {
         'mobile_preview.user_ids' => '',
         'cache.stores.redis.driver' => 'array',
     ]);
-    Cache::forget('tris:browser-login:test');
 });
 
 it('starts a server-side Telegram OAuth attempt with PKCE and a session-bound state', function () {
@@ -51,7 +48,7 @@ it('keeps browser OAuth unavailable when the production preview pilot is disable
 
     $this->withServerVariables(['HTTPS' => 'on'])
         ->postJson(route('telegram.oauth.start'))
-        ->assertNotFound();
+        ->assertForbidden();
 
     $this->assertGuest();
 });
