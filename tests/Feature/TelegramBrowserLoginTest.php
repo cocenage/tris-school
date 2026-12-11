@@ -1,7 +1,7 @@
 <?php
 
-use App\\Services\\MobilePreview;
-use Illuminate\\Support\\Facades\\Cache;
+use App\Services\MobilePreview;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
     config([
