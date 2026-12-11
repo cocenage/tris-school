@@ -18,6 +18,7 @@ beforeEach(function (): void {
         $table->id();
     });
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
+    (require database_path('migrations/2026_11_29_180000_add_parent_id_to_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_04_27_033240_create_instructions_table.php'))->up();
     (require database_path('migrations/2026_11_15_000100_create_learning_lesson_progress_table.php'))->up();
     DB::table('users')->insert([['id' => 1], ['id' => 2]]);
@@ -115,9 +116,9 @@ it('protects learning from guests pending and inactive accounts', function (): v
     $this->actingAs($this->reader)->get(route('learning.index'))->assertRedirect(route('access.pending'));
     $this->reader->status = 'approved';
     $this->reader->is_active = false;
-    $this->actingAs($this->reader)->get(route('learning.index'))->assertForbidden();
-    $this->get(route('learning.lesson', ['instructions', 'first']))->assertNotFound();
-    $this->post(route('learning.complete', ['instructions', 'first']))->assertNotFound();
+    $this->actingAs($this->reader)->get(route('learning.index'))->assertRedirect(route('access.rejected'));
+    $this->get(route('learning.lesson', ['instructions', 'first']))->assertRedirect(route('access.rejected'));
+    $this->post(route('learning.complete', ['instructions', 'first']))->assertRedirect(route('access.rejected'));
     expect(DB::table('learning_lesson_progress')->count())->toBe(0);
 });
 

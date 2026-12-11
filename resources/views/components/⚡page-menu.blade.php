@@ -80,7 +80,7 @@ new class extends Component {
     x-on:keydown.window.ctrl.k.prevent="$refs.searchInput.focus()"
     x-on:keydown.window.meta.k.prevent="$refs.searchInput.focus()">
     @if(app()->environment('mobiledev') && ! app(RolePreviewContext::class)->isActive())
-        <tris-menu-atmosphere wire:ignore data-default-preview="rain" data-endpoint="{{ route('menu.atmosphere', [], false) }}"
+        <tris-menu-atmosphere wire:ignore data-endpoint="{{ route('menu.atmosphere', [], false) }}"
             x-bind:data-active="!focused && !query.trim() ? 'true' : 'false'"></tris-menu-atmosphere>
     @endif
     <div class="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5" :data-no-page-swipe="focused || query.trim() ? '' : null">
@@ -100,7 +100,7 @@ new class extends Component {
                         @endforeach
                     </div>
                 @endif
-                <div class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
+                <div data-guide-target="academy-search-field" class="tris-mobile-search tris-global-search-field" x-on:click.self="$refs.searchInput.focus()">
                     <x-heroicon-o-magnifying-glass class="tris-menu-search-icon size-5 shrink-0" aria-hidden="true"/>
                     <input x-ref="searchInput" type="search" maxlength="200" x-model="query"
                         x-on:focus="focusSearch()" x-on:blur="blurSearch()" x-on:input="queueSearch($event.target.value)"
@@ -175,7 +175,7 @@ new class extends Component {
                     ->concat($menuCards->where('title', 'Квартиры')->take(1))->values();
                 $otherCards = $menuCards->reject(fn ($item) => $primaryCards->contains('url', $item['url']));
             @endphp
-            <div class="tris-menu-tiles grid grid-cols-2 gap-2">
+            <div data-guide-target="academy-menu-cards" class="tris-menu-tiles grid grid-cols-2 gap-2">
                 @foreach($primaryCards as $item)
                     @php
                         $isPeople = in_array($item['title'], ['Пользователи', 'Отдел качества'], true);
@@ -216,29 +216,10 @@ new class extends Component {
                     </a>
                 @endforeach
 
-            <section class="tris-menu-news tris-menu-feed min-w-0" aria-label="Новости и уведомления">
-                <article class="tris-menu-release">
-                    <div class="tris-menu-release-symbol" aria-hidden="true"><x-heroicon-o-megaphone class="size-9"/></div>
-                    <div class="tris-menu-release-top">
-                        <span class="tris-menu-release-kicker">Обновление</span>
-                        <span class="tris-menu-release-state">DEV · В разработке</span>
-                    </div>
-                    <div class="tris-menu-release-version">TRIS Academy 1.1</div>
-                    <h3>Рабочий день. Всё под рукой.</h3>
-                    <p>Новое меню объединяет быстрый доступ к рабочим разделам и уведомлениям. Продолжаем развивать Фокус, Планер, виджеты Android и TRIS Atmosphere, улучшаем контроли и фоновую загрузку медиа.</p>
-                    <details class="tris-menu-release-details">
-                        <summary>Об обновлении <x-heroicon-o-chevron-down class="size-4 shrink-0"/></summary>
-                        <div>
-                            <p><strong>Фокус и Планер.</strong> Рабочие задачи, календарь и планирование смены в едином стиле.</p>
-                            <p><strong>Виджеты Android.</strong> Фокус и Планер на рабочем столе, с возможностью отмечать доступные задачи.</p>
-                            <p><strong>Меню и поиск.</strong> Быстрый доступ к сотрудникам, квартирам, новостям и рабочим уведомлениям.</p>
-                            <p><strong>TRIS Atmosphere.</strong> Динамический фон меню по текущей погоде, если доступны погодные данные.</p>
-                            <p><strong>Контроли.</strong> Тестируем фоновую загрузку фото и видео и восстановление незавершённой работы.</p>
-                        </div>
-                    </details>
-                </article>
 
 
+
+            <section class="tris-menu-feed min-w-0" aria-label="Новости и уведомления">
             @if((app()->environment('mobiledev', 'testing') || \App\Services\MobilePreview::active(request())) && app(RolePreviewContext::class)->displayRole() === null && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true))
                 <div wire:ignore class="tris-menu-journal min-w-0"
                     data-journal-url="{{ route('focus.journal', [], false) }}"
@@ -284,7 +265,7 @@ new class extends Component {
                                 else window.location.assign(url.href);
                             } catch {}
                         }
-                    }" x-init="load()">
+                    }" x-init="load()" x-show="loading || failed || items.length || before" x-cloak>
                     <div class="tris-menu-journal-list" aria-label="Уведомления" :aria-busy="loading">
                         <template x-for="item in items" :key="item.id">
                             <article class="tris-menu-event" :data-unread="!item.read ? 'true' : null">
@@ -309,12 +290,36 @@ new class extends Component {
                             </article>
                         </template>
                     </div>
-                    <p x-show="!loading && !failed && !items.length" class="py-4 text-[14px] text-[#777777]">Новых уведомлений пока нет.</p>
                     <p x-show="loading" role="status" class="px-2 py-3 text-center text-[13px] text-[#777777]">Загрузка…</p>
                     <button x-show="failed" type="button" x-on:click="load(items.length > 0)" class="w-full py-3 text-center text-[14px] font-medium">Не удалось загрузить. Повторить</button>
                     <button x-show="before && !failed && !loading" type="button" x-on:click="load(true)" class="w-full py-3 text-center text-[14px] font-medium">Показать ещё</button>
                 </div>
             @endif
+
+                <article id="academy-release" class="tris-menu-release" aria-label="Обновление TRIS Academy">
+                    <header class="tris-menu-release-hero">
+                        <h2 class="tris-menu-release-version">TRIS Academy 1.0!<span class="tris-menu-release-emoji">🎰😳😍</span></h2>
+                    </header>
+                    @if(is_file(public_path('images/releases/academy-1.0-widget.webp')))
+                        <figure class="tris-release-figure">
+                            <img src="{{ asset('images/releases/academy-1.0-widget.webp') }}" width="1199" height="1312" alt="Фокус и Планер на рабочем столе Android" loading="lazy" decoding="async">
+                        </figure>
+                    @endif
+                    <div class="space-y-4 break-words text-left">
+                        <p>Всем привет! Академия наконец-то стала не просто местом, где можно заполнить заявку или найти инструкцию, а приложением, с которого удобно начинать рабочий день. Работы было проделано много. Надеюсь, Академия поможет вам в работе и вы станете немного эффективней!))</p>
+                        <p>Главная страница теперь называется <a href="{{ route('page-home') }}" wire:navigate class="font-semibold underline underline-offset-2">Фокус</a>. Здесь вас встречают сегодняшняя дата, персональное приветствие и самые важные задачи. Внутри Фокуса появился Пульс — короткая персональная сводка, которая собирает актуальную информацию о рабочем графике, заявках, контролях, праздниках, погоде, транспортных забастовках и других событиях. У каждого сотрудника свой Пульс: содержание зависит от роли, доступных данных и ситуации. Выделенные фразы помогают сразу перейти туда, где можно узнать больше или выполнить нужное действие.</p>
+                        <p>Чтобы спланировать день, достаточно потянуть нижнюю панель Фокуса вверх. Откроется Планер с календарём, задачами и событиями. Можно выбирать даты, отмечать доступные задачи выполненными свайпом вправо и возвращаться к предстоящим делам. Для сотрудников с соответствующими правами предусмотрен просмотр календарей команды. Планирование смены также стало частью рабочего процесса!</p>
+                        <p>Для Android мы подготовили три виджета: Фокус, Планер и Фокус + Планер. Их можно добавить на рабочий стол и изменить высоту, чтобы важная информация была под рукой даже без открытия приложения. Погодный фон совмещённого виджета включается в <a href="{{ route('page-profile') }}" wire:navigate class="font-semibold underline underline-offset-2">профиле</a>. В самом приложении появилось новое меню с быстрым доступом к сотрудникам и квартирам, общей лентой уведомлений и глобальным поиском. А TRIS Atmosphere меняет фон меню в зависимости от погоды — от солнечных переливов до дождя и снега. Удержание кнопок нижней навигации открывает дополнительные быстрые действия.</p>
+                        @if(is_file(public_path('images/releases/academy-1.0-quick-actions.webp')))
+                            <figure class="tris-release-figure">
+                                <img src="{{ asset('images/releases/academy-1.0-quick-actions.webp') }}" width="1024" height="1536" alt="Быстрые действия: меню заявок при удержании кнопки навигации" loading="lazy" decoding="async">
+                            </figure>
+                        @endif
+                        <p>Мы также обновили <a href="{{ route('page-applications') }}" wire:navigate class="font-semibold underline underline-offset-2">заявки</a>: на инвентарь, выходной, отпуск, зарплату, график и обратную связь. Переработали формы, выбор дат, поиск и фильтры, а для инвентаря добавили корзину. В разделе <a href="{{ route('page-checks') }}" wire:navigate class="font-semibold underline underline-offset-2">контролей</a> обновили работу с комнатами и вопросами, просмотр результатов, историю, коучинг и антикаплю. Отдельно работаем над надёжностью загрузки фото и видео и восстановлением незавершённых проверок.</p>
+                        <p>Изменилась и <a href="{{ route('page-home.instructions') }}" wire:navigate class="font-semibold underline underline-offset-2">база знаний</a>: категории, чтение инструкций и поиск по материалам. Вводное обучение помогает познакомиться с новой Академией, а доступ к разделам по-прежнему определяется ролью сотрудника. За видимыми изменениями — работа над входом через Telegram, безопасностью сессий, навигацией, синхронизацией и инфраструктурой Android-приложения.</p>
+                        <p>Мы продолжаем проверять стабильность новой версии и будем улучшать её на основе вашего опыта. Если что-то работает неудобно или вы заметили ошибку, <a href="{{ route('page-applications.feedback') }}" wire:navigate class="font-semibold underline underline-offset-2">расскажите нам об этом</a>. Спасибо, что пользуетесь Академией.</p>
+                    </div>
+                </article>
             </section>
         </div>
 

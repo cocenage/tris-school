@@ -9,6 +9,25 @@ export function backgroundMediaPlugin() {
         ? bridge.Plugins?.TrisBackgroundMedia : null;
 }
 
+// The token is one-time, expires natively and is only an opaque picker
+// capability. Never put draft identity, session cookies or CSRF in accept.
+export async function armNativeControlPicker({ plugin, scope, run, control, room, question, limit, csrf, testMode }) {
+    const result = await plugin.armPicker({
+        scope, runId: run.id, draftId: run.draft_id,
+        controlId: control.id, schemaVersion: control.schema_version,
+        room, question, limit, csrf: focusCsrfValue(csrf), testMode: !!testMode,
+    });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result?.token ?? '')) {
+        throw new Error('Не удалось подготовить выбор материалов.');
+    }
+    return result.token;
+}
+
+export function nativeControlPickerAccept(accept, token) {
+    return [...String(accept).split(',').filter(value => !value.trim().startsWith('application/x-tris-job-')),
+        'application/x-tris-job-' + token].join(',');
+}
+
 function checkAbort(signal) {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
 }

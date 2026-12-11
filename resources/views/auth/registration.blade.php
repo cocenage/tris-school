@@ -7,6 +7,9 @@
 </head>
 <body>
     <main>
+        <div style="display:flex;align-items:center;gap:12px;font:600 22px system-ui,sans-serif;margin:12px 0">
+            <img src="{{ asset('images/brand/tris-academy-mark.svg') }}" width="64" height="64" alt="" aria-hidden="true">TRIS Academy
+        </div>
         <h1>Анкета сотрудника</h1>
         <p>Заполните все поля, чтобы отправить заявку на доступ.</p>
 

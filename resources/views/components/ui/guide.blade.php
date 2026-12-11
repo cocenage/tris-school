@@ -4,6 +4,7 @@
     $guideKey = $attributes->get('guide-key', 'default-guide');
     $guideSeen = false;
     $guideProgress = 0;
+    $entryKey = 'tris.guide.manual.v3.'.(auth()->id() ?? 'guest').'.'.(auth()->user()?->role ?? 'guest');
     if ($mandatory && auth()->check()) {
         $guideProgress = app(\App\Services\Tasks\AcademyOnboardingTask::class)->guideProgress(auth()->user());
     }
@@ -19,182 +20,24 @@
             // The migration may not have been applied yet; keep the guide usable.
         }
     }
+    if ($mandatory) {
+        $guideSeen = $guideProgress >= count($steps);
+    }
 @endphp
 
-@if ($mandatory)
-    @php($guideSeen = $guideProgress >= count($steps))
-@endif
-
-@if ($mode === 'spotlight')
-    <div x-data="{
-        open: false,
-        seen: @js($guideSeen),
-        guideKey: @js($guideKey),
-        eventName: @js($eventName),
-        steps: @js(array_values($steps)),
-        current: 0,
-        mandatory: @js($mandatory),
-        resumeStep: @js($guideProgress),
-        saving: false,
-        saveError: '',
-        ready: false,
-        replay: false,
-        entryKey: @js('tris.guide.manual.'.(auth()->id() ?? 'guest')),
-        panes: [],
-        lastRect: '',
-        highlightStyle: '',
-        popupStyle: '',
-        reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        init() {
-            this.onOpen = () => this.start();
-            this.onClose = event => { if (this.open || this.eventName === 'open-guide') this.close(!this.mandatory && (event.detail?.save ?? true)); };
-            this.onReposition = () => { if (this.open) window.requestAnimationFrame(() => this.measure()); };
-            window.addEventListener(this.eventName, this.onOpen);
-            window.addEventListener('close-guide', this.onClose);
-            window.addEventListener('resize', this.onReposition);
-            window.addEventListener('scroll', this.onReposition, true);
-            this.observer = new MutationObserver(this.onReposition);
-            this.observer.observe(document.body, { childList: true, subtree: true });
-            this.popupObserver = new ResizeObserver(() => {
-                if (this.open) window.requestAnimationFrame(() => this.measure());
-            });
-            this.$nextTick(() => {
-                if (this.$refs.popup) this.popupObserver.observe(this.$refs.popup);
-            });
-            if (this.mandatory && @js(request()->routeIs('page-home'))) {
-                // A short-lived, per-account intent exists only after a deliberate click
-                // on another page. A normal app launch or a guide query never starts it.
-                try {
-                    const stamp = Number(sessionStorage.getItem(this.entryKey) || 0);
-                    sessionStorage.removeItem(this.entryKey);
-                    if (stamp > 0 && Date.now() >= stamp && Date.now() - stamp < 20000) this.$nextTick(() => this.start());
-                } catch {}
-            } else if (!this.mandatory && @js($autoStart) && !this.seen) {
-                this.autoTimer = window.setTimeout(() => this.start(), 350);
-            }
-        },
-        destroy() {
-            window.removeEventListener(this.eventName, this.onOpen);
-            window.removeEventListener('close-guide', this.onClose);
-            window.removeEventListener('resize', this.onReposition);
-            window.removeEventListener('scroll', this.onReposition, true);
-            window.clearTimeout(this.autoTimer);
-            this.observer?.disconnect();
-            this.popupObserver?.disconnect();
-        },
-        start() {
-            if (!this.steps.length) return;
-            if (this.open || this.saving) return;
-            if (this.mandatory && !document.querySelector('[data-tris-pulse][data-focus]')) {
-                try { sessionStorage.setItem(this.entryKey, String(Date.now())); } catch {}
-                location.assign(@js(route('page-home')));
-                return;
-            }
-            if (this.mandatory) {
-                const url = new URL(location.href);
-                if (url.searchParams.has('guide')) {
-                    url.searchParams.delete('guide');
-                    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-                }
-            }
-            this.replay = this.mandatory && this.resumeStep >= this.steps.length;
-            this.current = this.mandatory && !this.replay ? Math.min(this.resumeStep, this.steps.length - 1) : 0;
-            this.saveError = '';
-            this.popupStyle = 'width:min(340px,calc(100vw - 32px));left:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px))';
-            this.open = true;
-            this.$nextTick(() => this.focusStep());
-        },
-        focusStep() {
-            this.lastRect = '';
-            this.ready = false;
-            window.dispatchEvent(new CustomEvent('guide-step-target', { detail: this.steps[this.current].target }));
-            const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
-            if (!target) return;
-            this.$nextTick(() => {
-                target.scrollIntoView({ behavior: this.reduced ? 'instant' : 'smooth', block: 'center' });
-                this.measure();
-                window.setTimeout(() => this.measure(), this.reduced ? 0 : 350);
-            });
-        },
-        measure() {
-            if (!this.open) return;
-            const target = document.querySelector('[data-guide-target=' + this.steps[this.current].target + ']');
-            if (!target) { this.ready = false; return; }
-            const rect = target.getBoundingClientRect();
-            this.ready = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
-            if (!this.ready) return;
-            const height = this.$refs.popup?.offsetHeight || 210;
-            const signature = [this.current, rect.left, rect.top, rect.right, rect.bottom, window.innerWidth, window.innerHeight, height].join(':');
-            if (signature === this.lastRect) return;
-            this.lastRect = signature;
-            const left = Math.max(0, rect.left - 6);
-            const top = Math.max(0, rect.top - 6);
-            const right = Math.min(window.innerWidth, rect.right + 6);
-            const bottom = Math.min(window.innerHeight, rect.bottom + 6);
-            this.panes = [
-                { top: 0, left: 0, width: window.innerWidth, height: top },
-                { top: bottom, left: 0, width: window.innerWidth, height: window.innerHeight - bottom },
-                { top, left: 0, width: left, height: bottom - top },
-                { top, left: right, width: window.innerWidth - right, height: bottom - top },
-            ];
-            this.highlightStyle = `top:${top}px;left:${left}px;width:${right - left}px;height:${bottom - top}px`;
-            const width = Math.min(340, window.innerWidth - 32);
-            const popupLeft = Math.max(16, Math.min(window.innerWidth - width - 16, (left + right - width) / 2));
-            const preferredPopupTop = window.innerHeight - bottom >= top
-                ? bottom + 12 : top - height - 12;
-            const maxPopupTop = Math.max(16, window.innerHeight - height - 16);
-            const popupTop = Math.max(16, Math.min(maxPopupTop, preferredPopupTop));
-            this.popupStyle = `width:${width}px;left:${popupLeft}px;top:${popupTop}px`;
-        },
-        async next() {
-            if (this.saving || (this.mandatory && !this.ready)) return;
-            if (this.mandatory && !this.replay && this.current >= this.resumeStep) {
-                this.saving = true;
-                this.saveError = '';
-                try {
-                    const response = await fetch(@js(route('form-guides.academy')), {
-                        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-                        headers: {'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content ?? ''},
-                        body: JSON.stringify({step: this.current + 1}),
-                    });
-                    const result = await response.json();
-                    if (!response.ok || !result.ok || result.progress < this.current + 1) throw new Error('not confirmed');
-                    this.resumeStep = result.progress;
-                    this.seen = result.complete;
-                    if (result.complete) window.dispatchEvent(new Event('tris:academy-guide-completed'));
-                } catch {
-                    this.saveError = 'Не удалось сохранить шаг. Проверь подключение и повтори.';
-                    return;
-                } finally {
-                    this.saving = false;
-                }
-            }
-            if (!this.open) return;
-            if (this.current === this.steps.length - 1) return this.close(!this.mandatory);
-            this.current++;
-            this.focusStep();
-        },
-        back() {
-            if (this.current === 0 || this.saving) return;
-            this.current--;
-            this.focusStep();
-        },
-        close(save = true) {
-            this.open = false;
-            this.panes = [];
-            if (this.mandatory) window.dispatchEvent(new Event('tris:academy-guide-closed'));
-            if (this.mandatory || !save || this.seen) return;
-            this.seen = true;
-            fetch(@js(route('form-guides.seen')), {
-                method: 'POST', credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json', 'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
-                },
-                body: JSON.stringify({ guide_key: this.guideKey }),
-            }).catch(() => {});
-        }
-    }" @keydown.escape.window="if (open) close(!mandatory)">
+@if ($mode === 'spotlight' && $mandatory)
+    @include('components.ui.academy-guide')
+@elseif ($mode === 'spotlight')
+    @php
+        $spotlightConfig = [
+            'seen' => $guideSeen, 'guideKey' => $guideKey, 'eventName' => $eventName,
+            'steps' => array_values($steps), 'mandatory' => $mandatory, 'resumeStep' => $guideProgress,
+            'entryKey' => $entryKey, 'autoStart' => $autoStart,
+            'academyEndpoint' => route('form-guides.academy'), 'seenEndpoint' => route('form-guides.seen'),
+        ];
+    @endphp
+    <div @if($mandatory) data-tris-academy-guide data-guide-entry-key="{{ $entryKey }}" data-guide-home="{{ route('page-home', [], false) }}" @endif
+        x-data="trisSpotlightGuide(@js($spotlightConfig))" @keydown.escape.window="if (open) close(!mandatory)">
         @if($offer)
             <div x-show="!seen && !open" x-cloak class="pointer-events-none fixed inset-x-0 z-[36] flex justify-center px-4" style="bottom:calc(max(40px, env(safe-area-inset-bottom, 0px)) + 60px)">
                 <div class="pointer-events-auto flex w-full max-w-[340px] items-center gap-3 rounded-[24px] bg-white px-4 py-3 ring-1 ring-black/5">
@@ -208,12 +51,13 @@
             <div x-show="open" class="fixed z-[130] bg-black/30 motion-reduce:transition-none" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="`top:${pane.top}px;left:${pane.left}px;width:${pane.width}px;height:${pane.height}px`"></div>
         </template>
         <div x-show="open" x-cloak class="fixed z-[131] rounded-[20px] ring-2 ring-[#317AB4]" :class="mandatory ? 'pointer-events-auto' : 'pointer-events-none'" :style="highlightStyle"></div>
-        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="fixed z-[132] rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
+        <div x-show="open" x-cloak x-ref="popup" :style="popupStyle" class="pointer-events-auto fixed z-[132] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[24px] bg-white p-4 text-[#2A1F1A] ring-1 ring-black/5" role="dialog" @if($mandatory) aria-modal="true" @endif aria-label="{{ $eventName === 'open-tris-guide' ? 'Знакомство с Академией' : 'Как заполнить заявку' }}">
+            <p x-show="steps[current]?.chapter" class="mb-1 text-[11px] font-medium text-[#858585]" x-text="steps[current]?.chapter"></p>
             <div class="mb-2 flex items-start justify-between gap-3">
-                <h2 class="text-[16px] font-semibold" x-text="steps[current]?.title"></h2>
+                <h2 class="text-[16px] font-semibold" x-text="steps[current]?.demo === 'widgets' && !nativeWidgets ? 'Всё готово' : steps[current]?.title"></h2>
                 <button type="button" @click="close(!mandatory)" class="text-[14px] text-[#52627A]" aria-label="Закрыть обучение">Закрыть</button>
             </div>
-            <p class="text-[14px] leading-[1.5] text-[#555]" x-text="steps[current]?.text"></p>
+            <p class="text-[14px] leading-[1.5] text-[#555]" x-text="steps[current]?.demo === 'widgets' && !nativeWidgets ? 'Теперь ты знаешь основные возможности Академии. В любой момент можешь вернуться к обучению через Профиль → Данные → Поддержка.' : steps[current]?.text"></p>
             @if($mandatory)
                 <div x-show="steps[current]?.demo === 'planner'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-planner"><span>06</span><span class="tris-guide-demo-tap"></span><span class="tris-guide-demo-sheet"><x-heroicon-o-chevron-up class="size-4" />Задачи</span></div>
@@ -221,8 +65,27 @@
                 <div x-show="steps[current]?.demo === 'swipe'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-swipe"><span class="tris-guide-demo-done"><x-heroicon-o-check class="size-5" />Готово</span><span class="tris-guide-demo-row"><x-heroicon-o-home class="size-5" />Уборка <x-heroicon-o-arrow-right class="ml-auto size-4" /></span></div>
                 </div>
-                <div x-show="steps[current]?.demo === 'hold'" class="tris-guide-demo" aria-hidden="true">
+                <div x-show="steps[current]?.demo === 'hold' || steps[current]?.demo === 'quick'" class="tris-guide-demo" aria-hidden="true">
                     <div class="tris-guide-demo-hold"><span class="tris-guide-demo-hold-icon"><x-heroicon-o-hand-raised class="size-5" /><i></i></span><span>Удерживай → выбери → отпусти</span></div>
+                </div>
+                <div x-show="steps[current]?.demo === 'quick'" class="tris-guide-quick-preview">
+                    <div class="tris-guide-quick-tabs" role="group" aria-label="Примеры быстрых действий">
+                        <template x-for="(group,index) in quickItems" :key="group.title"><button type="button" @click="quickIndex = index" :aria-pressed="quickIndex === index" x-text="group.title"></button></template>
+                    </div>
+                    <div class="tris-guide-quick-example" aria-label="Демонстрация меню, действия не выполняются">
+                        <template x-for="(item,index) in (quickItems[quickIndex]?.items || [])" :key="index"><div><span x-text="item"></span><x-heroicon-o-chevron-right class="size-3 shrink-0 text-[#999]" /></div></template>
+                    </div>
+                    <p class="mt-1 text-[11px] text-[#777]">Выбирай кнопки для просмотра примеров. Рабочие действия не выполняются.</p>
+                </div>
+                <div x-show="steps[current]?.demo === 'search'" class="tris-guide-demo" aria-label="Пример поиска">
+                    <div class="tris-guide-search-example"><x-heroicon-o-magnifying-glass class="size-4" /><span>инвентарь</span></div>
+                    <div class="tris-guide-search-categories"><span>Все</span><span>Инструкции</span><span>Заявки</span><span>Разделы</span></div>
+                    <p class="mt-2 text-[11px] text-[#777]">Пример категорий результатов, не реальные записи.</p>
+                </div>
+                <div x-show="steps[current]?.demo === 'widgets' && nativeWidgets" class="tris-guide-widget-grid">
+                    <div><div class="tris-guide-widget-preview"><strong>07</strong><small>Добрый день!</small></div><span>Фокус</span></div>
+                    <div><div class="tris-guide-widget-preview tris-guide-widget-planner"><i></i><i></i><i></i></div><span>Планер</span></div>
+                    <div><div class="tris-guide-widget-preview"><strong>07</strong><small>Добрый день!</small><div class="tris-guide-widget-planner"><i></i><i></i></div></div><span>Фокус + Планер</span></div>
                 </div>
             @endif
             <p x-show="saveError" x-text="saveError" class="mt-2 text-[13px] text-[#C53B32]" role="alert"></p>
@@ -230,7 +93,7 @@
                 <span class="text-[12px] text-[#7D8CA3]" x-text="(current + 1) + ' / ' + steps.length"></span>
                 <div class="flex gap-2">
                     <button type="button" x-show="current > 0" @click="back()" class="rounded-full bg-[#F1F4F8] px-4 py-2 text-[14px]">Назад</button>
-                    <button type="button" @click="next()" :disabled="saving || (mandatory && !ready)" class="{{ $eventName === 'open-tris-guide' ? 'tris-action-primary' : 'rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white' }}" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
+                    <button type="button" @click="next()" :disabled="moving || saving || (mandatory && !ready)" class="{{ $eventName === 'open-tris-guide' ? 'tris-action-primary' : 'rounded-full bg-[#213259] px-4 py-2 text-[14px] text-white' }}" x-text="current === steps.length - 1 ? 'Готово' : 'Далее'"></button>
                 </div>
             </div>
         </div>

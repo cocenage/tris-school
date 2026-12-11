@@ -1,33 +1,57 @@
-# Builds a separate release-signed Android pilot; does not modify DEV or deploy the server.
+# Builds a release-signed Android pilot or a debug-signed internal QA APK; never deploys the server.
 param(
     [string]$Keystore = (Join-Path $env:USERPROFILE '.tris-signing\tris-academy.jks'),
+    [switch]$InternalDebug,
+    [string]$BuildRoot,
+    [string]$MobileDependenciesRoot,
     [switch]$PlayBundle,
     [ValidateRange(0, 2100000000)][int]$VersionCode = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($InternalDebug -and $PlayBundle) { throw '-InternalDebug cannot be combined with -PlayBundle.' }
 if ($PlayBundle -and $VersionCode -lt 1) { throw 'Specify an unused Play Console -VersionCode (higher than all previous releases).' }
 if (!$PlayBundle -and $VersionCode -ne 0) { throw '-VersionCode is supported with -PlayBundle only.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if ([string]::IsNullOrWhiteSpace($MobileDependenciesRoot)) { $MobileDependenciesRoot = Join-Path $root 'mobile' }
+$MobileDependenciesRoot = [IO.Path]::GetFullPath($MobileDependenciesRoot)
 function Run([scriptblock]$Command) {
     & $Command
     if ($LASTEXITCODE -ne 0) { throw "Command failed (exit $LASTEXITCODE): $Command" }
 }
-$Keystore = (Resolve-Path $Keystore).Path
-$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
-$jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | Select-Object -First 1
-if (!$jdk) { throw 'Temurin JDK 21 not found.' }
+$jdkCandidates = @()
+if ($env:JAVA_HOME) { $jdkCandidates += $env:JAVA_HOME }
+$jdkCandidates += Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+$jdk = $null
+foreach ($candidate in ($jdkCandidates | Select-Object -Unique)) {
+    $java = Join-Path $candidate 'bin\java.exe'
+    if (!(Test-Path $java)) { continue }
+    $javaVersion = & $java -version 2>&1 | Out-String
+    if ($javaVersion -match 'version\s+"21(?:[".]|$)') {
+        $jdk = Get-Item $candidate
+        break
+    }
+}
+if (!$jdk) { throw 'Temurin JDK 21 not found. Set JAVA_HOME to a JDK 21 installation.' }
+$sdkCandidates = @($env:ANDROID_SDK_ROOT, $env:ANDROID_HOME, (Join-Path $env:LOCALAPPDATA 'Android\Sdk')) | Where-Object { $_ } | Select-Object -Unique
+$env:ANDROID_HOME = $sdkCandidates | Where-Object { Test-Path (Join-Path $_ 'build-tools') } | Select-Object -First 1
+if (!$env:ANDROID_HOME) { throw 'Android SDK build-tools not found. Set ANDROID_SDK_ROOT or ANDROID_HOME.' }
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+if (!$InternalDebug) { $Keystore = (Resolve-Path $Keystore).Path }
 $env:JAVA_HOME = $jdk.FullName
 $env:Path = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
 $tools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory | Where-Object { (Test-Path (Join-Path $_.FullName 'apksigner.bat')) -and (Test-Path (Join-Path $_.FullName 'zipalign.exe')) } | Sort-Object Name -Descending | Select-Object -First 1
 if (!$tools) { throw 'Android build-tools with apksigner and zipalign are required.' }
 $expected = '8fe00f9b1dc44d2b29d75bce03df01cc4fd97143869298bd9b92bac38c66a00b'
-$build = Join-Path $env:LOCALAPPDATA ('TRIS\preview-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+if ([string]::IsNullOrWhiteSpace($BuildRoot)) { $BuildRoot = Join-Path $env:LOCALAPPDATA 'TRIS' }
+$BuildRoot = [IO.Path]::GetFullPath($BuildRoot)
+if (!(Test-Path $BuildRoot)) { New-Item -ItemType Directory -Path $BuildRoot -Force | Out-Null }
+$build = Join-Path $BuildRoot ('preview-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 if (Test-Path $build) { throw 'Build directory already exists.' }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $source = Join-Path $PSScriptRoot 'preview\android'
 $version = @{}
 foreach ($name in @('core','cli','android')) {
-    $package = Join-Path $root "mobile\node_modules\@capacitor\$name\package.json"
+    $package = Join-Path $MobileDependenciesRoot "node_modules\@capacitor\$name\package.json"
     if (!(Test-Path $package)) { throw "Install the existing DEV mobile npm dependencies first: $name" }
     $version[$name] = (Get-Content $package -Raw | ConvertFrom-Json).version
 }
@@ -45,13 +69,13 @@ try {
     [IO.File]::WriteAllText((Join-Path $build 'capacitor.config.json'), ($config | ConvertTo-Json -Depth 10), $utf8)
     [IO.File]::WriteAllText((Join-Path $build 'www\index.html'), '<!doctype html><meta charset="utf-8"><title>TRIS Academy</title><p>Connection required.</p>', $utf8)
     # App Links use the Capacitor App plugin matching the installed major.
-    $appPackage = Join-Path $root 'mobile\node_modules\@capacitor\app\package.json'
+    $appPackage = Join-Path $MobileDependenciesRoot 'node_modules\@capacitor\app\package.json'
     $appMajor = ($version.core -split '\.')[0]
     $appVersion = if (Test-Path $appPackage) { (Get-Content $appPackage -Raw | ConvertFrom-Json).version } else { $appMajor }
     if (($appVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor App major must match Core.' }
     Run { npm.cmd install --save-exact "@capacitor/app@$appVersion" }
     # Pin the tested DEV Haptics version; do not silently produce a release without it.
-    $hapticsPackage = Join-Path $root 'mobile\node_modules\@capacitor\haptics\package.json'
+    $hapticsPackage = Join-Path $MobileDependenciesRoot 'node_modules\@capacitor\haptics\package.json'
     if (!(Test-Path $hapticsPackage)) { throw 'Install and test DEV Haptics first.' }
     $hapticsVersion = (Get-Content $hapticsPackage -Raw | ConvertFrom-Json).version
     if (($hapticsVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor Haptics major must match Core.' }
@@ -129,30 +153,37 @@ try {
 '@
     [void]$activity.AppendChild($academyLinks)
     $xml.Save($manifest)
-    $devRes = Join-Path $root 'mobile\android\app\src\main\res'
-    $releaseRes = Join-Path $android 'app\src\main\res'
-    if (Test-Path $devRes) {
-        Get-ChildItem $devRes -Directory | Where-Object { $_.Name -like 'mipmap*' } | ForEach-Object {
-            Copy-Item $_.FullName -Destination $releaseRes -Recurse -Force
-        }
-    }
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
     Run { npx.cmd cap sync android }
+    & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot $android
     Set-Location $android
-    Run { .\gradlew.bat assembleRelease }
-    $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'
-    if (!(Test-Path $unsigned)) { throw 'Expected unsigned release APK is missing.' }
-    $aligned = Join-Path $build 'aligned.apk'
-    $signed = Join-Path $build 'TRIS-Academy-1.0-preview.apk'
     $zipalign = Join-Path $tools.FullName 'zipalign.exe'
     $apksigner = Join-Path $tools.FullName 'apksigner.bat'
-    Run { & $zipalign -f -p 4 $unsigned $aligned }
-    Write-Host 'Enter keystore password locally when prompted.'
-    Run { & $apksigner sign --ks $Keystore --ks-key-alias tris-academy --out $signed $aligned }
-    $verification = & $apksigner verify --verbose --print-certs $signed
-    if ($LASTEXITCODE -ne 0 -or ($verification -join "`n") -notmatch "(?i)certificate SHA-256 digest:\s*$expected") {
-        Remove-Item $signed -Force -ErrorAction SilentlyContinue
-        throw 'Release APK signature does not match registered BotFather fingerprint.'
+    if ($InternalDebug) {
+        Run { .\gradlew.bat assembleDebug }
+        $builtApk = Join-Path $android 'app\build\outputs\apk\debug\app-debug.apk'
+        if (!(Test-Path $builtApk)) { throw 'Expected debug APK is missing.' }
+        $signed = Join-Path $build 'TRIS-Academy-internal-debug.apk'
+        Copy-Item -LiteralPath $builtApk -Destination $signed
+        $verification = & $apksigner verify --verbose --print-certs $signed
+        $verifyExit = $LASTEXITCODE
+        if ($verifyExit -ne 0 -or ($verification -join "`n") -notmatch '(?m)^Verifies$') {
+            throw 'Internal debug APK signature verification failed.'
+        }
+    } else {
+        Run { .\gradlew.bat assembleRelease }
+        $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'
+        if (!(Test-Path $unsigned)) { throw 'Expected unsigned release APK is missing.' }
+        $aligned = Join-Path $build 'aligned.apk'
+        $signed = Join-Path $build 'TRIS-Academy-1.0-preview.apk'
+        Run { & $zipalign -f -p 4 $unsigned $aligned }
+        Write-Host 'Enter keystore password locally when prompted.'
+        Run { & $apksigner sign --ks $Keystore --ks-key-alias tris-academy --out $signed $aligned }
+        $verification = & $apksigner verify --verbose --print-certs $signed
+        if ($LASTEXITCODE -ne 0 -or ($verification -join "`n") -notmatch "(?i)certificate SHA-256 digest:\s*$expected") {
+            Remove-Item $signed -Force -ErrorAction SilentlyContinue
+            throw 'Release APK signature does not match registered BotFather fingerprint.'
+        }
     }
     $verification | Write-Host
     # Inspect the signed artifact rather than trusting only the input project.
@@ -162,8 +193,18 @@ try {
         $badging = & $aapt dump badging $signed
         if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
         $packageLine = $badging | Where-Object { $_ -match '^package:' }
-        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or ($badging | Where-Object { $_ -match '^application-debuggable' })) {
-            throw 'Unexpected package or debuggable release APK.'
+        $expectedVersionCode = if ($PlayBundle) { $VersionCode } else { 1 }
+        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or
+            $packageLine -notmatch "versionCode='$expectedVersionCode'" -or
+            $packageLine -notmatch "versionName='1\.0'") {
+            throw 'Unexpected APK package ID, versionCode, or versionName.'
+        }
+        $debuggable = [bool]($badging | Where-Object { $_ -match '^application-debuggable' })
+        if ($InternalDebug -and !$debuggable) {
+            throw 'Internal debug APK is not marked debuggable.'
+        }
+        if (!$InternalDebug -and $debuggable) {
+            throw 'Release APK must not be debuggable.'
         }
         if ($PlayBundle) {
             $target = $badging | Where-Object { $_ -match "^targetSdkVersion:'\d+'$" } | Select-Object -First 1
@@ -201,6 +242,7 @@ try {
     $hash = (Get-FileHash $signed -Algorithm SHA256).Hash
     Write-Host "APK SHA-256: $hash"
     Write-Host 'Pilot native features: Telegram login, Haptics, media picker. Widgets and push are not enabled in this build.'
+    if ($InternalDebug) { Write-Host 'Internal QA APK uses the Android debug signature; it is not release-signed.' }
     Write-Host "Signed APK: $signed"
     Write-Host 'Do not distribute until server preflight, approved-account login and App Link checks pass.'
     if ($PlayBundle) {

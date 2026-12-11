@@ -81,7 +81,7 @@ test('backs up one selected photo by user/control/run without leaking another su
     assert.equal((await readCachedFocusPhotos(scopeB)).length, 1);
 });
 
-test('backs up short videos but never keeps 100 MiB movies in IndexedDB', async () => {
+test('backs up video originals and rejects files exceeding the server limit', async () => {
     const shortVideo = new File(['bytes'], 'clip.mp4', { type: 'video/mp4' });
     await cacheFocusPhoto({
         scope: scopeA, uploadId: uploadA, runId: 'run-a',
@@ -93,7 +93,7 @@ test('backs up short videos but never keeps 100 MiB movies in IndexedDB', async 
     assert.equal(saved.name, 'clip.mp4');
     await forgetCachedFocusPhoto(scopeA, uploadA);
 
-    // Rejected on size before attempting to structured-clone a huge blob.
+    // Rejected on size before attempting to structured-clone an oversized blob.
     await assert.rejects(cacheFocusPhoto({
         scope: scopeA, uploadId: uploadA, runId: 'run-a',
         file: { size: VIDEO_RECOVERY_MAX_BYTES + 1, type: 'video/mp4', name: 'large.mp4' },
@@ -108,4 +108,17 @@ test('expires stale photo backups after the configured retention', async () => {
     const expired = await readCachedFocusPhotos(scopeA, saved.saved_at + FOCUS_RECOVERY_MAX_AGE_MS + 1);
     assert.deepEqual(expired, []);
     assert.deepEqual(await readCachedFocusPhotos(scopeA), []);
+});
+
+
+test('retains the active run original beyond the ordinary stale-cache retention', async () => {
+    const video = new File([new Uint8Array(16 * 1024 * 1024)], 'large.mp4', {type:'video/mp4'});
+    await cacheFocusPhoto({scope:scopeA, uploadId:uploadA, runId:'active-run', file:video, room:0, question:0});
+    const [saved] = await readCachedFocusPhotos(scopeA);
+    const later = saved.saved_at + FOCUS_RECOVERY_MAX_AGE_MS + 1;
+    const records = await readCachedFocusPhotos(scopeA, later, 'active-run');
+    assert.equal(records.length, 1);
+    assert.equal(records[0].upload_id, uploadA);
+    assert.equal(records[0].blob.size, video.size);
+    await forgetCachedFocusPhoto(scopeA, uploadA);
 });

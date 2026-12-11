@@ -56,7 +56,7 @@ afterEach(function (): void {
 
 it('shows a root collection with articles from its active subcategories', function (): void {
     $this->get(route('page-home.instructions'))->assertOk()
-        ->assertSee('Стандарты уборки')->assertSee('Записей: 1')
+        ->assertSee('Стандарты уборки')->assertSee('1 категория')
         ->assertSee(route('page-home.instructions.category', 'standards'), false)
         ->assertDontSee('Скрытый черновик');
 });

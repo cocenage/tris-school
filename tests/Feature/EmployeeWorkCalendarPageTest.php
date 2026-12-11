@@ -167,7 +167,7 @@ it('changes today to green at 19:00 in Milan and keeps future dates grey', funct
     $tomorrow = $xpath->query('//button[starts-with(@aria-label, "2026-11-06")]')->item(0);
 
     expect($past->getAttribute('class'))->toContain('bg-[#BCE8C7]')
-        ->and($today->getAttribute('class'))->toContain('bg-[#E7F6EC]')
+        ->and($today->getAttribute('class'))->toContain('bg-[#E3F0E5]')
         ->and($tomorrow->getAttribute('class'))->toContain('bg-[#E6E8EB]')
         ->and($tomorrow->getAttribute('aria-pressed'))->toBe('true')
         ->and($response->getContent())->toContain('Пока не назначено')
@@ -209,7 +209,7 @@ it('requires an approved authenticated employee', function () {
         'name' => 'Ожидающий доступ',
         'role' => 'cleaner',
         'status' => 'pending',
-        'is_active' => false,
+        'is_active' => true,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -219,26 +219,16 @@ it('requires an approved authenticated employee', function () {
         ->assertRedirect(route('access.pending'));
 });
 
-it('requires a reason before saving a changed employment date and appends its audit version', function () {
+it('does not expose employment start date to employee profile editing', function () {
     $employee = User::findOrFail(21);
-    $component = Livewire::actingAs($employee)->test('page-profile')
-        ->set('profileWorkStartedAt', '2020-04-20')
-        ->set('profileWorkStartedReason', '')
-        ->call('saveProfile')
-        ->assertHasErrors(['profileWorkStartedReason' => 'required']);
+    $component = Livewire::actingAs($employee)->test('page-profile');
 
+    expect(property_exists($component->instance(), 'profileWorkStartedAt'))->toBeFalse()
+        ->and(property_exists($component->instance(), 'profileWorkStartedReason'))->toBeFalse();
+    expect(fn () => $component->set('profileWorkStartedAt', '2020-04-20'))
+        ->toThrow(\Livewire\Exceptions\PublicPropertyNotFoundException::class);
     expect($employee->fresh()->work_started_at->toDateString())->toBe('2020-04-15')
         ->and($employee->workScheduleVersions()->count())->toBe(1);
-
-    $component->set('profileWorkStartedReason', 'Дата уточнена по документам')
-        ->call('saveProfile')
-        ->assertHasNoErrors();
-
-    $version = $employee->workScheduleVersions()->latest('id')->firstOrFail();
-    expect($employee->fresh()->work_started_at->toDateString())->toBe('2020-04-20')
-        ->and($version->version_type)->toBe('employment_start_change')
-        ->and($version->actor_id)->toBe($employee->id)
-        ->and($version->reason)->toBe('Дата уточнена по документам');
 });
 
 it('opens an active employee calendar from the client profile and lets the admin switch months', function () {
@@ -249,8 +239,7 @@ it('opens an active employee calendar from the client profile and lets the admin
     $this->actingAs($admin)
         ->get(route('page-profile'))
         ->assertOk()
-        ->assertSee('Календари сотрудников')
-        ->assertSee(route('page-profile.employee-calendars'));
+        ->assertSee('Качество работы');
 
     $this->get(route('page-profile.employee-calendars'))
         ->assertOk()
@@ -264,7 +253,7 @@ it('opens an active employee calendar from the client profile and lets the admin
     $this->get(route('employees.calendar', ['employee' => 21]))
         ->assertOk()
         ->assertSee('Клинер календаря')
-        ->assertSee(route('page-profile.employee-calendars'));
+        ->assertSee(route('page-users.show', ['employee' => 21]));
 
     Livewire::test('profile.page-calendar', ['employee' => 21])
         ->call('nextMonth')
@@ -288,8 +277,8 @@ it('allows supervisors to view employee calendars without granting general calen
 
     $this->actingAs($supervisor)->get(route('page-profile.employee-calendars'))->assertOk();
     $this->get(route('employees.calendar', $cleaner))->assertOk();
-    $this->get(route('page-profile'))->assertOk()->assertSee('Календари сотрудников');
-    $this->actingAs($inactiveSupervisor)->get(route('page-profile.employee-calendars'))->assertForbidden();
+    $this->get(route('page-profile'))->assertOk()->assertSee('Качество работы');
+    $this->actingAs($inactiveSupervisor)->get(route('page-profile.employee-calendars'))->assertRedirect(route('access.rejected'));
 
     $supervisor->calendarPermission()->create(['can_view_all_calendars' => true]);
     $this->actingAs($supervisor)->get(route('page-profile.employee-calendars'))->assertOk();
@@ -413,9 +402,10 @@ it('keeps the profile focused on its existing tools for employees', function () 
             ->assertDontSee('Моя статистика')
             ->assertDontSee('Заявок пока нет')
             ->assertDontSee('Уроков пока нет')
-            ->assertSee('Мои контроли')
-            ->assertSee('Мои заявки')
-            ->assertSee('Мой календарь');
+            ->assertSee('Качество работы')
+            ->assertSee('type=coaching', false)
+            ->assertSee('Личные данные')
+            ->assertSee('Развитие');
     }
 });
 
@@ -455,6 +445,7 @@ it('shows personal activity, applications and learning while keeping the retired
         '2026_06_09_215456_add_control_score_details_to_control_responses_table.php',
         '2026_10_24_000000_create_coachings_table.php',
         '2026_04_27_033156_create_instruction_categories_table.php',
+        '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
         '2026_04_27_033240_create_instructions_table.php',
         '2026_11_15_000100_create_learning_lesson_progress_table.php',
         '2026_06_12_210833_create_tris_mare_snapshots_table.php',

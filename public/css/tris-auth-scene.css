@@ -11,8 +11,10 @@
 .tris-auth-content{position:relative;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;min-height:100dvh;width:100%;max-width:440px;margin:auto;padding:max(28px,env(safe-area-inset-top)) clamp(25px,8.75vw,40px) max(46px,calc(env(safe-area-inset-bottom) + 24px));transition:opacity .28s,transform .28s}
 .tris-auth-content.is-changing{opacity:0;transform:translateX(9px)}
 .tris-auth-middle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 0 35px}
-.tris-auth-brand{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:750;letter-spacing:-1px;margin-bottom:16px}
-.tris-auth-brand svg{width:34px;height:34px}
+.tris-auth-brand{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:24px;font-weight:650;letter-spacing:-.045em;line-height:1.15;margin-bottom:20px}
+.tris-auth-brand img{display:block;width:94px;height:94px;object-fit:contain}
+.tris-auth-registration-header .tris-auth-brand{align-items:flex-start;gap:6px;margin-bottom:16px;font-size:19px}
+.tris-auth-registration-header .tris-auth-brand img{width:55px;height:55px}
 .tris-auth-content h1{font-size:clamp(24px,6.7vw,29px);line-height:1.23;letter-spacing:-.035em;margin:4px 0;font-weight:700;color:inherit}
 .tris-auth-content p{font-size:14px;line-height:1.5;margin:9px 0;opacity:.9}
 .tris-auth-actions{display:flex;flex-direction:column;gap:8px}
@@ -74,3 +76,45 @@
 .tris-auth-scene.finish .tris-auth-content{pointer-events:none}
 @keyframes tris-auth-complete{0%{opacity:0;transform:translateX(-70%) scale(.9)}40%{opacity:1;transform:translateX(-12%) scale(2.6)}54%{opacity:1;transform:translateX(10%) scale(3.2)}100%{opacity:1;transform:translateX(0) scale(6)}}
 @media(prefers-reduced-motion:reduce){.tris-auth-scene.is-advancing .tris-auth-swell,.tris-auth-scene.finish .tris-auth-swell{transition:none}.tris-auth-scene.finish .tris-auth-splash{animation:none}}
+
+/* Standalone entry pages reuse the approved auth scene; never restyle other states. */
+.tris-auth-content[data-state="connect"] .tris-auth-brand img{width:94px;height:94px}
+.tris-connect-intro{padding:24px 0}
+.tris-connect-intro p{max-width:320px}
+.tris-connect-actions form{display:grid;gap:8px}
+.tris-connect-actions .tris-connect-label{font-size:13px;font-weight:500;line-height:1.4;padding-inline:4px}
+.tris-connect-actions input{min-height:56px;margin:0 0 4px;font-size:23px;letter-spacing:.13em;font-variant-numeric:tabular-nums;background:#fff;border-radius:16px}
+.tris-connect-actions input::placeholder{color:#a1a1aa;opacity:1}
+.tris-connect-actions input:focus-visible{outline:2px solid #c3edff;outline-offset:3px}
+.tris-connect-code-panel{display:grid;gap:6px;justify-items:center;width:100%;margin:24px 0 16px;padding:17px 12px;border-radius:20px;background:#fff;color:#213259;box-sizing:border-box}
+.tris-connect-code-panel>span{font-size:13px;color:#777}
+.tris-connect-code-panel .tris-auth-code{margin:0;font-size:clamp(30px,9vw,40px);font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:.12em}
+.tris-connect-status{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}
+.tris-connect-status .tris-auth-spinner{border-color:#ffffff50;border-top-color:#fff}
+.tris-connect-actions .tris-connect-security{text-align:center;font-size:12px;line-height:1.5;margin:2px 0 8px}
+.tris-connect-actions .tris-auth-errors{margin:0;list-style:none;padding:12px}
+.tris-auth-content.tris-download{max-width:480px;gap:16px}
+.tris-download-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.tris-download-intro .tris-auth-brand{margin:0 0 18px;font-size:24px}
+.tris-download-intro .tris-auth-brand img{width:104px;height:104px}
+.tris-download-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#fff;text-decoration:none;font-size:14px;font-weight:500}
+.tris-download-back svg{width:20px;height:20px}
+.tris-download-intro{padding:24px 0 14px}
+.tris-download-intro h1{font-size:clamp(32px,8.5vw,42px)}
+.tris-download-promo{display:block;width:100%;height:auto;margin-top:24px;border-radius:24px}
+.tris-download-symbol{display:grid;place-items:center;width:112px;height:112px;margin:28px 0 12px;border-radius:28px;background:#ffffff24;color:#fff}
+.tris-download-symbol svg{width:60px;height:60px;stroke-width:1.3}
+.tris-download-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 5px 3px;font-size:14px;font-weight:500}
+.tris-download .tris-auth-primary{min-height:50px}
+.tris-download .tris-download-pending{background:#ffffff30;color:#fff;opacity:1;cursor:default}
+.tris-download-help{border-bottom:1px dashed #ffffff70;font-size:14px;line-height:1.5}
+.tris-download-help summary{display:flex;justify-content:space-between;align-items:center;min-height:48px;cursor:pointer;list-style:none;font-weight:500;padding:0 5px}
+.tris-download-help summary::-webkit-details-marker{display:none}
+.tris-download-help summary svg{width:18px;height:18px;flex:none}
+.tris-download-help[open] summary svg{transform:rotate(180deg)}
+.tris-download-help ol{padding-inline-start:24px;margin:0 0 12px;list-style:decimal}
+.tris-download-help li+li{margin-top:7px}
+.tris-download-help p{padding:0 5px 12px;font-size:13px}
+.tris-download .tris-download-notice{text-align:center;font-size:13px;line-height:1.5}
+.tris-download-footer{text-align:center;font-size:12px;font-weight:500;opacity:.85}
+.tris-download-back:focus-visible,.tris-download-help summary:focus-visible{outline:2px solid #c3edff;outline-offset:3px}
