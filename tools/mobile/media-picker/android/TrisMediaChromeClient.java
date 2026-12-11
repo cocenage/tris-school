@@ -3,6 +3,12 @@ package eu.trisservice.academy.dev;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Dialog;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
+import android.content.Context;
+import org.json.JSONObject;
+import android.animation.ValueAnimator;
+import android.view.animation.DecelerateInterpolator;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -51,10 +57,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.lang.ref.WeakReference;
 
 /** An opt-in file chooser for the Academy control's marked media input. */
 public final class TrisMediaChromeClient extends BridgeWebChromeClient {
     private static final String PREFIX = "application/x-tris-gallery-";
+    private static final String JOB_PREFIX = "application/x-tris-job-";
     private static final String[] MIME = {
         "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif",
         "video/mp4", "video/quicktime", "video/webm"
@@ -82,9 +91,11 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
     @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                FileChooserParams params) {
         int limit = 0;
+        String jobToken = null;
         for (String value : params.getAcceptTypes()) {
             for (String token : value.split(",")) {
                 String type = token.trim();
+                if (type.startsWith(JOB_PREFIX)) jobToken = type.substring(JOB_PREFIX.length());
                 if (type.startsWith(PREFIX)) {
                     try { limit = Math.max(1, Math.min(12, Integer.parseInt(type.substring(PREFIX.length())))); }
                     catch (NumberFormatException ignored) {}
@@ -101,8 +112,32 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             || (photoOnly && params.getMode() != FileChooserParams.MODE_OPEN && params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE)) {
             return super.onShowFileChooser(view, callback, params);
         }
-        if (active != null && !active.finished) active.finish(null);
-        Session session = new Session(view, callback, photoOnly ? 1 : limit, photoOnly);
+        if (active != null && !active.finished) {
+            if (active.persisting || active.awaitingRetry) {
+                callback.onReceiveValue(null);
+                return true;
+            }
+            active.finish(null);
+        }
+        JSONObject direct = null;
+        if (control && jobToken != null) {
+            try {
+                direct = (JSONObject) handoffClass().getMethod("claim", String.class, String.class)
+                    .invoke(null, jobToken, view.getUrl());
+            } catch (Exception ignored) {}
+            if (direct == null) {
+                callback.onReceiveValue(null);
+                notifyControlPicker(view, jobToken, true);
+                return true;
+            }
+            limit = Math.min(limit, direct.optInt("limit", 0));
+            if (limit < 1) {
+                callback.onReceiveValue(null);
+                notifyControlPicker(view, jobToken, true);
+                return true;
+            }
+        }
+        Session session = new Session(view, callback, photoOnly ? 1 : limit, photoOnly, direct);
         active = session;
         boolean askCamera = !granted(Manifest.permission.CAMERA) && !cameraPermissionAsked;
         if (canReadLibrary(photoOnly) && !askCamera) session.show();
@@ -118,6 +153,20 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             catch (RuntimeException error) { pending = null; session.systemPicker(); }
         }
         return true;
+    }
+
+    // Optional DEV extension: a release or standalone gallery compiles and
+    // runs unchanged without WorkManager or the experimental transfer plugin.
+    private Class<?> handoffClass() throws ClassNotFoundException {
+        return Class.forName(getClass().getPackage().getName() + ".TrisNativePickerHandoff");
+    }
+
+    private void notifyControlPicker(WebView view, String token, boolean failed) {
+        try {
+            if (!Boolean.TRUE.equals(handoffClass().getMethod("trustedPage", String.class).invoke(null, view.getUrl()))) return;
+        } catch (Exception ignored) { return; }
+        view.evaluateJavascript("window.dispatchEvent(new CustomEvent('tris-native-picker-finished', {detail:{token:"
+            + JSONObject.quote(token) + ",failed:" + failed + "}}))", null);
     }
 
     private boolean granted(String permission) {
@@ -169,6 +218,9 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         final ValueCallback<Uri[]> callback;
         final int limit;
         final boolean photoOnly;
+        final JSONObject direct;
+        boolean persisting;
+        boolean awaitingRetry;
         final LinkedHashSet<Uri> selected = new LinkedHashSet<>();
         final List<Item> items = new ArrayList<>();
         final ExecutorService executor = Executors.newFixedThreadPool(3);
@@ -185,16 +237,20 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
         boolean external;
         int cell;
         boolean expanded;
+        ValueAnimator sheetAnimation;
+        int libraryGeneration;
         LinearLayout sheetRoot;
         LinearLayout sheetContent;
         Camera liveCamera;
         TextureView cameraPreview;
 
-        Session(WebView web, ValueCallback<Uri[]> callback, int limit, boolean photoOnly) {
-            this.web = web; this.callback = callback; this.limit = limit; this.photoOnly = photoOnly;
+        Session(WebView web, ValueCallback<Uri[]> callback, int limit, boolean photoOnly, JSONObject direct) {
+            this.web = web; this.callback = callback; this.limit = limit; this.photoOnly = photoOnly; this.direct = direct;
         }
 
-        void resizeSheet(boolean full) {
+        void resizeSheet(boolean full) { resizeSheet(full, false); }
+
+        void resizeSheet(boolean full, boolean animate) {
             expanded = full;
             if (dialog == null || dialog.getWindow() == null) return;
             Window window = dialog.getWindow();
@@ -204,10 +260,22 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             if (available <= 0) available = activity.getResources().getDisplayMetrics().heightPixels;
             // Keep a full-size transparent window; size the actual content,
             // not the window (edge-to-edge Android may override dialog bounds).
-            int height = full ? ViewGroup.LayoutParams.MATCH_PARENT
-                : Math.max(1, Math.min(available, Math.round(available * .55f)));
+            int height = full ? available : Math.max(1, Math.min(available, Math.round(available * .55f)));
             LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) sheetContent.getLayoutParams();
-            if (params.height != height) {
+            if (sheetAnimation != null) { sheetAnimation.cancel(); sheetAnimation = null; }
+            int from = sheetContent.getHeight();
+            if (animate && from > 0 && from != height) {
+                sheetAnimation = ValueAnimator.ofInt(from, height);
+                sheetAnimation.setDuration(220);
+                sheetAnimation.setInterpolator(new DecelerateInterpolator());
+                sheetAnimation.addUpdateListener(animation -> {
+                    if (finished || sheetContent == null) return;
+                    LinearLayout.LayoutParams next = (LinearLayout.LayoutParams) sheetContent.getLayoutParams();
+                    next.height = (Integer) animation.getAnimatedValue();
+                    sheetContent.setLayoutParams(next);
+                });
+                sheetAnimation.start();
+            } else if (params.height != height) {
                 params.height = height;
                 sheetContent.setLayoutParams(params);
             }
@@ -247,7 +315,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                                 cancel.recycle();
                                 resizeGesture = true;
                                 if (expanded && grid != null) grid.setSelection(0);
-                                resizeSheet(!expanded);
+                                resizeSheet(!expanded, true);
                                 return true;
                             }
                             break;
@@ -283,7 +351,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             TextView title = text(photoOnly ? "Фото" : "Фото и видео", 22, INK);
             title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-            title.setOnClickListener(v -> resizeSheet(!expanded));
+            title.setOnClickListener(v -> resizeSheet(!expanded, true));
             title.setContentDescription((photoOnly ? "Фото" : "Фото и видео") + " — развернуть или свернуть");
             header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
             other = text("Все фото", 13, INK);
@@ -305,8 +373,29 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 @Override public int getCount() { return 1 + (Math.max(0, items.size() - 4) + 2) / 3; }
                 @Override public Object getItem(int position) { return position; }
                 @Override public long getItemId(int position) { return position; }
+                @Override public int getViewTypeCount() { return 2; }
+                @Override public int getItemViewType(int position) { return position == 0 ? 0 : 1; }
                 @Override public View getView(int position, View recycled, ViewGroup parent) {
+                    // ListView can request the same visible row repeatedly during
+                    // layout and sheet animation. Do not reopen the live camera
+                    // or decode the same thumbnails again for an unchanged row.
+                    String binding = libraryGeneration + ":" + position;
+                    if (recycled instanceof LinearLayout && binding.equals(recycled.getTag())) {
+                        refreshVisibleMarks(recycled);
+                        return recycled;
+                    }
+                    if (position != 0 && recycled instanceof LinearLayout
+                        && ((LinearLayout) recycled).getChildCount() == 3) {
+                        LinearLayout row = (LinearLayout) recycled;
+                        row.setTag(binding);
+                        for (int col = 0; col < 3; col++) {
+                            int index = 4 + (position - 1) * 3 + col;
+                            bindMediaTile((FrameLayout) row.getChildAt(col), index < items.size() ? items.get(index) : null);
+                        }
+                        return row;
+                    }
                     LinearLayout row = new LinearLayout(activity);
+                    row.setTag(binding);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     int doubleHeight = cell * 2 + dp(5);
                     row.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, position == 0 ? doubleHeight : cell));
@@ -332,7 +421,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                             int index = 4 + (position - 1) * 3 + col;
                             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, cell, 1f);
                             if (col < 2) params.rightMargin = dp(5);
-                            row.addView(index < items.size() ? mediaTile(items.get(index)) : new View(activity), params);
+                            row.addView(mediaTile(index < items.size() ? items.get(index) : null), params);
                         }
                     }
                     return row;
@@ -375,34 +464,57 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             executor.execute(this::loadLibrary);
         }
 
-        View mediaTile(Item item) {
+        FrameLayout mediaTile(Item item) {
             FrameLayout tile = new FrameLayout(activity);
             tile.setBackground(shape(SURFACE, 12));
             tile.setClipToOutline(true);
             ImageView image = new ImageView(activity);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setContentDescription(item.video ? "Видео" : "Фото");
             tile.addView(image, new FrameLayout.LayoutParams(-1,-1));
-            Bitmap cached = thumbs.get(item.uri);
-            if (cached != null) image.setImageBitmap(cached);
-            else if (!finished) executor.execute(() -> {
-                Bitmap bitmap = thumbnail(item);
-                if (bitmap == null) return;
-                thumbs.put(item.uri, bitmap);
-                activity.runOnUiThread(() -> { if (!finished) image.setImageBitmap(bitmap); });
-            });
-            if (item.video) {
-                TextView video = text("▶", 17, Color.WHITE);
-                video.setBackground(shape(0x88000000, 8));
-                FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(dp(28),dp(25),Gravity.BOTTOM|Gravity.START);
-                vp.setMargins(dp(4),0,0,dp(4)); tile.addView(video,vp);
-            }
-            tile.setTag(item);
+            TextView video = text("▶", 17, Color.WHITE);
+            video.setBackground(shape(0x88000000, 8));
+            FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(dp(28),dp(25),Gravity.BOTTOM|Gravity.START);
+            vp.setMargins(dp(4),0,0,dp(4)); tile.addView(video,vp);
             TextView mark = text("", 14, Color.WHITE);
             mark.setTag("selection-mark");
             mark.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
             FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.TOP|Gravity.END);
             mp.setMargins(0,dp(5),dp(5),0); tile.addView(mark,mp);
+            bindMediaTile(tile, item);
+            return tile;
+        }
+
+        void bindMediaTile(FrameLayout tile, Item item) {
+            ImageView image = (ImageView) tile.getChildAt(0);
+            TextView video = (TextView) tile.getChildAt(1);
+            // Cancel work for recycled cells. Do not hold dead views in the
+            // thumbnail executor or paint another file into a reused cell.
+            if (image.getTag() instanceof Future<?>) ((Future<?>) image.getTag()).cancel(false);
+            image.setTag(null);
+            image.setImageDrawable(null);
+            tile.setTag(item);
+            tile.setVisibility(item == null ? View.INVISIBLE : View.VISIBLE);
+            tile.setOnClickListener(null);
+            video.setVisibility(item != null && item.video ? View.VISIBLE : View.GONE);
+            if (item == null) return;
+            image.setContentDescription(item.video ? "Видео" : "Фото");
+            Bitmap cached = thumbs.get(item.uri);
+            if (cached != null) image.setImageBitmap(cached);
+            else if (!finished) {
+                WeakReference<FrameLayout> reference = new WeakReference<>(tile);
+                image.setTag(executor.submit(() -> {
+                    if (finished || reference.get() == null) return;
+                    Bitmap bitmap = thumbnail(item);
+                    if (bitmap == null || finished) return;
+                    thumbs.put(item.uri, bitmap);
+                    activity.runOnUiThread(() -> {
+                        FrameLayout current = reference.get();
+                        if (!finished && current != null && current.getTag() == item) {
+                            ((ImageView) current.getChildAt(0)).setImageBitmap(bitmap);
+                        }
+                    });
+                }));
+            }
             updateTileMark(tile);
             tile.setOnClickListener(v -> {
                 if (selected.contains(item.uri)) selected.remove(item.uri);
@@ -410,7 +522,6 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 else { Toast.makeText(activity,"Можно добавить ещё не более " + limit,Toast.LENGTH_SHORT).show(); return; }
                 updateSelection();
             });
-            return tile;
         }
 
         void updateTileMark(View tile) {
@@ -552,6 +663,7 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             activity.runOnUiThread(() -> {
                 if (finished) return;
                 items.clear(); items.addAll(result);
+                libraryGeneration++;
                 adapter.notifyDataSetChanged();
                     status.setText(loadFailed ? "Галерея недоступна" : items.isEmpty() ? "Нет доступных файлов" : "");
                 status.setVisibility(loadFailed || items.isEmpty() ? View.VISIBLE : View.GONE);
@@ -633,9 +745,79 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
                 if (dialog != null) { dialog.show(); startCameraPreview(); } else finish(null);
             }
         }
+        void persistDirect(Uri[] files) {
+            if (finished || persisting) return;
+            persisting = true;
+            awaitingRetry = false;
+            releaseCamera();
+            if (dialog != null) dialog.hide();
+            ProgressDialog progress = new ProgressDialog(activity);
+            progress.setTitle("Сохраняем материалы");
+            progress.setMessage("0 / " + files.length);
+            progress.setCancelable(false);
+            progress.show();
+            Context application = activity.getApplicationContext();
+            // The thread owns the selected URIs, not the WebView, and never
+            // returns original bytes to JavaScript. The sheet stays unconfirmed
+            // until the private copies have been durably written.
+            new Thread(() -> {
+                List<Uri> failed = new ArrayList<>();
+                int count = 0;
+                for (Uri uri : files) {
+                    boolean saved = false;
+                    try {
+                        saved = Boolean.TRUE.equals(handoffClass()
+                            .getMethod("persist", Context.class, JSONObject.class, Uri.class)
+                            .invoke(null, application, direct, uri));
+                    } catch (Exception ignored) {}
+                    if (!saved) failed.add(uri);
+                    final int completed = ++count;
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isDestroyed()) progress.setMessage(completed + " / " + files.length);
+                    });
+                }
+                activity.runOnUiThread(() -> {
+                    persisting = false;
+                    if (activity.isFinishing() || activity.isDestroyed()) {
+                        completeDirect();
+                        return;
+                    }
+                    progress.dismiss();
+                    if (failed.isEmpty()) {
+                        finish(null);
+                    } else {
+                        // Successfully committed files are never selected again.
+                        awaitingRetry = true;
+                        new AlertDialog.Builder(activity)
+                            .setTitle("Не все материалы сохранены")
+                            .setMessage("Сохранено: " + (files.length - failed.size()) + ". Не удалось сохранить: " + failed.size() + ". Проверьте свободное место и доступ к файлам.")
+                            .setCancelable(false)
+                            .setPositiveButton("Повторить", (d, which) -> persistDirect(failed.toArray(new Uri[0])))
+                            .setNegativeButton("Не добавлять оставшиеся", (d, which) -> {
+                                awaitingRetry = false;
+                                finish(null);
+                            })
+                            .show();
+                    }
+                });
+            }, "tris-native-picker-copy").start();
+        }
+
+        void completeDirect() {
+            if (direct == null) return;
+            String token = direct.optString("token");
+            try { handoffClass().getMethod("complete", String.class).invoke(null, token); }
+            catch (Exception ignored) {}
+        }
+
         void finish(Uri[] result) {
-            if (finished) return;
+            if (finished || persisting || awaitingRetry) return;
+            if (direct != null && result != null && result.length > 0) {
+                persistDirect(result);
+                return;
+            }
             finished = true;
+            if (sheetAnimation != null) { sheetAnimation.cancel(); sheetAnimation = null; }
             releaseCamera();
             if (pending == this) pending = null;
             if (active == this) active = null;
@@ -643,6 +825,10 @@ public final class TrisMediaChromeClient extends BridgeWebChromeClient {
             executor.shutdownNow();
             thumbs.evictAll();
             callback.onReceiveValue(result);
+            if (direct != null) {
+                completeDirect();
+                notifyControlPicker(web, direct.optString("token"), false);
+            }
         }
     }
 

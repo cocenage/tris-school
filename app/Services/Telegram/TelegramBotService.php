@@ -123,6 +123,21 @@ class TelegramBotService
         return filled($token) && $this->editHtmlMessage($token, $chatId, $messageId, $text);
     }
 
+    public function deleteMessage(string $chatId, int|string $messageId): bool
+    {
+        $token = config('services.telegram.bot_token');
+        if (! filled($token)) {
+            return false;
+        }
+
+        $response = $this->postTelegramApi($token, 'deleteMessage', [
+            'chat_id' => $chatId,
+            'message_id' => (int) $messageId,
+        ], 10, 3);
+
+        return $response->successful() && data_get($response->json(), 'ok') === true;
+    }
+
     public function sendScheduledMessage(string $chatId, string $text, ?string $threadId = null, ?array $replyMarkup = null): ?int
     {
         $token = config('services.telegram.scheduled_bot_token');

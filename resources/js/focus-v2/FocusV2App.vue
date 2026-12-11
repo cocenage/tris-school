@@ -2,8 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
-import { backgroundMediaPlugin, stageBackgroundFile, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
+import { backgroundMediaPlugin, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
+import { createLiveControlProjection } from './live-control-projection.mjs';
 import FocusDateSelect from './FocusDateSelect.vue';
 import { focusErrorMessage, focusResponseError } from './errors.js';
 import { createFocusSession } from './session.js';
@@ -94,11 +95,14 @@ const submitError = ref('');
 const finalResult = ref(null);
 const uploads = ref([]);
 const dockTransferProgress = createDockTransferProgress();
+const liveControl = createLiveControlProjection();
+const clearLiveControl = () => liveControl.clear();
 const interruptedUploads = ref([]);
 const viewerRole = ref('');
 const viewerId = ref(null);
 const testMode = ref(false);
 const pickerFor = ref(null);
+const nativeQueueReadFailed = ref(false);
 // Check the Android bridge when the user taps, not only during Vue startup.
 // A marked input lets the installed native Chrome client open the shared gallery.
 function hasNativeMediaPicker() {
@@ -151,7 +155,7 @@ function queueLocalWrite(operation) {
 
 function saveLocalSnapshot() {
     if (!recoveryKey || !run.value || !control.value || recoveryMode.value || state.value === 'conflict') return;
-    void queueLocalWrite({
+    return queueLocalWrite({
         type: 'write',
         record: {
             scope: recoveryKey,
@@ -253,7 +257,7 @@ const outstandingMedia = computed(() => new Set([
     ...uploads.value.filter(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status))
         .map(item => item.id),
 ]).size);
-const canSubmitMedia = computed(() => outstandingMedia.value === 0);
+const canSubmitMedia = computed(() => outstandingMedia.value === 0 && !nativeQueueReadFailed.value && !recoveringPhotos.value);
 const currentMediaTransfers = computed(() => uploads.value.filter(item =>
     ['queued', 'uploading', 'attaching'].includes(item.status)));
 const failedMediaTransfers = computed(() => uploads.value.filter(item => item.status === 'error'));
@@ -269,14 +273,15 @@ const transferSnapshot = computed(() => uploads.value.map(item => ({
 // Observe the existing transfer queue. No second upload pipeline or simulated progress.
 function syncDockTransfers() {
     const indicator = document.querySelector('[data-dock-upload]');
-    if (!indicator) return;
     const untracked = recoveryNeedingInput.value.filter(record => !uploads.value.some(item => item.id === record.upload_id));
-    const nativePending = untracked.filter(record => record.native_background);
+    const nativePending = untracked.filter(record => record.native_background || record.native_complete || record.status === 'ready');
     const pending = currentMediaTransfers.value.length + nativePending.length;
     const failed = failedMediaTransfers.value.length + untracked.length - nativePending.length;
     const { count: activeCount, percent } = dockTransferProgress.read(transferSnapshot.value);
     const count = activeCount + untracked.length;
     const progress = count ? Math.round((percent * activeCount + nativePending.reduce((sum, record) => sum + (record.native_progress || 0), 0)) / count) : 0;
+    liveControl.update({pending, failed, percent: progress, online: connectionOnline.value});
+    if (!indicator) return;
     indicator.hidden = count === 0;
     indicator.toggleAttribute('data-offline', !connectionOnline.value);
     indicator.toggleAttribute('data-failed', failed > 0);
@@ -299,12 +304,21 @@ const recoveryNeedingInput = computed(() => interruptedUploads.value.filter(reco
     && !(media.value[record.room_index]?.[record.question_index] ?? [])
         .some(file => file.upload_id === record.upload_id)));
 
+// A paused worker is not a lost file. The durable copy survives even when
+// the network or session is unavailable. Only report missing original bytes.
 const originalsNeeded = computed(() => recoveryNeedingInput.value.filter(record =>
-    record.status === 'pending' && !record.native_background && !uploads.value.some(item => item.id === record.upload_id)));
+    !loading.value && !recoveringPhotos.value && !nativeQueueReadFailed.value && record.status === 'pending'
+    && !record.native_background && !record.native_complete
+    && !uploads.value.some(item => item.id === record.upload_id)));
+const persistingMedia = computed(() => uploads.value.filter(item =>
+    item.status !== 'cancelled' && (item.nativeStaging || item.cachePending) && !item.nativeStaged && !item.cached).length);
+const unsafeLocalMedia = computed(() => uploads.value.some(item =>
+    ['queued', 'uploading', 'attaching', 'error'].includes(item.status)
+    && !item.nativeStaged && !item.cached && !['ready','attached'].includes(item.info?.status)));
 
 function openFirstFailedMedia() {
     const failed = failedMediaTransfers.value[0];
-    const record = recoveryNeedingInput.value.find(item => !item.native_background);
+    const record = originalsNeeded.value[0];
     const room = failed ? failed.room : record?.room_index;
     const question = failed ? failed.question : record?.question_index;
     if (room == null || question == null) return;
@@ -473,8 +487,11 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
         viewerId.value = data.viewer?.id ?? null;
         let savedSandbox = false;
         try { savedSandbox = localStorage.getItem(sandboxPreference(viewerId.value)) === '1'; } catch (_) {}
-        if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox))) {
-            const sandbox = await fetchJson(props.bootstrapUrl + '?test_mode=1');
+        if (viewerRole.value === 'admin' && (forceSandbox || (resumeSandbox && savedSandbox && !new URL(props.bootstrapUrl,location.href).searchParams.has('task')))) {
+            const sandboxUrl = new URL(props.bootstrapUrl, location.href);
+            sandboxUrl.searchParams.delete('task');
+            sandboxUrl.searchParams.set('test_mode','1');
+            const sandbox = await fetchJson(sandboxUrl.href);
             if (!sandbox.test_mode || Number(sandbox.viewer?.id) !== Number(viewerId.value)) throw focusResponseError(401);
             data = sandbox;
             testMode.value = true;
@@ -540,14 +557,21 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     }
 }
 
+let nativeQueueRead = null;
 async function restoreNativeStaged() {
+    if (nativeQueueRead) return nativeQueueRead;
+    nativeQueueRead = readNativeStaged().finally(() => { nativeQueueRead = null; });
+    return nativeQueueRead;
+}
+async function readNativeStaged() {
     const native = backgroundMediaPlugin();
-    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return;
+    if (!native || !recoveryKey || !run.value?.draft_id || !canEdit.value) return true;
     const runId = run.value.id, draftId = run.value.draft_id;
     try {
         const { records } = await native.listStaged({ scope: recoveryKey, runId });
-        if (records?.length && props.sessionUrl) await csrf.refresh().catch(() => {});
-        if (run.value?.id !== runId || !canEdit.value) return;
+        if (!Array.isArray(records)) throw new Error('Invalid native queue');
+        if (run.value?.id !== runId || !canEdit.value) return false;
+        nativeQueueReadFailed.value = false;
         for (const record of records ?? []) {
             if (Number(record.draft_id) !== Number(draftId)
                 || Number(record.control_id) !== Number(control.value.id)
@@ -556,7 +580,7 @@ async function restoreNativeStaged() {
                 || !/^[0-9a-f-]{36}$/i.test(record.upload_id)
                 || !rooms.value[record.room_index]?.items?.[record.question_index]) continue;
             if ((media.value[record.room_index]?.[record.question_index] ?? []).some(file => file.upload_id === record.upload_id)) {
-                if (record.local_complete) await native.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
+                if (record.local_complete && connectionOnline.value) void native.resume({ uploadId: record.upload_id, csrf: csrf.value }).catch(() => {});
                 continue;
             }
             const existing = interruptedUploads.value.find(item => item.upload_id === record.upload_id);
@@ -569,18 +593,16 @@ async function restoreNativeStaged() {
                 ...record, ...local, status: 'pending',
                 status_url: props.mediaStartUrl + '/' + encodeURIComponent(record.upload_id),
             });
-            if (record.local_complete) {
-                const restored = existing ?? interruptedUploads.value.find(item => item.upload_id === record.upload_id);
-                try {
-                    const result = await native.resume({ uploadId: record.upload_id, csrf: csrf.value });
-                    if (restored) restored.native_background = !!result.resumed;
-                } catch (_) {
-                    if (restored) restored.native_background = false;
-                }
-            }
+            // The picker already queued the copy. Reconciliation will resume
+            // inactive jobs with the current session, without delaying UI.
         }
+        return true;
     } catch (error) {
-        cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
+        if (run.value?.id === runId) {
+            nativeQueueReadFailed.value = true;
+            cacheWarning.value = 'Не удалось прочитать постоянную очередь на устройстве.';
+        }
+        return false;
     }
 }
 
@@ -588,7 +610,7 @@ async function restoreCachedPhotos() {
     if (!recoveryKey || recoveryMode.value || !run.value || recoveringPhotos.value || resetting.value) return;
     recoveringPhotos.value = true;
     try {
-        const cached = await readCachedFocusPhotos(recoveryKey);
+        const cached = await readCachedFocusPhotos(recoveryKey, Date.now(), run.value.id);
         for (const saved of cached) {
             if (resetting.value) return;
             // Never attach a cached file to a different draft/run.
@@ -615,7 +637,7 @@ async function restoreCachedPhotos() {
         }
         pumpTransfers();
     } catch (error) {
-        cacheWarning.value = 'Не удалось прочитать локальные фото или видео. Выберите исходные файлы повторно.';
+        cacheWarning.value = 'Не удалось прочитать локальные материалы. Повторите проверку сохранённых файлов после восстановления доступа к хранилищу.';
     } finally {
         recoveringPhotos.value = false;
     }
@@ -1248,7 +1270,11 @@ function goRoom(index) {
 function nextQuestion() {
     const target = nextQuestionTarget.value;
     if (!target) { openReview(); return; }
-    if (target.room !== activeRoom.value) goRoom(target.room);
+    if (target.room !== activeRoom.value) {
+        goRoom(target.room);
+        focusQuestion(target.room, target.question);
+        return;
+    }
     blockedQuestion.value = target.question;
     focusQuestion(target.room, target.question);
 }
@@ -1635,14 +1661,24 @@ async function addFiles(event, room, question, confirmed = false) {
 async function queueSelectedFiles(selected, room, question, options = {}) {
     if (!canEdit.value) return false;
     mediaError.value = '';
-    // Prepare the selected batch before competing for foreground upload slots.
-    const native = backgroundMediaPlugin();
-    const batch = [];
+    // New files must not depend on WorkManager scheduling or a second copy.
+    // IndexedDB is the emergency backup for the ordinary resumable transfer.
+    if (!selected.length) return false;
+    // Persist the first local run ID before its files. Otherwise a reload
+    // before the initial server reservation generates a different run ID.
+    let firstRunSaved = Promise.resolve();
+    if (!run.value?.draft_id) {
+        if (changeSerial === acknowledgedSerial) touch();
+        firstRunSaved = Promise.resolve(saveLocalSnapshot()).catch(() => {
+            if (!run.value?.draft_id) throw new Error('Не удалось сохранить локальный черновик.');
+        });
+        firstRunSaved.catch(() => {});
+    }
     let accepted = 0;
     let reserved = mediaCountAt(room, question);
     for (const original of selected) {
         const mime = focusFileMime(original);
-        const file = original.type ? original : new File([original], original.name, { type: mime });
+        const file = original.type === mime ? original : new File([original], original.name, { type: mime });
         const error = allowedFocusFile(file);
         if (error) {
             mediaError.value = error;
@@ -1661,65 +1697,26 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
             progress: 0, error: '', retryHint: '', controller: null, info: null,
             replaceUploadId: options.replaceUploadId || null,
             preview_url: URL.createObjectURL(file), cached: false, cachePending: false,
-            nativeStaging: !!native, nativeStaged: false,
+            nativeStaging: false, nativeStaged: false,
         });
         const queued = uploads.value[uploads.value.length - 1];
-        batch.push(queued);
         if (canCacheFocusMedia(file)) {
             queued.cachePending = true;
-            queued.cachePromise = cacheFocusPhoto({
-                scope: recoveryKey, uploadId: id, runId: run.value.id,
-                file, room, question,
-            }).then(() => {
+            const scope = recoveryKey, runId = run.value.id;
+            queued.cachePromise = firstRunSaved.then(() => cacheFocusPhoto({
+                scope, uploadId: id, runId, file, room, question,
+            })).then(() => {
                 queued.cached = true;
             }).catch(() => {
-                cacheWarning.value = 'Не удалось сохранить резервную копию на устройстве. Не закрывайте Telegram до подтверждения загрузки.';
+                cacheWarning.value = 'Не удалось сохранить локальную копию. Дождитесь подтверждения загрузки на сервере, прежде чем закрывать контроль.';
             }).finally(() => {
                 queued.cachePending = false;
             });
-        } else if (mime.startsWith('video/') && !native) {
-            cacheWarning.value = 'Большое видео нельзя безопасно хранить в памяти Telegram. Дождитесь сохранения на сервере или сохраните исходник для восстановления.';
+        } else if (mime.startsWith('video/')) {
+            cacheWarning.value = 'Локальная копия недоступна. Дождитесь подтверждения загрузки на сервере.';
         }
         reserved++;
         accepted++;
-    }
-    if (native && batch.length) {
-        if (!run.value?.draft_id && connectionOnline.value) {
-            if (!inFlight && changeSerial === acknowledgedSerial) touch();
-            await ensureSynced();
-        }
-        const identity = run.value?.draft_id && recoveryKey && canEdit.value
-            ? {
-                control_id: control.value.id, draft_id: run.value.draft_id,
-                run_id: run.value.id, schema_version: control.value.schema_version,
-                test_mode: testMode.value,
-            } : null;
-        const scope = recoveryKey;
-        for (const item of batch) {
-            try {
-                if (item.status === 'cancelled' || !uploads.value.includes(item)) continue;
-                if (!identity || !canEdit.value || run.value?.id !== identity.run_id) {
-                    if (!canCacheFocusMedia(item.file)) mediaError.value = 'Не удалось сохранить большое видео в постоянную очередь. Сначала сохраните черновик при наличии сети.';
-                    continue;
-                }
-                const registration = {
-                    upload_id: item.id, ...identity, room_index: item.room,
-                    question_index: item.question, original_name: item.file.name,
-                    mime: focusFileMime(item.file), size: item.file.size,
-                };
-                const controller = new AbortController();
-                item.controller = controller;
-                await stageBackgroundFile({
-                    plugin: native, file: item.file, uploadId: item.id, csrf,
-                    signal: controller.signal, scope, registration,
-                });
-                item.nativeStaged = true;
-            } catch (error) {
-                if (item.status !== 'cancelled' && !item.controller?.signal.aborted) {
-                    mediaError.value = 'Не удалось полностью сохранить файл в фоновую очередь. Не закрывайте приложение до подтверждения отправки.';
-                }
-            } finally { item.nativeStaging = false; }
-        }
     }
     pumpTransfers();
     return accepted > 0;
@@ -1748,7 +1745,8 @@ async function sendOne(item) {
     try {
         // A WebView that closes mid-upload must be able to resume this file.
         // Let emergency on-device caching finish before network transfer.
-        if (item.cachePromise) await item.cachePromise;
+        // Normal upload can proceed in parallel with backup. A slow or full
+        // IndexedDB must not prevent the original from reaching the server.
         if (controller.signal.aborted) return;
         // Before completion, the draft must be saved. Afterwards, transfers
         // resume against their original registered upload ID and result.
@@ -1787,6 +1785,7 @@ async function sendOne(item) {
             csrf,
             signal: controller.signal,
             nativeStaged: item.nativeStaged === true,
+            useNativeTransport: item.nativeStaged === true,
             onProgress: progress => {
                 item.progress = progress;
                 item.retryHint = '';
@@ -1850,13 +1849,11 @@ async function sendOne(item) {
         await task;
         interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
         void backgroundMediaPlugin()?.resume({ uploadId: item.id, csrf: csrf.value }).catch(() => {});
-        if (item.cached && recoveryKey) {
-            try {
-                await forgetCachedFocusPhoto(recoveryKey, item.id);
-            } catch (_) {
-                // The next bootstrap detects the already-attached upload ID
-                // and clears its stale local copy without sending it again.
-            }
+        if (recoveryKey) {
+            const scope = recoveryKey;
+            // Wait for any in-flight local write before cleanup, without
+            // keeping an upload slot busy after confirmed attachment.
+            void Promise.resolve(item.cachePromise).then(() => forgetCachedFocusPhoto(scope, item.id)).catch(() => {});
         }
         if (item.preview_url) URL.revokeObjectURL(item.preview_url);
         dockTransferProgress.complete(item);
@@ -1887,7 +1884,6 @@ function retryFile(item) {
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
     clearTimeout(item.retryTimer);
     item.status = 'queued';
-    item.nativeStaged = false;
     item.error = '';
     item.retryHint = '';
     item.retryable = false;
@@ -1914,7 +1910,7 @@ async function cancelFile(item) {
     item.controller?.abort();
     item.status = 'cancelled';
     try {
-        await cancelBackgroundMedia(item.id);
+        if (item.nativeStaged || item.record?.native_local || item.record?.native_complete) await cancelBackgroundMedia(item.id);
     } catch (error) {
         item.status = 'error';
         item.error = 'Не удалось остановить фоновую отправку. Повторите отмену.';
@@ -1950,7 +1946,7 @@ async function cancelFile(item) {
             return;
         }
     }
-    await discardCancelledBackgroundMedia(item.id).catch(() => {});
+    if (item.nativeStaged || item.record?.native_local || item.record?.native_complete) await discardCancelledBackgroundMedia(item.id).catch(() => {});
     interruptedUploads.value = interruptedUploads.value.filter(record => record.upload_id !== item.id);
     // Cancellation may happen while IndexedDB is still writing a backup.
     // Waiting avoids leaving a stale video/photo blob after server cancellation.
@@ -2035,12 +2031,18 @@ function toggleAlbum(room, question) {
     const key = pickerKey(room, question);
     expandedAlbums.value[key] = !expandedAlbums.value[key];
 }
+// Keep the native gallery invocation within the original tap. Awaiting a
+// bridge call here loses user activation in some Android WebViews. New
+// selections use the proven File-based transport until native handoff has
+// passed on-device acceptance. Existing native jobs still recover below.
 function togglePicker(room, question) {
+    if (!canEdit.value) return;
     const key = pickerKey(room, question);
     if (useAndroidMediaInput()) {
         const input = document.getElementById('focus-native-gallery-' + room + '-' + question);
         if (input && !input.disabled) {
             pickerFor.value = null;
+            input.accept = input.accept.split(',').filter(value => !value.trim().startsWith('application/x-tris-job-')).join(',');
             input.click();
             return;
         }
@@ -2074,6 +2076,7 @@ function handleNetworkUpdate() {
         }
         pumpTransfers();
         if (!activeTransfers && stage.value !== 'done') void autoAttachReadyDraftFiles();
+        void resumeForegroundTransfers();
     }
 }
 let foregroundRecoveryRunning = false;
@@ -2137,6 +2140,7 @@ async function resumeForegroundTransfers() {
         }
         backgroundResumeAttempted.clear();
         if (backgroundMediaPlugin() && props.sessionUrl) await csrf.refresh().catch(() => {});
+        await restoreNativeStaged();
         await reconcileBackgroundTransfers();
         if (!activeTransfers) await autoAttachReadyDraftFiles();
         if (recoveryKey) await restoreCachedPhotos();
@@ -2146,7 +2150,7 @@ async function resumeForegroundTransfers() {
     }
 }
 function warnBeforeUnload(event) {
-    if (submitting.value || busyUploads.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
+    if (submitting.value || unsafeLocalMedia.value || state.value === 'dirty' || state.value === 'saving' || state.value === 'error') {
         event.preventDefault();
         event.returnValue = '';
     }
@@ -2162,12 +2166,18 @@ onMounted(() => {
     window.addEventListener('offline', handleNetworkUpdate);
     document.addEventListener('visibilitychange', resumeForegroundTransfers);
     window.addEventListener('pageshow', resumeForegroundTransfers);
+    window.addEventListener('pageshow', syncDockTransfers);
+    window.addEventListener('pagehide', clearLiveControl);
     window.addEventListener('focus', resumeForegroundTransfers);
     window.addEventListener('tris-focus-media-replace', replaceFromGallery);
     void initialize().then(() => reconcileBackgroundTransfers());
-    backgroundPollTimer = setInterval(reconcileBackgroundTransfers, 4000);
+    backgroundPollTimer = setInterval(() => {
+        if (nativeQueueReadFailed.value) void restoreNativeStaged().then(() => reconcileBackgroundTransfers());
+        else void reconcileBackgroundTransfers();
+    }, 4000);
 });
 onBeforeUnmount(() => {
+    clearLiveControl();
     rememberWorkPosition();
     clearInterval(backgroundPollTimer);
     closePhotoCapture();
@@ -2184,8 +2194,11 @@ onBeforeUnmount(() => {
     window.removeEventListener('offline', handleNetworkUpdate);
     document.removeEventListener('visibilitychange', resumeForegroundTransfers);
     window.removeEventListener('pageshow', resumeForegroundTransfers);
+    window.removeEventListener('pageshow', syncDockTransfers);
+    window.removeEventListener('pagehide', clearLiveControl);
     window.removeEventListener('focus', resumeForegroundTransfers);
     window.removeEventListener('tris-focus-media-replace', replaceFromGallery);
+
 });
 </script>
 
@@ -2354,8 +2367,10 @@ onBeforeUnmount(() => {
                             @click="keepServerVersion">Оставить серверную версию</button>
                     </div>
                 </section>
+                <p v-if="persistingMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">Сохраняем на устройстве · {{ persistingMedia }} {{ fileCountLabel(persistingMedia) }}. Можно продолжать контроль, но пока не закрывайте приложение.</p>
                 <div v-if="mediaError" class="mb-3 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</div>
-                <span v-if="cacheWarning && outstandingMedia > 0" class="sr-only" role="status">{{ cacheWarning }}</span>
+                <p v-if="nativeQueueReadFailed" role="status" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]">Проверяем сохранённые на устройстве материалы…</p>
+                <p v-if="cacheWarning && unsafeLocalMedia" class="mb-3 rounded-xl bg-[#F5F5F5] p-3 text-sm text-[#555]" role="status">{{ cacheWarning }}</p>
 
                 <div v-if="syncError" role="alert" class="mb-4 rounded-xl border border-[#F8DEDE] bg-[#F8DEDE] px-4 py-3 text-sm text-[#A83C3C]">
                     {{ syncError }}
@@ -2477,7 +2492,7 @@ onBeforeUnmount(() => {
                                         </button>
                                         <div v-else class="grid aspect-square place-items-center bg-[#E4E4E4] p-2 text-center text-xs font-medium text-[#777777]">
                                             <span>{{ mediaIsVideo(item) ? 'Видео' : 'Фото' }}</span>
-                                            <span v-if="item.kind === 'interrupted'" :class="item.source.native_background ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.source.native_background ? 'Загружается' : 'Не загружено' }}</span>
+                                            <span v-if="item.kind === 'interrupted'" :class="(item.source.native_background || item.source.native_complete || item.status === 'ready') ? 'text-[#777]' : 'text-[#C53B32]'">{{ item.status === 'ready' ? 'Прикрепляем' : item.source.native_background ? 'Загружается' : item.source.native_complete ? 'Сохранено на устройстве' : 'Не загружено' }}</span>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'ready'" type="button" class="font-semibold text-[#183C61]" :disabled="!canEdit" @click="attachReadyDraft(item.source)">Повторить</button>
                                             <button v-if="item.kind === 'interrupted' && item.status === 'pending'" type="button" class="font-semibold" :disabled="!canEdit" @click="removeInterruptedMedia(item.source)">Убрать</button>
                                         </div>
@@ -2632,7 +2647,7 @@ onBeforeUnmount(() => {
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                             </div>
                         </section>
-                        <button v-if="failedMediaTransfers.length || recoveryNeedingInput.some(record => !record.native_background)" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
+                        <button v-if="failedMediaTransfers.length || originalsNeeded.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
                         <div v-if="testMode" class="px-1 text-[13px] text-[#777]">Тестовый контроль не попадёт в рабочие результаты и статистику.</div>
                         <div v-if="submitError" class="rounded-[24px] bg-white p-4 text-[14px] text-[#C53B32]" role="alert">{{ submitError }}</div>
                         <div class="tris-page-actions focus-action-row" data-tris-page-actions>

@@ -158,13 +158,16 @@ class TelegramOutboundMonitor
             }
 
             $result = $event->response->json();
-            $accepted = $event->response->successful() && data_get($result, 'ok') === true;
+            $notModified = $event->response->status() === 400
+                && str_contains(mb_strtolower((string) data_get($result, 'description')), 'message is not modified');
+            $accepted = ($event->response->successful() && data_get($result, 'ok') === true) || $notModified;
             $messageId = data_get($result, 'result.message_id') ?: data_get($result, 'result.0.message_id');
             $isEdit = str_starts_with($operation->method, 'editMessage');
-            $hasReceipt = $isEdit || is_numeric($messageId);
+            $isDelete = $operation->method === 'deleteMessage';
+            $hasReceipt = $isEdit || $isDelete || is_numeric($messageId);
 
             $operation->update([
-                'status' => $accepted ? ($hasReceipt ? ($isEdit ? 'edited' : 'sent') : 'uncertain') : 'failed',
+                'status' => $accepted ? ($hasReceipt ? ($isDelete ? 'deleted' : ($isEdit ? 'edited' : 'sent')) : 'uncertain') : 'failed',
                 'finished_at' => now(),
                 'telegram_message_id' => is_numeric($messageId) ? (int) $messageId : $operation->telegram_message_id,
                 'error_code' => $accepted ? null : (int) (data_get($result, 'error_code') ?: $event->response->status()),
@@ -256,7 +259,7 @@ class TelegramOutboundMonitor
         return in_array($method, [
             'sendMessage', 'sendRichMessage', 'sendPhoto', 'sendVideo', 'sendDocument',
             'sendAnimation', 'sendMediaGroup', 'editMessageText', 'editMessageCaption',
-            'editMessageMedia', 'editMessageReplyMarkup',
+            'editMessageMedia', 'editMessageReplyMarkup', 'deleteMessage',
         ], true) ? $method : null;
     }
 

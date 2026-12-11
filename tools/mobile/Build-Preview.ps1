@@ -129,15 +129,9 @@ try {
 '@
     [void]$activity.AppendChild($academyLinks)
     $xml.Save($manifest)
-    $devRes = Join-Path $root 'mobile\android\app\src\main\res'
-    $releaseRes = Join-Path $android 'app\src\main\res'
-    if (Test-Path $devRes) {
-        Get-ChildItem $devRes -Directory | Where-Object { $_.Name -like 'mipmap*' } | ForEach-Object {
-            Copy-Item $_.FullName -Destination $releaseRes -Recurse -Force
-        }
-    }
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
     Run { npx.cmd cap sync android }
+    & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot $android
     Set-Location $android
     Run { .\gradlew.bat assembleRelease }
     $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'

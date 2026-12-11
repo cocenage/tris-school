@@ -270,7 +270,7 @@ class TelegramEveningIntelligenceBuilder
                 'location' => $item['context_label'],
                 'summary' => $item['editorial']['summary'] ?: $text,
                 'reported_text' => $text,
-                'author' => $source['author_name'],
+                'author' => $source['author_name'] ?? $source['telegram_display_name'],
                 'reported_at' => $source['source_time'],
                 'source_url' => $source['source_url'],
                 'status' => $item['status'],
@@ -302,7 +302,7 @@ class TelegramEveningIntelligenceBuilder
 
             if (in_array('positive_contribution', $item['types'] ?? [], true)
                 && ($source['role'] ?? null) === 'positive'
-                && (preg_match('/^я\s+/iu', $text) !== 1 || filled($source['author_name'] ?? null))) {
+                && (preg_match('/^я\s+/iu', $text) !== 1 || filled($line['author'] ?? null))) {
                 $sections['praise'][] = $line;
             }
 
@@ -650,7 +650,9 @@ class TelegramEveningIntelligenceBuilder
                 'source_url' => $this->topicPresenter->messageUrl((string) $event->chat?->telegram_chat_id, (string) $message->message_id),
                 'author_name' => filled($linkedUser?->name)
                     ? $this->compact((string) $linkedUser->name, 80)
-                    : (filled($telegramUser?->full_name) ? $this->compact((string) $telegramUser->full_name, 80) : null),
+                    : null,
+                // A Telegram display name is not a verified TRIS employee identity.
+                'telegram_display_name' => filled($telegramUser?->full_name) ? $this->compact((string) $telegramUser->full_name, 80) : null,
             ];
         })->all();
         $reportCount = $evidence
@@ -894,6 +896,7 @@ class TelegramEveningIntelligenceBuilder
             'summary' => $summary,
             'evidence' => $item['evidence'] ?? [],
             'author_name' => $support['author_name'] ?? null,
+            'telegram_display_name' => $support['telegram_display_name'] ?? null,
             'quote' => $support['quote'] ?? null,
             'source_time' => $support['source_time'] ?? null,
             'source_url' => $support['source_url'] ?? null,
@@ -914,6 +917,7 @@ class TelegramEveningIntelligenceBuilder
 
             return $source === null ? null : [
                 'author_name' => $source['author_name'],
+                'telegram_display_name' => $source['telegram_display_name'] ?? null,
                 'quote' => $source['text'],
                 'source_time' => $source['source_time'],
                 'source_url' => $source['source_url'],
@@ -961,6 +965,7 @@ class TelegramEveningIntelligenceBuilder
 
         return [
             'author_name' => $candidate['author_name'] ?? null,
+            'telegram_display_name' => $candidate['telegram_display_name'] ?? null,
             'quote' => mb_strimwidth($candidate['quote'], 0, 140, '…'),
         ];
     }

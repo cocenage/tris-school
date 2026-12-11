@@ -6,11 +6,11 @@ use App\Models\ShiftDuty;
 use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\Calendar\EmployeeWorkCalendarService;
+use App\Services\Tasks\ShiftPlanWork;
+use App\Services\Tasks\DailyTaskSettings;
 use App\Services\Telegram\ScheduledControlTypes;
-use App\Services\Telegram\TelegramBotService;
-use App\Services\Telegram\TelegramOutboundMonitor;
+use App\Services\Telegram\DailyFormTelegram;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +24,7 @@ final class ShiftPlanService
         'schedule' => 'В графике',
         'control' => 'В графике + контроль',
         'home' => 'Работа из дома',
+        'office' => 'Работа в офисе',
         'admin' => 'Админ',
         'off' => 'Выходной',
     ];
@@ -35,7 +36,25 @@ final class ShiftPlanService
         'coaching' => 'Коучинг',
         'admin' => 'Админ',
         'home' => 'Работа из дома',
+        'office' => 'Работа в офисе',
+        'training' => 'Обучение',
     ];
+
+    /** Late planning is limited to the current Rome calendar day and tomorrow. */
+    public static function allowedDates(CarbonImmutable $now): array
+    {
+        $local = $now->setTimezone('Europe/Rome');
+
+        return [$local->toDateString(), $local->addDay()->toDateString()];
+    }
+
+    public static function defaultDate(CarbonImmutable $now): string
+    {
+        [$today, $tomorrow] = self::allowedDates($now);
+
+        return ShiftPlan::query()->whereDate('date', $today)->whereNotNull('published_at')->exists()
+            ? $tomorrow : $today;
+    }
 
     public function calendarStatuses(iterable $people, string $date): array
     {
@@ -75,15 +94,25 @@ final class ShiftPlanService
 
     public static function revision(ShiftPlan $plan): string
     {
-        return hash('sha256', json_encode([$plan->id, $plan->assignments, $plan->tasks, $plan->telegram_text], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$plan->id, $plan->assignments, $plan->tasks, $plan->telegram_text, $plan->published_at?->toISOString()], JSON_THROW_ON_ERROR));
     }
 
     public static function formatTelegram(string $date, array $assignments): string
     {
-        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y · l'), ''];
+        $lines = [CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('d.m.y l')];
         foreach ($assignments as $row) {
             $districtLabels = array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []);
-            $lines[] = $row['name'].' — '.self::assignmentTitle($row).($districtLabels ? ' · '.(count($districtLabels) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' + ', $districtLabels)) : '');
+            $activities = self::activitiesFor($row);
+            $title = self::assignmentTitle($row);
+            if (in_array('duty', $activities, true) && $districtLabels !== []) {
+                $parts = ['Дежурство '.implode(' + ', $districtLabels)];
+                foreach (array_diff($activities, ['duty']) as $activity) {
+                    $parts[] = $activity === 'admin' ? 'админ в этих зонах' : (self::ACTIVITIES[$activity] ?? $activity);
+                }
+                $title = implode(' + ', $parts);
+            }
+            $lines[] = '';
+            $lines[] = DailyFormTelegram::person($row['name'], $row['telegram_username'] ?? null).' — '.$title;
             if (filled($row['note'] ?? null)) {
                 $lines[] = $row['note'];
             }
@@ -92,22 +121,26 @@ final class ShiftPlanService
         return implode("\n", $lines);
     }
 
-    public function publish(User $actor, string $date, array $assignments, ?string $revision = null): ShiftPlan
+    public function publish(User $actor, string $date, array $assignments, ?string $revision = null, ?array $work = null): ShiftPlan
     {
-        abort_unless($actor->isApproved() && $actor->role === 'admin', 403);
+        abort_unless(\App\Services\Tasks\DailyTaskSettings::canPlan($actor), 403);
         app(RolePreviewContext::class)->assertWritable();
         $data = Validator::make(compact('date', 'assignments'), [
-            'date' => ['required', 'date_format:Y-m-d', 'in:'.now('Europe/Rome')->addDay()->toDateString()],
-            'assignments' => ['required', 'array', 'min:1', 'max:50'],
+            'date' => ['required', 'date_format:Y-m-d', 'in:'.implode(',', self::allowedDates(CarbonImmutable::now('Europe/Rome')))],
+            'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
-            'assignments.*.activities' => ['present', 'array', 'max:6'],
+            'assignments.*.activities' => ['present', 'array', 'max:8'],
             'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
             'assignments.*.note' => ['nullable', 'string', 'max:300'],
-        ], ['date.in' => 'Планирование доступно только на завтра. Обновите страницу.'])->validate();
+        ], ['date.in' => 'График доступен только на сегодня или завтра. Обновите страницу.'])->validate();
 
-        $people = User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->get()->keyBy('id');
+        $scope = DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN);
+        $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->get()->keyBy('id');
+        if ($people->isEmpty() && ($scope === null || empty($work))) {
+            throw ValidationException::withMessages(['assignments' => 'Нет сотрудников или поручений для публикации.']);
+        }
         $statuses = $this->calendarStatuses($people, $date);
         $rows = [];
         $districts = [];
@@ -140,17 +173,28 @@ final class ShiftPlanService
             $legacyDuty = in_array('duty', $activities, true) ? 'duty' : ($activities[0] ?? ($status === 'unknown' ? 'unknown' : 'off'));
             $rows[$id] = [
                 'user_id' => $id, 'name' => $people[$id]->name,
+                'telegram_username' => $people[$id]->telegram_username,
                 'duty' => $legacyDuty, 'activities' => $activities, 'calendar_status' => $status,
-                'districts' => $selected, 'note' => $status === 'work' ? trim($row['note'] ?? '') : '',
+                'districts' => $selected, 'note' => trim($row['note'] ?? ''),
             ];
         }
 
+        $workService = app(ShiftPlanWork::class);
+        $normalized = $work === null ? null : $workService->normalize($actor, $date, $work);
         $telegramText = self::formatTelegram($date, $rows);
 
-        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision): ShiftPlan {
+        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $normalized, $scope): ShiftPlan {
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
+            }
+
+            if ($scope !== null && $plan !== null) {
+                foreach ($plan->assignments ?? [] as $assignment) {
+                    if (! isset($rows[(int) $assignment['user_id']])) {
+                        throw ValidationException::withMessages(['assignments' => 'Состав опубликованного графика изменился. Верните прежний состав перед редактированием, чтобы не потерять назначения.']);
+                    }
+                }
             }
 
             $previousDistricts = [];
@@ -170,6 +214,9 @@ final class ShiftPlanService
             foreach ($existing as $district => $duty) {
                 if (isset($previousDistricts[$district])) {
                     continue;
+                }
+                if ($scope !== null && ! in_array((int) $duty->user_id, $scope, true) && ! isset($districts[$district])) {
+                    continue; // An independent duty outside this form's scope must remain untouched.
                 }
                 if (($districts[$district] ?? null) !== (int) $duty->user_id) {
                     throw ValidationException::withMessages(['assignments' => 'Назначения отличаются от сохранённых назначений ОКС. Согласуйте их перед сохранением.']);
@@ -197,18 +244,23 @@ final class ShiftPlanService
                 }
             }
 
-            // Legacy tasks remain linked to the plan but are no longer edited here.
+            $tasks = $normalized === null ? ($plan->tasks ?? []) : $workService->sync($plan, $actor, $date, $normalized);
+            $plan->tasks = $tasks;
+            $tasks = $workService->sync($plan, $actor, $date, ShiftPlanWork::activityRows($rows), ShiftPlanWork::ACTIVITY_SOURCE);
+            $workLines = ShiftPlanWork::telegramLines(array_values(array_filter($tasks, fn ($row) => is_array($row) && ($row['source'] ?? null) === 'shift-work-v2')));
             $plan->update([
                 'assignments' => array_values($rows),
-                'telegram_text' => $telegramText,
+                'tasks' => $tasks,
+                'telegram_text' => $telegramText.($workLines ? "\n\nПоручения\n".implode("\n", $workLines) : ''),
+                'published_at' => $plan->published_at ?? now(),
             ]);
 
             return $plan;
         }));
 
-        DB::afterCommit(function () use ($plan, $telegramText, $revision): void {
+        DB::afterCommit(function () use ($plan): void {
             try {
-                $this->notifyTelegram($plan, $telegramText, $revision !== null);
+                app(DailyFormTelegram::class)->send('shift_plan', 'ShiftPlan', (int) $plan->id, $plan->telegram_text);
             } catch (\Throwable $exception) {
                 report($exception);
                 Log::warning('Shift plan saved, but Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
@@ -218,38 +270,4 @@ final class ShiftPlanService
         return $plan;
     }
 
-    private function notifyTelegram(ShiftPlan $plan, string $text, bool $updated): void
-    {
-        $chat = (string) config('services.telegram.shift_plan_chat_id');
-        $thread = (string) config('services.telegram.shift_plan_thread_id');
-        if (! filled(config('services.telegram.bot_token')) || $chat === '' || ! ctype_digit($thread) || (int) $thread < 1) {
-            return;
-        }
-
-        $context = [
-            'operation_key' => 'shift_plan:'.$plan->id.':'.substr(hash('sha256', $chat.'|'.$thread.'|'.$text), 0, 32),
-            'notification_type' => 'shift_plan',
-            'method' => 'sendMessage',
-            'bot' => 'work',
-            'source_type' => 'ShiftPlan',
-            'source_id' => $plan->id,
-            'chat_id' => $chat,
-            'message_thread_id' => $thread,
-        ];
-        $monitor = app(TelegramOutboundMonitor::class);
-        if (! Schema::hasTable('telegram_outbound_operations') || ! $monitor->reserveExpected($context)) {
-            return;
-        }
-
-        $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n".e($text);
-        if (mb_strlen(strip_tags($message)) > 4096) {
-            $message = '<b>'.($updated ? 'План смены обновлён' : 'План смены').'</b>'."\n\n"
-                .e(mb_substr($text, 0, 3800))."…\n".'<a href="'.e(route('page-shift-plan')).'">Открыть полный план</a>';
-        }
-        $receipt = $monitor->withContext($context, fn () => app(TelegramBotService::class)
-            ->sendMessage($chat, $message, $thread));
-        if (! $receipt) {
-            Log::warning('Shift plan Telegram delivery is not confirmed.', ['plan_id' => $plan->id]);
-        }
-    }
 }

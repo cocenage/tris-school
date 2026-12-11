@@ -16,6 +16,7 @@ beforeEach(function () {
     }
     Schema::create('users', function (Blueprint $table) {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('role');
         $table->string('status')->default('approved');

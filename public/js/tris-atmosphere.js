@@ -2,7 +2,7 @@
 (() => {
     if (window.TrisAtmosphere) return;
     const KEY = 'tris-atmosphere-enabled-v1';
-    const scenes = Object.freeze({sun:'Ясно',cloud:'Облачно',rain:'Дождь',fog:'Туман',snow:'Снег',storm:'Гроза',dawn:'Рассвет',sunset:'Закат',night:'Ночь'});
+    const scenes = Object.freeze({sun:'Ясно',cloud:'Облачно',rain:'Дождь',fog:'Туман',snow:'Снег',storm:'Гроза',dawn:'Рассвет',sunset:'Закат',night:'Ночь',wind:'Ветер'});
     // Original, compact weather glyphs: never inject provider-controlled markup.
     const cloud = '<path d="M5 18h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 9a4.5 4.5 0 0 0-2 9Z"/>';
     const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>';
@@ -15,6 +15,7 @@
         dawn:'<path d="M3 18h18M5 22h14M7 17a5 5 0 0 1 10 0M12 2v5m-6 2 2 2m10-2-2 2"/>',
         sunset:'<path d="M3 18h18M5 22h14M7 17a5 5 0 0 1 10 0M12 2v5m-3-3 3 3 3-3"/>',
         night:'<path d="M20 15.5A8.6 8.6 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>',
+        wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17a2.5 2.5 0 1 1-2.5 2.5M3 16h9a3 3 0 1 1-3 3"/>',
         neutral:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>'
     });
     const REFRESH_MS = 15 * 60 * 1000;
@@ -38,86 +39,142 @@
             typeof value.night === 'boolean' && Number.isInteger(value.observed_at) &&
             value.observed_at >= now - 3*3600 && value.observed_at <= now + 300;
     }
-    // Rain Depth: fixed-resolution composition, cached sprites and cloud layers.
-    // Nothing samples or modifies the UI. Canvas never receives pointer events.
-    class RainDepth {
+    // Metamorphosis: precipitation deforms the same scalar color field as the sky.
+    // Fixed resolution and a bounded frame rate; no overlay sprites or UI sampling.
+    class Metamorphosis {
         constructor(canvas) {
-            this.canvas = canvas;
-            this.ctx = canvas.getContext('2d', {alpha:false});
-            if (!this.ctx) throw Error('Rain Depth canvas unavailable');
-            this.W = 312; this.H = 552;
-            canvas.width = this.W; canvas.height = this.H;
-            this.time = 0; this.frameId = null; this.last = null; this.seed = 8234;
-            const rnd = () => {
-                this.seed = (1664525*this.seed+1013904223)>>>0;
-                return this.seed/4294967296;
-            };
-            const surface = (w,h) => {
-                const c=document.createElement('canvas'); c.width=w; c.height=h;
-                return c;
-            };
-            this.layers=Array.from({length:5},()=>{
-                const s=surface(240,400),c=s.getContext('2d');
-                for(let j=0;j<90;j++){
-                    const x=rnd()*240,y=rnd()*400,r=12+rnd()*65;
-                    const g=c.createRadialGradient(x,y,0,x,y,r);
-                    g.addColorStop(0,'rgba(232,244,249,'+(rnd()*.18)+')');
-                    g.addColorStop(.4,'rgba(200,218,230,.055)');g.addColorStop(1,'rgba(200,218,230,0)');
-                    c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2);
-                }
-                return s;
-            });
-            this.drops=Array.from({length:440},()=>({x:rnd()*this.W,y:rnd()*this.H,z:rnd(),s:rnd(),a:rnd(),phase:rnd()*6.28}));
-            this.sprites=Array.from({length:8},(_,i)=>{
-                const s=surface(28,100),c=s.getContext('2d');
-                const g=c.createLinearGradient(0,0,0,100);
-                g.addColorStop(0,'rgba(210,230,246,0)');g.addColorStop(.45,'rgba(210,230,246,.13)');
-                g.addColorStop(.82,'rgba(224,239,250,.7)');g.addColorStop(1,'rgba(238,247,255,0)');
-                c.fillStyle=g;c.filter='blur('+(.5+i*.35)+'px)';
-                c.beginPath();c.ellipse(14,50,1+i*.36,47,0,0,6.283);c.fill();
-                return s;
-            });
-            this.tick=(ms)=>{
+            this.canvas=canvas; this.ctx=canvas.getContext('2d',{alpha:false});
+            if(!this.ctx)throw Error('Atmosphere canvas unavailable');
+            this.W=192;this.H=256;
+            this.field=document.createElement('canvas');this.field.width=this.W;this.field.height=this.H;
+            this.fc=this.field.getContext('2d');this.im=this.fc.createImageData(this.W,this.H);
+            this.effects=new Float32Array(this.W*this.H);
+            this.warp=new Float32Array(this.W*this.H);
+            const raw={rain:['071449','103aaf','1475df','21c7ec','b4f4ff'],
+                snow:['344c9c','7290db','a7bced','dbeaff','fffaff'],
+                storm:['0b1039','25236c','4833aa','8364d6','e0a7f3'],
+                wind:['13396e','205caa','428abd','7ed3df','c8f1f0'],
+                sun:['d76e21','ff982b','ffc43a','ffe596','fff4d8'],
+                cloud:['344c75','597ca8','91b0cd','b8d2e8','e2e8ef'],
+                fog:['63708e','899ab0','b3c2d0','d0dbe4','efedf0'],
+                dawn:['615d9e','a087c5','efabb7','ffc292','ffe4b9'],
+                sunset:['49265e','96366e','de5651','ff943a','ffda72'],
+                night:['070c28','101b48','23356f','44518f','8088ba']};
+            this.palettes=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v.map(c=>[0,2,4].map(i=>parseInt(c.slice(i,i+2),16)))]));
+            let seed=414;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+            this.drops=Array.from({length:160},()=>({x:rnd(),y:rnd(),r:rnd(),p:rnd()*6.283,s:rnd()}));
+            this.texture=document.createElement('canvas');this.texture.width=192;this.texture.height=192;
+            const nc=this.texture.getContext('2d'),ni=nc.createImageData(192,192);
+            for(let i=0;i<ni.data.length;i+=4){const c=rnd()>.5?255:0;ni.data[i]=ni.data[i+1]=ni.data[i+2]=c;ni.data[i+3]=rnd()*70;}
+            nc.putImageData(ni,0,0);
+            for(let i=160;i<760;i++)this.drops.push({x:rnd(),y:rnd(),r:rnd(),p:rnd()*6.283,s:rnd()});
+            this.time=0;this.last=null;this.frameId=null;
+            this.tick=ms=>{
                 this.frameId=null;
                 if(!this.running)return;
                 if(this.last===null)this.last=ms;
-                if(ms-this.last>=33){
-                    this.time+=Math.min(.06,(ms-this.last)/1000);this.last=ms;
-                    this.draw();
+                if(ms-this.last>=41){
+                    this.time+=Math.min(.10,(ms-this.last)/1000)*(100/65);
+                    this.last=ms;this.draw();
                 }
                 if(this.running)this.frameId=requestAnimationFrame(this.tick);
             };
         }
         draw() {
-            const c=this.ctx,W=this.W,H=this.H,t=this.time,heavy=this.mode==='heavy',night=this.night;
-            const g=c.createLinearGradient(W*.2,0,W*.8,H);
-            g.addColorStop(0,night?'#192b40':heavy?'#20394f':'#466780');
-            g.addColorStop(.48,night?'#344d65':heavy?'#3f5b73':'#7193a9');
-            g.addColorStop(1,night?'#172d44':'#294c67');
-            c.globalAlpha=1;c.fillStyle=g;c.fillRect(0,0,W,H);
-            c.globalAlpha=night?.34:.72;
-            this.layers.forEach((s,i)=>{
-                const x=Math.sin(t*.035+i*1.9)*42-45,y=Math.cos(t*.023+i*1.4)*42-60;
-                c.drawImage(s,x,y,W+90,H+110);
-            });
-            c.globalAlpha=1;
-            const count=this.mode==='cloud'?0:heavy?440:260;
-            for(let i=0;i<count;i++){
-                const d=this.drops[i],z=d.z,v=(130+z*390)*(heavy?1.32:1),wind=.18+.035*Math.sin(t*.32);
-                const y=(d.y+t*v)%(H+140)-85,x=((d.x-t*v*wind+Math.sin(d.phase+t*.3)*5)%(W+110)+W+110)%(W+110)-55;
-                const len=13+z*z*65+d.s*13;
-                c.save();c.translate(x,y);c.rotate(-wind);
-                c.globalAlpha=(.12+z*.48)*(heavy?.95:.64);
-                c.drawImage(this.sprites[Math.min(7,Math.floor(z*8))],-9,-len,18,len);c.restore();
+            const W=this.W,H=this.H,scene=this.scene,t=this.time,f=this.intensity/100;
+            const wet=scene==='rain'||scene==='storm',snow=scene==='snow';
+            const a=t*(scene==='wind'?.58:scene==='storm'?.32:.14)*(.5+f);
+            const clamp=v=>Math.max(0,Math.min(1,v));
+            const smooth=v=>{v=clamp(v);return v*v*(3-2*v)};
+            const effects=this.effects,warp=this.warp;effects.fill(0);warp.fill(0);
+            const liquid=scene==='rain'||snow;
+            if(liquid){
+                // Approved Liquid & Frost preset: density x5, size 0, contrast 100.
+                const count=Math.round(f*(snow?750:590));
+                for(let i=0;i<count;i++){
+                    const p=this.drops[i],r=(.65+p.r*1.25)*.55*(snow?1.25:1);
+                    const velocity=snow?.008+p.s*.022:.055+p.s*.085;
+                    const yy=((p.y+t*velocity*(.65+f*.35))%1.12-.06)*H;
+                    const xx=((p.x+(snow?.034:.006)*Math.sin(t*.6+p.p)+10)%1)*W;
+                    const pulse=1+.22*Math.sin(t*.8+p.p);
+                    const rx=r*pulse,ry=r*(snow?1.25:2.9+p.s*2.7)/pulse;
+                    for(let y=Math.max(0,Math.floor(yy-ry*3.1));y<Math.min(H,yy+ry*2);y++){
+                        const dy=(y-yy)/ry;
+                        const center=xx+Math.sin(dy*.95+p.p+t*.45)*rx*(snow?.4:.18);
+                        for(let x=Math.max(0,Math.floor(center-rx*2.2));x<Math.min(W,center+rx*2.2);x++){
+                            const dx=(x-center)/rx,k=y*W+x,dist=dx*dx+dy*dy;
+                            if(snow){
+                                const bloom=Math.exp(-dist*1.25);
+                                const shadow=Math.exp(-((dx+.2)**2+(dy+.2)**2)*.85);
+                                const glint=Math.exp(-((dx-.25)**2+(dy-.3)**2)*3.1);
+                                effects[k]+=bloom*.20-shadow*.11+glint*.25;
+                                warp[k]+=bloom*.08;
+                            }else{
+                                const body=Math.exp(-dist*1.45);
+                                const edge=Math.exp(-((Math.sqrt(dist)-.8)**2)*10)*Math.exp(-dist*.40);
+                                const shade=Math.exp(-((dx+.3)**2+(dy+.28)**2)*1.6);
+                                const tail=dy<0?Math.exp(-dx*dx*4+dy*1.6):0;
+                                effects[k]+=edge*.24-body*.24-shade*.12+tail*.06;
+                                warp[k]+=body*.18;
+                            }
+                        }
+                    }
+                }
+            }else if(wet){
+                const count=Math.round(f*(snow?76:64));
+                for(let i=0;i<count;i++){
+                    const p=this.drops[i],r=(3+p.r*6.5)*.4*(snow?1.12:1);
+                    const yy=((p.y+t*(snow?.012+p.s*.018:.028+p.s*.045)*(.65+.35*f))%1.35-.17)*H;
+                    const xx=(p.x+.035*Math.sin(t*.43+p.p)+.013*Math.sin(yy*.04+p.p))*W;
+                    const pulse=1+.22*Math.sin(t*1.1+p.p);
+                    const rx=r*pulse,ry=r*(snow?1.1:1.75+p.s*.9)/pulse;
+                    const tail=snow?0:ry*(2.5+p.s*3),spread=2;
+                    for(let y=Math.max(0,Math.floor(yy-tail-ry*spread));y<Math.min(H,yy+ry*spread);y++){
+                        const dy=(y-yy)/ry;
+                        const center=xx+(wet?Math.sin(dy*.7+p.p+t*.23)*rx*.24:0);
+                        for(let x=Math.max(0,Math.floor(center-rx*spread));x<Math.min(W,center+rx*spread);x++){
+                            const dx=(x-center)/rx,k=y*W+x;
+                            const body=Math.exp(-(dx*dx+dy*dy)*1.25);
+                            if(wet){
+                                const trail=dy<0?Math.exp(-dx*dx*(2.4+Math.abs(dy)*.8))*Math.exp(dy/(2.2+p.s*2)):0;
+                                const rim=Math.exp(-((dx-.14)**2+(dy-.68)**2)*3.2);
+                                const shade=Math.exp(-((dx+.16)**2+(dy+.25)**2)*1.8);
+                                effects[k]+=body*.24+trail*.20+rim*.57-shade*.43;
+                            }else{
+                                const cross=Math.exp(-Math.abs(dx)*3.2-dy*dy*.64)+Math.exp(-Math.abs(dy)*3.2-dx*dx*.64);
+                                effects[k]+=(body*.42+cross*.13)*(.8+.2*Math.sin(t*.7+p.p));
+                            }
+                        }
+                    }
+                }
             }
-            const fog=c.createRadialGradient(W*.85,H*.55,0,W*.8,H*.55,W*.9);
-            fog.addColorStop(0,'rgba(180,204,220,.19)');fog.addColorStop(1,'rgba(180,204,220,0)');
-            c.fillStyle=fog;c.fillRect(0,0,W,H);
+            const pal=this.palettes[scene]||this.palettes.rain,data=this.im.data;
+            const dark=this.night&&scene!=='night'&&scene!=='dawn'&&scene!=='sunset'?.77:1;
+            for(let iy=0;iy<H;iy++)for(let ix=0;ix<W;ix++){
+                const k=iy*W+ix,x=ix/(W-1),y=iy/(H-1),m=liquid?warp[k]:effects[k]*.8;
+                const u=x*2.7+y*(scene==='wind'?3.8:wet?1.4:1.9)+.55*Math.sin(y*5.2-a*.7)+m;
+                const v=y*2.3-x*1.1+.45*Math.sin(x*5+a)-(liquid?m*.35:effects[k]*.35);
+                let z=.47+.22*Math.sin(u*2.2+Math.sin(v*2.4-a)*1.5+a)+.143*Math.cos(v*3.1-u*.9+a*.65)+.09*Math.sin(x*7-y*4+a);
+                if(scene==='fog')z=.25+z*.55;
+                if(snow)z=.12+z*.83;
+                if(wet||snow)z+=effects[k];
+                if(scene==='storm')z+=Math.pow(Math.max(0,Math.sin(t*.55-1)),12)*.17*f*Math.exp(-((x-.73)**2+(y-.28)**2)*7);
+                const q=clamp(z)*4,j=Math.min(3,Math.floor(q)),b=smooth(q-j),o=k*4;
+                for(let c=0;c<3;c++)data[o+c]=(pal[j][c]*(1-b)+pal[j+1][c]*b)*dark;
+                data[o+3]=255;
+            }
+            this.fc.putImageData(this.im,0,0);
+            const w=Math.min(720,Math.max(1,this.canvas.clientWidth)),h=Math.min(1100,Math.max(1,this.canvas.clientHeight));
+            if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}
+            const ctx=this.ctx;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+            ctx.drawImage(this.field,0,0,w,h);
+            ctx.save();ctx.globalAlpha=.21;ctx.fillStyle=ctx.createPattern(this.texture,'repeat');ctx.fillRect(0,0,w,h);ctx.restore();
+            const vg=ctx.createRadialGradient(w*.5,h*.45,h*.1,w*.5,h*.45,h*.8);
+            vg.addColorStop(0,'#00000000');vg.addColorStop(1,'#05132b2c');ctx.fillStyle=vg;ctx.fillRect(0,0,w,h);
         }
-        show(mode,night,animate) {
-            this.mode=mode;this.night=night;
-            this.draw();
-            if(!animate){this.stop();return;}
+        show(scene,night,intensity,animate) {
+            this.scene=scene;this.night=night;this.intensity=intensity;this.draw();
+            if(!animate){this.stop();return}
             if(this.running)return;
             this.running=true;this.last=null;this.frameId=requestAnimationFrame(this.tick);
         }
@@ -167,8 +224,10 @@
             // Optional explicit DEV art-direction preview, never presented as live weather.
             const preview = new URLSearchParams(location.search).get('atmosphere');
             const defaultPreview = this.dataset.defaultPreview;
-            this.heavyPreview = preview === 'heavy-rain';
-            this.preview = preview === 'live' ? null : this.heavyPreview ? 'rain' : Object.hasOwn(scenes,preview) ? preview : Object.hasOwn(scenes,defaultPreview) ? defaultPreview : null;
+            const requested = preview ?? defaultPreview;
+            const variant = {'light-rain':['rain',25],'heavy-rain':['rain',100],'light-snow':['snow',25],'heavy-snow':['snow',100]}[requested];
+            this.preview = requested === 'live' ? null : variant?.[0] ?? (Object.hasOwn(scenes,requested) ? requested : null);
+            this.previewIntensity = variant?.[1] ?? (['rain','snow'].includes(this.preview)?60:100);
             this.update();
         }
         disconnectedCallback() {
@@ -209,7 +268,7 @@
             this.toggleAttribute('data-static', navigator.connection?.saveData === true);
             clearTimeout(this.timer);
             if (this.preview) {
-                this.paint({scene:this.preview,night:this.preview==='night',condition:'Демо · '+scenes[this.preview],city:this.preview==='rain'?'Милан':null,temperature:this.preview==='rain'?9:null,preview:true});
+                this.paint({scene:this.preview,night:this.preview==='night',condition:'Демо · '+scenes[this.preview],intensity:this.previewIntensity,city:this.preview==='rain'?'Милан':null,temperature:this.preview==='rain'?9:null,preview:true});
                 return;
             }
             if (this.weather && !validWeather(this.weather)) {
@@ -242,18 +301,17 @@
             this.paintRainDepth(value);
         }
         paintRainDepth(value) {
-            if (!['rain','cloud'].includes(value.scene) || !this.active()) {
+            if (!Object.hasOwn(scenes,value.scene) || !this.active()) {
                 this.rainDepth?.stop();
                 this.removeAttribute('data-rain-depth');
                 return;
             }
-            // Live heavy-rain classification uses the existing provider label;
-            // preview mode is explicit and never changes the weather payload.
-            const mode = value.scene==='cloud'?'cloud':this.heavyPreview||/ливень|сильн.*дожд|heavy rain|torrential/i.test(value.condition)?'heavy':'rain';
+            const intensity = Number.isInteger(value.intensity) && value.intensity>=0 && value.intensity<=100
+                ? value.intensity : ['rain','snow','storm'].includes(value.scene)?60:100;
             try {
-                this.rainDepth ??= new RainDepth(this.rainCanvas);
-                this.rainDepth.show(mode,value.night===true,!(this.reducedMotion?.matches||navigator.connection?.saveData));
-                this.dataset.rainDepth = mode;
+                this.rainDepth ??= new Metamorphosis(this.rainCanvas);
+                this.dataset.rainDepth = 'metamorphosis';
+                this.rainDepth.show(value.scene,value.night===true,intensity,!(this.reducedMotion?.matches||navigator.connection?.saveData));
             } catch {
                 this.rainDepth?.stop();this.rainDepth=null;
                 this.removeAttribute('data-rain-depth');

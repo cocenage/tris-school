@@ -30,6 +30,18 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(origin + articlePath);
     await page.waitForFunction(() => window.ready);
+    const positions = await page.evaluate(async () => {
+        const { dockQuickLeft } = await import('/assets/dock-quick-actions.js');
+        return [
+            dockQuickLeft({left:20,right:64},160,390),
+            dockQuickLeft({left:173,right:217},160,390),
+            dockQuickLeft({left:326,right:370},160,390),
+            dockQuickLeft({left:-12,right:32},160,390),
+            dockQuickLeft({left:365,right:410},160,390),
+            dockQuickLeft({left:173,right:217},374,390),
+        ];
+    });
+    assert.deepEqual(positions,[20,115,210,8,222,8]);
     await page.locator('main').evaluate(el => { el.scrollTop = 850; });
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('tris.reading.v1.7') || 'null')?.top === 850);
     // Standalone Vue document has no Livewire object. Holding the dock and
@@ -39,8 +51,20 @@ try {
     assert.equal(await page.locator('[data-dock-reading-dot]').isVisible(), true);
     await page.locator('#base').hover();
     await page.mouse.down();
+    // Programmatic or inertial scrolling of the content must not cancel a dock hold.
+    await page.locator('main').evaluate(el => el.dispatchEvent(new Event('scroll')));
     await page.locator('#base-menu').waitFor({state:'visible'});
     await page.mouse.up();
+    // Android may dispatch contextmenu then pointercancel instead of pointerup.
+    await page.evaluate(() => {
+        document.querySelector('#base').dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+        const link = document.querySelector('#base');
+        const init = {pointerId:72, pointerType:'touch', isPrimary:true, button:0, bubbles:true, cancelable:true};
+        link.dispatchEvent(new PointerEvent('pointerdown', init));
+        link.dispatchEvent(new PointerEvent('contextmenu', init));
+        link.dispatchEvent(new PointerEvent('pointercancel', init));
+    });
+    await page.locator('#base-menu').waitFor({state:'visible'});
     await page.locator('[data-dock-reading-resume]').click();
     await page.waitForURL(origin + articlePath);
     await page.waitForFunction(() => document.querySelector('main').scrollTop === 850);

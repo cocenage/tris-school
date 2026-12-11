@@ -8,16 +8,17 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-it('puts tomorrow shift planning last for the admin only and completes it on publication', function () {
+it('puts tomorrow shift planning last for active managers and completes it for both on publication', function () {
     $original = config('database.default');
     config(['database.connections.focus_shift_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'focus_shift_test']);
     try {
-        Schema::create('users', fn (Blueprint $table) => $table->id());
+        Schema::create('users', function (Blueprint $table) { $table->id(); $table->string('name'); });
         Schema::create('tasks', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('assigned_to')->nullable();
             $table->unsignedBigInteger('task_room_id')->nullable();
             $table->string('title');
+            $table->boolean('is_academy_onboarding')->default(false);
             $table->string('status');
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('deadline_at')->nullable();
@@ -26,6 +27,7 @@ it('puts tomorrow shift planning last for the admin only and completes it on pub
         Schema::create('task_assignees', function (Blueprint $table) {
             $table->unsignedBigInteger('task_id');
             $table->unsignedBigInteger('user_id');
+            $table->timestamps();
         });
         Schema::create('task_rooms', function (Blueprint $table) {
             $table->id();
@@ -39,7 +41,7 @@ it('puts tomorrow shift planning last for the admin only and completes it on pub
         });
         $migration = require database_path('migrations/2026_11_30_150000_create_focus_task_completions_table.php');
         $migration->up();
-        DB::table('users')->insert([['id' => 1], ['id' => 2], ['id' => 3]]);
+        DB::table('users')->insert([['id' => 1, 'name' => 'Admin'], ['id' => 2, 'name' => 'Supervisor'], ['id' => 3, 'name' => 'Cleaner']]);
         $now = CarbonImmutable::parse('2026-12-02 12:00:00', 'Europe/Rome');
         DB::table('tasks')->insert([
             ['id' => 1, 'assigned_to' => 1, 'title' => 'Поздняя задача', 'status' => 'new', 'starts_at' => $now->addHours(8)],
@@ -48,25 +50,66 @@ it('puts tomorrow shift planning last for the admin only and completes it on pub
         $calendar = Mockery::mock(EmployeeWorkCalendarService::class);
         $calendar->shouldReceive('forEmployee')->andReturn(collect());
         $service = new FocusDayService($calendar);
-        $admin = (new User)->forceFill(['id' => 1, 'role' => 'admin']);
-        $supervisor = (new User)->forceFill(['id' => 2, 'role' => 'supervisor']);
-        $cleaner = (new User)->forceFill(['id' => 3, 'role' => 'cleaner']);
+        $admin = (new User)->forceFill(['id' => 1, 'role' => 'admin', 'is_active' => true, 'status' => 'approved']);
+        $supervisor = (new User)->forceFill(['id' => 2, 'role' => 'supervisor', 'is_active' => true, 'status' => 'approved']);
+        $cleaner = (new User)->forceFill(['id' => 3, 'role' => 'cleaner', 'is_active' => true, 'status' => 'approved']);
 
+        DB::table('shift_plans')->insert(['date' => $now->toDateString(), 'published_at' => $now->subDay(), 'assignments' => '[]']);
         $tasks = $service->snapshot($admin, $now)['tasks'];
-        expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'Планирование смены'])
-            ->and($tasks[2]['url'])->toBe(route('page-shift-plan', [], false))
+        expect(array_column($tasks, 'title'))->toBe(['Ранняя задача', 'Поздняя задача', 'График дежурств'])
+            ->and($tasks[2]['url'])->toBe(route('page-shift-plan', ['date' => $now->addDay()->toDateString()], false))
             ->and($tasks[2]['done'])->toBeFalse()
             ->and($tasks[2]['editable'])->toBeFalse()
-            ->and($service->snapshot($supervisor, $now)['tasks'])->toBe([])
+            ->and(array_column($service->snapshot($supervisor, $now)['tasks'], 'kind'))->toBe(['shift_plan'])
+            ->and($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeFalse()
             ->and($service->snapshot($cleaner, $now)['tasks'])->toBe([])
             ->and($service->snapshot($admin, $now, $now->subDay())['tasks'])->toBe([]);
 
         DB::table('shift_plans')->insert(['date' => $now->addDay()->toDateString(), 'published_at' => $now]);
         $publishedTasks = $service->snapshot($admin, $now)['tasks'];
         expect($publishedTasks[2]['done'])->toBeTrue()
-            ->and($publishedTasks[2]['kind'])->toBe('shift_plan');
+            ->and($publishedTasks[2]['kind'])->toBe('shift_plan')
+            ->and($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue();
+
+        DB::table('shift_plans')->whereDate('date', $now->toDateString())->delete();
+        Schema::create('daily_task_settings', function (Blueprint $table) {
+            $table->string('kind')->primary();
+            $table->boolean('enabled');
+            $table->text('assignee_ids');
+            $table->string('start_time')->nullable();
+        });
+        DB::table('daily_task_settings')->insert(['kind' => 'shift_plan', 'enabled' => true, 'assignee_ids' => '[1,2]', 'start_time' => '18:00']);
+        $late = $service->snapshot($supervisor, $now)['tasks'];
+        expect($late)->toHaveCount(1)
+            ->and($late[0]['subtitle'])->toBe('На сегодня')
+            ->and($late[0]['overdue'])->toBeTrue()
+            ->and($late[0]['url'])->toBe(route('page-shift-plan', ['date' => $now->toDateString()], false))
+            ->and(\App\Services\ShiftPlanService::defaultDate($now))->toBe($now->toDateString());
+        $evening = $service->snapshot($supervisor, $now->addHours(7))['tasks'];
+        expect(array_column($evening, 'subtitle'))->toBe(['На сегодня', 'На завтра']);
+        DB::table('shift_plans')->insert(['date' => $now->toDateString(), 'published_at' => $now, 'assignments' => '[]']);
+        expect($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue()
+            ->and(\App\Services\ShiftPlanService::defaultDate($now))->toBe($now->addDay()->toDateString());
     } finally {
         DB::purge('focus_shift_test');
         config(['database.default' => $original]);
     }
+});
+
+it('compiles the actual shift plan view into valid PHP before rendering any work rows', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-plan.blade.php'));
+    $parts = explode('?>', $source, 2);
+    expect($parts)->toHaveCount(2);
+    $compiled = \Illuminate\Support\Facades\Blade::compileString($parts[1]);
+    expect(token_get_all($compiled, TOKEN_PARSE))->not->toBeEmpty();
+});
+
+
+it('compiles the closing form and its shared date component', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-close.blade.php'));
+    $parts = explode('?>', $source, 2);
+    expect($parts)->toHaveCount(2);
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($parts[1]), TOKEN_PARSE))->not->toBeEmpty();
+    $date = file_get_contents(resource_path('views/components/mobile/shift-date.blade.php'));
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($date), TOKEN_PARSE))->not->toBeEmpty();
 });

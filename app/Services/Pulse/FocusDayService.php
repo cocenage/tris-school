@@ -67,22 +67,25 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get()
+        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
         $allowedIds = collect();
+        $visibleApartments = collect();
         $requestableApartments = collect();
         $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
         if ($apartmentIds->isNotEmpty()) {
             try {
-                $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)
+                    ->get(['id', 'name', 'address', 'district'])->keyBy('id');
+                $allowedIds = $visibleApartments->keys();
                 $requests = app(ApartmentAccessRequests::class);
-                $missingCleaningIds = $tasks->filter(fn (Task $task) => $task->taskType() === 'cleaning')
+                $missingWorkIds = $tasks->filter(fn (Task $task) => in_array($task->taskType(), ['cleaning', 'control'], true))
                     ->pluck('apartment_id')->filter()->unique()->diff($allowedIds);
-                if ($missingCleaningIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
-                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingCleaningIds)->pluck('name', 'id');
+                if ($missingWorkIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
+                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingWorkIds)->pluck('name', 'id');
                 }
                 if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
                     $presenter = app(TelegramTopicPresenter::class);
@@ -100,7 +103,13 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
+        $shiftPlan = in_array($user->role, ['admin', 'supervisor'], true) && Schema::hasTable('shift_plans')
+            ? \App\Models\ShiftPlan::query()->whereDate('date', $selected->toDateString())->first() : null;
+        $activityTasks = collect(\App\Services\Tasks\ShiftPlanWork::rows($shiftPlan, \App\Services\Tasks\ShiftPlanWork::ACTIVITY_SOURCE))
+            ->filter(fn (array $row) => in_array((int) $user->id, array_map('intval', $row['assignees'] ?? []), true))
+            ->keyBy('task_id');
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments, $activityTasks): array {
+            $activity = $activityTasks->get($task->id);
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
@@ -114,15 +123,36 @@ final class FocusDayService
                     $url = route('page-apartments', ['onlyAccessible' => 0, 'search' => $requestableApartments->get($task->apartment_id)], false);
                 }
             }
-            $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
+            // Open the existing action form, without bypassing its authorization or changing its draft.
+            if (! $done && ! $task->is_academy_onboarding && $user->isApproved() && $user->is_active) {
+                if ($user->canViewAllStaffActivity()) {
+                    if ($task->taskType() === 'control') {
+                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', ['task' => $task->id], false);
+                    } elseif ($task->taskType() === 'coaching') {
+                        $url = route('page-coachings.create', ['task' => $task->id], false);
+                    }
+                }
+                if ($task->taskType() === 'antigoccia' && (! $task->apartment_id || $allowedIds->contains($task->apartment_id))) {
+                    $url = route('antigoccia.index', $task->apartment_id ? ['apartment' => $task->apartment_id] : [], false);
+                }
+            }
+            $untimedShiftTask = $activity !== null || ($task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00');
             return [
                 'id' => $task->id,
                 'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
-                'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
-                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'type_label' => $task->is_academy_onboarding ? 'Обучение' : ($activity['label'] ?? $task->typeLabel()),
+                'subtitle' => $activity['subtitle'] ?? null,
+                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией'
+                    : $task->plannerTitle($visibleApartments->get($task->apartment_id), $requestableApartments->get($task->apartment_id)),
+                'partners' => $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id')
+                    ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
+                'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
+                'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
+                'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
+                'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
@@ -132,24 +162,61 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
-        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
-            $planningDate = $now->addDay()->toDateString();
-            $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
-                ->whereNotNull('published_at')->exists();
-            $items[] = [
-                'id' => 'shift-plan-'.$planningDate,
-                'kind' => 'shift_plan',
-                'title' => 'Планирование смены',
-                'time' => null,
-                'sort_at' => null,
-                'done' => $published,
-                'editable' => false,
-                'marked_at' => null,
-                'overdue' => false,
-                'url' => route('page-shift-plan', [], false),
-                'completion_url' => null,
-            ];
+        // Today's missed plan remains available even before tomorrow's configured start time.
+        if ($isToday && Schema::hasTable('shift_plans')
+            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)) {
+            [$today, $tomorrow] = \App\Services\ShiftPlanService::allowedDates($now);
+            $todayPlan = \App\Models\ShiftPlan::query()->whereDate('date', $today)->whereNotNull('published_at')->first();
+            $late = ! $todayPlan || $todayPlan->published_at->setTimezone('Europe/Rome')->toDateString() === $today;
+            $dates = $late ? [$today] : [];
+            if (\App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
+                $dates[] = $tomorrow;
+            }
+            foreach ($dates as $planningDate) {
+                $isLate = $planningDate === $today;
+                $published = $isLate ? $todayPlan !== null : \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
+                    ->whereNotNull('published_at')->exists();
+                $items[] = [
+                    'id' => 'shift-plan-'.$planningDate,
+                    'kind' => 'shift_plan',
+                    'title' => 'График дежурств',
+                    'subtitle' => $isLate ? 'На сегодня' : 'На завтра',
+                    'time' => null,
+                    'sort_at' => null,
+                    'done' => $published,
+                    'editable' => false,
+                    'marked_at' => null,
+                    'overdue' => $isLate && ! $published,
+                    'url' => route('page-shift-plan', ['date' => $planningDate], false),
+                    'completion_url' => null,
+                ];
+            }
+        }
+
+        // Each configured supervisor gets a personal evening report for the shift date.
+        if (in_array($user->role, \App\Services\Tasks\DailyTaskSettings::roles(\App\Services\Tasks\DailyTaskSettings::CLOSE), true) && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
+            $service = \App\Services\ShiftCloseService::class;
+            $workDate = $service::workDate($now);
+            $reportDate = $isToday ? $workDate : $selected->toDateString();
+            $report = $service::report($user, $reportDate);
+            if ($report?->submitted_at || $service::visible($user, $reportDate, $now, $isToday)) {
+                $done = $report?->submitted_at !== null;
+                $items[] = [
+                    'id' => 'shift-close-'.$user->id.'-'.$reportDate,
+                    'kind' => 'shift_close',
+                    'title' => 'Итоги дня',
+                    'type_label' => 'Итоги дня',
+                    'subtitle' => 'Вечерний отчёт · '.CarbonImmutable::parse($reportDate, 'Europe/Rome')->format('d.m'),
+                    'time' => null,
+                    'sort_at' => null,
+                    'done' => $done,
+                    'editable' => false,
+                    'marked_at' => $report?->submitted_at?->toIso8601String(),
+                    'overdue' => ! $done && $reportDate < $workDate,
+                    'url' => route('page-shift-close', ['date' => $reportDate], false),
+                    'completion_url' => null,
+                ];
+            }
         }
 
         $days = null;
@@ -161,10 +228,9 @@ final class FocusDayService
         }
 
         $assignment = null;
-        if (in_array($user->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
-            $plan = \App\Models\ShiftPlan::query()->whereDate('date', $selected->toDateString())->first();
-            $row = collect($plan?->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
-            if ($row) {
+        if ($shiftPlan) {
+            $row = collect($shiftPlan->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
+            if ($row && $activityTasks->keys()->intersect($tasks->modelKeys())->isEmpty()) {
                 $assignment = [
                     'title' => \App\Services\ShiftPlanService::assignmentTitle($row),
                     'districts' => array_map(fn ($key) => \App\Services\Telegram\ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts']),

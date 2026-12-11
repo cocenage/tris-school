@@ -56,6 +56,7 @@ beforeEach(function () {
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name')->nullable();
         $table->string('telegram_id')->nullable();
         $table->string('telegram_username')->nullable();
@@ -1032,6 +1033,7 @@ it('renders each day-off decision with its reviewer and Rome time while retainin
     expect($days[0]->refresh()->reviewed_by)->toBe($firstReviewer->id)
         ->and($days[1]->refresh()->reviewed_by)->toBe($secondReviewer->id)
         ->and($days[2]->refresh()->status)->toBe('pending');
+
 
     Http::assertSent(fn (ClientRequest $httpRequest): bool => str_ends_with($httpRequest->url(), '/editMessageText')
         && str_contains($httpRequest['text'], 'частично рассмотрена')

@@ -157,7 +157,7 @@ async function retryFocusUpload(operation, signal, onRetry, label) {
  * init is safe to call repeatedly with the same upload ID. The returned
  * received indices allow retries to skip chunks that reached the server.
  */
-export async function transferFocusFile({ startUrl, file, uploadId, draft, room, question, csrf, signal, onProgress, onInit = () => {}, onRetry, nativeStaged = false }) {
+export async function transferFocusFile({ startUrl, file, uploadId, draft, room, question, csrf, signal, onProgress, onInit = () => {}, onRetry, nativeStaged = false, useNativeTransport = true }) {
     const reserve = () => retryFocusUpload(() => focusMediaRequest(startUrl, 'POST', {
         upload_id: uploadId,
         test_mode: Boolean(draft.test_mode),
@@ -178,7 +178,7 @@ export async function transferFocusFile({ startUrl, file, uploadId, draft, room,
         onProgress(100);
         return info;
     }
-    const native = backgroundMediaPlugin();
+    const native = useNativeTransport ? backgroundMediaPlugin() : null;
     if (native) {
         try {
             return await transferRegisteredInBackground({ plugin: native, file, uploadId, csrf, info, signal, request: focusMediaRequest, onProgress, nativeStaged });

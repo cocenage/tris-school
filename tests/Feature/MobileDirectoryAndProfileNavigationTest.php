@@ -13,7 +13,7 @@ it('separates known working days, absences and missing schedules', function () {
     }
 });
 
-it('renders all-time history destinations from monthly summary without trusting a cleaner supplied employee id', function () {
+it('renders monthly history destinations from monthly summary without trusting a cleaner supplied employee id', function () {
     $actor = new User(['name' => 'Cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     $actor->id = 10;
     $this->actingAs($actor);
@@ -25,17 +25,17 @@ it('renders all-time history destinations from monthly summary without trusting 
     ];
     $html = html_entity_decode(Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="10" />', compact('summary')));
     foreach (['control', 'coaching', 'anti'] as $type) {
-        expect($html)->toContain(route('page-checks', ['type' => $type, 'completed' => '1', 'fromProfile' => '10']));
+        expect($html)->toContain(route('page-checks', ['type' => $type, 'completed' => '1', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fromProfile' => '10']));
     }
-    expect($html)->not->toContain('employeeId=', 'fillerId=', 'wire:navigate', 'dateFrom=', 'dateTo=');
+    expect($html)->not->toContain('employeeId=', 'fillerId=', 'wire:navigate');
 
     $manager = new User(['name' => 'Supervisor', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $manager->id = 20;
     $this->actingAs($manager);
     $html = html_entity_decode(Blade::render('<x-mobile.profile-quality :summary="$summary" :employee-id="10" />', compact('summary')));
     expect($html)->toContain(
-        route('page-checks', ['type' => 'control', 'completed' => '1', 'employeeId' => '10', 'fromProfile' => '10']),
-        route('page-checks', ['type' => 'coaching', 'completed' => '1', 'employeeId' => '10']),
-        route('page-checks', ['type' => 'anti', 'completed' => '1', 'fillerId' => '10', 'fromProfile' => '10'])
+        route('page-checks', ['type' => 'control', 'completed' => '1', 'employeeId' => '10', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fromProfile' => '10']),
+        route('page-checks', ['type' => 'coaching', 'completed' => '1', 'employeeId' => '10', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fromProfile' => '10']),
+        route('page-checks', ['type' => 'anti', 'completed' => '1', 'fillerId' => '10', 'dateFrom' => '2026-12-01', 'dateTo' => '2026-12-02', 'fromProfile' => '10'])
     );
 });
