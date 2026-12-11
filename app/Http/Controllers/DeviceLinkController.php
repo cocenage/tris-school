@@ -70,7 +70,7 @@ class DeviceLinkController extends Controller
             ->where('status', 'pending')->where('expires_at', '>', now())->count();
 
         return response()->json(['pending' => $count])
-            ->header('Cache-Control', 'private, no-store');
+            ->header('Cache-Control', 'no-store, private');
     }
 
     private function renderRequests(Request $request, ?string $wrongCodeLink = null)
