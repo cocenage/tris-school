@@ -38,6 +38,7 @@ it('edits the published report and deletes obsolete continuation messages instea
     expect(TelegramOutboundOperation::query()->where('method', 'sendMessage')->count())->toBe(2)
         ->and(TelegramOutboundOperation::query()->where('method', 'editMessageText')->sole()->status)->toBe('edited')
         ->and(TelegramOutboundOperation::query()->where('method', 'deleteMessage')->sole()->status)->toBe('deleted')
+        ->and(TelegramOutboundOperation::query()->where('telegram_message_id', 502)->sole()->status)->toBe('deleted')
         ->and(TelegramOutboundOperation::query()->where('method', 'editMessageText')->sole()->telegram_message_id)->toBe(501);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), '/editMessageText')
