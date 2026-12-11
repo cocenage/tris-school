@@ -1,0 +1,83 @@
+name: TRIS Academy internal preview APK
+
+on:
+  pull_request:
+    branches:
+      - integration/tris-academy-1.1-20261211
+    paths:
+      - '.github/workflows/tris-academy-preview-apk.yml'
+      - 'tools/mobile/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tris-academy-preview-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify internal APK
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: C:\Android\android-sdk
+      ANDROID_SDK_ROOT: C:\Android\android-sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install pinned Capacitor dependencies
+        shell: pwsh
+        run: |
+          $mobile = Join-Path $env:RUNNER_TEMP 'tris-mobile-deps'
+          New-Item -ItemType Directory -Path $mobile -Force | Out-Null
+          Push-Location $mobile
+          try {
+            npm.cmd init -y
+            if ($LASTEXITCODE -ne 0) { throw 'npm init failed.' }
+            npm.cmd install --save-exact '@capacitor/core@8.0.0' '@capacitor/cli@8.0.0' '@capacitor/android@8.0.0' '@capacitor/app@8.0.0' '@capacitor/haptics@8.0.0'
+            if ($LASTEXITCODE -ne 0) { throw 'Capacitor dependency install failed.' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Build and verify package, Capacitor assets, and debug signature
+        id: apk
+        shell: pwsh
+        run: |
+          $buildRoot = Join-Path $env:RUNNER_TEMP 'tris-academy-preview'
+          $mobile = Join-Path $env:RUNNER_TEMP 'tris-mobile-deps'
+          & .\tools\mobile\Build-Preview.ps1 -InternalDebug -BuildRoot $buildRoot -MobileDependenciesRoot $mobile
+          if ($LASTEXITCODE -ne 0) { throw 'Preview APK build failed.' }
+          $apk = Get-ChildItem -LiteralPath $buildRoot -Recurse -Filter 'TRIS-Academy-internal-debug.apk' | Select-Object -First 1
+          if (!$apk) { throw 'Verified internal APK was not produced.' }
+          "apk_path=$($apk.FullName)" | Add-Content -Path $env:GITHUB_OUTPUT
+          @'
+          ### TRIS Academy internal preview APK
+          - Package: `eu.trisservice.academy`
+          - Build: debug-signed internal QA APK; not release-signed
+          - Validation: version metadata, Capacitor sync/plugins, and APK signature
+          '@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload internal APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tris-academy-internal-apk-${{ github.sha }}
+          path: ${{ steps.apk.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 30
