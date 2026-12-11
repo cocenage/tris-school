@@ -296,7 +296,7 @@ class MobilityAlertSyncService
         $this->strikeSourceStatuses['mit'] = [
             'status' => $failed ? 'unavailable' : (($this->strikeReport['relevant'] ?? 0) > 0 ? 'events_found' : 'checked_empty'),
             'event_count' => max(0, (int) ($this->strikeReport['relevant'] ?? 0)),
-            'issue' => $failed ? 'fetch_or_parse_failed' : null,
+            'issue' => $failed ? ($sync->sourceIssue ?? 'invalid_or_unprocessed_registry_rows') : null,
         ];
         foreach ($sync->previewItems as $item) {
             $this->previewEvents[] = [
@@ -531,9 +531,11 @@ class MobilityAlertSyncService
             ? [['url' => $url, ...$announcement]]
             : $this->extractLinks($url, $response->body());
         $recognized = $this->sourcePageRecognized($source, $response->body());
+        $publicationDates = $source === 'atm' ? $this->atmPublicationDates($url, $response->body()) : [];
 
         $created = 0;
         $strikeCount = 0;
+        $undatedStrike = false;
         $detailFailed = false;
         $detailChecks = 0;
 
@@ -567,10 +569,13 @@ class MobilityAlertSyncService
                     $detailFailed = true;
                 }
 
-                $publicationDate = $item['publication_date'] ?? $this->publicationDate($title);
+                $publicationDate = $item['publication_date'] ?? $this->publicationDate($title) ?? $publicationDates[$item['url']] ?? null;
                 $normalized = app(MobilityStrikeAnnouncementParser::class)->normalize($title, $body, $publicationDate);
                 $eventDate = $normalized['starts_at'];
                 $eventEnd = $normalized['ends_at'];
+                if ($eventDate === null && in_array($normalized['status'], ['scheduled', 'updated'], true)) {
+                    $undatedStrike = true;
+                }
                 $metadata = [
                     'status' => $normalized['status'],
                     'operator' => $source === 'atm' ? 'ATM Milano' : 'Trenord',
@@ -638,9 +643,9 @@ class MobilityAlertSyncService
         }
 
         $this->strikeSourceStatuses[$healthKey] = [
-            'status' => ! $recognized ? 'unrecognized' : ($detailFailed ? 'unavailable' : ($strikeCount > 0 ? 'events_found' : 'checked_empty')),
+            'status' => ! $recognized ? 'unrecognized' : (($detailFailed || $undatedStrike) ? 'unavailable' : ($strikeCount > 0 ? 'events_found' : 'checked_empty')),
             'event_count' => $strikeCount,
-            'issue' => ! $recognized ? 'expected_page_structure_not_found' : ($detailFailed ? 'announcement_detail_unavailable' : null),
+            'issue' => ! $recognized ? 'expected_page_structure_not_found' : ($detailFailed ? 'announcement_detail_unavailable' : ($undatedStrike ? 'strike_date_unresolved' : null)),
         ];
 
         Log::info('Mobility source finished', [
@@ -760,6 +765,35 @@ class MobilityAlertSyncService
         libxml_use_internal_errors($previous);
 
         return $document;
+    }
+
+    /** @return array<string, string> */
+    private function atmPublicationDates(string $url, string $html): array
+    {
+        $xpath = new \DOMXPath($this->announcementDocument($html));
+        $dates = [];
+        foreach ($xpath->query('//tr[td]') as $row) {
+            $cells = $xpath->query('./td', $row);
+            if ($cells->length < 3) {
+                continue;
+            }
+
+            // ATM lists the article title, publication date and expiry in this order.
+            $link = $xpath->query('.//a[@href]', $cells->item(0))->item(0);
+            $published = trim($cells->item(1)->textContent);
+            $expires = trim($cells->item(2)->textContent);
+            if ($link === null || ! preg_match('~^\d{1,2}/\d{1,2}/20\d{2}$~D', $published)
+                || ! preg_match('~^\d{1,2}/\d{1,2}/20\d{2}$~D', $expires)) {
+                continue;
+            }
+
+            $date = $this->publicationDate('aggiornato il '.$published);
+            if ($date !== null) {
+                $dates[$this->absoluteUrl($url, $link->getAttribute('href'))] = $date;
+            }
+        }
+
+        return $dates;
     }
 
     private function publicationDate(string $title): ?string

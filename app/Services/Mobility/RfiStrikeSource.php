@@ -50,7 +50,8 @@ class RfiStrikeSource
             if (preg_match('/\b(?:scioper\w*|agitazion\w*)\b/iu', $title) !== 1 || isset($checked[$url])) {
                 continue;
             }
-            if (! preg_match('~^https://www\.rfi\.it/it/news-e-media/infomobilita/avvisi/(20\d{2})/(\d{2})/(\d{2})/[^/?#]+\.html$~D', $url, $date)) {
+            if (! preg_match('~^https://www\.rfi\.it/it/news-e-media/infomobilita/avvisi/(20\d{2})/(\d{1,2})/(\d{1,2})/[^/?#]+\.html$~D', $url, $date)
+                || ! checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
                 $issue = 'unrecognized_notice_url';
 
                 continue;
