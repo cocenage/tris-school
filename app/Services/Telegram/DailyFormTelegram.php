@@ -133,6 +133,7 @@ final class DailyFormTelegram
                     (int) $previousMessage->telegram_message_id,
                     [],
                     $body,
+                    forceLegacy: true,
                 ));
 
                 if (! $edited) {
