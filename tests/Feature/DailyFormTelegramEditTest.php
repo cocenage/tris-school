@@ -58,3 +58,24 @@ it('does not send the same report twice when its content has not changed', funct
     expect(TelegramOutboundOperation::query()->count())->toBe(1)
         ->and(TelegramOutboundOperation::query()->sole()->telegram_message_id)->toBe(601);
 });
+
+it('can revert a published report and edit it again without posting new messages', function (): void {
+    Http::fakeSequence('api.telegram.org/*')
+        ->push(['ok' => true, 'result' => ['message_id' => 701]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 701]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 701]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 701]], 200);
+
+    $service = app(DailyFormTelegram::class);
+    $service->send('shift_close', 'ShiftCloseReport', 44, 'Original');
+    $service->send('shift_close', 'ShiftCloseReport', 44, 'Changed');
+    $service->send('shift_close', 'ShiftCloseReport', 44, 'Original');
+    $service->send('shift_close', 'ShiftCloseReport', 44, 'Changed');
+
+    expect(TelegramOutboundOperation::query()->where('method', 'sendMessage')->count())->toBe(1)
+        ->and(TelegramOutboundOperation::query()->where('method', 'editMessageText')->count())->toBe(3);
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), '/editMessageText')
+        && (int) $request['message_id'] === 701
+        && $request['text'] === '<b>Changed</b>');
+});
