@@ -8,6 +8,7 @@ use App\Models\InventoryRequest;
 use App\Models\SalaryQuestion;
 use App\Models\ScheduleQuestion;
 use App\Models\VacationRequest;
+use Illuminate\Support\Facades\Schema;
 
 class UserApplicationBadgeService
 {
