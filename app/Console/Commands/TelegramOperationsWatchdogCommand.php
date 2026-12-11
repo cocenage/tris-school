@@ -18,8 +18,8 @@ class TelegramOperationsWatchdogCommand extends Command
     {
         $now = CarbonImmutable::now('Europe/Rome');
         try {
-            $status = $operations->snapshot($now);
             $delivery = $journal->snapshot($now);
+            $status = $operations->snapshot($now, $delivery);
             $morning = [];
             foreach ($delivery['slots'] as $slot) {
                 if ($slot['type'] !== 'morning_digest') {
