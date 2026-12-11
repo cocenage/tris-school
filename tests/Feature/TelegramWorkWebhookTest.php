@@ -1034,6 +1034,8 @@ it('renders each day-off decision with its reviewer and Rome time while retainin
         ->and($days[1]->refresh()->reviewed_by)->toBe($secondReviewer->id)
         ->and($days[2]->refresh()->status)->toBe('pending');
 
+    fwrite(STDERR, "DAYOFF_HTTP=".json_encode(Http::recorded()->map(fn ($pair) => ['url' => $pair[0]->url(), 'data' => $pair[0]->data()])->all(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES).PHP_EOL);
+
     Http::assertSent(fn (ClientRequest $httpRequest): bool => str_ends_with($httpRequest->url(), '/editMessageText')
         && str_contains($httpRequest['text'], 'частично рассмотрена')
         && str_contains($httpRequest['text'], '20.10.2026')
