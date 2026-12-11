@@ -200,7 +200,10 @@ final class DailyFormTelegram
                 Log::warning('Daily form Telegram obsolete chunk could not be deleted.', [
                     'kind' => $kind, 'source_id' => $id, 'part' => $index,
                 ]);
+                continue;
             }
+
+            $operation->update(['status' => 'deleted']);
         }
     }
 }
