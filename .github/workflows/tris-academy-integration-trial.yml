@@ -1,0 +1,91 @@
+name: TRIS Academy 1.1 isolated integration trial
+
+on:
+  push:
+    branches:
+      - integration/tris-academy-1.1-20261211
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tris-academy-integration-trial
+  cancel-in-progress: false
+
+jobs:
+  merge-and-test:
+    if: contains(github.event.head_commit.message, '[run-integration]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      DB_ANALYTICS_DATABASE: ':memory:'
+      DB_OLD_DATABASE: ':memory:'
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      PULSE_ENABLED: 'false'
+      TELESCOPE_ENABLED: 'false'
+      NIGHTWATCH_ENABLED: 'false'
+      TELEGRAM_BOT_TOKEN: test-work-token
+      TELEGRAM_SCHEDULED_BOT_TOKEN: test-scheduled-token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/tris-academy-1.1-20261211
+          fetch-depth: 0
+      - name: Configure merge identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Merge current shift activity development line
+        id: merge
+        shell: bash
+        run: |
+          git fetch origin feature/tris-1.1-shift-activity-tasks
+          if ! git merge --no-ff --no-edit origin/feature/tris-1.1-shift-activity-tasks; then
+            echo "Merge conflicts:"
+            git diff --name-only --diff-filter=U | tee /tmp/tris-conflicts.txt
+            {
+              echo "## Merge conflicts"
+              echo "The integration branch was not changed. Conflicting paths:"
+              cat /tmp/tris-conflicts.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort || true
+            exit 1
+          fi
+          echo "merge_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, pdo_sqlite, sqlite3, gd, intl, zip
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build frontend
+        run: npm run build
+      - name: Prepare isolated Laravel environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+      - name: Compile Blade and inspect routes
+        run: |
+          php artisan view:cache
+          php artisan route:list --except-vendor
+      - name: Run full Laravel regression suite
+        run: php artisan test
+      - name: Run JavaScript regression suite
+        run: node --test tests/JavaScript/*.test.mjs
+      - name: Push tested merge to integration branch only
+        if: success()
+        run: git push origin HEAD:refs/heads/integration/tris-academy-1.1-20261211
