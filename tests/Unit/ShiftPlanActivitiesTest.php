@@ -11,3 +11,17 @@ it('combines shift activities without changing historical assignments', function
         ->and(ShiftPlanService::assignmentTitle(['activities' => [], 'calendar_status' => 'vacation']))->toBe('Отпуск')
         ->and(ShiftPlanService::assignmentTitle(['activities' => [], 'calendar_status' => 'unknown']))->toBe('График не зафиксирован');
 });
+
+it('publishes office work as a status without creating an actionable task', function () {
+    $text = ShiftPlanService::formatTelegram('2026-12-11', [[
+        'name' => 'Supervisor',
+        'activities' => ['office'],
+    ]]);
+
+    expect($text)->toContain('Supervisor — Работа в офисе')
+        ->and(\App\Services\Tasks\ShiftPlanWork::activityRows([[
+            'user_id' => 17,
+            'activities' => ['office'],
+            'districts' => [],
+        ]]))->toBe([]);
+});
