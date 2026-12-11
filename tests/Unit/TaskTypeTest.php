@@ -1,5 +1,7 @@
 <?php
 
+uses(Tests\TestCase::class);
+
 use App\Models\Task;
 
 it('normalizes task types and preserves ordinary legacy tasks', function () {
