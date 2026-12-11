@@ -156,7 +156,9 @@ class TelegramOutboundMonitor
             }
 
             $result = $event->response->json();
-            $accepted = $event->response->successful() && data_get($result, 'ok') === true;
+            $notModified = $event->response->status() === 400
+                && str_contains(mb_strtolower((string) data_get($result, 'description')), 'message is not modified');
+            $accepted = ($event->response->successful() && data_get($result, 'ok') === true) || $notModified;
             $messageId = data_get($result, 'result.message_id') ?: data_get($result, 'result.0.message_id');
             $isEdit = str_starts_with($operation->method, 'editMessage');
             $isDelete = $operation->method === 'deleteMessage';
