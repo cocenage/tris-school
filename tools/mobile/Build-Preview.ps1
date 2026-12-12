@@ -2,12 +2,17 @@
 param(
     [string]$Keystore = (Join-Path $env:USERPROFILE '.tris-signing\tris-academy.jks'),
     [switch]$InternalDebug,
+    [switch]$Staging,
     [string]$BuildRoot,
     [string]$MobileDependenciesRoot,
     [switch]$PlayBundle,
     [ValidateRange(0, 2100000000)][int]$VersionCode = 0
 )
 $ErrorActionPreference = 'Stop'
+if ($Staging -and !$InternalDebug) { throw 'Staging requires InternalDebug.' }
+$origin = if ($Staging) { 'https://staging.trisservice.eu' } else { 'https://academy.trisservice.eu' }
+$entry = if ($Staging) { "$origin/login" } else { "$origin/mobile-preview/login" }
+$appId = if ($Staging) { 'eu.trisservice.academy.staging' } else { 'eu.trisservice.academy' }
 if ($InternalDebug -and $PlayBundle) { throw '-InternalDebug cannot be combined with -PlayBundle.' }
 if ($PlayBundle -and $VersionCode -lt 1) { throw 'Specify an unused Play Console -VersionCode (higher than all previous releases).' }
 if (!$PlayBundle -and $VersionCode -ne 0) { throw '-VersionCode is supported with -PlayBundle only.' }
@@ -64,7 +69,7 @@ try {
         appId = 'eu.trisservice.academy'
         appName = 'TRIS Academy'
         webDir = 'www'
-        server = @{ url = 'https://academy.trisservice.eu/mobile-preview/login'; cleartext = $false }
+        server = @{ url = $entry; cleartext = $false }
     }
     [IO.File]::WriteAllText((Join-Path $build 'capacitor.config.json'), ($config | ConvertTo-Json -Depth 10), $utf8)
     [IO.File]::WriteAllText((Join-Path $build 'www\index.html'), '<!doctype html><meta charset="utf-8"><title>TRIS Academy</title><p>Connection required.</p>', $utf8)
@@ -156,6 +161,25 @@ try {
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
     Run { npx.cmd cap sync android }
     & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot $android
+    if ($Staging) {
+        $gradle = Join-Path $android 'app\build.gradle'
+        $content = [IO.File]::ReadAllText($gradle)
+        $content = $content.Replace('applicationId "eu.trisservice.academy"', 'applicationId "eu.trisservice.academy.staging"')
+        [IO.File]::WriteAllText($gradle, $content, $utf8)
+        $xml.Load($manifest)
+        foreach ($filter in $xml.SelectNodes('//intent-filter[data[@android:host]]', $manager)) {
+            [void]$filter.ParentNode.RemoveChild($filter)
+        }
+        $xml.Save($manifest)
+        foreach ($file in Get-ChildItem $java -Filter '*.java') {
+            $code = [IO.File]::ReadAllText($file.FullName).Replace('academy.trisservice.eu', 'staging.trisservice.eu')
+            $code = $code.Replace('registerPlugin(TrisPreviewLoginPlugin.class);', '')
+            [IO.File]::WriteAllText($file.FullName, $code, $utf8)
+        }
+        $config.appId = $appId
+        [IO.File]::WriteAllText((Join-Path $build 'capacitor.config.json'), ($config | ConvertTo-Json -Depth 10), $utf8)
+        Run { npx.cmd cap copy android }
+    }
     Set-Location $android
     $zipalign = Join-Path $tools.FullName 'zipalign.exe'
     $apksigner = Join-Path $tools.FullName 'apksigner.bat'
@@ -194,7 +218,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
         $packageLine = $badging | Where-Object { $_ -match '^package:' }
         $expectedVersionCode = if ($PlayBundle) { $VersionCode } else { 1 }
-        if ($packageLine -notmatch "^package: name='eu\.trisservice\.academy' " -or
+        if (!$packageLine -or !$packageLine.StartsWith("package: name='$appId' ") -or
             $packageLine -notmatch "versionCode='$expectedVersionCode'" -or
             $packageLine -notmatch "versionName='1\.0'") {
             throw 'Unexpected APK package ID, versionCode, or versionName.'
@@ -225,8 +249,8 @@ try {
             }
             $configText = & $readAsset 'assets/capacitor.config.json'
             $packagedConfig = $configText | ConvertFrom-Json
-            if ($packagedConfig.appId -ne 'eu.trisservice.academy' -or
-                $packagedConfig.server.url -ne 'https://academy.trisservice.eu/mobile-preview/login' -or
+            if ($packagedConfig.appId -ne $appId -or
+                $packagedConfig.server.url -ne $entry -or
                 $packagedConfig.server.cleartext -ne $false) { throw 'Release APK contains an unexpected Capacitor endpoint.' }
             $pluginText = & $readAsset 'assets/capacitor.plugins.json'
             $plugins = $pluginText | ConvertFrom-Json

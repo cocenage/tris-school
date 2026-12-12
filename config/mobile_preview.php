@@ -2,6 +2,7 @@
 
 return [
     // Explicit, fail-closed production pilot. Never enables mobiledev services.
+    'browser_callback' => env('TRIS_BROWSER_OAUTH_CALLBACK', 'https://academy.trisservice.eu/telegram/oauth/callback'),
     'enabled' => env('TRIS_MOBILE_PREVIEW_ENABLED', false),
     'user_ids' => env('TRIS_MOBILE_PREVIEW_USER_IDS', ''),
     'telegram_client_id' => env('TRIS_PREVIEW_TELEGRAM_CLIENT_ID', '8702192462'),

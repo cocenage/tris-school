@@ -62,14 +62,14 @@ jobs:
         run: |
           $buildRoot = Join-Path $env:RUNNER_TEMP 'tris-academy-preview'
           $mobile = Join-Path $env:RUNNER_TEMP 'tris-mobile-deps'
-          & .\tools\mobile\Build-Preview.ps1 -InternalDebug -BuildRoot $buildRoot -MobileDependenciesRoot $mobile
+          & .\tools\mobile\Build-Preview.ps1 -InternalDebug -Staging -BuildRoot $buildRoot -MobileDependenciesRoot $mobile
           if ($LASTEXITCODE -ne 0) { throw 'Preview APK build failed.' }
           $apk = Get-ChildItem -LiteralPath $buildRoot -Recurse -Filter 'TRIS-Academy-internal-debug.apk' | Select-Object -First 1
           if (!$apk) { throw 'Verified internal APK was not produced.' }
           "apk_path=$($apk.FullName)" | Add-Content -Path $env:GITHUB_OUTPUT
           @'
           ### TRIS Academy internal preview APK
-          - Package: `eu.trisservice.academy`
+          - Package: `eu.trisservice.academy.staging`
           - Build: debug-signed internal QA APK; not release-signed
           - Validation: version metadata, Capacitor sync/plugins, and APK signature
           '@ | Add-Content -Path $env:GITHUB_STEP_SUMMARY
@@ -77,7 +77,7 @@ jobs:
       - name: Upload internal APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tris-academy-internal-apk-${{ github.sha }}
+          name: tris-academy-staging-apk-${{ github.sha }}
           path: ${{ steps.apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 30

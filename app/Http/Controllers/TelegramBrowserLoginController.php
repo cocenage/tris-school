@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Http;
 
 final class TelegramBrowserLoginController extends Controller
 {
-    private const CALLBACK = 'https://academy.trisservice.eu/telegram/oauth/callback';
     private const SESSION = 'tris_browser_login';
 
     private function cache()
@@ -57,7 +56,7 @@ final class TelegramBrowserLoginController extends Controller
 
         $url = 'https://oauth.telegram.org/auth?'.http_build_query([
             'client_id' => $client,
-            'redirect_uri' => self::CALLBACK,
+            'redirect_uri' => config('mobile_preview.browser_callback'),
             'response_type' => 'code',
             'scope' => 'openid profile',
             'state' => $state,
@@ -120,7 +119,7 @@ final class TelegramBrowserLoginController extends Controller
                             'grant_type' => 'authorization_code',
                             'client_id' => $client,
                             'code' => $code,
-                            'redirect_uri' => self::CALLBACK,
+                            'redirect_uri' => config('mobile_preview.browser_callback'),
                             'code_verifier' => $attempt['verifier'],
                         ]);
 
