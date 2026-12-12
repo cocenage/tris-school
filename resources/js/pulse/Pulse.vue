@@ -999,6 +999,9 @@ const icons = {
                     <span>{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.title }}<template v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.length"> · {{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.join(', ') }}</template></span>
                     <small v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.note">{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.note }}</small>
                 </div>
+                <a v-if="expanded && scope==='mine'" class="tris-focus-all-calendars" href="/tasks?mine=1" @click="go($event,'/tasks?mine=1')">
+                    <span>Все мои задачи</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </a>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <template v-if="expanded ? !currentPlanner : !snapshot?.focus">
                         <span v-if="phase==='loading' || phase==='ready'" class="sr-only" role="status">Загрузка задач</span>

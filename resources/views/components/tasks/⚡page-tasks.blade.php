@@ -16,6 +16,13 @@ new class extends Component {
 
     public ?int $boardFilterId = null;
 
+    public bool $mineOnly = false;
+
+    public function updatedMineOnly(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedBoardFilterId(): void
     {
         $this->resetPage();
@@ -38,6 +45,7 @@ new class extends Component {
 
     public function mount(DefaultTaskBoardService $defaultBoard): void
     {
+        $this->mineOnly = request()->boolean('mine');
         if (request()->boolean('create') && $this->canCreateTasks) {
             $this->openCreateTask($defaultBoard);
         }
@@ -165,7 +173,7 @@ public function taskBadge(Task $task): string
 
     public function getTasksProperty()
     {
-        return Task::query()
+        return $this->baseActiveTasksQuery()
             ->with(['room', 'board', 'column', 'assignees', 'assignee', 'checklistItems'])
             ->withCount([
                 'comments',
@@ -173,8 +181,6 @@ public function taskBadge(Task $task): string
                 'checklistItems as done_checklist_items_count' => fn ($query) => $query
                     ->where('is_done', true),
             ])
-            ->visibleFor(Auth::user())
-            ->whereNotIn('status', ['done', 'cancelled'])
             ->when($this->boardFilterId, function ($query) {
                 $query->where('task_board_id', $this->boardFilterId);
             })
@@ -436,9 +442,12 @@ public function getMembersProperty()
 
     protected function baseActiveTasksQuery()
     {
+        $user = Auth::user();
+
         return Task::query()
-            ->visibleFor(Auth::user())
-            ->whereNotIn('status', ['done', 'cancelled']);
+            ->visibleFor($user)
+            ->when($this->mineOnly, fn ($query) => $query->assignedTo($user))
+            ->notClosed();
     }
 
     protected function activeOnDateQuery($date)
@@ -753,15 +762,30 @@ public function getMembersProperty()
             </p>
         </div>
 
+        <div class="mt-[18px] flex gap-[7px]" role="group" aria-label="Исполнители задач">
+            <button type="button" wire:click="$set('mineOnly', false)"
+                aria-pressed="{{ $mineOnly ? 'false' : 'true' }}"
+                class="rounded-full px-[12px] py-[7px] text-[13px]"
+                style="background: {{ !$mineOnly ? '#111111' : '#F2F2F2' }}; color: {{ !$mineOnly ? '#FFFFFF' : '#111111' }};">
+                Все задачи
+            </button>
+            <button type="button" wire:click="$set('mineOnly', true)"
+                aria-pressed="{{ $mineOnly ? 'true' : 'false' }}"
+                class="rounded-full px-[12px] py-[7px] text-[13px]"
+                style="background: {{ $mineOnly ? '#111111' : '#F2F2F2' }}; color: {{ $mineOnly ? '#FFFFFF' : '#111111' }};">
+                Мои задачи
+            </button>
+        </div>
+
         @if ($this->boards->isNotEmpty())
-            <div class="mt-[22px] flex gap-[7px] overflow-x-auto no-scrollbar">
+            <div class="mt-[10px] flex gap-[7px] overflow-x-auto no-scrollbar" role="group" aria-label="Группы задач">
                 <button
                     type="button"
                     wire:click="$set('boardFilterId', null)"
                     class="shrink-0 rounded-full px-[12px] py-[7px] text-[13px]"
                     style="background: {{ $boardFilterId === null ? '#111111' : '#F2F2F2' }}; color: {{ $boardFilterId === null ? '#FFFFFF' : '#111111' }};"
                 >
-                    Все
+                    Все группы
                 </button>
 
                 @foreach ($this->boards as $board)
@@ -800,7 +824,7 @@ public function getMembersProperty()
             @endif
         </div>
 
-        <p class="line-clamp-4 text-[18px] font-semibold leading-[1.04] tracking-[-0.04em] text-[#111111]">
+        <p class="line-clamp-3 text-[18px] font-semibold leading-[1.04] tracking-[-0.04em] text-[#111111]">
             {{ $task->title }}
         </p>
     </div>
@@ -811,17 +835,10 @@ public function getMembersProperty()
         </p>
 
         <div class="flex items-end justify-between gap-[8px]">
-            <div class="flex min-w-0 -space-x-[8px]">
-                @forelse ($task->assignees->take(3) as $assignee)
-                    <div class="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white bg-white/90 text-[11px] font-semibold text-[#111111]">
-                        {{ mb_substr($assignee->name ?? '?', 0, 1) }}
-                    </div>
-                @empty
-                    <span class="rounded-full bg-white/75 px-[8px] py-[5px] text-[10px] leading-none text-black/45">
-                        без исполнителя
-                    </span>
-                @endforelse
-            </div>
+            <span class="min-w-0 flex-1 line-clamp-2 text-[11px] font-medium leading-[1.25] text-[#111111]"
+                title="{{ $task->assigneeNames() }}">
+                {{ $task->assigneeNames() }}
+            </span>
 
             <div class="flex shrink-0 gap-[5px]">
                 @if ($task->checklist_items_count > 0)
@@ -846,7 +863,7 @@ public function getMembersProperty()
                     </p>
 
                     <p class="mt-[8px] text-[14px] leading-[1.25] text-black/45">
-                        Здесь появятся задачи, которые назначены тебе или доступны в твоих досках.
+                        {{ $mineOnly ? 'Нет активных задач, назначенных тебе.' : 'Нет активных задач в выбранной группе.' }}
                     </p>
 
                     @if ($this->canCreateTasks)

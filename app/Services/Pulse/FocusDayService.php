@@ -24,10 +24,7 @@ final class FocusDayService
 
     public static function assigned(User $user): Builder
     {
-        return Task::query()->where(function (Builder $query) use ($user): void {
-            $query->where('assigned_to', $user->id)
-                ->orWhereHas('assignees', fn (Builder $q) => $q->where('users.id', $user->id));
-        });
+        return Task::query()->assignedTo($user);
     }
 
     public static function outstanding(User $user): Builder

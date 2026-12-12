@@ -135,6 +135,14 @@ class Task extends Model
         return $this->hasMany(TaskNotification::class);
     }
 
+    public function scopeAssignedTo(Builder $query, User $user): Builder
+    {
+        return $query->where(function (Builder $query) use ($user): void {
+            $query->where('assigned_to', $user->id)
+                ->orWhereHas('assignees', fn (Builder $assignees) => $assignees->where('users.id', $user->id));
+        });
+    }
+
     public function scopeVisibleFor(Builder $query, User $user): Builder
     {
         if (method_exists($user, 'canManageTasks') && $user->canManageTasks()) {
