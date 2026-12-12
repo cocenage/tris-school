@@ -539,6 +539,14 @@ public function getFormButtonTextProperty(): string
             }
 
             $request = DB::transaction(function () use ($dates) {
+    $employee = \App\Models\User::query()->whereKey(Auth::id())->lockForUpdate()->firstOrFail();
+    foreach ($dates as $date) {
+        $reason = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)->reason($employee, $date, 'vacation');
+        if ($reason !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['form' => Carbon::parse($date)->format('d.m.Y').': '.$reason]);
+        }
+    }
+
     $request = VacationRequest::create([
         'user_id' => Auth::id(),
         'start_date' => $this->draftStartDate,
@@ -598,6 +606,10 @@ public function getFormButtonTextProperty(): string
 
             $this->successMessage = $this->buildSuccessMessage();
             $this->successSheetOpen = true;
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $message = $e->validator->errors()->first();
+            $this->addError('form', $message);
+            $this->toast('warning', 'Заявка не отправлена', $message);
         } catch (QueryException $e) {
             Log::error('Vacation request duplicate date error', [
                 'error' => $e->getMessage(),
