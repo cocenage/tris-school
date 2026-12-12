@@ -413,7 +413,11 @@ new class extends Component {
                                 @endif
                             </span>
                             <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
-                                <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
+                                @if($status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars')))
+                                    <a class="font-semibold text-[#317AB4] underline" href="{{ $person->id === auth()->id() ? route('page-profile.calendar', ['day' => $date, 'month' => substr($date, 0, 7)]) : route('employees.calendar', ['employee' => $person->id, 'day' => $date, 'month' => substr($date, 0, 7)]) }}">{{ $row['name'] }}</a>
+                                @else
+                                    <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
+                                @endif
                                 <span class="block break-words text-[clamp(13px,3.2vw,15px)] font-normal leading-[1.35] text-[#777777]">{{ $status !== 'work' ? StaffDirectory::statusLabel($status) : ($activities ? ShiftPlanService::assignmentTitle($row) : 'Назначить') }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                 @if(filled($row['note'] ?? null))<span class="block whitespace-pre-wrap break-words text-[13px] leading-[1.35] text-[#777777]">{{ $row['note'] }}</span>@endif
                             </span>

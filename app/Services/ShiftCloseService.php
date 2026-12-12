@@ -179,12 +179,12 @@ final class ShiftCloseService
                 $initial,
             );
             $report = ShiftCloseReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
-            if ($report->submitted_at !== null) {
+            if ($report->submitted_at !== null && ! $submit) {
                 return $report;
             }
             $report->fill(['answers' => $answers, 'notes' => $notes]);
             if ($submit) {
-                $report->submitted_at = now();
+                $report->submitted_at ??= now();
             }
             $report->save();
 

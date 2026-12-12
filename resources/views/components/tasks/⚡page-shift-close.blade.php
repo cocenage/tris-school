@@ -49,7 +49,7 @@ new class extends Component {
     public function selectAnswer(string $key, string $value): void
     {
         abort_unless(isset(ShiftCloseService::QUESTIONS[$key][1][$value]), 422);
-        abort_if($this->report?->submitted_at, 409);
+        abort_unless(ShiftCloseService::eligible(auth()->user(), $this->date, CarbonImmutable::now('Europe/Rome')), 403);
         $this->answers[$key] = $value;
         $this->resetValidation('answers.'.$key);
         $this->resetValidation('notes.'.$key);
@@ -72,7 +72,7 @@ new class extends Component {
     public function finishQuestion(string $key): void
     {
         abort_unless(isset(ShiftCloseService::QUESTIONS[$key]), 422);
-        abort_if($this->report?->submitted_at, 409);
+        abort_unless(ShiftCloseService::eligible(auth()->user(), $this->date, CarbonImmutable::now('Europe/Rome')), 403);
         $this->resetValidation(['answers.'.$key, 'notes.'.$key, 'notes.solutions']);
         $status = $this->answers[$key] ?? null;
         if (! is_string($status) || ! isset(ShiftCloseService::QUESTIONS[$key][1][$status])) {
@@ -127,7 +127,7 @@ new class extends Component {
 <div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{}">
     <form wire:submit="submit" class="mx-auto max-w-2xl">
         @php
-            $readonly = $this->report?->submitted_at !== null;
+            $readonly = $this->report?->submitted_at !== null && ! ShiftCloseService::eligible(auth()->user(), $date, CarbonImmutable::now('Europe/Rome'));
             $questions = ShiftCloseService::QUESTIONS;
             $canSubmit = collect(array_keys($questions))->every(fn ($key) => $this->questionComplete($key));
         @endphp
