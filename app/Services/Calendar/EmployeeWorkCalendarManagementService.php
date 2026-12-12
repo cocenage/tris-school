@@ -148,6 +148,7 @@ class EmployeeWorkCalendarManagementService
         }
 
         return DB::transaction(function () use ($employee, $change, $actor, $reason, $operation): EmployeeCalendarAdjustment {
+            $employee = User::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
             if ($operation === 'reverse') {
                 return $this->reverseAdjustment($employee, $change, $actor, $reason);
             }
@@ -189,6 +190,11 @@ class EmployeeWorkCalendarManagementService
                     if ($replacementDate === $date) {
                         throw ValidationException::withMessages(['replacement_date' => 'Выберите другую дату для переноса.']);
                     }
+                    $kind = $sourceType === 'vacation_request_day' ? 'vacation' : 'day_off';
+                    $conflict = app(EmployeeCalendarConflictService::class)->reason($employee, $replacementDate, $kind);
+                    if ($conflict !== null) {
+                        throw ValidationException::withMessages(['replacement_date' => $conflict]);
+                    }
                     $newState = ['replacement_state' => 'approved_absence'];
                     $category = $category ?: ($sourceType === 'vacation_request_day' ? 'vacation' : 'day_off');
                 } else {
@@ -211,6 +217,14 @@ class EmployeeWorkCalendarManagementService
                 CarbonImmutable::parse($date),
                 CarbonImmutable::parse($endsOn ?? $date),
             );
+            if ($operation === 'set_state' && $previousProjection->contains(fn (array $day) =>
+                collect($day['sources'])->contains(fn (array $item) =>
+                    in_array($item['type'] ?? null, ['day_off', 'vacation'], true)
+                    && in_array($item['status'] ?? null, ['pending', 'approved'], true)
+                    && ! ($item['superseded'] ?? false)))) {
+                throw ValidationException::withMessages(['date' => 'Дата связана с действующей заявкой. Сначала рассмотрите её или используйте отмену/перенос дня заявки.']);
+            }
+
             $previousState = $previousProjection->count() === 1
                 ? [
                     'state' => $previousProjection->first()['state'] ?? 'unknown_schedule',
