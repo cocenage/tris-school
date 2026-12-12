@@ -79,3 +79,79 @@ it('can revert a published report and edit it again without posting new messages
         && (int) $request['message_id'] === 701
         && $request['text'] === '<b>Changed</b>');
 });
+
+it('does not edit a receipt from another Telegram destination', function (): void {
+    Http::fakeSequence('api.telegram.org/*')
+        ->push(['ok' => true, 'result' => ['message_id' => 801]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 801]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 801]], 200);
+
+    $service = app(DailyFormTelegram::class);
+    $service->send('shift_close', 'ShiftCloseReport', 45, 'First chat');
+    config(['services.telegram.shift_close_chat_id' => '-1009876543210']);
+    $service->send('shift_close', 'ShiftCloseReport', 45, 'Second chat');
+    $service->send('shift_close', 'ShiftCloseReport', 45, 'Second chat updated');
+
+    expect(TelegramOutboundOperation::query()->where('method', 'sendMessage')->count())->toBe(2)
+        ->and(TelegramOutboundOperation::query()->where('method', 'editMessageText')->sole()->chat_id)->toBe('-1009876543210');
+
+    Http::assertSentCount(3);
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), '/editMessageText')
+        && (string) $request['chat_id'] === '-1009876543210'
+        && (int) $request['message_id'] === 801);
+});
+
+it('does not mark an unrelated chat receipt deleted when message IDs coincide', function (): void {
+    Http::fakeSequence('api.telegram.org/*')
+        ->push(['ok' => true, 'result' => ['message_id' => 901]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 902]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 901]], 200)
+        ->push(['ok' => true, 'result' => true], 200);
+
+    $service = app(DailyFormTelegram::class);
+    $service->send('shift_close', 'ShiftCloseReport', 46, str_repeat('A', 3600));
+    $other = TelegramOutboundOperation::query()->create([
+        'operation_key' => 'unrelated:902',
+        'notification_type' => 'shift_close',
+        'method' => 'sendMessage',
+        'bot' => 'work',
+        'source_type' => 'ShiftCloseReport',
+        'source_id' => '46',
+        'chat_id' => '-1009876543210',
+        'message_thread_id' => '77',
+        'status' => 'sent',
+        'telegram_message_id' => 902,
+    ]);
+
+    $service->send('shift_close', 'ShiftCloseReport', 46, 'Short report');
+
+    expect($other->fresh()->status)->toBe('sent')
+        ->and(TelegramOutboundOperation::query()->where('method', 'sendMessage')
+            ->where('chat_id', '-1001234567890')->where('telegram_message_id', 902)->sole()->status)->toBe('deleted');
+    Http::assertSentCount(4);
+});
+
+it('retains the last successful edit from a legacy journal key without resending it', function (): void {
+    Http::fakeSequence('api.telegram.org/*')
+        ->push(['ok' => true, 'result' => ['message_id' => 1001]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 1001]], 200)
+        ->push(['ok' => true, 'result' => ['message_id' => 1001]], 200);
+
+    $service = app(DailyFormTelegram::class);
+    $service->send('shift_close', 'ShiftCloseReport', 47, 'Original');
+    $service->send('shift_close', 'ShiftCloseReport', 47, 'Edited');
+    $original = TelegramOutboundOperation::query()->where('method', 'sendMessage')->sole();
+    $edit = TelegramOutboundOperation::query()->where('method', 'editMessageText')->sole();
+
+    expect($edit->operation_key)->toContain(':edit:'.$original->id.':');
+    $edit->update(['operation_key' => str_replace(':edit:'.$original->id.':', ':edit::', $edit->operation_key)]);
+
+    $service->send('shift_close', 'ShiftCloseReport', 47, 'Edited');
+    Http::assertSentCount(2);
+
+    $service->send('shift_close', 'ShiftCloseReport', 47, 'Original');
+    Http::assertSentCount(3);
+    expect(TelegramOutboundOperation::query()->where('method', 'sendMessage')->count())->toBe(1)
+        ->and(TelegramOutboundOperation::query()->where('method', 'editMessageText')->orderByDesc('id')->first()->operation_key)
+        ->toContain(':edit:'.$original->id.':');
+});
