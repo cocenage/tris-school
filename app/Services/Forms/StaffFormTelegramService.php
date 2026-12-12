@@ -20,8 +20,13 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(SalaryQuestionDecisionService::class)->enabled()) {
+            $record->refresh();
+            $hadSource = filled($record->telegram_source_message_id);
             app(TelegramSalaryQuestionService::class)->sendCreated($record);
-            $this->queueAttachments('salary', $record->fresh());
+            // Do not resend files for cards created before per-file delivery existed.
+            if (! $hadSource) {
+                $this->queueAttachments('salary', $record->fresh());
+            }
             return;
         }
 
@@ -44,8 +49,13 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(ScheduleQuestionDecisionService::class)->enabled()) {
+            $record->refresh();
+            $hadSource = filled($record->telegram_source_message_id);
             app(TelegramScheduleQuestionService::class)->sendCreated($record);
-            $this->queueAttachments('schedule', $record->fresh());
+            // Do not resend files for cards created before per-file delivery existed.
+            if (! $hadSource) {
+                $this->queueAttachments('schedule', $record->fresh());
+            }
             return;
         }
 
@@ -68,8 +78,13 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(FeedbackSuggestionDecisionService::class)->enabled()) {
+            $record->refresh();
+            $hadSource = filled($record->telegram_source_message_id);
             app(TelegramFeedbackSuggestionService::class)->sendCreated($record);
-            $this->queueAttachments('feedback', $record->fresh());
+            // Do not resend files for cards created before per-file delivery existed.
+            if (! $hadSource) {
+                $this->queueAttachments('feedback', $record->fresh());
+            }
             return;
         }
 
@@ -87,9 +102,9 @@ class StaffFormTelegramService
         );
     }
 
-    protected function queueAttachments(string $kind, Model $record): void
+    protected function queueAttachments(string $kind, ?Model $record): void
     {
-        if (! $record->telegram_source_message_id) {
+        if (! $record?->telegram_source_message_id) {
             return;
         }
         foreach ($record->attachments ?? [] as $file) {

@@ -66,6 +66,11 @@ class ScheduleQuestionForm
                         ->placeholder('—')
                         ->columnSpanFull(),
 
+                    Placeholder::make('attachments')
+                        ->label('Вложения сотрудника')
+                        ->content(fn (?ScheduleQuestion $record) => $record ? view('telegram.staff-form-attachments', ['question' => $record]) : '—')
+                        ->columnSpanFull(),
+
                     Textarea::make('admin_comment')
                         ->label('Комментарий руководителя')
                         ->required(fn (?ScheduleQuestion $record, $get): bool => ($record?->usesDecisionWorkflow() ?? false) && in_array($get('status'), ScheduleQuestion::DECISION_STATUSES, true))

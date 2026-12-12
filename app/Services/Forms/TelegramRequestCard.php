@@ -64,6 +64,18 @@ final class TelegramRequestCard
         return ['', '<b>Результат рассмотрения</b>', '<b>'.self::status($status).'</b>'];
     }
 
+    /** Keep decisions independent of the Telegram message size limit. */
+    public static function fit(string $html, string $status, int $limit = 4096): string
+    {
+        $plain = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        if (strlen(mb_convert_encoding($plain, 'UTF-16LE', 'UTF-8')) / 2 <= $limit) {
+            return $html;
+        }
+        // A Unicode code point occupies at most two UTF-16 code units.
+        $excerpt = mb_substr($plain, 0, intdiv($limit - 200, 2));
+        return '<b>'.self::status($status)."</b>\n\n".e($excerpt)."\n…\nПолная информация в Academy.";
+    }
+
     public static function attachments(array $files): array
     {
         if ($files === []) {

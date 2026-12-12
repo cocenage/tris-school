@@ -293,3 +293,16 @@ it('saves a salary decision before Telegram creates the source card', function (
         && str_contains($request['text'], 'Исправим.') && str_contains($request['text'], 'Одобрено'));
     expect($decision->fresh()->card_sync_status)->toBe('pending');
 });
+
+it('allows authorized reviewers and the owner to download a staff-form attachment', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/receipt.pdf', 'test');
+    $this->question->update(['attachments' => [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+    ]]);
+    $url = route('staff-form.attachment', ['salary', $this->question->id, 0]);
+    $this->actingAs($this->manager)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $this->actingAs($this->employee)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($other)->get($url)->assertForbidden();
+});

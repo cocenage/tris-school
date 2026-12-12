@@ -66,6 +66,11 @@ class FeedbackSuggestionForm
                         ->placeholder('—')
                         ->columnSpanFull(),
 
+                    Placeholder::make('attachments')
+                        ->label('Вложения сотрудника')
+                        ->content(fn (?FeedbackSuggestion $record) => $record ? view('telegram.staff-form-attachments', ['question' => $record]) : '—')
+                        ->columnSpanFull(),
+
                     Textarea::make('admin_comment')
                         ->label('Комментарий руководителя')
                         ->required(fn (?FeedbackSuggestion $record, $get): bool => ($record?->usesDecisionWorkflow() ?? false) && in_array($get('status'), FeedbackSuggestion::DECISION_STATUSES, true))

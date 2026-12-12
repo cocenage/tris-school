@@ -76,7 +76,7 @@ class TelegramStructuredRequestService
             }
         }
 
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $record->status, 3900);
     }
 
     public function result(string $kind, Model $record, array $items): string
@@ -94,7 +94,7 @@ class TelegramStructuredRequestService
                 ? StructuredRequestReview::pickupHtml($record->admin_comment)
                 : e($record->admin_comment);
         }
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $record->status);
     }
 
     public function keyboard(string $kind, int $id, bool $pending): array
@@ -126,7 +126,8 @@ class TelegramStructuredRequestService
             ? StructuredRequestDecision::query()->where('kind', $kind)->where('request_id', $record->id)
                 ->where('version', $record->telegram_review_version)->firstOrFail()
             : null;
-        if ($rows->isEmpty() || (! $decision && ! $rows->contains('status', 'pending'))) {
+        if ($rows->isEmpty() || (! $decision && ! $rows->contains('status', 'pending'))
+            || ($record->telegram_review_version === null && ! $rows->every(fn ($row) => $row->status === 'pending'))) {
             throw new \RuntimeException('Compact review requires a pending request or a saved decision.');
         }
         $text = $decision ? $decision->card_html."\n".TelegramRequestCard::delivery($decision->delivery_status)

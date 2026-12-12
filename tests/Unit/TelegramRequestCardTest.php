@@ -28,3 +28,12 @@ it('uses a stable fingerprint for attachments and distinguishes different files'
         ->toBe(\App\Jobs\DeliverStaffFormAttachment::fingerprint($file))
         ->not->toBe(\App\Jobs\DeliverStaffFormAttachment::fingerprint(array_replace($file, ['path' => 'staff-forms/feedback/b.pdf'])));
 });
+
+it('bounds large Telegram text without losing the decision status or injecting HTML', function (): void {
+    $html = '<b>TRIS ACADEMY</b>'.str_repeat('😀 &lt;script&gt;', 2000);
+    $result = TelegramRequestCard::fit($html, 'approved', 3900);
+    $plain = html_entity_decode(strip_tags($result), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    expect(strlen(mb_convert_encoding($plain, 'UTF-16LE', 'UTF-8')) / 2)->toBeLessThanOrEqual(3900)
+        ->and($result)->toContain('Одобрено', 'Полная информация в Academy.')
+        ->not->toContain('<script>');
+});

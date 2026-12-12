@@ -40,9 +40,7 @@
             <strong>{{ $employeeName }}</strong>
             <p class="hint">{{ $question->type }}</p>
             <p>{{ $question->comment }}</p>
-            @if ($question->attachments)
-                <small>Прикреплено файлов: {{ count($question->attachments) }}. Вложения можно посмотреть в исходном топике или в Academy.</small>
-            @endif
+            @include('telegram.staff-form-attachments', ['question' => $question])
             @if ($question->status === 'in_progress')
                 <p class="hint">В работе · {{ $question->reviewer?->name ?: 'Ответственный руководитель' }}</p>
                 <p>{{ $question->admin_comment }}</p>

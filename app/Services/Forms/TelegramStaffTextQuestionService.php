@@ -84,7 +84,7 @@ abstract class TelegramStaffTextQuestionService
             $lines[] = TelegramRequestCard::delivery($decision->delivery_status);
         }
 
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $question->status);
     }
 
     public function sendCreated(StaffTextQuestion $question): bool

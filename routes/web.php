@@ -207,6 +207,9 @@ Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseContro
     ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 
 Route::middleware(['auth', 'approved'])->group(function () {
+    Route::get('/requests/staff-attachments/{kind}/{questionId}/{index}', \App\Http\Controllers\StaffFormAttachmentController::class)
+        ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->whereNumber('index')
+        ->name('staff-form.attachment');
     Route::get('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'show'])
         ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work|review')->name('salary.decision.show');
     Route::post('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'store'])

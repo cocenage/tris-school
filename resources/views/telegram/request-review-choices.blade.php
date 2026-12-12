@@ -25,6 +25,7 @@
         <strong>{{ $employeeName }}</strong>
         <p class="hint">{{ $question->type }}</p>
         <p>{{ $question->comment }}</p>
+        @include('telegram.staff-form-attachments', ['question' => $question])
         @if($question->status === 'in_progress')
             <p class="hint">В работе · {{ $question->reviewer?->name ?: 'Ответственный руководитель' }}</p>
             <p>{{ $question->admin_comment }}</p>

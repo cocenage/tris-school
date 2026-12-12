@@ -66,6 +66,11 @@ class SalaryQuestionForm
                         ->placeholder('—')
                         ->columnSpanFull(),
 
+                    Placeholder::make('attachments')
+                        ->label('Вложения сотрудника')
+                        ->content(fn (?SalaryQuestion $record) => $record ? view('telegram.staff-form-attachments', ['question' => $record]) : '—')
+                        ->columnSpanFull(),
+
                     Textarea::make('admin_comment')
                         ->label('Комментарий руководителя')
                         ->required(fn (?SalaryQuestion $record, $get): bool => ($record?->usesDecisionWorkflow() ?? false) && in_array($get('status'), SalaryQuestion::DECISION_STATUSES, true))
