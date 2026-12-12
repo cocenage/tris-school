@@ -80,15 +80,22 @@ final class DailyFormTelegram
         $bot = app(TelegramBotService::class);
         $chunks = self::chunks($text);
         $fingerprint = substr(hash('sha256', $chat.'|'.$thread.'|'.$text), 0, 32);
-        $previous = TelegramOutboundOperation::query()
+        // Telegram message IDs are unique only within a chat. Never reuse receipts
+        // from another destination, even when the form's source ID is unchanged.
+        $journal = static fn () => TelegramOutboundOperation::query()
             ->where('notification_type', $kind)
             ->where('source_type', $source)
             ->where('source_id', (string) $id)
+            ->where('bot', 'work')
+            ->where('chat_id', $chat)
+            ->where('message_thread_id', $thread);
+
+        $previous = $journal()
             ->where('method', 'sendMessage')
             ->whereIn('status', ['sent', 'edited'])
             ->whereNotNull('telegram_message_id')
             ->orderByDesc('id')
-            ->get(['operation_key', 'telegram_message_id']);
+            ->get(['id', 'operation_key', 'telegram_message_id']);
 
         $retainedMessageIds = [];
 
@@ -101,12 +108,20 @@ final class DailyFormTelegram
             $latestEdit = null;
             if ($previousMessage?->telegram_message_id) {
                 $retainedMessageIds[] = (int) $previousMessage->telegram_message_id;
-                $latestEdit = TelegramOutboundOperation::query()
-                    ->where('notification_type', $kind)
-                    ->where('source_type', $source)
-                    ->where('source_id', (string) $id)
+                $latestEdit = $journal()
                     ->where('method', 'editMessageText')
-                    ->where('operation_key', 'like', $kind.':'.$id.':%:'.$index.':edit:'.$previousMessage->id.':%')
+                    ->where(function ($query) use ($kind, $id, $index, $previousMessage): void {
+                        $prefix = $kind.':'.$id.':%:'.$index.':edit:';
+                        $query->where('operation_key', 'like', $prefix.$previousMessage->id.':%')
+                            // Older builds omitted the original row ID in edit keys.
+                            ->orWhere(function ($legacy) use ($prefix, $previousMessage): void {
+                                $legacy->where('operation_key', 'like', $prefix.':%')
+                                    ->where('id', '>', $previousMessage->id)
+                                    ->where(fn ($receipt) => $receipt
+                                        ->where('telegram_message_id', $previousMessage->telegram_message_id)
+                                        ->orWhereNull('telegram_message_id'));
+                            });
+                    })
                     ->whereIn('status', ['edited', 'failed', 'pending', 'uncertain'])
                     ->orderByDesc('id')
                     ->first();
@@ -164,10 +179,7 @@ final class DailyFormTelegram
                 continue;
             }
 
-            $latestSend = TelegramOutboundOperation::query()
-                ->where('notification_type', $kind)
-                ->where('source_type', $source)
-                ->where('source_id', (string) $id)
+            $latestSend = $journal()
                 ->where('method', 'sendMessage')
                 ->orderByDesc('id')
                 ->get()
@@ -248,9 +260,9 @@ final class DailyFormTelegram
                 continue;
             }
 
-            TelegramOutboundOperation::query()
+            $journal()
                 ->where('method', 'sendMessage')
-                ->where('telegram_message_id', (int) $operation->telegram_message_id)
+                ->whereKey($operation->id)
                 ->update(['status' => 'deleted']);
         }
     }
