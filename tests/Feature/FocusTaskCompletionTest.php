@@ -88,6 +88,8 @@ it('filters personal tasks by both direct assignment and additional assignees', 
         expect(Task::query()->visibleFor($viewer)->assignedTo($viewer)->notClosed()->orderBy('id')->pluck('id')->all())
             ->toBe([1, 2]);
         expect(FocusDayService::assigned($viewer)->orderBy('id')->pluck('id')->all())->toBe([1, 2, 4]);
+        expect(Task::query()->visibleFor($viewer)->assignedTo(2)->notClosed()->orderBy('id')->pluck('id')->all())
+            ->toBe([2, 3]);
     } finally {
         DB::purge('focus_assigned_test');
         config(['database.default' => $original]);

@@ -18,9 +18,26 @@ new class extends Component {
 
     public bool $mineOnly = false;
 
+    public ?int $assigneeFilterId = null;
+
     public function updatedMineOnly(): void
     {
+        $this->assigneeFilterId = null;
         $this->resetPage();
+    }
+
+    public function updatedAssigneeFilterId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function getAssigneeFilterOptionsProperty()
+    {
+        if (! $this->canCreateTasks) {
+            return collect();
+        }
+
+        return User::query()->activeStaff()->orderBy('name')->orderBy('id')->get(['id', 'name']);
     }
 
     public function updatedBoardFilterId(): void
@@ -447,6 +464,8 @@ public function getMembersProperty()
         return Task::query()
             ->visibleFor($user)
             ->when($this->mineOnly, fn ($query) => $query->assignedTo($user))
+            ->when(! $this->mineOnly && $this->assigneeFilterId && $this->isTaskAdmin($user),
+                fn ($query) => $query->assignedTo($this->assigneeFilterId))
             ->notClosed();
     }
 
@@ -712,6 +731,12 @@ public function getMembersProperty()
                     <textarea id="task-description" wire:model="description" rows="4" maxlength="2000" placeholder="Написать комментарий…" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none"></textarea>
                 </div>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+                <label class="relative flex min-h-12 items-center gap-3 px-3 text-[15px]">
+                    <span class="shrink-0 text-[#777]">Группа</span>
+                    <select wire:model.live="boardId" aria-label="Группа задачи" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">Разовые поручения</option>@foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach</select>
+                </label>
+                @error('boardId')<p role="alert" class="px-3 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
                 <details class="tris-task-options px-3 py-2.5" @if($errors->has('priority') || $errors->has('boardId') || $errors->has('columnId')) open @endif>
                     <summary class="tris-mobile-press cursor-pointer rounded-[18px] text-[15px] font-medium">
                         <span>Дополнительно</span>
@@ -721,11 +746,6 @@ public function getMembersProperty()
                         <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
                             <span class="shrink-0 text-[#777]">Приоритет</span>
                             <select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option></select>
-                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
-                        </label>
-                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
-                            <span class="shrink-0 text-[#777]">Доска</span>
-                            <select wire:model.live="boardId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">Разовые поручения</option>@foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach</select>
                             <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
                         </label>
                         <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
@@ -776,6 +796,18 @@ public function getMembersProperty()
                 Мои задачи
             </button>
         </div>
+
+        @if (!$mineOnly && $this->canCreateTasks)
+            <label class="mt-[10px] flex items-center gap-2 rounded-[16px] bg-[#F2F2F2] px-3 py-1">
+                <span class="shrink-0 text-[13px] text-[#555]">Исполнитель</span>
+                <select wire:model.live="assigneeFilterId" class="min-w-0 flex-1 border-0 bg-transparent text-[14px] focus:ring-0" aria-label="Фильтр по исполнителю">
+                    <option value="">Все сотрудники</option>
+                    @foreach($this->assigneeFilterOptions as $person)
+                        <option value="{{ $person->id }}">{{ $person->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+        @endif
 
         @if ($this->boards->isNotEmpty())
             <div class="mt-[10px] flex gap-[7px] overflow-x-auto no-scrollbar" role="group" aria-label="Группы задач">

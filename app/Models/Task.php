@@ -135,11 +135,13 @@ class Task extends Model
         return $this->hasMany(TaskNotification::class);
     }
 
-    public function scopeAssignedTo(Builder $query, User $user): Builder
+    public function scopeAssignedTo(Builder $query, User|int $user): Builder
     {
-        return $query->where(function (Builder $query) use ($user): void {
-            $query->where('assigned_to', $user->id)
-                ->orWhereHas('assignees', fn (Builder $assignees) => $assignees->where('users.id', $user->id));
+        $id = $user instanceof User ? $user->id : $user;
+
+        return $query->where(function (Builder $query) use ($id): void {
+            $query->where('assigned_to', $id)
+                ->orWhereHas('assignees', fn (Builder $assignees) => $assignees->where('users.id', $id));
         });
     }
 
