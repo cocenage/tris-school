@@ -22,26 +22,6 @@ class TelegramStructuredRequestService
         private readonly TelegramOutboundMonitor $monitor,
     ) {}
 
-    private function name(?User $user): string
-    {
-        if (! $user) {
-            return 'Неизвестный сотрудник';
-        }
-        return trim((string) $user->name)
-            ?: (trim((string) $user->telegram_first_name.' '.(string) $user->telegram_last_name)
-                ?: (filled($user->telegram_username) ? '@'.ltrim($user->telegram_username, '@') : 'Сотрудник #'.$user->id));
-    }
-
-    private function status(string $status): string
-    {
-        return match ($status) {
-            'approved', 'issued' => '✅ Одобрено',
-            'rejected', 'cancelled' => '❌ Отказано',
-            'partially_approved', 'partially_issued' => '🟠 Частично одобрено',
-            default => '🟡 Ожидает решения',
-        };
-    }
-
     private function itemLines(string $kind, array $items): array
     {
         $lines = [];
@@ -74,10 +54,7 @@ class TelegramStructuredRequestService
     {
         $record->loadMissing('user');
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
-            '',
-            '👤 <b>Сотрудник:</b> '.e(Str::limit($this->name($record->user), 120)),
-            '',
+            ...TelegramRequestCard::header($this->review->label($kind), $record),
             '<b>'.($kind === 'inventory' ? 'Позиции' : 'Даты').':</b>',
             ...$this->itemLines($kind, $items),
         ];
@@ -87,11 +64,10 @@ class TelegramStructuredRequestService
             $lines[] = '💬 <b>Комментарий сотрудника:</b>';
             $lines[] = e(Str::limit($original, 700));
         }
-        $lines[] = '';
-        $lines[] = '<b>'.$this->status((string) $record->status).'</b>';
+        array_push($lines, ...TelegramRequestCard::decision((string) $record->status));
         if ($reviewer) {
-            $lines[] = 'Рассмотрел: '.e(Str::limit($this->name($reviewer), 120));
-            $lines[] = now('Europe/Rome')->format('d.m.Y · H:i');
+            $lines[] = 'Рассмотрел: '.TelegramRequestCard::employee($reviewer);
+            $lines[] = ($record->answered_at ?? $record->reviewed_at ?? $record->processed_at ?? now())->copy()->timezone('Europe/Rome')->format('d.m.Y · H:i');
             if (filled($record->admin_comment)) {
                 $lines[] = '';
                 $lines[] = $kind === 'inventory'
@@ -106,9 +82,9 @@ class TelegramStructuredRequestService
     public function result(string $kind, Model $record, array $items): string
     {
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
+            '<b>TRIS ACADEMY</b>', '<b>'.$this->review->label($kind).'</b>',
             '',
-            '<b>'.$this->status((string) $record->status).'</b>',
+            '<b>'.TelegramRequestCard::status((string) $record->status).'</b>',
             '',
             ...$this->itemLines($kind, $items),
         ];
@@ -273,13 +249,7 @@ class TelegramStructuredRequestService
             'source_type' => class_basename($record), 'source_id' => $record->id,
             'chat_id' => $chat, 'message_thread_id' => $thread !== '' ? $thread : null,
         ];
-        $delivery = match ($decision->delivery_status) {
-            'sent' => '✓ Ответ отправлен в Telegram',
-            'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
-            'failed' => '⚠️ Ответ сохранён, но не доставлен',
-            'uncertain' => '⚠️ Результат доставки не подтверждён',
-            default => '⏳ Ответ ожидает отправки',
-        };
+        $delivery = TelegramRequestCard::delivery($decision->delivery_status);
         $this->monitor->expect($context);
         try {
             $edited = $this->monitor->withContext($context, fn () => $this->telegram->editMessage(

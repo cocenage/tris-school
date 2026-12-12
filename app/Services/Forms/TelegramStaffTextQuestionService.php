@@ -62,25 +62,15 @@ abstract class TelegramStaffTextQuestionService
     public function card(StaffTextQuestion $question, ?StaffTextQuestionDecision $decision = null): string
     {
         $question->loadMissing(['user', 'reviewer']);
-        $name = $this->short($this->employeeName($question->user), 120);
-        if (filled($question->user?->telegram_id) && ctype_digit((string) $question->user->telegram_id)) {
-            $name = '<a href="tg://user?id='.e((string) $question->user->telegram_id).'">'.$name.'</a>';
-        }
-        $status = match ($question->status) {
-            'approved' => '✅ Одобрено', 'rejected' => '❌ Отказано', 'in_progress' => '🔵 В работе', 'reviewed' => '✅ Рассмотрено',
-            default => '🟡 '.($question::STATUS_LABELS[$question->status] ?? 'Ожидает решения'),
-        };
         $lines = [
-            '<b>'.static::TITLE.' · #'.$question->id.'</b>', '',
-            '👤 <b>Сотрудник:</b> '.$name,
-            '📌 <b>Тема:</b> '.$this->short((string) $question->type, 200), '',
-            '💬 <b>Комментарий:</b>',
-            '<blockquote>'.$this->short((string) $question->comment, 1100).'</blockquote>', '',
-            '<b>'.$status.'</b>',
+            ...TelegramRequestCard::header(static::TITLE, $question),
+            '<b>Тема:</b> '.$this->short((string) $question->type, 200),
+            '',
+            '<b>Комментарий сотрудника:</b>',
+            '<blockquote>'.$this->short((string) $question->comment, 1100).'</blockquote>',
+            ...TelegramRequestCard::attachments($question->attachments ?? []),
+            ...TelegramRequestCard::decision((string) $question->status),
         ];
-        if (! empty($question->attachments)) {
-            $lines[] = '📎 Прикреплено файлов: '.count($question->attachments);
-        }
         if ($decision) {
             $lines[] = '';
             $lines[] = '<b>'.match ($decision->status) {
@@ -89,15 +79,9 @@ abstract class TelegramStaffTextQuestionService
             $lines[] = $this->short($decision->comment, 1800);
             $lines[] = '';
             $lines[] = ($decision->status === 'in_progress' ? 'Ответственный: ' : 'Рассмотрел: ')
-                .$this->short($this->employeeName($question->reviewer), 120);
+                .TelegramRequestCard::employee($question->reviewer);
             $lines[] = $decision->created_at->timezone('Europe/Rome')->format('d.m.Y · H:i');
-            $lines[] = match ($decision->delivery_status) {
-                'sent' => '✓ Ответ отправлен в Telegram',
-                'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
-                'failed' => '⚠️ Ответ сохранён, но не доставлен',
-                'uncertain' => '⚠️ Результат доставки не подтверждён',
-                default => '⏳ Ответ ожидает отправки',
-            };
+            $lines[] = TelegramRequestCard::delivery($decision->delivery_status);
         }
 
         return implode("\n", $lines);
@@ -196,10 +180,10 @@ abstract class TelegramStaffTextQuestionService
         ];
         $this->monitor->expect($context);
         $text = implode("\n", [
-            '<b>'.static::RESULT_TITLE.' · #'.$question->id.'</b>', '',
+            '<b>TRIS ACADEMY</b>', '<b>'.static::RESULT_TITLE.'</b>', '',
             '<b>Тема:</b> '.$this->short((string) $question->type, 200),
             '<b>Ваше обращение:</b> '.$this->short((string) $question->comment, 800), '',
-            '<b>'.$question::STATUS_LABELS[$decision->status].'</b>',
+            '<b>'.TelegramRequestCard::status($decision->status).'</b>',
             $this->short($decision->comment, 1800),
         ]);
 

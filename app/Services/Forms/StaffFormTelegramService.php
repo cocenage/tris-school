@@ -20,14 +20,8 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(SalaryQuestionDecisionService::class)->enabled()) {
-            if (app(TelegramSalaryQuestionService::class)->sendCreated($record)) {
-                $this->sendAttachments(
-                    token: (string) config('services.telegram.bot_token'),
-                    chatId: (string) config('services.staff_forms.chat_id'),
-                    threadId: config('services.staff_forms.salary_thread_id'),
-                    attachments: $record->attachments ?? [],
-                );
-            }
+            app(TelegramSalaryQuestionService::class)->sendCreated($record);
+            $this->queueAttachments('salary', $record->fresh());
             return;
         }
 
@@ -50,14 +44,8 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(ScheduleQuestionDecisionService::class)->enabled()) {
-            if (app(TelegramScheduleQuestionService::class)->sendCreated($record)) {
-                $this->sendAttachments(
-                    token: (string) config('services.telegram.bot_token'),
-                    chatId: (string) config('services.staff_forms.chat_id'),
-                    threadId: config('services.staff_forms.schedule_thread_id'),
-                    attachments: $record->attachments ?? [],
-                );
-            }
+            app(TelegramScheduleQuestionService::class)->sendCreated($record);
+            $this->queueAttachments('schedule', $record->fresh());
             return;
         }
 
@@ -80,14 +68,8 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(FeedbackSuggestionDecisionService::class)->enabled()) {
-            if (app(TelegramFeedbackSuggestionService::class)->sendCreated($record)) {
-                $this->sendAttachments(
-                    token: (string) config('services.telegram.bot_token'),
-                    chatId: (string) config('services.staff_forms.chat_id'),
-                    threadId: config('services.staff_forms.feedback_thread_id'),
-                    attachments: $record->attachments ?? [],
-                );
-            }
+            app(TelegramFeedbackSuggestionService::class)->sendCreated($record);
+            $this->queueAttachments('feedback', $record->fresh());
             return;
         }
 
@@ -103,6 +85,18 @@ class StaffFormTelegramService
             source: $record,
             operationKey: 'feedback_suggestion:'.$record->id,
         );
+    }
+
+    protected function queueAttachments(string $kind, Model $record): void
+    {
+        if (! $record->telegram_source_message_id) {
+            return;
+        }
+        foreach ($record->attachments ?? [] as $file) {
+            \App\Jobs\DeliverStaffFormAttachment::dispatch(
+                $kind, (int) $record->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file),
+            )->afterCommit();
+        }
     }
 
     protected function telegramUserLink(?User $user): string
