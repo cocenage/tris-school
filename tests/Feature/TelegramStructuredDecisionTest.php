@@ -213,3 +213,23 @@ it('keeps historical inventory requests and cards on the old workflow while the 
     $record->recalculateStatus();
     expect((int) $first->fresh()->issued_qty)->toBe(5)->and(StructuredRequestDecision::query()->count())->toBe(0);
 });
+
+it('preserves the prior structured decision when an administrator corrects it', function (): void {
+    [$record, $first, $second] = createStructuredAbsence($this->employee, 'day_off');
+    $old = $this->review->decide('day_off', $record, $this->manager, $this->review->fingerprint('day_off', $record), [
+        $first->id => ['choice' => 'approved'], $second->id => ['choice' => 'approved'],
+    ], null);
+    $record->refresh();
+    expect($this->review->canOpen('day_off', $record, $this->manager))->toBeFalse();
+    expect($this->review->canOpen('day_off', $record, $this->admin, false))->toBeTrue();
+    $new = $this->review->decide('day_off', $record, $this->admin, $this->review->fingerprint('day_off', $record), [
+        $first->id => ['choice' => 'approved'], $second->id => ['choice' => 'rejected', 'reason' => 'Уточнили график'],
+    ], null, false);
+    expect($new->version)->toBe(2)
+        ->and($old->fresh()->status)->toBe('approved')
+        ->and($record->fresh()->status)->toBe('partially_approved')
+        ->and($new->snapshot['correction'])->toBeTrue();
+    expect($this->telegram->syncSource($old))->toBeFalse();
+    (new DeliverStructuredRequestDecision($new->id))->handle($this->telegram);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && str_contains($request['text'], 'Уточнили график'));
+});

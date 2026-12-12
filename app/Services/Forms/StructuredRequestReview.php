@@ -104,8 +104,20 @@ class StructuredRequestReview
         return (! $telegram || $this->enabled($kind)) && $this->canReview($actor)
             && ($telegram || $actor->isAdmin())
             && $this->hasSource($kind, $record)
-            && (int) $record->telegram_review_version === 0
-            && $this->rows($kind, $record)->contains('status', 'pending');
+            && (((int) $record->telegram_review_version === 0
+                && $this->rows($kind, $record)->contains('status', 'pending'))
+                || (! $telegram && $this->canCorrect($kind, $record, $actor)));
+    }
+
+    public function canCorrect(string $kind, Model $record, ?User $actor): bool
+    {
+        if (! $this->canReview($actor) || ! $actor->isAdmin() || ! $this->hasSource($kind, $record)
+            || (int) $record->telegram_review_version < 1) {
+            return false;
+        }
+        // Never reinterpret historical physical inventory issues as approvals.
+        $rows = $this->rows($kind, $record);
+        return $rows->isNotEmpty() && $rows->every(fn ($row) => in_array($row->status, ['approved', 'rejected', 'partially_approved'], true));
     }
 
     public function fingerprint(string $kind, Model $record, ?Collection $rows = null): string
@@ -158,7 +170,10 @@ class StructuredRequestReview
                 $this->invalid('Заявка уже изменена. Откройте её заново.');
             }
 
-            $pending = $rows->where('status', 'pending')->keyBy('id');
+            $correction = ! $telegram && (int) $current->telegram_review_version > 0;
+            $version = (int) $current->telegram_review_version + 1;
+            $before = $this->snapshot($kind, $rows);
+            $pending = ($correction ? $rows : $rows->where('status', 'pending'))->keyBy('id');
             $expected = $pending->keys()->map(fn ($id) => (string) $id)->sort()->values()->all();
             $actual = collect(array_keys($items))->map(fn ($id) => (string) $id)->sort()->values()->all();
             if ($expected !== $actual || $pending->isEmpty()) {
@@ -219,17 +234,22 @@ class StructuredRequestReview
                 }
             }
 
+            $snapshot = $this->snapshot($kind, $rows);
+            if ($correction && $snapshot === $before && $comment === trim((string) $current->admin_comment)) {
+                $this->invalid('Нет изменений в решении.');
+            }
+
             $current->forceFill([
                 'status' => $status,
                 'admin_comment' => $comment !== '' ? $comment : null,
-                'telegram_review_version' => 1,
+                'telegram_review_version' => $version,
+                'notified_at' => null,
                 'answered_at' => $now, 'answer_seen_at' => null,
                 ...($kind === 'inventory'
                     ? ['processed_at' => $now, 'processed_by' => $actor->id]
                     : ['reviewed_at' => $now, 'reviewed_by' => $actor->id]),
             ])->save();
             $current->loadMissing('user');
-            $snapshot = $this->snapshot($kind, $rows);
             $messages = app(TelegramStructuredRequestService::class);
             $result = $messages->result($kind, $current, $snapshot);
             $card = $messages->card($kind, $current, $snapshot, $actor);
@@ -237,10 +257,16 @@ class StructuredRequestReview
             $messages->assertLength($result);
             $messages->assertLength($card, 3900);
 
+            if ($correction) {
+                $older = StructuredRequestDecision::query()->where('kind', $kind)->where('request_id', $current->id)->where('version', '<', $version);
+                (clone $older)->whereIn('card_sync_status', ['pending', 'failed'])->update(['card_sync_status' => 'superseded']);
+                (clone $older)->where('delivery_status', 'pending')->update(['delivery_status' => 'superseded']);
+            }
+
             return StructuredRequestDecision::create([
                 'kind' => $kind, 'request_id' => $current->id, 'reviewer_id' => $actor->id,
-                'version' => 1, 'status' => $status,
-                'snapshot' => ['items' => $snapshot, 'comment' => $comment, 'surface' => $telegram ? 'telegram' : 'admin'],
+                'version' => $version, 'status' => $status,
+                'snapshot' => ['items' => $snapshot, 'comment' => $comment, 'surface' => $telegram ? 'telegram' : 'admin', 'correction' => $correction],
                 'result_html' => $result, 'card_html' => $card,
                 'source_chat_id' => $current->telegram_source_chat_id,
                 'source_message_id' => $current->telegram_source_message_id,

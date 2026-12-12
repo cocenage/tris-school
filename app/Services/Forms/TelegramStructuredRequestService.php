@@ -238,6 +238,10 @@ class TelegramStructuredRequestService
         [$chat, $thread] = $this->review->destination($decision->kind);
         $model = StructuredRequestReview::model($decision->kind);
         $record = $model::query()->find($decision->request_id);
+        if ($record && (int) $record->telegram_review_version !== $decision->version) {
+            $decision->update(['card_sync_status' => 'superseded']);
+            return false;
+        }
         if (! $record || ! $this->review->hasSource($decision->kind, $record)
             || $decision->source_chat_id !== $chat || (int) $record->telegram_source_message_id !== $decision->source_message_id) {
             $decision->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);

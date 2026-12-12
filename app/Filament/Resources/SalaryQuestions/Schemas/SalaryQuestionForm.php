@@ -33,6 +33,10 @@ class SalaryQuestionForm
                                 return ['pending' => 'На рассмотрении', 'reviewed' => 'Рассмотрено', 'closed' => 'Закрыто'];
                             }
                             if (! in_array($record->status, ['pending', 'in_progress'], true)) {
+                                if (auth()->user()?->isAdmin() && (int) $record->decision_version > 0
+                                    && in_array($record->status, ['approved', 'rejected', 'reviewed'], true)) {
+                                    return array_intersect_key(SalaryQuestion::STATUS_LABELS, array_flip(array_diff(SalaryQuestion::DECISION_STATUSES, ['in_progress'])));
+                                }
                                 return [$record->status => SalaryQuestion::STATUS_LABELS[$record->status] ?? $record->status];
                             }
                             return array_intersect_key(SalaryQuestion::STATUS_LABELS, array_flip(

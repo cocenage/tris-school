@@ -21,8 +21,8 @@ class ViewDayOffRequest extends ViewRecord
                 ->color('gray')
                 ->outlined(),
             Action::make('compact_review')
-                ->label('Рассмотреть заявку')
-                ->visible(fn (): bool => $this->record->telegram_review_version !== null && (int) $this->record->telegram_review_version === 0 && auth()->user()?->isAdmin())
+                ->label(fn (): string => (int) $this->record->telegram_review_version > 0 ? 'Изменить решение' : 'Рассмотреть заявку')
+                ->visible(fn (): bool => app(\App\Services\Forms\StructuredRequestReview::class)->canOpen('day_off', $this->record, auth()->user(), false))
                 ->url(fn (): string => route('structured.admin.show', ['day_off', $this->record->id])),
             EditAction::make()->visible(fn (): bool => $this->record->telegram_review_version === null),
         ];

@@ -246,3 +246,41 @@ it('falls back to one Telegram DM if FCM explicitly rejects the request notifica
         ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
         ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
 });
+
+it('allows an administrator to correct a final salary decision in Academy only', function (): void {
+    $this->telegram->sendCreated($this->question);
+    $first = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'telegram');
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    expect(fn () => $this->decisions->decide($this->question, $this->manager, 'rejected', 'Уточнили.', 1, 'filament'))
+        ->toThrow(ValidationException::class);
+    $second = $this->decisions->decide($this->question, $admin, 'rejected', 'Уточнили.', 1, 'filament');
+    expect($second->version)->toBe(2)
+        ->and($first->fresh()->status)->toBe('approved')
+        ->and($this->question->fresh()->status)->toBe('rejected');
+    expect($this->decisions->canOpenTelegram($this->question->fresh(), $this->manager))->toBeFalse();
+});
+
+it('queues each file of a compact salary question and records one upload per file', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $files = [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+        ['name' => 'video.mp4', 'path' => 'staff-forms/salary/video.mp4', 'mime' => 'video/mp4', 'size' => 4],
+        ['name' => 'photo.jpg', 'path' => 'staff-forms/salary/photo.jpg', 'mime' => 'image/jpeg', 'size' => 4],
+    ];
+    foreach ($files as $file) {
+        \Illuminate\Support\Facades\Storage::disk('public')->put($file['path'], 'test');
+    }
+    $this->question->update(['attachments' => $files]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 3);
+    foreach ($files as $file) {
+        $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    }
+    Http::assertSentCount(4);
+    foreach (['sendPhoto', 'sendVideo', 'sendDocument'] as $method) {
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/'.$method));
+    }
+    expect(\App\Models\TelegramOutboundOperation::query()->where('notification_type', 'staff_form_attachment')->where('status', 'sent')->count())->toBe(3);
+});

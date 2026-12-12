@@ -35,7 +35,7 @@ class DeliverStructuredRequestDecision implements ShouldQueue, ShouldBeUnique
         if (! $decision) {
             return;
         }
-        Cache::lock('structured-request-delivery:'.$decision->id, 60)->block(5, function () use ($decision, $telegram): void {
+        Cache::lock('structured-request-delivery:'.$decision->kind.':'.$decision->request_id, 60)->block(5, function () use ($decision, $telegram): void {
             $decision->refresh();
             try {
                 $telegram->deliver($decision);

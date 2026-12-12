@@ -25,8 +25,9 @@
 </head>
 <body>
 <main>
+    @php($correction = ! $telegram && (int) $record->telegram_review_version > 0 && ! $decision)
     <header>
-        <h1>{{ $decision ? 'Решение сохранено' : $title }}</h1>
+        <h1>{{ $decision ? 'Решение сохранено' : ($correction ? 'Изменить решение' : $title) }}</h1>
         <p class="hint">Заявка №{{ $record->id }} · {{ $record->user?->name ?: trim((string) $record->user?->telegram_first_name.' '.(string) $record->user?->telegram_last_name) ?: 'Сотрудник' }}</p>
     </header>
     @if ($decision)
@@ -44,6 +45,7 @@
         @if (filled($kind === 'inventory' ? $record->comment : $record->reason))
             <div class="card"><small>Комментарий сотрудника</small><p>{{ $kind === 'inventory' ? $record->comment : $record->reason }}</p></div>
         @endif
+        @if ($correction)<p class="hint">Предыдущее решение останется в истории. Сотрудник получит обновлённый результат.</p>@endif
         <form id="review-form" action="{{ $formAction }}" method="POST">
             @csrf
             <input type="hidden" name="fingerprint" value="{{ $fingerprint }}">
@@ -55,9 +57,9 @@
                     <button type="button" id="reset" class="secondary">Сбросить</button>
                 </div>
                 @foreach ($items as $item)
-                    <div class="card item" data-id="{{ $item['id'] }}" data-label="{{ $item['label'] }}" data-status="{{ $item['status'] }}" data-requested="{{ $item['requested'] }}" data-approved="{{ $item['approved'] }}" data-existing-reason="{{ $item['reason'] }}">
+                    <div class="card item" data-id="{{ $item['id'] }}" data-label="{{ $item['label'] }}" data-status="{{ $correction ? 'pending' : $item['status'] }}" data-requested="{{ $item['requested'] }}" data-approved="{{ $item['approved'] }}" data-existing-reason="{{ $item['reason'] }}">
                         <h2>{{ $item['label'] }}</h2>
-                        @if ($item['status'] !== 'pending')
+                        @if ($item['status'] !== 'pending' && ! $correction)
                             <p>{{ $item['status'] === 'approved' ? '✅ Одобрено' : ($item['status'] === 'rejected' ? '❌ Отказано' : $item['status']) }}</p>
                             @if ($kind === 'inventory')<p>{{ $item['approved'] }} из {{ $item['requested'] }}</p>@endif
                             @if ($item['reason'])<p>{{ $item['reason'] }}</p>@endif
@@ -67,18 +69,18 @@
                                 <label for="qty-{{ $item['id'] }}">Согласованное количество</label>
                                 <div class="qty">
                                     <button type="button" data-step="-1" aria-label="Уменьшить">−</button>
-                                    <input id="qty-{{ $item['id'] }}" class="qty-input" type="number" min="0" max="{{ $item['requested'] }}" step="1" inputmode="numeric" name="items[{{ $item['id'] }}][qty]" value="{{ old('items.'.$item['id'].'.qty') }}" placeholder="—" required>
+                                    <input id="qty-{{ $item['id'] }}" class="qty-input" type="number" min="0" max="{{ $item['requested'] }}" step="1" inputmode="numeric" name="items[{{ $item['id'] }}][qty]" value="{{ old('items.'.$item['id'].'.qty', $correction ? $item['approved'] : null) }}" placeholder="—" required>
                                     <button type="button" data-step="1" aria-label="Увеличить">+</button>
                                 </div>
                             @else
                                 <div class="choices">
-                                    <label><input type="radio" name="items[{{ $item['id'] }}][choice]" value="approved" @checked(old('items.'.$item['id'].'.choice') === 'approved') required>✓ Одобрить</label>
-                                    <label><input type="radio" name="items[{{ $item['id'] }}][choice]" value="rejected" @checked(old('items.'.$item['id'].'.choice') === 'rejected') required>✕ Отказать</label>
+                                    <label><input type="radio" name="items[{{ $item['id'] }}][choice]" value="approved" @checked(old('items.'.$item['id'].'.choice', $correction ? $item['status'] : null) === 'approved') required>✓ Одобрить</label>
+                                    <label><input type="radio" name="items[{{ $item['id'] }}][choice]" value="rejected" @checked(old('items.'.$item['id'].'.choice', $correction ? $item['status'] : null) === 'rejected') required>✕ Отказать</label>
                                 </div>
                             @endif
                             <div class="reason-area" hidden>
                                 <label for="reason-{{ $item['id'] }}">Причина отказа или ограничения *</label>
-                                <textarea class="reason" id="reason-{{ $item['id'] }}" name="items[{{ $item['id'] }}][reason]" maxlength="600" rows="2" placeholder="Объясните причину...">{{ old('items.'.$item['id'].'.reason') }}</textarea>
+                                <textarea class="reason" id="reason-{{ $item['id'] }}" name="items[{{ $item['id'] }}][reason]" maxlength="600" rows="2" placeholder="Объясните причину...">{{ old('items.'.$item['id'].'.reason', $correction ? $item['reason'] : '') }}</textarea>
                             </div>
                         @endif
                     </div>
@@ -92,7 +94,7 @@
                 @endif
                 <div class="card" id="comment-area">
                     <label for="comment">{{ $kind === 'inventory' ? 'Получение инвентаря' : 'Общий комментарий (необязательно)' }}</label>
-                    <textarea id="comment" name="comment" maxlength="1800" rows="{{ $kind === 'inventory' ? 4 : 2 }}">{{ old('comment', $kind === 'inventory' ? $pickupMessage : '') }}</textarea>
+                    <textarea id="comment" name="comment" maxlength="1800" rows="{{ $kind === 'inventory' ? 4 : 2 }}">{{ old('comment', $correction ? ($record->admin_comment ?? ($kind === 'inventory' ? $pickupMessage : '')) : ($kind === 'inventory' ? $pickupMessage : '')) }}</textarea>
                     @if ($kind === 'inventory')<small>Адрес будет кликабельным в сообщении: <a href="{{ $pickupUrl }}" target="_blank" rel="noopener">{{ $pickupAddress }}</a></small>@endif
                 </div>
                 <button id="preview-button" type="button" class="wide" disabled>Предпросмотр решения</button>
