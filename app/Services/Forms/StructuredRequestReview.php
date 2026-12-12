@@ -103,7 +103,8 @@ class StructuredRequestReview
     {
         return (! $telegram || $this->enabled($kind)) && $this->canReview($actor)
             && ($telegram || $actor->isAdmin())
-            && $this->hasSource($kind, $record)
+            && $record->telegram_review_version !== null
+            && (! $telegram || $this->hasSource($kind, $record))
             && (((int) $record->telegram_review_version === 0
                 && $this->rows($kind, $record)->contains('status', 'pending'))
                 || (! $telegram && $this->canCorrect($kind, $record, $actor)));
@@ -111,7 +112,7 @@ class StructuredRequestReview
 
     public function canCorrect(string $kind, Model $record, ?User $actor): bool
     {
-        if (! $this->canReview($actor) || ! $actor->isAdmin() || ! $this->hasSource($kind, $record)
+        if (! $this->canReview($actor) || ! $actor->isAdmin()
             || (int) $record->telegram_review_version < 1) {
             return false;
         }

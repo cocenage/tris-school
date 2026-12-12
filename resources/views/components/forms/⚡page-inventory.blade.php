@@ -419,6 +419,10 @@ new class extends Component
                 'submitted_at' => now(),
             ]);
 
+            if (app(\App\Services\Forms\StructuredRequestReview::class)->enabled('inventory')) {
+                $request->forceFill(['telegram_review_version' => 0])->saveQuietly();
+            }
+
             foreach ($lines as $line) {
                 InventoryRequestLine::create([
                     'inventory_request_id' => $request->id,

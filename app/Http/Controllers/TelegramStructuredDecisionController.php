@@ -20,7 +20,7 @@ class TelegramStructuredDecisionController extends Controller
         $record = $this->review->find($kind, $id);
         $actor = $request->user();
         $telegram = ! $request->routeIs('structured.admin.*');
-        abort_unless($this->review->canReview($actor) && $this->review->hasSource($kind, $record), 403);
+        abort_unless($this->review->canReview($actor) && (! $telegram || $this->review->hasSource($kind, $record)), 403);
         if (! $telegram) {
             abort_unless($actor->isAdmin(), 403);
             return [$record, false, null];

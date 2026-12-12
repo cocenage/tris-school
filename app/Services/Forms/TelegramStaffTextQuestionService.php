@@ -112,18 +112,16 @@ abstract class TelegramStaffTextQuestionService
                 ->where('notification_type', static::KEY)->where('status', 'sent')
                 ->where('chat_id', $chat)->where('message_thread_id', $thread)->first();
             if ($receipt?->telegram_message_id) {
-                $question->forceFill([
-                    'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
-                    'telegram_source_message_id' => $receipt->telegram_message_id,
-                ])->saveQuietly();
+                $this->rememberSource($question, $chat, $thread, (int) $receipt->telegram_message_id);
             }
             // An uncertain send is never repeated automatically.
             return false;
         }
 
+        $decision = $question->decisions()->where('version', $question->decision_version)->first();
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
-                $chat, $this->card($question), $thread, replyMarkup: $this->keyboard($question),
+                $chat, $this->card($question, $decision), $thread, replyMarkup: $this->keyboard($question),
             ));
         } catch (TelegramRequestNotSent $exception) {
             TelegramOutboundOperation::query()->where('operation_key', $key)
@@ -134,12 +132,36 @@ abstract class TelegramStaffTextQuestionService
             throw new \RuntimeException('Salary Telegram source delivery was not confirmed.');
         }
 
-        $question->forceFill([
-            'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
-            'telegram_source_message_id' => $id,
-        ])->saveQuietly();
+        $this->rememberSource($question, $chat, $thread, $id);
 
         return true;
+    }
+
+    private function rememberSource(StaffTextQuestion $question, string $chat, string $thread, int $id): void
+    {
+        $decisionId = \Illuminate\Support\Facades\DB::transaction(function () use ($question, $chat, $thread, $id) {
+            $current = $question->newQuery()->lockForUpdate()->findOrFail($question->id);
+            if (filled($current->telegram_source_message_id)) {
+                return null;
+            }
+            $current->forceFill([
+                'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
+                'telegram_source_message_id' => $id,
+            ])->saveQuietly();
+            $decision = $current->decisions()->where('version', $current->decision_version)->first();
+            if ($decision) {
+                $decision->update(['card_sync_status' => 'pending', 'card_sync_attempts' => 0]);
+            }
+            return $decision?->id;
+        }, 3);
+        if ($decisionId) {
+            try {
+                \App\Jobs\DeliverSalaryQuestionDecision::dispatch($decisionId, static::KIND)->afterCommit();
+            } catch (\Throwable $exception) {
+                Log::warning('Late staff form card reconciliation could not be queued.', ['question_id' => $question->id]);
+            }
+        }
+        $question->refresh();
     }
 
     public function deliverDecision(StaffTextQuestionDecision $decision): void

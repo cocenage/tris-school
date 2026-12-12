@@ -51,8 +51,16 @@ abstract class StaffTextQuestion extends Model
 
     public function usesDecisionWorkflow(): bool
     {
+        $kind = match (true) {
+            $this instanceof SalaryQuestion => 'salary',
+            $this instanceof ScheduleQuestion => 'schedule',
+            $this instanceof FeedbackSuggestion => 'feedback',
+            default => null,
+        };
         return filled($this->telegram_source_message_id) || (int) $this->decision_version > 0
-            || (\App\Services\MobilePush\RequestNotification::enabled() && in_array($this->status, ['pending', 'in_progress'], true));
+            || (in_array($this->status, ['pending', 'in_progress'], true)
+                && (\App\Services\MobilePush\RequestNotification::enabled()
+                    || ($kind !== null && config('services.staff_forms.'.$kind.'_telegram_decisions_enabled', false))));
     }
 
     public function decisions(): HasMany

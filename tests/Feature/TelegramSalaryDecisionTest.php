@@ -284,3 +284,12 @@ it('queues each file of a compact salary question and records one upload per fil
     }
     expect(\App\Models\TelegramOutboundOperation::query()->where('notification_type', 'staff_form_attachment')->where('status', 'sent')->count())->toBe(3);
 });
+
+it('saves a salary decision before Telegram creates the source card', function (): void {
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'filament');
+    expect($this->question->fresh()->status)->toBe('approved')->and($this->question->fresh()->telegram_source_message_id)->toBeNull();
+    $this->telegram->sendCreated($this->question);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && str_contains($request['text'], 'Исправим.') && str_contains($request['text'], 'Одобрено'));
+    expect($decision->fresh()->card_sync_status)->toBe('pending');
+});
