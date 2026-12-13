@@ -89,7 +89,7 @@ class SendControlCompletionNotification implements ShouldBeUnique, ShouldQueue
         try {
             $messageId = $monitor->withContext($context, fn (): ?int => $telegram->sendWorkControlMessage(
                 chatId: (string) $recipient->telegram_id,
-                text: $isRecommendation ? '<b>Рекомендации по контролю опубликованы</b>\n\nОткройте контроль, чтобы ознакомиться с рекомендациями.' : $this->message($response),
+                text: $isRecommendation ? "<b>Рекомендации по контролю опубликованы</b>\n\nОткройте контроль, чтобы ознакомиться с рекомендациями." : $this->message($response),
                 replyMarkup: [
                     'inline_keyboard' => [[[
                         'text' => $isRecommendation ? 'Открыть рекомендации' : 'Открыть контроль',
