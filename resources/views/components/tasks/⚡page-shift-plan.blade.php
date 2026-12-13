@@ -346,18 +346,6 @@ new class extends Component {
         @php
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
-        @if($this->ready && $stage === 'setup')
-            <div class="mb-4 grid grid-cols-2 gap-2" aria-label="Дата графика">
-                @foreach(ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')) as $i => $option)
-                    <button type="button" wire:key="shift-date-{{ $option }}" wire:click="selectDate('{{ $option }}')"
-                        @if($option !== $date && (!$this->published || $editing)) wire:confirm="Переключить дату? Несохранённые изменения будут потеряны." @endif
-                        aria-pressed="{{ $option === $date ? 'true' : 'false' }}"
-                        @class(['min-h-11 rounded-[15px] px-3 text-[15px] font-medium', 'bg-[#222] text-white' => $option === $date, 'bg-[#F5F5F5] text-[#555]' => $option !== $date])>
-                        {{ $i === 0 ? 'Сегодня' : 'Завтра' }}
-                    </button>
-                @endforeach
-            </div>
-        @endif
         <x-mobile.shift-date :date="$date" />
 
         @if($pageErrors)
@@ -474,7 +462,7 @@ new class extends Component {
                                         <button type="button" wire:click="toggleWorkAssignee({{ $i }}, {{ $person->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="flex min-h-10 items-center gap-1 rounded-[15px] px-3 py-2 text-[13px] {{ $chosen ? 'bg-[#E4E4E4] font-semibold' : 'bg-[#F5F5F5]' }}">{{ $person->name }}@if($chosen)<x-heroicon-o-check class="size-4" />@endif</button>
                                     @endforeach
                                 </div>
-                                @if($this->workPeople->isEmpty())<p class="text-[13px] text-[#777]">Нет сотрудников с подтверждённым графиком на завтра.</p>@endif
+                                @if($this->workPeople->isEmpty())<p class="text-[13px] text-[#777]">Нет сотрудников с подтверждённым графиком на выбранную дату.</p>@endif
                             </div>
                             <label class="block text-[13px] text-[#777]">Квартира
                                 <select wire:model="work.{{ $i }}.apartment_id" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
@@ -512,7 +500,7 @@ new class extends Component {
                     <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="mt-4 w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на завтра?' }}">
+                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на '.CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m').'?' }}">
                         <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать график' }}</span>
                         <span wire:loading wire:target="publish">Сохраняем…</span>
                     </button>
