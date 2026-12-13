@@ -20,6 +20,9 @@ Schedule::command('calendar:notify-celebrations')
 
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
 
+Schedule::call(fn () => \App\Services\Tasks\DailyFormTaskHistory::capture(\Carbon\CarbonImmutable::now('Europe/Rome')))
+    ->name('daily-form-task-history')->everyMinute()->withoutOverlapping();
+
 Schedule::command('mobility:sync')
     ->everyFifteenMinutes()
     ->when(fn (): bool => config('mobility.strike_notifications_enabled') || now()->minute === 0)
