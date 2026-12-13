@@ -177,7 +177,7 @@ final class FocusDayService
                 : ($selectedDate < $today ? [$selected->addDay()->toDateString()] : []);
             foreach ($dates as $planningDate) {
                 $plan = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)->whereNotNull('published_at')->first();
-                if ($planningDate === $today && $plan && $plan->published_at->setTimezone('Europe/Rome')->toDateString() < $today) {
+                if ($isToday && $planningDate === $today && $plan && $plan->published_at->setTimezone('Europe/Rome')->toDateString() < $today) {
                     continue; // Already completed on the preceding evening.
                 }
                 if ((! $isToday && ! $history::contains($user, $planKind, $planningDate))
