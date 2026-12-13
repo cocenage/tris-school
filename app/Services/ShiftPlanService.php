@@ -38,6 +38,7 @@ final class ShiftPlanService
         'home' => 'Работа из дома',
         'office' => 'Работа в офисе',
         'training' => 'Обучение',
+        'off' => 'Выходной',
     ];
 
     /** Late planning is limited to the current Rome calendar day and tomorrow. */
@@ -129,7 +130,7 @@ final class ShiftPlanService
             'date' => ['required', 'date_format:Y-m-d', 'in:'.implode(',', self::allowedDates(CarbonImmutable::now('Europe/Rome')))],
             'assignments' => ['present', 'array', 'max:50'],
             'assignments.*.user_id' => ['required', 'integer', 'distinct'],
-            'assignments.*.activities' => ['present', 'array', 'max:8'],
+            'assignments.*.activities' => ['present', 'array', 'max:9'],
             'assignments.*.activities.*' => ['string', 'in:'.implode(',', array_keys(self::ACTIVITIES))],
             'assignments.*.districts' => ['array', 'max:5'],
             'assignments.*.districts.*' => ['in:'.implode(',', array_keys(ScheduledControlTypes::DISTRICTS))],
@@ -142,6 +143,9 @@ final class ShiftPlanService
             throw ValidationException::withMessages(['assignments' => 'Нет сотрудников или поручений для публикации.']);
         }
         $statuses = $this->calendarStatuses($people, $date);
+        $previousRows = $revision !== null
+            ? collect(ShiftPlan::query()->whereDate('date', $date)->first()?->assignments ?? [])->keyBy('user_id')
+            : collect();
         $rows = [];
         $districts = [];
         if (count($data['assignments']) !== $people->count()) {
@@ -154,6 +158,14 @@ final class ShiftPlanService
             }
             $status = $statuses[$id] ?? 'unknown';
             $activities = array_values(array_unique($row['activities']));
+            $off = in_array('off', $activities, true);
+            $previousAdjustment = $previousRows->get($id)['calendar_adjustment_id'] ?? null;
+            if ($previousAdjustment && $status === 'off') {
+                $status = 'work'; // The plan's own adjustment can be revised; the locked calendar check follows.
+            }
+            if ($off && ($people[$id]->role !== 'supervisor' || $activities !== ['off'] || trim($row['note'] ?? '') === '')) {
+                throw ValidationException::withMessages(['assignments' => 'Для выходного супервизора укажите причину и снимите другие назначения: '.$people[$id]->name.'.']);
+            }
             if ($status !== 'work' && $activities !== []) {
                 throw ValidationException::withMessages(['assignments' => 'График сотрудника '.$people[$id]->name.' изменился или не подтверждён. Обновите страницу.']);
             }
@@ -174,16 +186,15 @@ final class ShiftPlanService
             $rows[$id] = [
                 'user_id' => $id, 'name' => $people[$id]->name,
                 'telegram_username' => $people[$id]->telegram_username,
-                'duty' => $legacyDuty, 'activities' => $activities, 'calendar_status' => $status,
+                'duty' => $legacyDuty, 'activities' => $activities, 'calendar_status' => $off ? 'off' : $status,
                 'districts' => $selected, 'note' => trim($row['note'] ?? ''),
             ];
         }
 
         $workService = app(ShiftPlanWork::class);
-        $normalized = $work === null ? null : $workService->normalize($actor, $date, $work);
         $telegramText = self::formatTelegram($date, $rows);
 
-        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $normalized, $scope): ShiftPlan {
+        $plan = Model::withoutEvents(fn () => DB::transaction(function () use ($actor, $date, $rows, $districts, $telegramText, $revision, $workService, $work, $scope, $people): ShiftPlan {
             $plan = ShiftPlan::query()->whereDate('date', $date)->lockForUpdate()->first();
             if (($plan === null && $revision !== null) || ($plan !== null && ($revision === null || ! hash_equals(self::revision($plan), $revision)))) {
                 throw ValidationException::withMessages(['date' => 'План изменился. Откройте актуальную версию заново.']);
@@ -220,6 +231,30 @@ final class ShiftPlanService
                 }
                 if (($districts[$district] ?? null) !== (int) $duty->user_id) {
                     throw ValidationException::withMessages(['assignments' => 'Назначения отличаются от сохранённых назначений ОКС. Согласуйте их перед сохранением.']);
+                }
+            }
+
+            $prior = collect($plan?->assignments ?? [])->keyBy('user_id');
+            $calendar = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+            foreach ($rows as $id => &$row) {
+                $previousId = isset($prior[$id]['calendar_adjustment_id']) ? (int) $prior[$id]['calendar_adjustment_id'] : null;
+                $off = in_array('off', $row['activities'], true);
+                if (! $off && $previousId === null) {
+                    continue;
+                }
+                $adjustmentId = $calendar->syncShiftPlanDayOff($people[$id], $date, $actor, $off, $row['note'], $previousId);
+                if ($adjustmentId !== null) {
+                    $row['calendar_adjustment_id'] = $adjustmentId;
+                }
+            }
+            unset($row);
+            $normalized = $work === null ? null : $workService->normalize($actor, $date, $work);
+            if ($normalized === null) {
+                $offIds = collect($rows)->filter(fn ($row) => in_array('off', $row['activities'], true))->pluck('user_id')->all();
+                foreach (ShiftPlanWork::rows($plan) as $existingWork) {
+                    if (array_intersect($offIds, $existingWork['assignees'] ?? [])) {
+                        throw ValidationException::withMessages(['work' => 'Снимите поручения с супервизора, которому назначен выходной.']);
+                    }
                 }
             }
 
