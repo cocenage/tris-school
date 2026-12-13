@@ -31,6 +31,14 @@ final class ControlRecommendations
         );
     }
 
+    public function notifyPublished(ControlResponse $response): void
+    {
+        if (filled($response->comment)
+            && Schema::hasColumn('control_completion_notifications', 'kind')) {
+            app(ControlCompletionNotificationService::class)->queueFor($response, 'recommendations');
+        }
+    }
+
     public function pending(User $actor): Collection
     {
         if (! $actor->isApproved() || ! $actor->is_active
@@ -73,6 +81,7 @@ final class ControlRecommendations
                 // never replaces this value until explicit publication.
                 $locked->forceFill(['comment' => $body])->save();
                 ControlRecommendationDraft::query()->where('control_response_id', $locked->id)->delete();
+                $this->notifyPublished($locked);
             } else {
                 ControlRecommendationDraft::query()->updateOrCreate(
                     ['control_response_id' => $locked->id],
