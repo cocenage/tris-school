@@ -234,21 +234,19 @@ abstract class TelegramStaffTextQuestionService
     {
         $question->refresh();
         $decision = $question->decisions()->where('version', $question->decision_version)->first();
-        if (! $decision) {
-            return false;
-        }
         if (! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
-            $decision->update(['card_sync_status' => 'superseded']);
+            $decision?->update(['card_sync_status' => 'superseded']);
             return false;
         }
         // Never edit a different chat/topic after a configuration change.
         if ((string) $question->telegram_source_chat_id !== (string) config('services.staff_forms.chat_id')
             || (string) $question->telegram_source_thread_id !== (string) config('services.staff_forms.'.static::KIND.'_thread_id')) {
-            $decision->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
+            $decision?->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
             return false;
         }
+        $html = $this->card($question, $decision);
         $context = [
-            'operation_key' => static::KEY.':edit:'.$question->id.':'.$decision->version.':'.$decision->delivery_status,
+            'operation_key' => static::KEY.':edit:'.$question->id.':'.($decision?->version ?? 0).':'.hash('sha256', $html),
             'notification_type' => static::KEY, 'method' => 'editMessageText', 'bot' => 'work',
             'source_type' => class_basename($question), 'source_id' => $question->id,
             'chat_id' => (string) $question->telegram_source_chat_id,
@@ -258,14 +256,16 @@ abstract class TelegramStaffTextQuestionService
         try {
             $edited = $this->monitor->withContext($context, fn () => $this->telegram->editMessage(
                 (string) $question->telegram_source_chat_id, (int) $question->telegram_source_message_id,
-                [], $this->card($question, $decision), $this->keyboard($question), forceLegacy: true,
+                [], $html, $this->keyboard($question), forceLegacy: true,
             ));
         } catch (\Throwable $exception) {
             $edited = false;
             Log::warning('Salary source card sync failed.', ['question_id' => $question->id, 'exception' => class_basename($exception)]);
         }
-        $decision->newQuery()->whereKey($decision->id)->where('card_sync_status', '!=', 'superseded')
-            ->update(['card_sync_status' => $edited ? 'synced' : 'failed', 'card_sync_attempts' => min(5, $decision->card_sync_attempts + 1)]);
+        if ($decision) {
+            $decision->newQuery()->whereKey($decision->id)->where('card_sync_status', '!=', 'superseded')
+                ->update(['card_sync_status' => $edited ? 'synced' : 'failed', 'card_sync_attempts' => min(5, $decision->card_sync_attempts + 1)]);
+        }
 
         return $edited;
     }

@@ -19,6 +19,11 @@ class EditSalaryQuestion extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('manage_attachments')
+                ->label('Управление вложениями')
+                ->icon('heroicon-o-paper-clip')
+                ->visible(fn (): bool => auth()->user()?->isAdmin() && \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->record->id) !== null)
+                ->url(fn (): string => route('staff-form.attachments.manage', ['salary', $this->record->id])),
             ViewAction::make(),
             DeleteAction::make(),
         ];

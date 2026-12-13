@@ -36,6 +36,7 @@ beforeEach(function (): void {
         '2026_04_27_055911_create_user_panel_accesses_table.php',
         '2026_10_21_000000_create_telegram_outbound_operations_table.php',
         '2026_11_24_220000_add_salary_question_decisions.php',
+        '2026_12_13_190000_create_staff_form_attachment_syncs.php',
     ] as $file) {
         (require database_path('migrations/'.$file))->up();
     }
@@ -305,4 +306,47 @@ it('allows authorized reviewers and the owner to download a staff-form attachmen
     $this->actingAs($this->employee)->get($url)->assertOk()->assertDownload('receipt.pdf');
     $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     $this->actingAs($other)->get($url)->assertForbidden();
+});
+
+it('recovers missing queued attachments and keeps historical cards unmanaged', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    expect($sync->state)->toBe('pending');
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
+    $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+    $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    expect($sync->fresh()->state)->toBe('synced');
+});
+
+it('audits replacement and deletes only the linked old attachment', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
+    $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $monitor = app(\App\Services\Telegram\TelegramOutboundMonitor::class);
+    (new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file)))->handle($monitor);
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $url = route('staff-form.attachments.store', ['salary', $this->question->id]);
+    $payload = ['hash' => \App\Services\Forms\StaffFormAttachmentSyncService::manifestHash([$file]), 'remove' => [0], 'reason' => 'Неверный документ'];
+    $this->actingAs($this->manager)->post($url, $payload)->assertForbidden();
+    $this->actingAs($admin)->post($url, $payload)->assertRedirect();
+    expect($this->question->fresh()->attachments)->toBe([])
+        ->and(DB::table('staff_form_attachment_changes')->count())->toBe(1);
+    $this->actingAs($admin)->post($url, $payload)->assertSessionHasErrors('files');
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    $job = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
+    $job->handle($monitor);
+    $job->handle($monitor);
+    $job->handle($monitor);
+    expect($sync->fresh()->state)->toBe('synced');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage'));
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && ! str_contains($request['text'], 'Прикреплено файлов'));
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists($file['path']);
 });

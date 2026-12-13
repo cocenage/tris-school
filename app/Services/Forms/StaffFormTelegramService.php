@@ -20,13 +20,7 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(SalaryQuestionDecisionService::class)->enabled()) {
-            $record->refresh();
-            $hadSource = filled($record->telegram_source_message_id);
-            app(TelegramSalaryQuestionService::class)->sendCreated($record);
-            // Do not resend files for cards created before per-file delivery existed.
-            if (! $hadSource) {
-                $this->queueAttachments('salary', $record->fresh());
-            }
+            app(StaffFormAttachmentSyncService::class)->publish('salary', $record);
             return;
         }
 
@@ -49,13 +43,7 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(ScheduleQuestionDecisionService::class)->enabled()) {
-            $record->refresh();
-            $hadSource = filled($record->telegram_source_message_id);
-            app(TelegramScheduleQuestionService::class)->sendCreated($record);
-            // Do not resend files for cards created before per-file delivery existed.
-            if (! $hadSource) {
-                $this->queueAttachments('schedule', $record->fresh());
-            }
+            app(StaffFormAttachmentSyncService::class)->publish('schedule', $record);
             return;
         }
 
@@ -78,13 +66,7 @@ class StaffFormTelegramService
         $record->loadMissing('user');
 
         if (app(FeedbackSuggestionDecisionService::class)->enabled()) {
-            $record->refresh();
-            $hadSource = filled($record->telegram_source_message_id);
-            app(TelegramFeedbackSuggestionService::class)->sendCreated($record);
-            // Do not resend files for cards created before per-file delivery existed.
-            if (! $hadSource) {
-                $this->queueAttachments('feedback', $record->fresh());
-            }
+            app(StaffFormAttachmentSyncService::class)->publish('feedback', $record);
             return;
         }
 
@@ -100,18 +82,6 @@ class StaffFormTelegramService
             source: $record,
             operationKey: 'feedback_suggestion:'.$record->id,
         );
-    }
-
-    protected function queueAttachments(string $kind, ?Model $record): void
-    {
-        if (! $record?->telegram_source_message_id) {
-            return;
-        }
-        foreach ($record->attachments ?? [] as $file) {
-            \App\Jobs\DeliverStaffFormAttachment::dispatch(
-                $kind, (int) $record->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file),
-            )->afterCommit();
-        }
     }
 
     protected function telegramUserLink(?User $user): string

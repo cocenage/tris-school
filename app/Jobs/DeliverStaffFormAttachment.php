@@ -37,6 +37,13 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
 
     public function handle(TelegramOutboundMonitor $monitor): void
     {
+        \Illuminate\Support\Facades\Cache::lock(
+            \App\Services\Forms\StaffFormAttachmentSyncService::lockKey($this->kind, $this->recordId), 120
+        )->block(5, fn () => $this->deliver($monitor));
+    }
+
+    private function deliver(TelegramOutboundMonitor $monitor): void
+    {
         $model = match ($this->kind) {
             'salary' => SalaryQuestion::class,
             'schedule' => ScheduleQuestion::class,
@@ -51,6 +58,12 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
         }
         $file = collect($record->attachments ?? [])->first(fn ($file) => self::fingerprint($file) === $this->fingerprint);
         $path = (string) ($file['path'] ?? '');
+        $key = 'staff-attachment:'.$this->uniqueId();
+        $previous = TelegramOutboundOperation::query()->where('operation_key', $key)->first();
+        if ($previous && ($previous->status !== 'expected' || $previous->attempts >= 3
+            || ($previous->scheduled_for && $previous->scheduled_for->isFuture()))) {
+            return;
+        }
         if (! $file || ! str_starts_with($path, 'staff-forms/'.$this->kind.'/')
             || str_contains($path, '..') || str_contains($path, '\\') || ! Storage::disk('public')->exists($path)) {
             return;
@@ -70,7 +83,6 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
         if (! is_resource($stream)) {
             return;
         }
-        $key = 'staff-attachment:'.$this->uniqueId();
         $context = [
             'operation_key' => $key, 'notification_type' => 'staff_form_attachment',
             'method' => $method, 'bot' => 'work',
@@ -99,6 +111,12 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
                 TelegramOutboundOperation::query()->where('operation_key', $key)->update([
                     'status' => 'sent', 'telegram_message_id' => (int) $id, 'finished_at' => now(),
                 ]);
+            } elseif ($response->status() === 429 || (int) $response->json('error_code') === 429) {
+                // A definite rate-limit rejection did not deliver the message. Respect the server's delay.
+                TelegramOutboundOperation::query()->where('operation_key', $key)->update([
+                    'status' => 'expected', 'scheduled_for' => now()->addSeconds(max(60, (int) $response->json('parameters.retry_after', 60))),
+                    'error_code' => 429,
+                ]);
             } else {
                 TelegramOutboundOperation::query()->where('operation_key', $key)->where('status', 'pending')->update([
                     'status' => 'uncertain', 'finished_at' => now(),
@@ -107,8 +125,12 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
             }
         } catch (\Throwable $exception) {
             // Do not leak the bot token from HTTP exceptions or blindly retry.
-            TelegramOutboundOperation::query()->where('operation_key', $key)->where('status', 'pending')->update([
-                'status' => 'uncertain', 'finished_at' => now(),
+            $cause = $exception->getPrevious();
+            $errno = $cause instanceof \GuzzleHttp\Exception\ConnectException ? ($cause->getHandlerContext()['errno'] ?? null) : null;
+            $safeRetry = $exception instanceof \Illuminate\Http\Client\ConnectionException && in_array($errno, [5, 6, 7], true);
+            TelegramOutboundOperation::query()->where('operation_key', $key)->whereIn('status', ['pending', 'uncertain'])->update([
+                'status' => $safeRetry ? 'expected' : 'uncertain', 'finished_at' => now(),
+                'scheduled_for' => $safeRetry ? now()->addMinute() : null,
             ]);
             Log::warning('Staff form attachment delivery failed.', ['kind' => $this->kind, 'record_id' => $this->recordId, 'exception' => class_basename($exception)]);
         } finally {
