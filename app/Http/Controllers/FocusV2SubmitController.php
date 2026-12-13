@@ -185,6 +185,7 @@ final class FocusV2SubmitController extends Controller
                         }
                         // All media are already attached; notify exactly once.
                         $notifications->queueFor($response);
+                        app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                         activity()->causedBy($user)->performedOn($response)->event('control_completed')
                             ->withProperties([
