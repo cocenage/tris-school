@@ -163,6 +163,7 @@ async function saveDay(){
 }
 const showRegular = ref(false);
 const expandedWeeks = ref({});
+const openDayEvents = ref({});
 const swipeOffset=ref(0);
 const monthMotion=ref('forward');
 const eventTone = event => event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
@@ -183,7 +184,7 @@ const weeks = computed(()=>{
     }
     return result;
 });
-function resetCalendarView(){expandedWeeks.value={};showPeople.value=false;showRegular.value=false;}
+function resetCalendarView(){expandedWeeks.value={};openDayEvents.value={};showPeople.value=false;showRegular.value=false;}
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
@@ -318,7 +319,7 @@ const dateCells = computed(() => {
         return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===selected.value.slice(0,7),...selectedCalendar.value.find(d=>d.date===key)};
     });
 });
-function selectDate(value) {if (value !== selected.value) trisHaptics.light(); selectedDate.value=value;showPeople.value=false;showRegular.value=false;}
+function selectDate(value) {if (value !== selected.value) trisHaptics.light(); selectedDate.value=value;openDayEvents.value={};showPeople.value=false;showRegular.value=false;}
 function stepDate(direction) {
     if(!monthOpen.value){selectedDate.value=shiftDay(selected.value,7*direction);return;}
     const day=parseDay(selected.value);
@@ -905,13 +906,9 @@ const icons = {
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
-            <div class="tris-focus-tab-reveal" :inert="!expanded" :aria-hidden="!expanded"><div class="tris-focus-tabs" data-guide-target="academy-tasks" role="group" aria-label="План на день и календарь">
-                <button type="button" :class="{active:!expanded || !monthOpen}" :aria-pressed="!expanded || !monthOpen" @click="openPlanner(false)">Задачи</button>
-                <button v-if="snapshot?.focus?.calendar || canViewTeam" type="button" :class="{active:expanded && monthOpen && scope!=='team'}" :aria-pressed="expanded && monthOpen && scope!=='team'" @click="openPersonalCalendar">Календарь</button>
-                <button v-if="canViewTeam" type="button" :class="{active:expanded && monthOpen && scope==='team'}" :aria-pressed="expanded && monthOpen && scope==='team'" @click="openCalendar('team')">Команда</button>
-            </div></div>
+            <div v-if="expanded" data-guide-target="academy-tasks" class="tris-focus-planner-title">{{ !monthOpen ? 'Задачи' : scope==='team' ? 'Команда' : 'Календарь' }}</div>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded && !monthOpen && !!snapshot?.focus?.task_create_url}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
+        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <div v-if="canViewTeam && scope!=='team'" class="tris-focus-calendar-field" data-no-page-swipe>
                 <FocusSearchSelect id="planner-calendar-person" :items="calendarOptions" :model-value="calendarSelection"
@@ -945,8 +942,8 @@ const icons = {
         </div>
         <div ref="plannerContent" class="tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
-                <p v-if="!currentPlanner" class="tris-focus-empty">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
-                <template v-else>
+                <p v-if="!currentPlanner && calendarProjection" class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
+                <template v-if="currentPlanner">
                     <div v-if="scope==='team' && currentPlanner.staff_summary" class="tris-focus-staff-summary">
                         <button type="button" class="tris-focus-shift-toggle" :aria-expanded="showPeople" aria-controls="tris-focus-staff-details" @click="showPeople=!showPeople">
                             <span class="tris-focus-shift-count" :class="'shift-text-'+(selectedDay?.level||'unknown')">{{ currentPlanner.staff_summary.cleaner.working }}<small>/{{ currentPlanner.staff_summary.cleaner.total }}</small></span>
@@ -984,11 +981,19 @@ const icons = {
                     </button>
                     <template v-if="scope==='team'">
                         <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
-                        <component v-for="event in currentPlanner.events??[]" :key="event.id" :is="event.url?'a':'div'" :href="event.url||undefined" @click="event.url&&go($event,event.url)" class="tris-focus-detail-event" :class="'tone-'+eventTone(event)">
-                            <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
-                            <span class="tris-focus-detail-body"><span>{{ event.title }}</span><small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small><span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span></span>
-                            <time v-if="event.time">{{ event.time }}</time>
-                        </component>
+                        <div v-for="event in currentPlanner.events??[]" :key="event.id" class="tris-focus-day-event" :class="'tone-'+eventTone(event)">
+                            <button type="button" class="tris-focus-detail-event tris-focus-event-toggle" :aria-expanded="!!openDayEvents[event.id]" @click="openDayEvents={...openDayEvents,[event.id]:!openDayEvents[event.id]}">
+                                <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
+                                <span class="tris-focus-event-title">{{ event.title }}</span>
+                                <time v-if="event.time">{{ event.time }}</time>
+                                <svg class="tris-focus-event-arrow" :class="{opened:openDayEvents[event.id]}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </button>
+                            <div v-if="openDayEvents[event.id]" class="tris-focus-event-expanded">
+                                <small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small>
+                                <span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span>
+                                <a v-if="event.url" :href="event.url" @click="go($event,event.url)">Подробнее</a>
+                            </div>
+                        </div>
     
                         <p v-if="!currentPlanner.events?.length" class="tris-focus-empty">Нет событий на этот день.</p>
                     </template>
@@ -1038,11 +1043,15 @@ const icons = {
     </section>
     </div>
     <Teleport v-if="focusMode" to=".tris-app-shell">
-        <div v-if="snapshot?.focus?.task_create_url" class="tris-page-actions tris-focus-task-action-reveal" :class="{'is-visible':expanded && !monthOpen && dragTop===null}" :inert="!expanded || monthOpen || dragTop!==null" :aria-hidden="!expanded || monthOpen || dragTop!==null">
-            <div class="tris-page-actions-inner tris-focus-task-actions" aria-label="Действия с задачами">
-                <a class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
+        <div v-if="snapshot?.focus" class="tris-page-actions tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!==null" :aria-hidden="!expanded || dragTop!==null">
+            <div class="tris-page-actions-inner tris-focus-task-actions" :class="{'is-cleaner':!canViewTeam && !snapshot.focus.task_create_url}" aria-label="Действия планера">
+                <button v-if="canViewTeam || snapshot.focus.task_create_url" type="button" class="tris-focus-dock-text tris-focus-dock-left" :aria-pressed="monthOpen && scope!=='team'" @click="monthOpen && scope!=='team' ? openPlanner(false) : openPersonalCalendar()">Календарь</button>
+                <a v-if="snapshot.focus.task_create_url && !monthOpen" class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </a>
+                <button v-else-if="monthOpen && (canViewTeam || snapshot.focus.task_create_url)" type="button" class="tris-focus-dock-text tris-focus-dock-center" @click="openPlanner(false)">Задачи</button>
+                <button v-if="canViewTeam" type="button" class="tris-focus-dock-text tris-focus-dock-right" :aria-pressed="monthOpen && scope==='team'" @click="monthOpen && scope==='team' ? openPlanner(false) : openCalendar('team')">Команда</button>
+                <button v-if="!canViewTeam && !snapshot.focus.task_create_url && snapshot.focus.calendar" type="button" class="tris-focus-dock-text tris-focus-dock-center tris-focus-dock-blue" @click="monthOpen ? openPlanner(false) : openPersonalCalendar()">{{ monthOpen ? 'Задачи' : 'Календарь' }}</button>
             </div>
         </div>
         <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll aria-label="Задача">
@@ -1495,4 +1504,25 @@ const icons = {
 /* External widget handoff is one Android window animation, not a second panel animation. */
 .tris-focus-frame.is-widget-arrival,
 .tris-focus-frame.is-widget-arrival * { transition: none !important; animation: none !important; }
+
+/* Expanded planner replaces the global dock with contextual actions. */
+:global(.tris-app-shell:has(.tris-focus-panel.is-expanded) .tris-dock){opacity:0;translate:0 calc(100% + var(--tris-dock-bottom,40px));visibility:hidden;pointer-events:none}
+.tris-focus-planner-title{font-size:var(--tris-planner-heading-size,19px);font-weight:700;line-height:1.3;padding:8px 0}
+.tris-page-actions.tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px)}
+.tris-focus-task-actions{display:grid;grid-template-columns:1fr auto 1fr;width:100%;gap:8px;padding-inline:12px}
+.tris-focus-task-actions .tris-focus-create-task,.tris-focus-dock-center{grid-column:2;grid-row:1;justify-self:center}
+.tris-focus-dock-left{grid-column:1;grid-row:1;justify-self:start}
+.tris-focus-dock-right{grid-column:3;grid-row:1;justify-self:end}
+.tris-focus-dock-text{height:var(--tris-nav-height,50px);min-width:var(--tris-nav-cell,65px);padding:0 16px;border:0;border-radius:999px;background:#F0F0F0;color:#222;font-size:14px;font-weight:600;pointer-events:auto;white-space:nowrap;touch-action:manipulation}
+.tris-focus-dock-text[aria-pressed="true"],.tris-focus-dock-blue{background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
+.tris-focus-task-action-reveal:not(.is-visible) .tris-focus-dock-text{pointer-events:none}
+.tris-focus-scroll.has-task-action{--focus-action-reserve:var(--focus-dock-reserve)}
+.tris-focus-day-event{border-bottom:1px dashed #DDD}
+.tris-focus-event-toggle{width:100%;align-items:center;text-align:left;background:none;border:0;min-height:44px}
+.tris-focus-event-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.tris-focus-event-arrow{width:16px;height:16px;flex:none;color:#888;transition:transform 150ms ease}
+.tris-focus-event-arrow.opened{transform:rotate(180deg)}
+.tris-focus-event-expanded{display:grid;gap:6px;padding:0 0 12px 35px;overflow-wrap:anywhere}
+.tris-focus-event-expanded small{color:#858585;font-size:11px}
+.tris-focus-event-expanded a{color:#183c61;font-size:13px;text-decoration:underline}
 </style>
