@@ -81,6 +81,21 @@ final class PulseController extends Controller
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
 
+    public function skipDailyForm(Request $request, RolePreviewContext $preview, FocusDayService $day): JsonResponse
+    {
+        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        $preview->assertWritable();
+        abort_unless(in_array($request->user()->role, ['supervisor', 'admin'], true), 403);
+        $data = $request->validate([
+            'kind' => ['required', 'in:shift_plan,shift_close'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'skip' => ['required', 'boolean'],
+        ]);
+        $day->skipDailyForm($request->user(), $data['kind'], $data['date'], (bool) $data['skip'], CarbonImmutable::now('Europe/Rome'));
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    }
+
     public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
         abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
