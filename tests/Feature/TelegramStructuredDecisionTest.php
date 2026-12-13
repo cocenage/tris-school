@@ -46,6 +46,9 @@ beforeEach(function (): void {
     foreach ([
         '0001_01_01_000000_create_users_table.php',
         '2026_11_27_235900_add_tris_id_to_users_table.php',
+        '2026_05_23_181514_add_weekend_days_to_users_table.php',
+        '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
+        '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_04_08_115509_create_day_off_requests_table.php',
         '2026_04_08_115519_create_day_off_request_days_table.php',
         '2026_04_14_181633_create_vacation_requests_table.php',
@@ -70,6 +73,7 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 700]], 200));
     $this->employee = User::create(['name' => 'Анна', 'telegram_id' => '12345', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $this->employee->forceFill(['work_started_at' => '2025-01-01', 'weekend_days' => []])->saveQuietly();
     $this->manager = User::create(['name' => 'Supervisor', 'telegram_id' => '23456', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $this->admin = User::create(['name' => 'Admin', 'telegram_id' => '34567', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
     $this->review = app(StructuredRequestReview::class);
