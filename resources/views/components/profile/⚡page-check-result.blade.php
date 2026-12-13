@@ -6,6 +6,8 @@ use Livewire\Component;
 
 new class extends Component {
     public ControlResponse $controlResponse;
+    public string $recommendations = '';
+    public bool $editingRecommendations = false;
 
     public function mount(ControlResponse $controlResponse): void
     {
@@ -24,6 +26,24 @@ new class extends Component {
             'supervisor',
             'apartment',
         ]);
+    }
+
+    public function editRecommendations(): void
+    {
+        $service = app(\App\Services\Controls\ControlRecommendations::class);
+        $draft = $service->draft(Auth::user(), $this->controlResponse);
+        $this->recommendations = $draft?->body ?? (string) $this->controlResponse->comment;
+        $this->editingRecommendations = true;
+    }
+
+    public function saveRecommendations(bool $publish = false): void
+    {
+        app(\App\Services\Controls\ControlRecommendations::class)->save(
+            Auth::user(), $this->controlResponse, $this->recommendations, $publish,
+        );
+        $this->controlResponse->refresh();
+        $this->editingRecommendations = false;
+        $this->recommendations = '';
     }
 
     protected function color(): string
@@ -101,9 +121,9 @@ new class extends Component {
 @php
     $canReturnToAll = request()->query('from') === 'all' && Auth::user()?->canViewAllStaffActivity();
     $fromChecks = request()->query('from') === 'checks';
-    $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
+    $backUrl = request()->query('from') === 'recommendations' && Auth::user()?->canViewAllStaffActivity() ? route('page-control-recommendations') : ($fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
         ? route('page-profile.all-checks')
-        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : []));
+        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : [])));
 @endphp
 
 <x-slot:header>
@@ -157,6 +177,10 @@ new class extends Component {
     $linkedCoachings = $coachingLinks->forControl($record, auth()->user());
     $canCreateCoaching = $coachingLinks->canCreateFrom(auth()->user(), $record);
     $resume = trim((string) ($record->comment ?? ''));
+    $recommendationService = app(\App\Services\Controls\ControlRecommendations::class);
+    $canEditRecommendations = \Illuminate\Support\Facades\Schema::hasTable('control_recommendation_drafts')
+        && $recommendationService->canEdit(auth()->user(), $record);
+    $recommendationDraft = $canEditRecommendations ? $recommendationService->draft(auth()->user(), $record) : null;
     $canReviewEvidence = Auth::id() === $record->supervisor_id || Auth::user()?->role === 'admin';
     $hasV2Evidence = $canReviewEvidence
         && \Illuminate\Support\Facades\Schema::hasTable('focus_v2_media_uploads')
@@ -175,7 +199,7 @@ new class extends Component {
 
         <section class="space-y-3 rounded-[24px] bg-white p-4">
             <h2 class="text-[26px] font-semibold leading-8 tracking-[-0.035em] {{ $resultColor }}">{{ $resultText }}</h2>
-            <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
+
         @if($manager)
             <div class="space-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] leading-5 text-[#777777]">
                 <p>{{ $this->zoneLabel() }} · Штрафные баллы: {{ (int) $record->penalty_points }}</p>
@@ -183,6 +207,30 @@ new class extends Component {
             </div>
         @endif
         </section>
+        @if($resume !== '' || $canEditRecommendations)
+            <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations">
+                <h2 class="text-lg font-semibold">Рекомендации</h2>
+                @if($resume !== '')
+                    <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
+                @endif
+                @if($canEditRecommendations)
+                    @if($recommendationDraft)
+                        <p class="text-sm text-[#9C5B12]">Ожидают публикации · в планере</p>
+                    @endif
+                    @if($editingRecommendations)
+                        <textarea wire:model="recommendations" rows="5" maxlength="2000" placeholder="Как исправить ошибки и избежать их в будущем" class="w-full rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-base"></textarea>
+                        @error('recommendations') <p class="text-sm text-[#B42318]">{{ $message }}</p> @enderror
+                        <div class="flex flex-wrap gap-2">
+                            <button wire:click="saveRecommendations(false)" wire:loading.attr="disabled" type="button" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold">Сохранить черновик</button>
+                            <button wire:click="saveRecommendations(true)" wire:loading.attr="disabled" type="button" class="min-h-11 rounded-full bg-[#285B86] px-4 font-semibold text-white">Опубликовать</button>
+                        </div>
+                    @else
+                        <button wire:click="editRecommendations" type="button" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">{{ $recommendationDraft ? 'Продолжить заполнение' : ($resume !== '' ? 'Редактировать' : 'Добавить рекомендации') }}</button>
+                    @endif
+                @endif
+            </section>
+        @endif
+
 
         @if($highlights->isNotEmpty())
             <section aria-label="Замечания и материалы" class="space-y-5">
