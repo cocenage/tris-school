@@ -73,6 +73,7 @@ beforeEach(function (): void {
     Http::preventStrayRequests();
     Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 700]], 200));
     $this->employee = User::create(['name' => 'Анна', 'telegram_id' => '12345', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true, 'work_started_at' => '2020-01-01', 'weekend_days' => []]);
+    $this->employee->forceFill(['work_started_at' => '2025-01-01', 'weekend_days' => []])->saveQuietly();
     $this->manager = User::create(['name' => 'Supervisor', 'telegram_id' => '23456', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $this->admin = User::create(['name' => 'Admin', 'telegram_id' => '34567', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
     $this->review = app(StructuredRequestReview::class);

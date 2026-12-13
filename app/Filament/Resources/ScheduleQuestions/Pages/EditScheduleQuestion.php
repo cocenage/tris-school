@@ -19,11 +19,6 @@ class EditScheduleQuestion extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('manage_attachments')
-                ->label('Управление вложениями')
-                ->icon('heroicon-o-paper-clip')
-                ->visible(fn (): bool => auth()->user()?->isAdmin() && \App\Services\Forms\StaffFormAttachmentSyncService::find('schedule', $this->record->id) !== null)
-                ->url(fn (): string => route('staff-form.attachments.manage', ['schedule', $this->record->id])),
             ViewAction::make(),
             DeleteAction::make(),
         ];

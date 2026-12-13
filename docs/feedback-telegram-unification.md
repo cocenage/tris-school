@@ -71,7 +71,15 @@ Use a dedicated staging bot and test identities for real Telegram testing. A loc
 - Legacy messages and records created without compact flags are not bulk converted. New unified styling is the compact workflow.
 - Existing text-form originals remain on the existing public storage disk; the newly added download endpoint checks the request owner/authorized reviewer but is not a full storage privacy migration.
 - Attachment support covers the three existing upload-enabled forms. Inventory/day-off/vacation employee forms do not acquire a new upload UI in this branch.
-- Initial attachment deliveries have per-file journal receipts. Editing/replacing/removing already-sent attachments in Telegram, recovery of a partially queued initial attachment batch, and guaranteed deletion after Telegram's constraints remain separate acceptance items; originals are not deleted automatically.
-- History is preserved in the existing decision models, not a new cross-form analytics screen. Cross-form analytics and historical backfill are not included.
+- Original employee attachments are immutable in the review workflow. A durable delivery registry recovers missing uploads; historical cards and ambiguous deliveries require manual verification.
+- History is preserved in the existing decision models; the admin statistics page aggregates current outcomes and counts recorded versions. Historical backfill is not included.
 - The migration makes Telegram source fields nullable; rollback must preserve decisions created without a source (no destructive down migration).
 - The first card's delivery still uses existing reservation logic: uncertain API responses require reconciliation rather than blind resends.
+
+## 13 декабря — доставка вложений и статистика
+
+- Для новых карточек текстовых форм появился долговечный реестр синхронизации: при неполной постановке файлов в очередь планировщик восстанавливает недостающие отправки каждую минуту. Неопределённая отправка не повторяется; подтверждённый 429 и доказанный сбой до подключения допускают ограниченные повторные попытки.
+- В Filament и Mini App доступны только просмотр списка и скачивание оригинальных вложений. Администратор не изменяет и не удаляет файлы сотрудника. Проблемы доставки видны в статистике, ссылка ведёт к существующей заявке.
+- **Админка → Заявки → Статистика заявок**: /admin/request-statistics. Выберите период создания заявок. Общие показатели, шесть строк по типам, причины отказов/ограничений по датам, позициям и обращениям, записи версий, список проблемных синхронизаций. Старые статусы mapped без выдумывания отсутствующих причин. Решение считается один раз по текущему статусу; версии считаются отдельно.
+- Применить новую миграцию на staging, включить шесть флагов только с тестовым ботом, проверить queue worker и scheduler. Исторические карты без реестра не подхватываются для повторной отправки файлов.
+- Ограничения: оригиналы остаются в текущем хранилище; Вложения существуют в трёх исходных формах, не добавлены к остальным трём. Для неоднозначной отправки необходима ручная проверка в чате. Новые проверки требуют CI и ручной приёмки на staging.

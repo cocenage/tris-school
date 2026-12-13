@@ -308,14 +308,16 @@ it('allows authorized reviewers and the owner to download a staff-form attachmen
     $this->actingAs($other)->get($url)->assertForbidden();
 });
 
-it('recovers missing queued attachments and keeps historical cards unmanaged', function (): void {
+it('recovers missing queued attachments after a partial queue failure', function (): void {
     \Illuminate\Support\Facades\Storage::fake('public');
     \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
     $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
     $this->question->update(['attachments' => [$file]]);
-    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
-    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
-    expect($sync->state)->toBe('pending');
+    // Simulate a crash after the manifest and card were saved but before the file was queued.
+    $sync = \App\Models\StaffFormAttachmentSync::query()->create(['kind' => 'salary', 'request_id' => $this->question->id, 'next_attempt_at' => now()]);
+    $this->telegram->sendCreated($this->question);
+    expect($sync->fresh()->state)->toBe('pending');
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
     Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
     $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
     $reconcile = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
@@ -327,33 +329,38 @@ it('recovers missing queued attachments and keeps historical cards unmanaged', f
     $reconcile->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
     Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
     $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
-    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
     expect($sync->fresh()->state)->toBe('synced');
 });
 
-it('audits replacement and deletes only the linked old attachment', function (): void {
+it('does not resend an attachment with an ambiguous delivery receipt', function (): void {
     \Illuminate\Support\Facades\Storage::fake('public');
-    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
-    $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
     $this->question->update(['attachments' => [$file]]);
     app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
-    $monitor = app(\App\Services\Telegram\TelegramOutboundMonitor::class);
-    (new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file)))->handle($monitor);
-    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
-    $url = route('staff-form.attachments.store', ['salary', $this->question->id]);
-    $payload = ['hash' => \App\Services\Forms\StaffFormAttachmentSyncService::manifestHash([$file]), 'remove' => [0], 'reason' => 'Неверный документ'];
-    $this->actingAs($this->manager)->post($url, $payload)->assertForbidden();
-    $this->actingAs($admin)->post($url, $payload)->assertRedirect();
-    expect($this->question->fresh()->attachments)->toBe([])
-        ->and(DB::table('staff_form_attachment_changes')->count())->toBe(1);
-    $this->actingAs($admin)->post($url, $payload)->assertSessionHasErrors('files');
+    $key = 'staff-attachment:salary:'.$this->question->id.':'.\App\Jobs\DeliverStaffFormAttachment::fingerprint($file);
+    \App\Models\TelegramOutboundOperation::query()->create([
+        'operation_key' => $key, 'notification_type' => 'staff_form_attachment', 'method' => 'sendDocument',
+        'bot' => 'work', 'chat_id' => '-100123456', 'message_thread_id' => '25',
+        'source_type' => 'SalaryQuestion', 'source_id' => (string) $this->question->id, 'status' => 'uncertain',
+    ]);
     $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
-    $job = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
-    $job->handle($monitor);
-    $job->handle($monitor);
-    $job->handle($monitor);
-    expect($sync->fresh()->state)->toBe('synced');
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage'));
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && ! str_contains($request['text'], 'Прикреплено файлов'));
-    \Illuminate\Support\Facades\Storage::disk('public')->assertExists($file['path']);
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
+    expect($sync->fresh()->state)->toBe('attention');
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendDocument'));
+});
+
+it('does not adopt or resend attachments belonging to a historical card', function (): void {
+    $this->telegram->sendCreated($this->question);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    expect(\App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id))->toBeNull();
+    Queue::assertNotPushed(\App\Jobs\DeliverStaffFormAttachment::class);
+    Http::assertSentCount(1);
+});
+
+it('keeps the employee attachments immutable and exposes no attachment management routes', function (): void {
+    expect(\Illuminate\Support\Facades\Route::has('staff-form.attachments.manage'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Route::has('staff-form.attachments.store'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Route::has('staff-form.attachment'))->toBeTrue();
 });
