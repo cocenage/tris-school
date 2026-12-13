@@ -1403,6 +1403,8 @@ function resumeDeferredFiles(event) {
 }
 
 
+const recommendationsDeferred = ref(false);
+
 async function submitControl() {
     if (submitting.value || stage.value !== 'review' || !canEdit.value) return;
     const missing = firstMissing();
@@ -1440,6 +1442,7 @@ async function submitControl() {
                 draft_id: run.value.draft_id,
                 expected_revision: run.value.revision,
                 test_mode: testMode.value,
+                recommendations_deferred: !testMode.value && recommendationsDeferred.value,
             }),
         });
         if (!result.submitted || (!testMode.value && !result.result_url)
@@ -2639,12 +2642,13 @@ onBeforeUnmount(() => {
                             <div v-else class="rounded-[24px] bg-white p-4 text-[15px] text-[#777]">По выбранным ответам замечаний нет.</div>
                         </section>
                         <section class="space-y-3">
-                            <h2 class="focus-room-title px-1">Резюме контроля</h2>
+                            <h2 class="focus-room-title px-1">Рекомендации</h2>
                             <div class="rounded-[24px] bg-white p-4">
-                                <label for="focus-summary-comment" class="sr-only">Резюме контроля</label>
+                                <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
                                 <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
-                                    placeholder="Итоговый комментарий супервайзера" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                    placeholder="Как исправить ошибки и избежать их в будущем" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
+                                <label v-if="!testMode" class="mt-4 flex min-h-11 items-center justify-between gap-3 border-t border-[#EEE] pt-3 text-[15px]"><span>Дополнить позже</span><input v-model="recommendationsDeferred" type="checkbox" :disabled="!canEdit || submitting" class="size-5 rounded accent-[#285B86]"></label>
                             </div>
                         </section>
                         <button v-if="failedMediaTransfers.length || originalsNeeded.length" type="button" class="px-1 text-left text-[13px] font-medium text-[#C53B32]" @click="openFirstFailedMedia">Проверить незагруженные вложения</button>
