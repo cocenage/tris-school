@@ -23,7 +23,7 @@ on:
       - 'app/Jobs/*StaffFormAttachment*.php'
       - 'app/Models/StaffFormAttachmentSync.php'
       - 'app/Filament/Pages/RequestStatistics.php'
-      - 'app/Http/Controllers/*StaffFormAttachment*.php'
+      - 'app/Http/Controllers/StaffFormAttachmentController.php'
       - 'resources/views/telegram/*staff-form-attachments.blade.php'
       - 'resources/views/filament/pages/request-statistics.blade.php'
       - 'database/migrations/*staff_form_attachment*'

@@ -50,7 +50,7 @@ final class StaffRequestStatistics
         $totals = array_fill_keys(['total', 'open', 'approved', 'partial', 'rejected', 'reviewed', 'other', 'versions'], 0);
         foreach (self::TYPES as $kind => [$label, $model, $resource, $detailModel, $foreignKey]) {
             $requests = $model::query()->where('created_at', '>=', $start)->where('created_at', '<', $end);
-            $counts = $totals;
+            $counts = array_fill_keys(array_keys($totals), 0);
             foreach ((clone $requests)->selectRaw('status, count(*) as aggregate')->groupBy('status')->get() as $item) {
                 $n = (int) $item->aggregate;
                 $counts[self::bucket((string) $item->status)] += $n;
@@ -85,12 +85,12 @@ final class StaffRequestStatistics
         $issues = [];
         $issueCount = 0;
         if (Schema::hasTable('staff_form_attachment_syncs')) {
-            $attention = StaffFormAttachmentSync::query()->where('state', 'attention');
+            $attention = StaffFormAttachmentSync::query()->where('state', 'attention')->whereIn('kind', ['salary', 'schedule', 'feedback']);
             $issueCount = (clone $attention)->count();
             $issues = $attention->latest('updated_at')->limit(20)->get()->map(fn ($sync) => [
                 'label' => self::TYPES[$sync->kind][0] ?? $sync->kind,
                 'id' => $sync->request_id, 'error' => $sync->last_error,
-                'url' => route('staff-form.attachments.manage', [$sync->kind, $sync->request_id]),
+                'url' => url('/admin/'.self::TYPES[$sync->kind][2].'/'.$sync->request_id.'/edit'),
             ])->all();
         }
         return ['rows' => $rows, 'totals' => $totals, 'issues' => $issues, 'issue_count' => $issueCount];

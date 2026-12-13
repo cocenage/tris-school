@@ -53,7 +53,7 @@ final class StaffFormAttachmentSyncService
             if (! $sync && ! $record->telegram_source_message_id) {
                 $sync = StaffFormAttachmentSync::query()->firstOrCreate([
                     'kind' => $kind, 'request_id' => $record->id,
-                ], ['state' => 'pending', 'card_dirty' => false, 'attempts' => 0, 'next_attempt_at' => now()]);
+                ], ['state' => 'pending', 'attempts' => 0, 'next_attempt_at' => now()]);
             }
             self::telegram($kind)->sendCreated($record);
             $record->refresh();
@@ -77,8 +77,4 @@ final class StaffFormAttachmentSyncService
         }
     }
 
-    public static function manifestHash(array $files): string
-    {
-        return hash('sha256', json_encode(array_values($files), JSON_THROW_ON_ERROR));
-    }
 }

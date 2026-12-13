@@ -68,7 +68,14 @@
             @forelse($report['issues'] as $issue)
                 <div class="py-2 border-b border-gray-100 dark:border-gray-800">
                     <a class="text-primary-600" href="{{ $issue['url'] }}">{{ $issue['label'] }} · заявка №{{ $issue['id'] }}</a>
-                    <small class="block text-gray-500">Требуется проверка в карточке вложений.</small>
+                    <small class="block text-gray-500">{{ [
+                        'source_unconfirmed' => 'Исходная сводка не подтверждена.',
+                        'destination_changed' => 'Изменилась тема или чат.',
+                        'file_missing' => 'Оригинал файла не найден.',
+                        'upload_unconfirmed' => 'Отправка не подтверждена; проверьте тему в Telegram.',
+                        'uploads_pending' => 'Не все файлы доставлены.',
+                        'request_missing' => 'Заявка не найдена.',
+                    ][$issue['error']] ?? 'Требуется проверка доставки.' }}</small>
                 </div>
             @empty<p class="text-gray-500">Нет проблемных синхронизаций.</p>@endforelse
         </x-filament::section>
