@@ -168,20 +168,26 @@ final class FocusDayService
         $settings = \App\Services\Tasks\DailyTaskSettings::class;
         $planKind = $settings::PLAN;
         $closeKind = $settings::CLOSE;
+        $history = \App\Services\Tasks\DailyFormTaskHistory::class;
 
         // Shared plan: a publication closes the same dated reminder for every assignee.
-        if (Schema::hasTable('shift_plans') && $settings::assigned($planKind, $user)) {
-            $dates = $isToday ? [$today, $tomorrow] : [];
+        if (Schema::hasTable('shift_plans')) {
+            $assigned = $settings::assigned($planKind, $user);
+            $dates = $isToday ? ($assigned ? [$today, $tomorrow] : [])
+                : ($selectedDate < $today ? [$selected->addDay()->toDateString()] : []);
             foreach ($dates as $planningDate) {
                 $plan = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)->whereNotNull('published_at')->first();
                 if ($planningDate === $today && $plan && $plan->published_at->setTimezone('Europe/Rome')->toDateString() < $today) {
                     continue; // Already completed on the preceding evening.
                 }
-                if (! $plan && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time']))) {
+                if ((! $isToday && ! $history::contains($user, $planKind, $planningDate))
+                    || ($isToday && ! $plan && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time'])))) {
                     continue;
                 }
                 $items[] = $this->dailyFormItem($user, $planKind, $planningDate, $local, $plan?->published_at !== null,
-                    route('page-shift-plan', ['date' => $planningDate], false), $plan?->published_at?->toIso8601String());
+                    ($settings::canPlan($user) && ($planningDate >= $today || $plan))
+                        ? route('page-shift-plan', ['date' => $planningDate], false) : null,
+                    $plan?->published_at?->toIso8601String(), ! $isToday);
             }
         }
 
@@ -192,8 +198,10 @@ final class FocusDayService
             foreach ($dates as $reportDate) {
                 $report = $service::report($user, $reportDate);
                 $submitted = $report?->submitted_at !== null;
-                if (! $submitted && (! $settings::assigned($closeKind, $user) || ! $isToday
-                    || $local->lt($window::opensAt($closeKind, $reportDate, $settings::get($closeKind)['start_time'])))) {
+                if (! $submitted && ($isToday
+                    ? (! $settings::assigned($closeKind, $user) || ! $service::eligible($user, $reportDate, $local)
+                        || $local->lt($window::opensAt($closeKind, $reportDate, $settings::get($closeKind)['start_time'])))
+                    : ($selectedDate >= $today || ! $history::contains($user, $closeKind, $reportDate)))) {
                     continue;
                 }
                 // A report finished before midnight already belongs to yesterday's history.
@@ -202,7 +210,9 @@ final class FocusDayService
                     continue;
                 }
                 $items[] = $this->dailyFormItem($user, $closeKind, $reportDate, $local, $submitted,
-                    route('page-shift-close', ['date' => $reportDate], false), $report?->submitted_at?->toIso8601String());
+                    ($submitted || $service::eligible($user, $reportDate, $local))
+                        ? route('page-shift-close', ['date' => $reportDate], false) : null,
+                    $report?->submitted_at?->toIso8601String(), ! $isToday);
             }
         }
 
@@ -230,7 +240,7 @@ final class FocusDayService
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
     }
 
-    private function dailyFormItem(User $user, string $kind, string $date, CarbonImmutable $now, bool $submitted, string $url, ?string $markedAt): array
+    private function dailyFormItem(User $user, string $kind, string $date, CarbonImmutable $now, bool $submitted, ?string $url, ?string $markedAt, bool $historical = false): array
     {
         $window = \App\Services\Tasks\DailyFormTaskWindow::class;
         $plan = $kind === \App\Services\Tasks\DailyTaskSettings::PLAN;
@@ -242,14 +252,14 @@ final class FocusDayService
         return [
             'id' => $plan ? 'shift-plan-'.$date : 'shift-close-'.$user->id.'-'.$date,
             'kind' => $kind, 'title' => $title, 'type_label' => $title,
-            'subtitle' => $window::subtitle($kind, $date, $now),
+            'subtitle' => $historical ? CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F') : $window::subtitle($kind, $date, $now),
             'form_date' => $date, 'daily_state' => $state,
             'archived' => in_array($state, ['skipped', 'expired'], true),
             'time' => null, 'sort_at' => null, 'done' => $submitted,
             'editable' => false, 'marked_at' => $markedAt,
             'overdue' => $state === 'active' && $date < $now->toDateString(),
             'url' => $url, 'completion_url' => null,
-            'skip_url' => Schema::hasTable('daily_form_task_skips') && in_array($state, ['active', 'skipped'], true)
+            'skip_url' => ! $historical && Schema::hasTable('daily_form_task_skips') && in_array($state, ['active', 'skipped'], true)
                 ? route('focus.daily-form.skip', [], false) : null,
         ];
     }
@@ -261,11 +271,16 @@ final class FocusDayService
             ($task['kind'] ?? null) === $kind && ($task['form_date'] ?? null) === $date);
         abort_unless($item && in_array($item['daily_state'], ['active', 'skipped'], true), 409);
         $key = ['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date];
-        if ($skip) {
-            DB::table('daily_form_task_skips')->insertOrIgnore($key + ['created_at' => $now]);
-        } else {
-            DB::table('daily_form_task_skips')->where($key)->delete();
-        }
+        DB::transaction(function () use ($key, $now, $skip): void {
+            if (Schema::hasTable('daily_form_task_occurrences')) {
+                DB::table('daily_form_task_occurrences')->insertOrIgnore($key + ['opened_at' => $now]);
+            }
+            if ($skip) {
+                DB::table('daily_form_task_skips')->insertOrIgnore($key + ['created_at' => $now]);
+            } else {
+                DB::table('daily_form_task_skips')->where($key)->delete();
+            }
+        });
     }
 
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
