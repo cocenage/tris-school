@@ -28,11 +28,18 @@
                 'removed_upload_unconfirmed'=>'У удалённого файла нет подтверждённого ID сообщения.',
                 'delete_failed'=>'Удаление файла не подтверждено.',
                 'delete_refused'=>'Telegram не разрешил удалить старый файл.',
+                'invalid_attachment_receipt'=>'ID файла совпадает с исходной карточкой. Удаление остановлено.',
                 'uploads_pending'=>'Ожидается отправка файлов.',
                 'request_missing'=>'Заявка не найдена.',
             ][$sync->last_error] ?? 'Необходима проверка доставки.' }}</p>
         @endif
         <small>Удаление из Academy не гарантирует удаление старого сообщения в Telegram. Оригиналы сохраняются в истории.</small>
+        @if($sync->state === 'attention')
+            <form method="post" action="{{ route('staff-form.attachments.retry', [$kind, $record->id]) }}">
+                @csrf
+                <button type="submit">Повторить безопасную сверку</button>
+            </form>
+        @endif
     </section>
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<ul role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif

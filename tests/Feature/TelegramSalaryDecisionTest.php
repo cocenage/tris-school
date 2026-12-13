@@ -313,11 +313,12 @@ it('recovers missing queued attachments and keeps historical cards unmanaged', f
     \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
     $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
     $this->question->update(['attachments' => [$file]]);
-    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
-    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
-    expect($sync->state)->toBe('pending');
+    // Simulate a crash after the manifest and card were saved but before the file was queued.
+    $sync = \App\Models\StaffFormAttachmentSync::query()->create(['kind' => 'salary', 'request_id' => $this->question->id, 'next_attempt_at' => now()]);
+    $this->telegram->sendCreated($this->question);
+    expect($sync->fresh()->state)->toBe('pending');
     (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
-    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
     $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
     $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
     (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
@@ -325,6 +326,7 @@ it('recovers missing queued attachments and keeps historical cards unmanaged', f
 });
 
 it('audits replacement and deletes only the linked old attachment', function (): void {
+    Http::fake(fn ($request) => Http::response(['ok' => true, 'result' => ['message_id' => str_ends_with($request->url(), '/sendDocument') ? 701 : 700]], 200));
     \Illuminate\Support\Facades\Storage::fake('public');
     \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
     $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
@@ -346,7 +348,26 @@ it('audits replacement and deletes only the linked old attachment', function ():
     $job->handle($monitor);
     $job->handle($monitor);
     expect($sync->fresh()->state)->toBe('synced');
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage'));
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage') && (int) $request['message_id'] === 701);
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage') && (int) $request['message_id'] === 700);
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && ! str_contains($request['text'], 'Прикреплено файлов'));
     \Illuminate\Support\Facades\Storage::disk('public')->assertExists($file['path']);
+});
+
+it('does not resend an attachment with an ambiguous delivery receipt', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $key = 'staff-attachment:salary:'.$this->question->id.':'.\App\Jobs\DeliverStaffFormAttachment::fingerprint($file);
+    \App\Models\TelegramOutboundOperation::query()->create([
+        'operation_key' => $key, 'notification_type' => 'staff_form_attachment', 'method' => 'sendDocument',
+        'bot' => 'work', 'chat_id' => '-100123456', 'message_thread_id' => '25',
+        'source_type' => 'SalaryQuestion', 'source_id' => (string) $this->question->id, 'status' => 'uncertain',
+    ]);
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    expect($sync->fresh()->state)->toBe('attention');
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendDocument'));
 });

@@ -47,7 +47,7 @@ final class StaffFormAttachmentSyncService
     /** Do not adopt historical cards: their attachment receipts may not exist. */
     public function publish(string $kind, StaffTextQuestion $record): void
     {
-        Cache::lock(self::lockKey($kind, $record->id), 120)->block(5, function () use ($kind, $record): void {
+        $sync = Cache::lock(self::lockKey($kind, $record->id), 120)->block(5, function () use ($kind, $record): ?StaffFormAttachmentSync {
             $record->refresh();
             $sync = self::find($kind, $record->id);
             if (! $sync && ! $record->telegram_source_message_id) {
@@ -57,15 +57,15 @@ final class StaffFormAttachmentSyncService
             }
             self::telegram($kind)->sendCreated($record);
             $record->refresh();
-            if (! $sync || ! $record->telegram_source_message_id || $sync->state !== 'pending') {
-                return;
-            }
+            return $sync && $record->telegram_source_message_id && $sync->state === 'pending' ? $sync : null;
+        });
+        if ($sync) {
             foreach ($record->attachments ?? [] as $file) {
                 DeliverStaffFormAttachment::dispatch($kind, $record->id, DeliverStaffFormAttachment::fingerprint($file))->afterCommit();
             }
             // The manifest survives a crash halfway through queueing files.
             $this->schedule($sync);
-        });
+        }
     }
 
     public function schedule(StaffFormAttachmentSync $sync): void

@@ -36,7 +36,8 @@ class ReconcileStaffFormAttachments implements ShouldQueue, ShouldBeUnique
             return;
         }
 
-        Cache::lock(Sync::lockKey($sync->kind, $sync->request_id), 120)->block(5, function () use ($sync, $monitor): void {
+        $uploads = [];
+        Cache::lock(Sync::lockKey($sync->kind, $sync->request_id), 120)->block(5, function () use ($sync, $monitor, &$uploads): void {
             $sync->refresh();
             if ($sync->state !== 'pending') {
                 return;
@@ -105,7 +106,7 @@ class ReconcileStaffFormAttachments implements ShouldQueue, ShouldBeUnique
                 }
                 if (! $receipt || ($receipt->status === 'expected' && $receipt->attempts < 3)) {
                     if (! $receipt?->scheduled_for?->isFuture()) {
-                        DeliverStaffFormAttachment::dispatch($sync->kind, $record->id, DeliverStaffFormAttachment::fingerprint($file))->afterCommit();
+                        $uploads[] = DeliverStaffFormAttachment::fingerprint($file);
                     }
                     $pending = true;
                     continue;
@@ -126,6 +127,10 @@ class ReconcileStaffFormAttachments implements ShouldQueue, ShouldBeUnique
                 if ((string) $receipt->chat_id !== (string) $record->telegram_source_chat_id
                     || (string) $receipt->message_thread_id !== (string) $record->telegram_source_thread_id) {
                     $attention = 'destination_changed';
+                    continue;
+                }
+                if ((int) $receipt->telegram_message_id === (int) $record->telegram_source_message_id) {
+                    $attention = 'invalid_attachment_receipt';
                     continue;
                 }
                 // At most one network deletion per job. Telegram may refuse older messages.
@@ -151,6 +156,9 @@ class ReconcileStaffFormAttachments implements ShouldQueue, ShouldBeUnique
             }
             $sync->update(['state' => 'synced', 'next_attempt_at' => null, 'last_error' => null, 'attempts' => 0]);
         });
+        foreach ($uploads as $fingerprint) {
+            DeliverStaffFormAttachment::dispatch($sync->kind, $sync->request_id, $fingerprint)->afterCommit();
+        }
     }
 
     private function remove(TelegramOutboundOperation $receipt, TelegramOutboundMonitor $monitor): string

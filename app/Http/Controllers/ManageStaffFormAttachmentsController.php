@@ -37,6 +37,24 @@ class ManageStaffFormAttachmentsController extends Controller
         ])->header('Cache-Control', 'private, no-store');
     }
 
+    public function retry(Request $request, string $kind, int $questionId)
+    {
+        $this->authorizeAdmin($request);
+        $model = Sync::model($kind);
+        $model::query()->findOrFail($questionId);
+        $sync = Cache::lock(Sync::lockKey($kind, $questionId), 120)->block(5, function () use ($kind, $questionId): StaffFormAttachmentSync {
+            $sync = Sync::find($kind, $questionId);
+            abort_unless($sync, 409);
+            if ($sync->state === 'attention') {
+                $sync->update(['state' => 'pending', 'attempts' => 0, 'next_attempt_at' => now(), 'last_error' => null]);
+            }
+            return $sync;
+        });
+        app(Sync::class)->schedule($sync);
+        return redirect()->route('staff-form.attachments.manage', [$kind, $questionId])
+            ->with('status', 'Повторная сверка поставлена в очередь. Неопределённые отправки не повторяются.');
+    }
+
     public function store(Request $request, string $kind, int $questionId)
     {
         $this->authorizeAdmin($request);
@@ -49,7 +67,10 @@ class ManageStaffFormAttachmentsController extends Controller
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ]);
 
-        Cache::lock(Sync::lockKey($kind, $questionId), 120)->block(5, function () use ($request, $data, $kind, $questionId): void {
+        if (mb_strlen(trim($data['reason'])) < 3) {
+            throw ValidationException::withMessages(['reason' => 'Укажите причину изменения.']);
+        }
+        $sync = Cache::lock(Sync::lockKey($kind, $questionId), 120)->block(5, function () use ($request, $data, $kind, $questionId): StaffFormAttachmentSync {
             $stored = [];
             try {
                 $sync = DB::transaction(function () use ($request, $data, $kind, $questionId, &$stored): StaffFormAttachmentSync {
@@ -68,7 +89,7 @@ class ManageStaffFormAttachmentsController extends Controller
                         }
                     }
                     $after = array_values(array_filter($before, fn ($index) => ! in_array($index, $remove, true), ARRAY_FILTER_USE_KEY));
-                    foreach ($request->file('files', []) as $file) {
+                    foreach ((array) $request->file('files', []) as $file) {
                         $path = $file->store('staff-forms/'.$kind, 'public');
                         if (! is_string($path) || $path === '') {
                             throw new \RuntimeException('Attachment storage failed.');
@@ -94,9 +115,10 @@ class ManageStaffFormAttachmentsController extends Controller
                 Storage::disk('public')->delete($stored);
                 throw $exception;
             }
-            // Originals of removed files are retained for audit. Telegram deletion is separate.
-            app(Sync::class)->schedule($sync);
+            return $sync;
         });
+        // Originals of removed files are retained for audit. Telegram deletion is separate.
+        app(Sync::class)->schedule($sync);
 
         return redirect()->route('staff-form.attachments.manage', [$kind, $questionId])
             ->with('status', 'Вложения сохранены в Academy. Telegram синхронизируется отдельно.');

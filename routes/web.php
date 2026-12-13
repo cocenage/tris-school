@@ -211,6 +211,8 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->name('staff-form.attachments.manage');
     Route::post('/requests/staff-attachments/{kind}/{questionId}/manage', [\App\Http\Controllers\ManageStaffFormAttachmentsController::class, 'store'])
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->middleware('throttle:10,1')->name('staff-form.attachments.store');
+    Route::post('/requests/staff-attachments/{kind}/{questionId}/retry', [\App\Http\Controllers\ManageStaffFormAttachmentsController::class, 'retry'])
+        ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->middleware('throttle:10,1')->name('staff-form.attachments.retry');
     Route::get('/requests/staff-attachments/{kind}/{questionId}/{index}', \App\Http\Controllers\StaffFormAttachmentController::class)
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->whereNumber('index')
         ->name('staff-form.attachment');

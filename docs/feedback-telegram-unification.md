@@ -71,7 +71,15 @@ Use a dedicated staging bot and test identities for real Telegram testing. A loc
 - Legacy messages and records created without compact flags are not bulk converted. New unified styling is the compact workflow.
 - Existing text-form originals remain on the existing public storage disk; the newly added download endpoint checks the request owner/authorized reviewer but is not a full storage privacy migration.
 - Attachment support covers the three existing upload-enabled forms. Inventory/day-off/vacation employee forms do not acquire a new upload UI in this branch.
-- Initial attachment deliveries have per-file journal receipts. Editing/replacing/removing already-sent attachments in Telegram, recovery of a partially queued initial attachment batch, and guaranteed deletion after Telegram's constraints remain separate acceptance items; originals are not deleted automatically.
-- History is preserved in the existing decision models, not a new cross-form analytics screen. Cross-form analytics and historical backfill are not included.
+- New managed attachments support reconciliation and audited replacement/removal. Old cards without a managed manifest, ambiguous deliveries and Telegram refusal to delete require manual verification; originals are not deleted automatically.
+- History is preserved in the existing decision models; the admin statistics page aggregates current outcomes and counts recorded versions. Historical backfill is not included.
 - The migration makes Telegram source fields nullable; rollback must preserve decisions created without a source (no destructive down migration).
 - The first card's delivery still uses existing reservation logic: uncertain API responses require reconciliation rather than blind resends.
+
+## 13 декабря — управление вложениями и статистика
+
+- Для новых карточек текстовых форм появился долговечный реестр синхронизации: при неполной постановке файлов в очередь планировщик восстанавливает недостающие отправки каждую минуту. Неопределённая отправка не повторяется; подтверждённый 429 и доказанный сбой до подключения допускают ограниченные повторные попытки.
+- В Filament откройте запись зарплаты, графика или обратной связи → **Управление вложениями**. Отметьте старый файл, добавьте новый, укажите причину и сохраните. История содержит автора, причину, старый и новый состав. Сводка редактируется; старое сообщение с файлом удаляется только по подтверждённому ID. Если Telegram отказал, страница показывает «Требуется проверка»; кнопка повторной безопасной сверки не дублирует неоднозначные отправки.
+- **Админка → Заявки → Статистика заявок**: /admin/request-statistics. Выберите период создания заявок. Общие показатели, шесть строк по типам, причины отказов/ограничений по датам, позициям и обращениям, записи версий, список проблемных синхронизаций. Старые статусы mapped без выдумывания отсутствующих причин. Решение считается один раз по текущему статусу; версии считаются отдельно.
+- Применить новую миграцию на staging, включить шесть флагов только с тестовым ботом, проверить queue worker и scheduler. Исторические карты без реестра намеренно не редактируются, чтобы не удалять или повторно отправлять неизвестные сообщения.
+- Ограничения: оригиналы остаются в текущем хранилище; Telegram может запрещать удаление старых сообщений. Вложения существуют в трёх исходных формах, не добавлены к остальным трём. Для неоднозначной отправки необходима ручная проверка в чате. Новые проверки требуют CI и ручной приёмки на staging.
