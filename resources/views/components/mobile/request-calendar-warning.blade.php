@@ -1,4 +1,4 @@
-@props(['title', 'ref', 'model', 'message', 'adminUrl' => null, 'confirmAction' => null, 'confirmLabel' => 'Подтвердить'])
+@props(['title', 'ref', 'model', 'message', 'adminUrl' => null, 'confirmAction' => null, 'confirmLabel' => 'Подтвердить', 'adminLinkLabel' => null])
 
 <dialog wire:key="calendar-warning-{{ $ref }}" wire:ignore.self
     x-data="{ modalOpen: @entangle($model).live }"
@@ -11,13 +11,13 @@
     style="width:min(calc(100% - 32px),360px);max-height:calc(100dvh - 40px);font-family:Manrope,system-ui,sans-serif">
     <div class="p-5">
         <h2 id="{{ $ref }}-title" class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em] text-[#2A1F1A]">{{ $title }}</h2>
-        <p id="{{ $ref }}-message" class="mt-3 text-[15px] leading-6 text-[#777777]">{{ $message }}</p>
-        @if(filled($confirmAction) && filled($adminUrl))
+        <p id="{{ $ref }}-message" class="mt-3 text-[15px] leading-6 text-[#777777]">{{ $message }}@if(filled($adminLinkLabel)) @if(filled($adminUrl))<a href="{{ $adminUrl }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#183C61] underline">{{ $adminLinkLabel }}</a>@else{{ $adminLinkLabel }}@endif.@endif</p>
+        @if(filled($confirmAction) && filled($adminUrl) && blank($adminLinkLabel))
             <p class="mt-2 text-[14px] leading-5 text-[#777777]">Если нужна помощь, <a href="{{ $adminUrl }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#183C61] underline">напишите администратору</a>.</p>
         @endif
-        <div @class(['mt-5 grid gap-2', 'grid-cols-2' => filled($adminUrl) && !filled($confirmAction)])>
+        <div @class(['mt-5 grid gap-2', 'grid-cols-2' => filled($adminUrl) || filled($confirmAction)])>
             <button type="button" autofocus x-on:click="$el.closest('dialog').close()"
-                class="tris-mobile-press min-h-12 rounded-full bg-[#EAEAEA] px-3 text-[14px] font-semibold text-[#2A1F1A]">{{ filled($confirmAction) ? 'Выбрать другую дату' : 'Закрыть' }}</button>
+                class="tris-mobile-press min-h-12 rounded-full bg-[#EAEAEA] px-3 text-[14px] font-semibold text-[#2A1F1A]">{{ filled($confirmAction) ? 'Отмена' : 'Закрыть' }}</button>
             @if(filled($confirmAction))
                 <button type="button" wire:click="{{ $confirmAction }}" wire:loading.attr="disabled"
                     class="tris-action-primary min-h-12 rounded-full bg-[#B9DCFB] px-3 text-[14px] font-semibold text-[#183C61]">{{ $confirmLabel }}</button>
