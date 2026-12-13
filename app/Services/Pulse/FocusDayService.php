@@ -257,7 +257,7 @@ final class FocusDayService
             'archived' => in_array($state, ['skipped', 'expired'], true),
             'time' => null, 'sort_at' => null, 'done' => $submitted,
             'editable' => false, 'marked_at' => $markedAt,
-            'overdue' => $state === 'active' && $date < $now->toDateString(),
+            'overdue' => $state === 'active' && ($plan ? $date === $now->toDateString() : $date < $now->toDateString()),
             'url' => $url, 'completion_url' => null,
             'skip_url' => ! $historical && Schema::hasTable('daily_form_task_skips') && in_array($state, ['active', 'skipped'], true)
                 ? route('focus.daily-form.skip', [], false) : null,
