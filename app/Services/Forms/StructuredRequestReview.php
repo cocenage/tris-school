@@ -124,7 +124,7 @@ class StructuredRequestReview
                 'id' => (int) $row->id,
                 'label' => $kind === 'inventory'
                     ? trim($row->item_name.($row->variant_label ? ' · '.$row->variant_label : ''))
-                    : $row->date->locale('ru')->translatedFormat('d.m.Y (l)'),
+                    : $row->date->locale('ru')->translatedFormat('d.m.Y (l)').($kind === 'day_off' && in_array($row->date->dayOfWeekIso, [7, 1], true) ? ' ⚠️ Особое согласование' : ''),
                 'status' => (string) $row->status,
                 'requested' => $kind === 'inventory' ? (int) $row->requested_qty : null,
                 'approved' => $kind === 'inventory' ? (int) ($row->approved_qty ?? $row->issued_qty ?? 0) : null,
