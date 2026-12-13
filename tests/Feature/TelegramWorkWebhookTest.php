@@ -50,7 +50,11 @@ beforeEach(function () {
 
     Schema::dropIfExists('day_off_request_days');
     Schema::dropIfExists('day_off_requests');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('telegram_outbound_operations');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
 
@@ -64,6 +68,8 @@ beforeEach(function () {
         $table->string('role')->default('cleaner');
         $table->boolean('is_active')->default(true);
         $table->timestamp('approved_at')->nullable();
+        $table->date('work_started_at')->default('2025-01-01');
+        $table->json('weekend_days')->nullable();
         $table->unsignedBigInteger('approved_by')->nullable();
         $table->timestamp('notified_at')->nullable();
         $table->timestamp('telegram_access_approved_notified_at')->nullable();
@@ -73,6 +79,11 @@ beforeEach(function () {
         $table->string('telegram_login_source')->nullable();
         $table->timestamps();
     });
+
+    (require database_path('migrations/2026_11_04_160000_create_employee_work_schedule_versions_table.php'))->up();
+    (require database_path('migrations/2026_11_04_160001_create_employee_calendar_adjustments_table.php'))->up();
+    (require database_path('migrations/2026_04_14_181633_create_vacation_requests_table.php'))->up();
+    (require database_path('migrations/2026_04_14_181644_create_vacation_request_days_table.php'))->up();
 
     Schema::create('day_off_requests', function (Blueprint $table): void {
         $table->id();
@@ -117,6 +128,10 @@ afterEach(function () {
     Schema::dropIfExists('telegram_scheduled_messages');
     Schema::dropIfExists('day_off_request_days');
     Schema::dropIfExists('day_off_requests');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
 });
 
