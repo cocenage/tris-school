@@ -1103,6 +1103,7 @@ new class extends Component
                         app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, $this->comment);
                     }
                     app(ControlCompletionNotificationService::class)->queueFor($response);
+                    app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                     activity()->causedBy(Auth::user())->performedOn($response)->event('control_completed')
                         ->withProperties([
