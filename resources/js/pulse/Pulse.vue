@@ -873,12 +873,12 @@ const icons = {
         <div v-if="snapshot || (focusMode && phase === 'loading' && displaySegments.length)" class="tris-pulse-copy" aria-live="polite" aria-atomic="true">
             <component
                 v-for="segment in displaySegments"
-                :key="segment.id + ':' + JSON.stringify(segment)"
+                :key="focusMode && (segment.id === 'name' || segment.id === 'greeting') ? segment.id : segment.id + ':' + JSON.stringify(segment)"
                 :data-focus-fact="segment.id !== 'greeting' && segment.id !== 'name' ? '' : undefined"
                 :is="phase === 'ready' && destination(segment) ? 'a' : 'span'"
                 :href="phase === 'ready' ? destination(segment) : undefined"
                 @click="phase === 'ready' && go($event, destination(segment))"
-                :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id), 'tris-pulse-name': focusMode && segment.id==='name' }"
+                :class="{ 'tris-pulse-accent': segment.accent, 'tris-pulse-changed': changed.has(segment.id) && !(focusMode && (segment.id === 'name' || segment.id === 'greeting')), 'tris-pulse-name': focusMode && segment.id==='name' }"
             ><span v-if="focusMode && segment.id === 'name'" class="tris-pulse-avatar" :class="{ 'is-birthday': birthdayKey }"><span class="tris-pulse-avatar-photo"><span aria-hidden="true">{{ avatarInitial }}</span><img v-if="currentAvatar && !avatarFailed" :src="currentAvatar" alt="" @error="avatarFailed=true"></span><svg v-if="birthdayKey" class="tris-pulse-party-hat" viewBox="0 0 52 54" aria-hidden="true">
                     <defs>
                         <linearGradient id="tris-birthday-cone" x1="0" y1=".1" x2="1" y2=".6"><stop stop-color="#b9e8ff"/><stop offset=".35" stop-color="#60b6f5"/><stop offset=".75" stop-color="#347de0"/><stop offset="1" stop-color="#2356b6"/></linearGradient>
@@ -1365,7 +1365,7 @@ const icons = {
 .tris-pulse-avatar{overflow:visible;background:none}
 .tris-pulse-avatar-photo{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#E4E4E4}
 .tris-pulse-party-hat{position:absolute;width:.86em;height:.93em;top:-.72em;left:.24em;transform:rotate(17deg);transform-origin:50% 85%;pointer-events:none;filter:drop-shadow(0 1px 1px #0002)}
-.tris-pulse-avatar.is-birthday{margin-inline-end:.18em}
+.tris-pulse-avatar.is-birthday{margin-inline-end:.12em}
 
 /* Fade only the edges of a genuinely scrollable task list. The header and dock
    remain opaque and interactive. Fade depth follows the remaining scroll. */
