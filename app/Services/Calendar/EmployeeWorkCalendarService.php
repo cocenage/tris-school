@@ -161,10 +161,13 @@ class EmployeeWorkCalendarService
 
                 $base = $this->baseState($user, $userVersions, $dateKey, (int) $date->dayOfWeekIso);
                 $adjustedState = $this->adjustedState($activeAdjustments, $dateKey);
-                $state = $adjustedState ?? match (true) {
-                    $base['state'] === 'not_employed' => 'not_employed',
-                    $approvedRequestExists => 'approved_absence',
-                    default => $base['state'],
+                // An ordinary work-day correction changes the schedule, not the
+                // outcome of a later (or existing) approved absence request.
+                // Cancellation/movement must explicitly supersede the request day.
+                $state = match (true) {
+                    $base['state'] === 'not_employed' => $adjustedState ?? 'not_employed',
+                    $approvedRequestExists && ($adjustedState === null || in_array($adjustedState, ['planned_work', 'regular_day_off'], true)) => 'approved_absence',
+                    default => $adjustedState ?? $base['state'],
                 };
 
                 $days->push([

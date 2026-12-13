@@ -313,3 +313,74 @@ it('counts approved absence once, keeps pending separate, and marks missing sche
         ->not->toContain('Все клинеры доступны')
         ->and(User::findOrFail($unknownUserId)->workScheduleVersions()->count())->toBe(0);
 });
+
+
+it('keeps an approved request effective after a manual schedule change to a working day', function () {
+    $employee = User::findOrFail(21);
+    DB::table('employee_calendar_adjustments')->insert([
+        'user_id' => 21,
+        'starts_on' => '2026-11-08',
+        'operation' => 'set_state',
+        'category' => 'other',
+        'previous_state' => json_encode(['state' => 'regular_day_off']),
+        'new_state' => json_encode(['state' => 'planned_work']),
+        'actor_name_snapshot' => 'fixture manager',
+        'reason' => 'Schedule swap',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+    expect($validator->reason($employee, '2026-11-08', 'day_off'))->toBeNull();
+
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'pending',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21,
+        'date' => '2026-11-08', 'status' => 'pending',
+    ]);
+    expect($validator->reason($employee, '2026-11-08', 'day_off', $row))->toBeNull()
+        ->and($validator->reason($employee, '2026-11-08', 'vacation'))->not->toBeNull();
+
+    DB::table('day_off_request_days')->where('id', $row)->update(['status' => 'approved']);
+    DB::table('day_off_requests')->where('id', $request)->update(['status' => 'approved']);
+
+    $day = Carbon::parse('2026-11-08');
+    $projection = app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->first();
+    expect($projection['state'])->toBe('approved_absence')
+        ->and($validator->reason($employee, '2026-11-08', 'day_off'))->not->toBeNull();
+});
+
+it('blocks individual regular days off but allows them inside a vacation period', function () {
+    $employee = User::findOrFail(21);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+
+    expect($validator->reason($employee, '2026-11-08', 'day_off'))->not->toBeNull()
+        ->and($validator->reason($employee, '2026-11-08', 'vacation'))->toBeNull()
+        ->and($validator->reason($employee, '2026-11-06', 'day_off'))->toBeNull()
+        ->and($validator->reason($employee, '2019-12-31', 'day_off'))->not->toBeNull();
+});
+
+it('revalidates a pending request against the changed schedule', function () {
+    $employee = User::findOrFail(21);
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'pending',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21,
+        'date' => '2026-11-06', 'status' => 'pending',
+    ]);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+    expect($validator->reason($employee, '2026-11-06', 'day_off', $row))->toBeNull();
+
+    $employee->workScheduleVersions()->create([
+        'effective_from' => '2026-11-06',
+        'version_type' => 'schedule_change',
+        'employment_start_date' => '2020-04-15',
+        'weekend_days' => [5],
+        'previous_values' => ['weekend_days' => [7]],
+        'new_values' => ['employment_start_date' => '2020-04-15', 'weekend_days' => [5]],
+        'reason' => 'Schedule changed',
+    ]);
+    expect($validator->reason($employee, '2026-11-06', 'day_off', $row))->not->toBeNull();
+});

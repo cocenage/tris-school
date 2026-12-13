@@ -149,8 +149,37 @@ class VacationRequestsTable
                                 ]);
                             }
 
-                            $record->resetNotification();
-                            $record->syncStatusAndNotify();
+                            \Illuminate\Support\Facades\DB::transaction(function () use ($record): void {
+                                $employee = \App\Models\User::query()->whereKey($record->user_id)->lockForUpdate()->firstOrFail();
+                                $days = $record->days()->reorder('id')->lockForUpdate()->get();
+                                $record = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
+                                abort_unless($record->telegram_review_version === null, 409);
+                                foreach ($days as $day) {
+                                    if ($day->status === 'approved') {
+                                        continue;
+                                    }
+                                    $conflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)
+                                        ->reason($employee, $day->date->toDateString(), 'vacation', (int) $day->id);
+                                    if ($conflict !== null) {
+                                        \Filament\Notifications\Notification::make()->title('Заявка не одобрена')
+                                            ->body($day->date->format('d.m.Y').': '.$conflict)->warning()->send();
+                                        return;
+                                    }
+                                }
+
+                                foreach ($days as $day) {
+                                    if ($day->status !== 'approved') {
+                                        $day->update([
+                                            'status' => 'approved',
+                                            'admin_comment' => null,
+                                            'reviewed_at' => now(),
+                                            'reviewed_by' => auth()->id(),
+                                        ]);
+                                    }
+                                }
+                                $record->resetNotification();
+                                $record->syncStatusAndNotify();
+                            });
                         }),
 
                     Action::make('reject')

@@ -148,6 +148,7 @@ class StructuredRequestReview
         }
 
         $decision = DB::transaction(function () use ($kind, $record, $actor, $fingerprint, $items, $comment, $telegram): StructuredRequestDecision {
+            $employee = $kind === 'inventory' ? null : User::query()->whereKey($record->user_id)->lockForUpdate()->firstOrFail();
             // Lock children before the parent, consistent with the historical day-off callback.
             $rows = $this->rows($kind, $record, true);
             $current = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
@@ -194,6 +195,13 @@ class StructuredRequestReview
                     $choice = $entry['choice'] ?? null;
                     if (! in_array($choice, ['approved', 'rejected'], true)) {
                         $this->invalid('Выберите решение для каждой даты.');
+                    }
+                    if ($choice === 'approved') {
+                        $conflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)
+                            ->reason($employee, $row->date->toDateString(), $kind, (int) $row->id);
+                        if ($conflict !== null) {
+                            $this->invalid($row->date->format('d.m.Y').': '.$conflict);
+                        }
                     }
                     if ($choice === 'rejected' && $reason === '') {
                         $this->invalid('Укажите причину для каждой отклонённой даты.');
