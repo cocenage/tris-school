@@ -46,7 +46,12 @@ beforeEach(function (): void {
     });
     Queue::fake();
     Http::preventStrayRequests();
-    Http::fake(fn ($request) => Http::response(['ok' => true, 'result' => ['message_id' => 700]], 200));
+    Http::fake(function ($request) {
+        if (str_ends_with($request->url(), '/deleteMessage') && config('testing.staff_attachment_delete_refused', false)) {
+            return Http::response(['ok' => false, 'error_code' => 400, 'description' => 'message cannot be deleted'], 400);
+        }
+        return Http::response(['ok' => true, 'result' => ['message_id' => str_ends_with($request->url(), '/sendDocument') ? 701 : 700]], 200);
+    });
     $this->employee = User::create([
         'name' => ' ', 'telegram_first_name' => 'Анна', 'telegram_last_name' => 'Иванова',
         'telegram_id' => '12345', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true,
@@ -308,7 +313,7 @@ it('allows authorized reviewers and the owner to download a staff-form attachmen
     $this->actingAs($other)->get($url)->assertForbidden();
 });
 
-it('recovers missing queued attachments and keeps historical cards unmanaged', function (): void {
+it('recovers missing queued attachments after a partial queue failure', function (): void {
     \Illuminate\Support\Facades\Storage::fake('public');
     \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
     $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
@@ -325,8 +330,7 @@ it('recovers missing queued attachments and keeps historical cards unmanaged', f
     expect($sync->fresh()->state)->toBe('synced');
 });
 
-it('audits replacement and deletes only the linked old attachment', function (): void {
-    Http::fake(fn ($request) => Http::response(['ok' => true, 'result' => ['message_id' => str_ends_with($request->url(), '/sendDocument') ? 701 : 700]], 200));
+it('audits removal and deletes only the linked old attachment', function (): void {
     \Illuminate\Support\Facades\Storage::fake('public');
     \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
     $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
@@ -370,4 +374,42 @@ it('does not resend an attachment with an ambiguous delivery receipt', function 
     (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
     expect($sync->fresh()->state)->toBe('attention');
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendDocument'));
+});
+
+it('replaces an attachment in Academy and reports Telegram deletion refusal without losing the new file', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
+    $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $monitor = app(\App\Services\Telegram\TelegramOutboundMonitor::class);
+    (new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file)))->handle($monitor);
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin)->post(route('staff-form.attachments.store', ['salary', $this->question->id]), [
+        'hash' => \App\Services\Forms\StaffFormAttachmentSyncService::manifestHash([$file]), 'remove' => [0],
+        'files' => [\Illuminate\Http\UploadedFile::fake()->create('new.pdf', 5, 'application/pdf')], 'reason' => 'Исправлен документ',
+    ])->assertRedirect();
+    $new = $this->question->fresh()->attachments[0];
+    expect($new['name'])->toBe('new.pdf')->and($new['path'])->not->toBe($file['path']);
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists($new['path']);
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    $job = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
+    $job->handle($monitor);
+    // Telegram refuses deletion of the older copy. The new file can still be uploaded.
+    config(['testing.staff_attachment_delete_refused' => true]);
+    $job->handle($monitor);
+    (new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($new)))->handle($monitor);
+    $job->handle($monitor);
+    expect($sync->fresh()->state)->toBe('attention')->and($sync->fresh()->last_error)->toBe('delete_refused');
+    expect($this->question->fresh()->attachments[0]['name'])->toBe('new.pdf');
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists($file['path']);
+    config(['testing.staff_attachment_delete_refused' => false]);
+});
+
+it('does not adopt or resend attachments belonging to a historical card', function (): void {
+    $this->telegram->sendCreated($this->question);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    expect(\App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id))->toBeNull();
+    Queue::assertNotPushed(\App\Jobs\DeliverStaffFormAttachment::class);
+    Http::assertSentCount(1);
 });

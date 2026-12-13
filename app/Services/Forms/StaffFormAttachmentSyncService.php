@@ -53,7 +53,7 @@ final class StaffFormAttachmentSyncService
             if (! $sync && ! $record->telegram_source_message_id) {
                 $sync = StaffFormAttachmentSync::query()->firstOrCreate([
                     'kind' => $kind, 'request_id' => $record->id,
-                ], ['next_attempt_at' => now()]);
+                ], ['state' => 'pending', 'card_dirty' => false, 'attempts' => 0, 'next_attempt_at' => now()]);
             }
             self::telegram($kind)->sendCreated($record);
             $record->refresh();
