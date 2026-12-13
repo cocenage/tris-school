@@ -352,7 +352,7 @@ function closePlanner() {
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
-const visibleTasks = computed(() => expanded.value ? plannerTasks.value : tasks.value.filter(task=>!task.done && !task.archived));
+const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
 const taskDetailSheet=ref(null);
 const taskDetail=ref(null);
 function opensTaskDetails(task){return task.kind==='general'||task.detail_sheet===true;}
@@ -1042,9 +1042,9 @@ const icons = {
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
                         <div v-else class="tris-focus-task" :class="{done:task.done||task.archived,overdue:taskOverdue(task)||taskBehindSchedule(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <a v-if="['shift_plan','shift_close'].includes(task.kind)" class="tris-focus-task-mark" :href="task.url" :aria-label="task.title" @click="go($event,task.url,task.kind)">
+                        <component v-if="['shift_plan','shift_close'].includes(task.kind)" :is="task.url?'a':'span'" class="tris-focus-task-mark" :href="task.url||undefined" :aria-label="task.title" @click="task.url&&go($event,task.url,task.kind)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
-                        </a>
+                        </component>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </button>
