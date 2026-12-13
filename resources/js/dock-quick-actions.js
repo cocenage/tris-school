@@ -14,7 +14,7 @@ export function installDockQuickActions(root = document) {
     if (root.__trisDockQuickActions) return;
     root.__trisDockQuickActions = true;
     const selector = '[data-dock-quick]';
-    const HOLD = 420, MOVE = 10;
+    const HOLD = 420, MOVE = 18;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
     let suppressUntil = 0, backdrop = null, keyboardInput = false;
     function setInputMode(keyboard) {
@@ -126,7 +126,7 @@ export function installDockQuickActions(root = document) {
         const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE;
         if (!press.opened) {
             const dx = event.clientX - press.x, dy = event.clientY - press.y;
-            if (press.scrolling || (moved && press.touch && press.scroller && Math.abs(dx) > Math.abs(dy))) {
+            if (press.scrolling || (moved && press.touch && press.scroller && press.scroller.scrollWidth > press.scroller.clientWidth + 2 && Math.abs(dx) > Math.abs(dy))) {
                 clearTimeout(timer); timer = null;
                 press.scrolling = true;
                 press.scroller.scrollLeft = press.scrollLeft - dx;
