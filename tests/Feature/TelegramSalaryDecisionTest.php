@@ -316,9 +316,16 @@ it('recovers missing queued attachments and keeps historical cards unmanaged', f
     app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
     $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
     expect($sync->state)->toBe('pending');
-    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
-    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
     $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+    $reconcile = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
+    $reconcile->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    // A job that is still queued owns its uniqueness lock.
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
+    // Simulate a lost job after its unique lock has expired.
+    app(\Illuminate\Bus\UniqueLock::class)->release($job);
+    $reconcile->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
     $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
     (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
     expect($sync->fresh()->state)->toBe('synced');
