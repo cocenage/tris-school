@@ -35,7 +35,7 @@ use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
-    foreach (['focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 
@@ -180,7 +180,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (['focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 });
@@ -3506,3 +3506,61 @@ it('does not let media requests exhaust the Focus V2 submission rate limit', fun
     $this->postJson(route('page-checks.control.focus-v2.media.start'), [])->assertUnprocessable();
     expect(ControlResponse::count())->toBe(1);
 });
+
+
+it('keeps recommendations private until publication and derives one pending record per control', function (bool $deferred, string $text): void {
+    Queue::fake();
+    (require database_path('migrations/2026_12_13_233500_create_control_recommendation_drafts_table.php'))->up();
+    (require database_path('migrations/2026_12_13_233501_add_kind_to_control_completion_notifications.php'))->up();
+    [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
+    $cleaner->forceFill(['telegram_id' => 'recommendations-test-chat'])->save();
+    $other = User::create(['name' => 'Other supervisor', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
+    $payload = focusV2DraftSavePayload($control, $cleaner, $apartment);
+    $payload['setup']['comment'] = $text;
+    $this->postJson(route('page-checks.control.focus-v2.draft'), $payload)->assertOk();
+    $draft = ControlResponseDraft::query()->sole();
+    $final = focusV2FinalPayload($draft) + ['recommendations_deferred' => $deferred];
+    $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertOk();
+    $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertOk()->assertJsonPath('replayed', true);
+
+    $response = ControlResponse::query()->sole();
+    $service = app(\App\Services\Controls\ControlRecommendations::class);
+    expect($response->comment)->toBe($deferred ? '' : $text)
+        ->and($service->pending($supervisor)->count())->toBe($deferred ? 1 : 0)
+        ->and($service->pending($other)->count())->toBe(0)
+        ->and($service->pending($cleaner)->count())->toBe(0)
+        ->and($service->canEdit($cleaner, $response))->toBeFalse()
+        ->and($service->canEdit($other, $response))->toBeFalse()
+        ->and(ControlCompletionNotification::query()->where('kind', 'completion')->count())->toBe(1)
+        ->and(ControlCompletionNotification::query()->where('kind', 'recommendations')->count())->toBe(! $deferred && $text !== '' ? 1 : 0);
+
+    if ($deferred) {
+        expect($service->draft($supervisor, $response)->body)->toBe($text);
+        $service->save($supervisor, $response, 'Новый приватный черновик', false);
+        expect($response->fresh()->comment)->toBe('')
+            ->and($service->pending($supervisor)->count())->toBe(1);
+        $this->actingAs($cleaner);
+        Livewire::test('profile.page-check-result', ['controlResponse' => $response->fresh()])
+            ->assertDontSee('Новый приватный черновик')
+            ->call('editRecommendations')->assertForbidden();
+        $this->actingAs($supervisor);
+    }
+
+    $service->save($supervisor, $response, 'Опубликованные рекомендации', true);
+    expect($response->fresh()->comment)->toBe('Опубликованные рекомендации')
+        ->and($service->pending($supervisor)->count())->toBe(0)
+        ->and(ControlCompletionNotification::query()->where('kind', 'recommendations')->count())->toBe(1);
+
+    $service->save($supervisor, $response, 'Правки к публикации', false);
+    expect($response->fresh()->comment)->toBe('Опубликованные рекомендации')
+        ->and($service->pending($supervisor)->count())->toBe(1);
+    $service->save($supervisor, $response, 'Правки к публикации', true);
+    expect($response->fresh()->comment)->toBe('Правки к публикации')
+        ->and($service->pending($supervisor)->count())->toBe(0)
+        ->and(ControlCompletionNotification::query()->where('kind', 'recommendations')->count())->toBe(1);
+})->with([
+    'empty without deferral' => [false, ''],
+    'text without deferral' => [false, 'Рекомендации'],
+    'empty deferred' => [true, ''],
+    'text deferred' => [true, 'Приватный черновик'],
+]);
