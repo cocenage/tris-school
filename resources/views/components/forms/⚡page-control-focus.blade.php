@@ -80,6 +80,7 @@ new class extends Component
     public string $previous_cleaner = '';
 
     public string $comment = '';
+    public bool $recommendationsDeferred = false;
 
     public string $draftState = 'idle';
 
@@ -1082,7 +1083,7 @@ new class extends Component
                     'previous_cleaner' => trim($this->previous_cleaner),
                     'cleaning_date' => $this->cleaning_date,
                     'inspection_date' => $this->inspection_date,
-                    'comment' => trim($this->comment),
+                    'comment' => $this->recommendationsDeferred ? '' : trim($this->comment),
                     'responses' => $answers,
                     'schema_snapshot' => $rooms,
                     'schema_version' => $this->schemaVersion,
@@ -1098,6 +1099,9 @@ new class extends Component
                     'sent_at' => now(),
                 ],
                 afterCreate: function (ControlResponse $response) use ($score): void {
+                    if ($this->recommendationsDeferred) {
+                        app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, $this->comment);
+                    }
                     app(ControlCompletionNotificationService::class)->queueFor($response);
 
                     activity()->causedBy(Auth::user())->performedOn($response)->event('control_completed')
@@ -1812,11 +1816,12 @@ new class extends Component
                     </details>
                 @endforeach
             </div>
-            <label class="mt-4 block text-sm font-semibold">Общий комментарий <span class="font-normal text-[#596476]">· необязательно</span>
+            <label class="mt-4 block text-sm font-semibold">Рекомендации <span class="font-normal text-[#596476]">· необязательно</span>
                 <textarea x-model="controlComment" x-on:input="scheduleAutosave(900)" maxlength="2000" rows="3"
                     class="mt-1.5 w-full rounded-[22px] border-0 bg-[#F8FAFC] px-4 py-3 text-base font-normal text-[#20262D] focus:ring-2 focus:ring-[#285B86]"></textarea>
             </label>
             @error('comment') <p class="mt-2 text-sm text-[#B42318]">{{ $message }}</p> @enderror
+            <label class="mt-3 flex min-h-11 items-center justify-between gap-3 text-sm font-semibold">Дополнить позже<input type="checkbox" wire:model="recommendationsDeferred" class="size-5 rounded accent-[#285B86]"></label>
             <template x-for="file in uploads.filter(item => ['ошибка', 'отменено'].includes(item.status))" :key="file.id">
                 <button type="button" @click="enqueueMutation(() => $wire.goToQuestion(file.room, file.question))"
                     class="mt-2 block min-h-11 text-left text-sm font-semibold text-[#B42318]"
