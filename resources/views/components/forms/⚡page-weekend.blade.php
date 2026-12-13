@@ -728,7 +728,7 @@ public function getFormButtonTextProperty(): string
             if ($mandatoryDate !== null) {
                 $this->policyModalDate = Carbon::parse($mandatoryDate)->format('d.m.Y');
                 $this->policyModalOpen = true;
-                $this->addError('ranges', 'Подтвердите предварительное согласование выходного с супервайзером.');
+                $this->addError('ranges', 'Подтвердите выбор обязательного рабочего дня.');
                 return;
             }
 
@@ -878,7 +878,7 @@ public function getFormButtonTextProperty(): string
     </form>
 
     <x-mobile.request-calendar-warning title="Обязательный рабочий день" ref="mandatoryWorkday" model="policyModalOpen"
-         :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' возможен только в исключительных случаях. Перед отправкой заявки согласуйте его с супервайзером.'" :admin-url="$adminChatUrl" confirm-action="confirmMandatoryDate" confirm-label="Согласовано, выбрать дату" />
+         :message="'Выходной на эту дату предоставляется только в исключительных случаях по согласованию с супервайзером или' " :admin-url="$adminChatUrl" admin-link-label="администратором" confirm-action="confirmMandatoryDate" confirm-label="Продолжить" />
 
     <x-mobile.request-calendar-warning :title="$dateWarningTitle" ref="weekendDateWarning" model="dateWarningOpen" :message="$dateWarningMessage" />
 
@@ -888,7 +888,7 @@ public function getFormButtonTextProperty(): string
         :message="'На '.($peakModalDate ?? 'этот день').' ожидается высокая загрузка. Выберите другую дату или напишите администратору.'" :admin-url="$adminChatUrl" />
 
 <x-ui.guide guide-key="day-off-request-guide-v5" mode="spotlight" :steps="[
-    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Воскресенье и понедельник требуют предварительного согласования с супервайзером.'],
+    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Выходные в воскресенье и понедельник согласуются с супервайзером при рассмотрении заявки.'],
     ['target' => 'reason', 'title' => 'Причина', 'text' => 'Теперь укажите, почему вам необходимы выходные. Одна причина относится ко всей заявке с выбранными датами.'],
     ['target' => 'submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранные даты и причину. После отправки все даты попадут в одну заявку на рассмотрение.'],
 ]" />
