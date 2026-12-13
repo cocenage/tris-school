@@ -858,7 +858,7 @@ const icons = {
             <span>{{ headerWeekday }}</span>
         </div>
     </header>
-    <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop===null" aria-label="Пульс">
+    <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop==null" aria-label="Пульс">
         <div v-if="!focusMode" class="tris-pulse-date">
             <div class="tris-pulse-day">
                 <span>{{ day.padStart(2,'0') }}</span>
@@ -1004,9 +1004,6 @@ const icons = {
                     <span>{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.title }}<template v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.length"> · {{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.join(', ') }}</template></span>
                     <small v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.note">{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.note }}</small>
                 </div>
-                <a v-if="expanded && scope==='mine'" class="tris-focus-all-calendars" href="/tasks?mine=1" @click="go($event,'/tasks?mine=1')">
-                    <span>Все мои задачи</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </a>
                 <p v-if="taskError" class="tris-focus-empty" role="alert">{{ taskError }}</p>
                     <template v-if="expanded ? !currentPlanner : !snapshot?.focus">
                         <span v-if="phase==='loading' || phase==='ready'" class="sr-only" role="status">Загрузка задач</span>
@@ -1043,7 +1040,7 @@ const icons = {
     </section>
     </div>
     <Teleport v-if="focusMode" to=".tris-app-shell">
-        <div v-if="snapshot?.focus" class="tris-page-actions tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!==null" :aria-hidden="!expanded || dragTop!==null">
+        <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null">
             <div class="tris-page-actions-inner tris-focus-task-actions" :class="{'is-cleaner':!canViewTeam && !snapshot.focus.task_create_url}" aria-label="Действия планера">
                 <button v-if="canViewTeam || snapshot.focus.task_create_url" type="button" class="tris-focus-dock-text tris-focus-dock-left" :aria-pressed="monthOpen && scope!=='team'" @click="monthOpen && scope!=='team' ? openPlanner(false) : openPersonalCalendar()">Календарь</button>
                 <a v-if="snapshot.focus.task_create_url && !monthOpen" class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
@@ -1471,7 +1468,7 @@ const icons = {
     -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-dock-reserve))),transparent 100%);
     mask-image:linear-gradient(to bottom,transparent 0,#000 var(--focus-fade-top,0px),#000 max(var(--focus-fade-top,0px),calc(100% - var(--focus-action-reserve) - var(--focus-fade-bottom,0px))),transparent max(var(--focus-fade-top,0px),calc(100% - var(--focus-dock-reserve))),transparent 100%);
 }
-.tris-page-actions.tris-focus-task-action-reveal{bottom:calc(var(--tris-dock-bottom,40px) + var(--tris-nav-height,50px) + var(--tris-nav-gap,3px));background:transparent;opacity:0;visibility:hidden;transform:translate(-50%,8px);pointer-events:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
+.tris-focus-task-action-reveal{bottom:calc(var(--tris-dock-bottom,40px) + var(--tris-nav-height,50px) + var(--tris-nav-gap,3px));background:transparent;opacity:0;visibility:hidden;transform:translate(-50%,8px);pointer-events:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
 .tris-focus-task-action-reveal.is-visible{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity 180ms ease,transform 220ms ease,visibility 0s}
 .tris-focus-task-copy:is(button),.tris-focus-task-details:is(button){background:none;border:0;text-align:left;cursor:pointer}
 .tris-focus-task-detail-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:768px;max-height:85dvh;border:0;padding:0;color:#171717}
@@ -1506,9 +1503,10 @@ const icons = {
 .tris-focus-frame.is-widget-arrival * { transition: none !important; animation: none !important; }
 
 /* Expanded planner replaces the global dock with contextual actions. */
+.tris-focus-task-action-reveal{position:fixed;z-index:45;left:50%;width:min(100%,768px);pointer-events:none}
 :global(.tris-app-shell:has(.tris-focus-panel.is-expanded) .tris-dock){opacity:0;translate:0 calc(100% + var(--tris-dock-bottom,40px));visibility:hidden;pointer-events:none}
 .tris-focus-planner-title{font-size:var(--tris-planner-heading-size,19px);font-weight:700;line-height:1.3;padding:8px 0}
-.tris-page-actions.tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px)}
+.tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px)}
 .tris-focus-task-actions{display:grid;grid-template-columns:1fr auto 1fr;width:100%;gap:8px;padding-inline:12px}
 .tris-focus-task-actions .tris-focus-create-task,.tris-focus-dock-center{grid-column:2;grid-row:1;justify-self:center}
 .tris-focus-dock-left{grid-column:1;grid-row:1;justify-self:start}
