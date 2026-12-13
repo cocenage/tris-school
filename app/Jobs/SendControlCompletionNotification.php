@@ -76,9 +76,10 @@ class SendControlCompletionNotification implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $isRecommendation = $notification->kind === 'recommendations';
         $context = [
-            'operation_key' => 'control:completion:'.$response->getKey(),
-            'notification_type' => 'control_completion',
+            'operation_key' => 'control:'.($isRecommendation ? 'recommendations' : 'completion').':'.$response->getKey(),
+            'notification_type' => $isRecommendation ? 'control_recommendations' : 'control_completion',
             'bot' => 'work',
             'chat_id' => (string) $recipient->telegram_id,
             'source_type' => 'ControlResponse',
@@ -88,10 +89,10 @@ class SendControlCompletionNotification implements ShouldBeUnique, ShouldQueue
         try {
             $messageId = $monitor->withContext($context, fn (): ?int => $telegram->sendWorkControlMessage(
                 chatId: (string) $recipient->telegram_id,
-                text: $this->message($response),
+                text: $isRecommendation ? '<b>Рекомендации по контролю опубликованы</b>\n\nОткройте контроль, чтобы ознакомиться с рекомендациями.' : $this->message($response),
                 replyMarkup: [
                     'inline_keyboard' => [[[
-                        'text' => 'Открыть контроль',
+                        'text' => $isRecommendation ? 'Открыть рекомендации' : 'Открыть контроль',
                         'url' => $miniAppUrl,
                     ]]],
                 ],
