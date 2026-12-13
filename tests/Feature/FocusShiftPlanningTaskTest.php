@@ -41,6 +41,8 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         });
         $migration = require database_path('migrations/2026_11_30_150000_create_focus_task_completions_table.php');
         $migration->up();
+        (require database_path('migrations/2026_12_13_190000_create_daily_form_task_skips_table.php'))->up();
+        (require database_path('migrations/2026_12_13_190100_create_daily_form_task_occurrences_table.php'))->up();
         DB::table('users')->insert([['id' => 1, 'name' => 'Admin'], ['id' => 2, 'name' => 'Supervisor'], ['id' => 3, 'name' => 'Cleaner']]);
         $now = CarbonImmutable::parse('2026-12-02 12:00:00', 'Europe/Rome');
         DB::table('tasks')->insert([
@@ -65,11 +67,23 @@ it('puts tomorrow shift planning last for active managers and completes it for b
             ->and($service->snapshot($cleaner, $now)['tasks'])->toBe([])
             ->and($service->snapshot($admin, $now, $now->subDay())['tasks'])->toBe([]);
 
-        DB::table('shift_plans')->insert(['date' => $now->addDay()->toDateString(), 'published_at' => $now]);
+        $tomorrow = $now->addDay()->toDateString();
+        $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
+        $skipped = $service->snapshot($supervisor, $now)['tasks'][0];
+        expect($skipped['daily_state'])->toBe('skipped')
+            ->and($skipped['archived'])->toBeTrue()
+            ->and($skipped['done'])->toBeFalse()
+            ->and(collect($service->snapshot($admin, $now)['tasks'])->last()['daily_state'])->toBe('active');
+        $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, false, $now);
+        expect($service->snapshot($supervisor, $now)['tasks'][0]['daily_state'])->toBe('active');
+        $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
+
+        DB::table('shift_plans')->insert(['date' => $tomorrow, 'published_at' => $now]);
         $publishedTasks = $service->snapshot($admin, $now)['tasks'];
         expect($publishedTasks[2]['done'])->toBeTrue()
             ->and($publishedTasks[2]['kind'])->toBe('shift_plan')
-            ->and($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue();
+            ->and($service->snapshot($supervisor, $now)['tasks'][0]['done'])->toBeTrue()
+            ->and($service->snapshot($supervisor, $now)['tasks'][0]['archived'])->toBeFalse();
 
         DB::table('shift_plans')->whereDate('date', $now->toDateString())->delete();
         Schema::create('daily_task_settings', function (Blueprint $table) {
@@ -82,9 +96,17 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         $late = $service->snapshot($supervisor, $now)['tasks'];
         expect($late)->toHaveCount(1)
             ->and($late[0]['subtitle'])->toBe('На сегодня')
-            ->and($late[0]['overdue'])->toBeTrue()
+            ->and($late[0]['daily_state'])->toBe('expired')
+            ->and($late[0]['archived'])->toBeTrue()
+            ->and($late[0]['done'])->toBeFalse()
+            ->and($late[0]['overdue'])->toBeFalse()
             ->and($late[0]['url'])->toBe(route('page-shift-plan', ['date' => $now->toDateString()], false))
             ->and(\App\Services\ShiftPlanService::defaultDate($now))->toBe($now->toDateString());
+        $morning = $service->snapshot($supervisor, $now->setTime(8, 59))['tasks'];
+        expect($morning[0]['daily_state'])->toBe('active')
+            ->and($morning[0]['archived'])->toBeFalse();
+        $deadline = $service->snapshot($supervisor, $now->setTime(9, 0))['tasks'];
+        expect($deadline[0]['daily_state'])->toBe('expired');
         $evening = $service->snapshot($supervisor, $now->addHours(7))['tasks'];
         expect(array_column($evening, 'subtitle'))->toBe(['На сегодня', 'На завтра']);
         DB::table('shift_plans')->insert(['date' => $now->toDateString(), 'published_at' => $now, 'assignments' => '[]']);
