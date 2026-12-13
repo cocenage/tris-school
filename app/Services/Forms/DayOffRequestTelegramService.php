@@ -52,7 +52,7 @@ class DayOffRequestTelegramService
         $dipText = isset($user?->dip) ? ($user->dip ? 'dip' : 'no dip') : '—';
         $sortedDays = $request->days->sortBy('date');
         $formattedDates = $sortedDays
-            ->map(fn ($day) => Carbon::parse($day->date)->translatedFormat('d.m.Y (l)'))
+            ->map(fn ($day) => Carbon::parse($day->date)->translatedFormat('d.m.Y (l)').(in_array(Carbon::parse($day->date)->dayOfWeekIso, [7, 1], true) ? ' ⚠️ Особое согласование' : ''))
             ->map(fn ($date) => '• '.$date)
             ->implode("\n");
 
@@ -95,7 +95,7 @@ class DayOffRequestTelegramService
             fields: [
                 'Сотрудник' => $name,
                 'Dip' => $dipText,
-                'Даты' => $sortedDays->map(fn ($day) => Carbon::parse($day->date)->translatedFormat('d.m.Y (l)'))->implode(', '),
+                'Даты' => $sortedDays->map(fn ($day) => Carbon::parse($day->date)->translatedFormat('d.m.Y (l)').(in_array(Carbon::parse($day->date)->dayOfWeekIso, [7, 1], true) ? ' ⚠️ Особое согласование' : ''))->implode(', '),
             ],
             body: $request->reason,
             notice: 'Заявка ожидает решения администратора или супервайзера.',
