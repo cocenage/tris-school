@@ -1144,7 +1144,7 @@ const icons = {
 .tris-pulse-content{min-width:0}
 .tris-pulse-mobile .tris-pulse-accent {font-weight:500}
 .tris-pulse-mobile .tris-pulse-name {white-space:nowrap}
-.tris-pulse-avatar {position:relative;display:inline-grid;place-items:center;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tris-pulse-avatar {position:relative;display:inline-block;width:1em;height:1em;overflow:hidden;border-radius:50%;vertical-align:-.12em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600}.tris-pulse-avatar-photo>span{font-size:.58em}.tris-pulse-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tris-focus-panel {position:absolute;inset:48% 0 0;display:flex;flex-direction:column;min-height:0;background:white;border-radius:clamp(36px,10vw,50px) clamp(36px,10vw,50px) 0 0;overflow:hidden;transition:top 250ms cubic-bezier(.22,.61,.36,1)}
 .tris-focus-panel.is-dragging {transition:none}
 .tris-focus-frame:has(.is-dragging) .tris-pulse-mobile {transition:none}
