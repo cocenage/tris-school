@@ -12,7 +12,7 @@ use Throwable;
 
 final class ControlCompletionNotificationService
 {
-    public function queueFor(ControlResponse $response): ControlCompletionNotification
+    public function queueFor(ControlResponse $response, string $kind = 'completion'): ControlCompletionNotification
     {
         $response->loadMissing('cleaner');
         $recipient = $response->cleaner;
@@ -20,8 +20,18 @@ final class ControlCompletionNotificationService
             && in_array($recipient->role, ['cleaner', 'supervisor'], true);
         $hasTelegram = $eligible && filled($recipient->telegram_id);
 
+        if (! in_array($kind, ['completion', 'recommendations'], true)) {
+            throw new \InvalidArgumentException('Unknown control notification kind.');
+        }
+        $key = ['control_response_id' => $response->getKey()];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('control_completion_notifications', 'kind')) {
+            $key['kind'] = $kind;
+        } elseif ($kind !== 'completion') {
+            throw new \LogicException('Recommendation notification migration is missing.');
+        }
+
         $notification = ControlCompletionNotification::query()->firstOrCreate(
-            ['control_response_id' => $response->getKey()],
+            $key,
             [
                 'recipient_user_id' => $eligible ? $recipient->getKey() : null,
                 'status' => $hasTelegram ? 'pending' : 'skipped',

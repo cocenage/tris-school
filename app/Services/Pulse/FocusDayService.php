@@ -216,6 +216,25 @@ final class FocusDayService
             }
         }
 
+        // A single derived task, never manually completed or copied to another date.
+        if ($isToday && ($pendingRecommendations = app(\App\Services\Controls\ControlRecommendations::class)->pending($user))->isNotEmpty()) {
+            $items[] = [
+                'id' => 'control-recommendations-'.$user->id,
+                'kind' => 'control_recommendations',
+                'title' => 'Рекомендации',
+                'type_label' => 'Рекомендации',
+                'subtitle' => 'Ожидают заполнения: '.$pendingRecommendations->count(),
+                'time' => null,
+                'sort_at' => null,
+                'done' => false,
+                'editable' => false,
+                'marked_at' => null,
+                'overdue' => false,
+                'url' => route('page-control-recommendations', [], false),
+                'completion_url' => null,
+            ];
+        }
+
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
             $start = $selected->startOfMonth()->startOfWeek(1);
