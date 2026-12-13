@@ -46,7 +46,14 @@ new class extends Component {
     {
         $now = CarbonImmutable::now('Europe/Rome');
         $requested = request()->query('date');
-        abort_unless($requested === null || (is_string($requested) && in_array($requested, ShiftPlanService::allowedDates($now), true)), 404);
+        if ($requested !== null) {
+            abort_unless(is_string($requested) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $requested), 404);
+            [$year, $month, $day] = array_map('intval', explode('-', $requested));
+            abort_unless(checkdate($month, $day, $year), 404);
+            abort_unless(in_array($requested, ShiftPlanService::allowedDates($now), true)
+                || ($this->ready && $requested < $now->toDateString()
+                    && ShiftPlan::query()->whereDate('date', $requested)->whereNotNull('published_at')->exists()), 404);
+        }
         $this->date = $requested ?? ($this->ready ? ShiftPlanService::defaultDate($now) : $now->addDay()->toDateString());
         if ($this->ready) {
             $this->loadDay();
@@ -120,6 +127,7 @@ new class extends Component {
     public function editPlan(): void
     {
         abort_unless($this->published !== null, 404);
+        abort_unless(in_array($this->date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true), 403);
         $plan = $this->published;
         $this->resetValidation();
         $this->revision = ShiftPlanService::revision($plan);
@@ -517,7 +525,9 @@ new class extends Component {
 
             @if($readonly)
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
+                    @if(in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true))
+                        <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
+                    @endif
                 </x-mobile.page-action-bar>
             @else
                 @if($editing)
