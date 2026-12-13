@@ -1567,6 +1567,7 @@ protected function getDraftPayload(?array $media = null): array
                         app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, $this->comment);
                     }
                     app(ControlCompletionNotificationService::class)->queueFor($response);
+                        app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                     activity()
                         ->causedBy(Auth::user())
