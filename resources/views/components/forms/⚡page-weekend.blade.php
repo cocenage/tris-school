@@ -19,7 +19,11 @@ new class extends Component {
     public bool $policyModalOpen = false;
     public bool $peakModalOpen = false;
     public bool $successSheetOpen = false;
+    #[\Livewire\Attributes\Locked]
     public ?string $policyModalDate = null;
+
+    #[\Livewire\Attributes\Locked]
+    public array $confirmedMandatoryDates = [];
 
     public ?string $draftStartDate = null;
     public ?string $peakModalDate = null;
@@ -100,6 +104,7 @@ public function getFormButtonTextProperty(): string
     {
         session()->put($this->draftKey(), [
             'ranges' => $this->ranges,
+            'confirmedMandatoryDates' => $this->confirmedMandatoryDates,
             'comment' => $this->comment,
             'draftStartDate' => $this->draftStartDate,
             'month' => $this->month->toDateString(),
@@ -116,6 +121,8 @@ public function getFormButtonTextProperty(): string
 
         $this->comment = (string) ($draft['comment'] ?? '');
 
+        $this->confirmedMandatoryDates = array_values(array_filter((array) ($draft['confirmedMandatoryDates'] ?? []), fn ($date) => $this->restorableDate($date) !== null));
+
         // Revalidate against current calendar policy and existing requests.
         $changed = false;
         foreach ((array) ($draft['ranges'] ?? []) as $range) {
@@ -127,7 +134,7 @@ public function getFormButtonTextProperty(): string
             }
             $mandatory = false;
             foreach (CarbonPeriod::create($start, $end) as $day) {
-                if ($this->isMandatoryWorkday($day->toDateString())) {
+                if ($this->isMandatoryWorkday($day->toDateString()) && ! in_array($day->toDateString(), $this->confirmedMandatoryDates, true)) {
                     $mandatory = true;
                     break;
                 }
@@ -200,6 +207,38 @@ public function getFormButtonTextProperty(): string
         $this->policyModalDate = null;
     }
 
+    public function confirmMandatoryDate(): void
+    {
+        if (! $this->policyModalOpen || $this->policyModalDate === null) {
+            return;
+        }
+
+        $date = Carbon::createFromFormat('!d.m.Y', $this->policyModalDate)->toDateString();
+        $this->closePolicyModal();
+
+        if ($this->restorableDate($date) === null || ! $this->isMandatoryWorkday($date)) {
+            return;
+        }
+
+        if ($this->isAlreadyRequested($date) || $this->isPeakDay($date)) {
+            $this->showDateWarning('Дата недоступна', 'Выберите другую дату.');
+            return;
+        }
+
+        $conflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)->reason(Auth::user(), $date, 'day_off');
+        if ($conflict !== null) {
+            $this->showDateWarning('Дата недоступна', $conflict);
+            return;
+        }
+
+        $this->confirmedMandatoryDates = array_values(array_unique([...$this->confirmedMandatoryDates, $date]));
+        if ($this->findRangeIndexByDate($date) === null) {
+            $this->ranges[] = ['start' => $date, 'end' => $date];
+        }
+        $this->resetErrorBag('ranges');
+        $this->persistDraft();
+    }
+
     public function closePeakModal(): void
     {
         $this->peakModalOpen = false;
@@ -209,6 +248,7 @@ public function getFormButtonTextProperty(): string
     public function clearSelectedDates(): void
     {
         $this->ranges = [];
+        $this->confirmedMandatoryDates = [];
         $this->draftStartDate = null;
         $this->resetErrorBag('ranges');
         $this->persistDraft();
@@ -238,6 +278,7 @@ public function getFormButtonTextProperty(): string
     public function resetForm(): void
     {
         $this->ranges = [];
+        $this->confirmedMandatoryDates = [];
         $this->comment = '';
         $this->draftStartDate = null;
         $this->policyModalOpen = false;
@@ -438,6 +479,8 @@ public function getFormButtonTextProperty(): string
             return;
         }
 
+        $removed = $this->ranges[$index];
+        $this->confirmedMandatoryDates = array_values(array_filter($this->confirmedMandatoryDates, fn ($date) => $date < $removed['start'] || $date > $removed['end']));
         unset($this->ranges[$index]);
         $this->ranges = array_values($this->ranges);
         $this->persistDraft();
@@ -681,11 +724,11 @@ public function getFormButtonTextProperty(): string
             $dates = array_values(array_unique($dates));
             sort($dates);
 
-            $mandatoryDate = collect($dates)->first(fn (string $date) => $this->isMandatoryWorkday($date));
+            $mandatoryDate = collect($dates)->first(fn (string $date) => $this->isMandatoryWorkday($date) && ! in_array($date, $this->confirmedMandatoryDates, true));
             if ($mandatoryDate !== null) {
                 $this->policyModalDate = Carbon::parse($mandatoryDate)->format('d.m.Y');
                 $this->policyModalOpen = true;
-                $this->addError('ranges', 'Выходные в воскресенье и понедельник согласуются с администратором.');
+                $this->addError('ranges', 'Подтвердите предварительное согласование выходного с супервайзером.');
                 return;
             }
 
@@ -741,6 +784,7 @@ public function getFormButtonTextProperty(): string
             }
 
             $this->ranges = [];
+        $this->confirmedMandatoryDates = [];
             $this->draftStartDate = null;
             $this->comment = '';
             $this->policyModalDate = null;
@@ -834,7 +878,7 @@ public function getFormButtonTextProperty(): string
     </form>
 
     <x-mobile.request-calendar-warning title="Обязательный рабочий день" ref="mandatoryWorkday" model="policyModalOpen"
-        :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' необходимо согласовать с администратором.'" :admin-url="$adminChatUrl" />
+         :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' возможен только в исключительных случаях. Перед отправкой заявки согласуйте его с супервайзером.'" :admin-url="$adminChatUrl" confirm-action="confirmMandatoryDate" confirm-label="Согласовано, выбрать дату" />
 
     <x-mobile.request-calendar-warning :title="$dateWarningTitle" ref="weekendDateWarning" model="dateWarningOpen" :message="$dateWarningMessage" />
 
@@ -844,7 +888,7 @@ public function getFormButtonTextProperty(): string
         :message="'На '.($peakModalDate ?? 'этот день').' ожидается высокая загрузка. Выберите другую дату или напишите администратору.'" :admin-url="$adminChatUrl" />
 
 <x-ui.guide guide-key="day-off-request-guide-v5" mode="spotlight" :steps="[
-    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Воскресенье и понедельник согласуются с администратором.'],
+    ['target' => 'calendar', 'title' => 'Календарь', 'text' => 'В одной заявке можно выбрать сразу несколько выходных. Нажимайте на каждую нужную дату отдельно — она добавится к заявке. Повторное нажатие снимет выбор даты. Воскресенье и понедельник требуют предварительного согласования с супервайзером.'],
     ['target' => 'reason', 'title' => 'Причина', 'text' => 'Теперь укажите, почему вам необходимы выходные. Одна причина относится ко всей заявке с выбранными датами.'],
     ['target' => 'submit', 'title' => 'Отправка', 'text' => 'Проверьте выбранные даты и причину. После отправки все даты попадут в одну заявку на рассмотрение.'],
 ]" />
