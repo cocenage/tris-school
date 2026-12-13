@@ -373,6 +373,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
     Route::livewire('/profile', 'page-profile')->name('page-profile');
     Route::livewire('/profile/checks', 'profile.page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
+    Route::livewire('/recommendations/pending', 'tasks.page-control-recommendations')->middleware(SafeguardRolePreviewData::class)->name('page-control-recommendations');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
     Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
     Route::livewire('/quality-department', 'profile.page-quality-department')->middleware(SafeguardRolePreviewData::class)->name('page-quality-department');
