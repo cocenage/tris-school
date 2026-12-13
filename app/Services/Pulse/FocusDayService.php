@@ -159,60 +159,60 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
-        // Today's missed plan remains available even before tomorrow's configured start time.
-        if ($isToday && Schema::hasTable('shift_plans')
-            && \App\Services\Tasks\DailyTaskSettings::assigned(\App\Services\Tasks\DailyTaskSettings::PLAN, $user)) {
-            [$today, $tomorrow] = \App\Services\ShiftPlanService::allowedDates($now);
-            $todayPlan = \App\Models\ShiftPlan::query()->whereDate('date', $today)->whereNotNull('published_at')->first();
-            $late = ! $todayPlan || $todayPlan->published_at->setTimezone('Europe/Rome')->toDateString() === $today;
-            $dates = $late ? [$today] : [];
-            if (\App\Services\Tasks\DailyTaskSettings::started(\App\Services\Tasks\DailyTaskSettings::PLAN, $now)) {
-                $dates[] = $tomorrow;
-            }
+        $local = $now->setTimezone('Europe/Rome');
+        $today = $local->toDateString();
+        $yesterday = $local->subDay()->toDateString();
+        $tomorrow = $local->addDay()->toDateString();
+        $selectedDate = $selected->toDateString();
+        $window = \App\Services\Tasks\DailyFormTaskWindow::class;
+        $settings = \App\Services\Tasks\DailyTaskSettings::class;
+        $planKind = $settings::PLAN;
+        $closeKind = $settings::CLOSE;
+        $history = \App\Services\Tasks\DailyFormTaskHistory::class;
+
+        // Shared plan: a publication closes the same dated reminder for every assignee.
+        if (Schema::hasTable('shift_plans')) {
+            $assigned = $settings::assigned($planKind, $user);
+            $dates = $isToday ? ($assigned ? [$today, $tomorrow] : [])
+                : ($selectedDate < $today ? [$selected->addDay()->toDateString()] : []);
             foreach ($dates as $planningDate) {
-                $isLate = $planningDate === $today;
-                $published = $isLate ? $todayPlan !== null : \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
-                    ->whereNotNull('published_at')->exists();
-                $items[] = [
-                    'id' => 'shift-plan-'.$planningDate,
-                    'kind' => 'shift_plan',
-                    'title' => 'График дежурств',
-                    'subtitle' => $isLate ? 'На сегодня' : 'На завтра',
-                    'time' => null,
-                    'sort_at' => null,
-                    'done' => $published,
-                    'editable' => false,
-                    'marked_at' => null,
-                    'overdue' => $isLate && ! $published,
-                    'url' => route('page-shift-plan', ['date' => $planningDate], false),
-                    'completion_url' => null,
-                ];
+                $plan = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)->whereNotNull('published_at')->first();
+                if ($isToday && $planningDate === $today && $plan && $plan->published_at->setTimezone('Europe/Rome')->toDateString() < $today) {
+                    continue; // Already completed on the preceding evening.
+                }
+                if ((! $isToday && ! $history::contains($user, $planKind, $planningDate))
+                    || ($isToday && ! $plan && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time'])))) {
+                    continue;
+                }
+                $items[] = $this->dailyFormItem($user, $planKind, $planningDate, $local, $plan?->published_at !== null,
+                    ($settings::canPlan($user) && ($planningDate >= $today || $plan))
+                        ? route('page-shift-plan', ['date' => $planningDate], false) : null,
+                    $plan?->published_at?->toIso8601String(), ! $isToday);
             }
         }
 
-        // Each configured supervisor gets a personal evening report for the shift date.
-        if (in_array($user->role, \App\Services\Tasks\DailyTaskSettings::roles(\App\Services\Tasks\DailyTaskSettings::CLOSE), true) && \Illuminate\Support\Facades\Schema::hasTable('shift_close_reports')) {
+        // Reports retain their existing per-author identity and Telegram receipt.
+        if (in_array($user->role, $settings::roles($closeKind), true) && Schema::hasTable('shift_close_reports')) {
             $service = \App\Services\ShiftCloseService::class;
-            $workDate = $service::workDate($now);
-            $reportDate = $isToday ? $workDate : $selected->toDateString();
-            $report = $service::report($user, $reportDate);
-            if ($report?->submitted_at || $service::visible($user, $reportDate, $now, $isToday)) {
-                $done = $report?->submitted_at !== null;
-                $items[] = [
-                    'id' => 'shift-close-'.$user->id.'-'.$reportDate,
-                    'kind' => 'shift_close',
-                    'title' => 'Итоги дня',
-                    'type_label' => 'Итоги дня',
-                    'subtitle' => 'Вечерний отчёт · '.CarbonImmutable::parse($reportDate, 'Europe/Rome')->format('d.m'),
-                    'time' => null,
-                    'sort_at' => null,
-                    'done' => $done,
-                    'editable' => false,
-                    'marked_at' => $report?->submitted_at?->toIso8601String(),
-                    'overdue' => ! $done && $reportDate < $workDate,
-                    'url' => route('page-shift-close', ['date' => $reportDate], false),
-                    'completion_url' => null,
-                ];
+            $dates = $isToday ? [$yesterday, $today] : [$selectedDate];
+            foreach ($dates as $reportDate) {
+                $report = $service::report($user, $reportDate);
+                $submitted = $report?->submitted_at !== null;
+                if (! $submitted && ($isToday
+                    ? (! $settings::assigned($closeKind, $user) || ! $service::eligible($user, $reportDate, $local)
+                        || $local->lt($window::opensAt($closeKind, $reportDate, $settings::get($closeKind)['start_time'])))
+                    : ($selectedDate >= $today || ! $history::contains($user, $closeKind, $reportDate)))) {
+                    continue;
+                }
+                // A report finished before midnight already belongs to yesterday's history.
+                if ($isToday && $reportDate === $yesterday && $submitted
+                    && $report->submitted_at->setTimezone('Europe/Rome')->toDateString() < $today) {
+                    continue;
+                }
+                $items[] = $this->dailyFormItem($user, $closeKind, $reportDate, $local, $submitted,
+                    ($submitted || $service::eligible($user, $reportDate, $local))
+                        ? route('page-shift-close', ['date' => $reportDate], false) : null,
+                    $report?->submitted_at?->toIso8601String(), ! $isToday);
             }
         }
 
@@ -257,6 +257,49 @@ final class FocusDayService
 
         return ['tasks' => $items, 'calendar' => $days, 'shift_assignment' => $assignment,
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
+    }
+
+    private function dailyFormItem(User $user, string $kind, string $date, CarbonImmutable $now, bool $submitted, ?string $url, ?string $markedAt, bool $historical = false): array
+    {
+        $window = \App\Services\Tasks\DailyFormTaskWindow::class;
+        $plan = $kind === \App\Services\Tasks\DailyTaskSettings::PLAN;
+        $skipped = Schema::hasTable('daily_form_task_skips') && DB::table('daily_form_task_skips')
+            ->where(['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date])->exists();
+        $state = $window::state($kind, $date, $now, $submitted, $skipped);
+        $title = $plan ? 'График дежурств' : 'Итоги дня';
+
+        return [
+            'id' => $plan ? 'shift-plan-'.$date : 'shift-close-'.$user->id.'-'.$date,
+            'kind' => $kind, 'title' => $title, 'type_label' => $title,
+            'subtitle' => $historical ? CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F') : $window::subtitle($kind, $date, $now),
+            'form_date' => $date, 'daily_state' => $state,
+            'archived' => in_array($state, ['skipped', 'expired'], true),
+            'time' => null, 'sort_at' => null, 'done' => $submitted,
+            'editable' => false, 'marked_at' => $markedAt,
+            'overdue' => $state === 'active' && ($plan ? $date === $now->toDateString() : $date < $now->toDateString()),
+            'url' => $url, 'completion_url' => null,
+            'skip_url' => ! $historical && Schema::hasTable('daily_form_task_skips') && in_array($state, ['active', 'skipped'], true)
+                ? route('focus.daily-form.skip', [], false) : null,
+        ];
+    }
+
+    public function skipDailyForm(User $user, string $kind, string $date, bool $skip, CarbonImmutable $now): void
+    {
+        abort_unless(Schema::hasTable('daily_form_task_skips'), 503);
+        $item = collect($this->snapshot($user, $now)['tasks'])->first(fn (array $task) =>
+            ($task['kind'] ?? null) === $kind && ($task['form_date'] ?? null) === $date);
+        abort_unless($item && in_array($item['daily_state'], ['active', 'skipped'], true), 409);
+        $key = ['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date];
+        DB::transaction(function () use ($key, $now, $skip): void {
+            if (Schema::hasTable('daily_form_task_occurrences')) {
+                DB::table('daily_form_task_occurrences')->insertOrIgnore($key + ['opened_at' => $now]);
+            }
+            if ($skip) {
+                DB::table('daily_form_task_skips')->insertOrIgnore($key + ['created_at' => $now]);
+            } else {
+                DB::table('daily_form_task_skips')->where($key)->delete();
+            }
+        });
     }
 
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array

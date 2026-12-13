@@ -384,3 +384,44 @@ it('revalidates a pending request against the changed schedule', function () {
     ]);
     expect($validator->reason($employee, '2026-11-06', 'day_off', $row))->not->toBeNull();
 });
+
+
+it('lets a designated planner set and reverse only its own supervisor day off with a reason', function (): void {
+    \Carbon\CarbonImmutable::setTestNow(\Carbon\CarbonImmutable::parse('2026-11-04 18:00', 'Europe/Rome'));
+    try {
+        $employee = User::findOrFail(21);
+        $employee->forceFill(['role' => 'supervisor'])->saveQuietly();
+        $actorId = DB::table('users')->insertGetId([
+            'name' => 'Planning supervisor', 'role' => 'supervisor', 'status' => 'approved',
+            'is_active' => true, 'work_started_at' => '2020-04-15', 'weekend_days' => '[7]',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $actor = User::findOrFail($actorId);
+        $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+        $preview->shouldReceive('assertWritable')->andReturnNull();
+        app()->instance(\App\Services\RolePreviewContext::class, $preview);
+        $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+        $date = '2026-11-05';
+        $day = Carbon::parse($date, 'Europe/Rome');
+        $project = fn () => app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->get($date);
+
+        expect(fn () => $service->syncShiftPlanDayOff($employee, $date, $actor, true, ' ', null))
+            ->toThrow(\Illuminate\Validation\ValidationException::class);
+        expect($project()['state'])->toBe('planned_work');
+        $id = $service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Согласовано', null);
+        expect($project()['state'])->toBe('regular_day_off')
+            ->and($employee->calendarAdjustments()->findOrFail($id)->reason)->toBe('Согласовано')
+            ->and($service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Согласовано', $id))->toBe($id)
+            ->and($employee->calendarAdjustments()->count())->toBe(1);
+
+        $changed = $service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Новая причина', $id);
+        expect($changed)->not->toBe($id)
+            ->and($project()['state'])->toBe('regular_day_off')
+            ->and($employee->calendarAdjustments()->count())->toBe(3);
+        expect($service->syncShiftPlanDayOff($employee, $date, $actor, false, '', $changed))->toBeNull()
+            ->and($project()['state'])->toBe('planned_work')
+            ->and($employee->calendarAdjustments()->count())->toBe(4);
+    } finally {
+        \Carbon\CarbonImmutable::setTestNow();
+    }
+});

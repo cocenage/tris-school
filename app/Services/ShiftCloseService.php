@@ -54,12 +54,14 @@ final class ShiftCloseService
         if (! self::eligible($user, $date, $now)) {
             return false;
         }
-        $local = $now->setTimezone('Europe/Rome');
-        $start = \App\Services\Tasks\DailyTaskSettings::get(\App\Services\Tasks\DailyTaskSettings::CLOSE)['start_time'];
+        if (! $isToday) {
+            return true;
+        }
+        $window = \App\Services\Tasks\DailyFormTaskWindow::class;
+        $start = DailyTaskSettings::get(DailyTaskSettings::CLOSE)['start_time'];
 
-        return ! $isToday || $date < $local->toDateString()
-            || ! is_string($start) || ! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $start)
-            || $local->format('H:i') >= $start;
+        return $now->gte($window::opensAt(DailyTaskSettings::CLOSE, $date, $start))
+            && $now->lt($window::expiresAt(DailyTaskSettings::CLOSE, $date));
     }
 
     public static function report(User $user, string $date): ?ShiftCloseReport
