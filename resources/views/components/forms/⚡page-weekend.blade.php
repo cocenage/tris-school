@@ -704,6 +704,10 @@ public function getFormButtonTextProperty(): string
         'status' => 'pending',
     ]);
 
+    if (app(\App\Services\Forms\StructuredRequestReview::class)->enabled('day_off')) {
+        $request->forceFill(['telegram_review_version' => 0])->saveQuietly();
+    }
+
     foreach ($dates as $date) {
         DayOffRequestDay::create([
             'day_off_request_id' => $request->id,

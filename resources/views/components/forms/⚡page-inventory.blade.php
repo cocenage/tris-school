@@ -419,6 +419,10 @@ new class extends Component
                 'submitted_at' => now(),
             ]);
 
+            if (app(\App\Services\Forms\StructuredRequestReview::class)->enabled('inventory')) {
+                $request->forceFill(['telegram_review_version' => 0])->saveQuietly();
+            }
+
             foreach ($lines as $line) {
                 InventoryRequestLine::create([
                     'inventory_request_id' => $request->id,
@@ -456,8 +460,14 @@ new class extends Component
         });
 
         try {
-            app(InventoryRequestTelegramService::class)
-                ->sendNewRequest($request->fresh(['user', 'lines']));
+            if (app(\App\Services\Forms\StructuredRequestReview::class)->enabled('inventory')) {
+                \App\Jobs\SendTelegramNotificationJob::dispatch(
+                    InventoryRequestTelegramService::class, 'sendNewRequest', InventoryRequest::class, $request->id,
+                )->afterCommit();
+            } else {
+                app(InventoryRequestTelegramService::class)
+                    ->sendNewRequest($request->fresh(['user', 'lines']));
+            }
         } catch (\Throwable $e) {
             Log::error('Inventory request telegram send error', [
                 'request_id' => $request->id,

@@ -19,6 +19,11 @@ class EditFeedbackSuggestion extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('manage_attachments')
+                ->label('Управление вложениями')
+                ->icon('heroicon-o-paper-clip')
+                ->visible(fn (): bool => auth()->user()?->isAdmin() && \App\Services\Forms\StaffFormAttachmentSyncService::find('feedback', $this->record->id) !== null)
+                ->url(fn (): string => route('staff-form.attachments.manage', ['feedback', $this->record->id])),
             ViewAction::make(),
             DeleteAction::make(),
         ];

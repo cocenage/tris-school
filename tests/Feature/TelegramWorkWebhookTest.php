@@ -63,6 +63,8 @@ beforeEach(function () {
         $table->string('status')->default('pending');
         $table->string('role')->default('cleaner');
         $table->boolean('is_active')->default(true);
+        $table->date('work_started_at')->default('2020-01-01');
+        $table->json('weekend_days')->default('[]');
         $table->timestamp('approved_at')->nullable();
         $table->unsignedBigInteger('approved_by')->nullable();
         $table->timestamp('notified_at')->nullable();
@@ -100,6 +102,10 @@ beforeEach(function () {
     });
 
     foreach ([
+        '2026_04_14_181633_create_vacation_requests_table.php',
+        '2026_04_14_181644_create_vacation_request_days_table.php',
+        '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
+        '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_09_27_000000_create_telegram_scheduled_messages_tables.php',
         '2026_10_01_020000_create_scheduled_control_response_tables.php',
         '2026_10_03_000000_allow_replyless_scheduled_control_responses.php',
@@ -111,6 +117,10 @@ beforeEach(function () {
 afterEach(function () {
     TelegramOperationalTestDatabase::purge();
     File::deleteDirectory($this->pollingHealthCachePath);
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('telegram_scheduled_control_summary_deliveries');
     Schema::dropIfExists('telegram_scheduled_message_responses');
     Schema::dropIfExists('telegram_scheduled_message_deliveries');

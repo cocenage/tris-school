@@ -33,6 +33,10 @@ class FeedbackSuggestionForm
                                 return ['pending' => 'На рассмотрении', 'reviewed' => 'Рассмотрено', 'closed' => 'Закрыто'];
                             }
                             if (! in_array($record->status, ['pending', 'in_progress'], true)) {
+                                if (auth()->user()?->isAdmin() && (int) $record->decision_version > 0
+                                    && in_array($record->status, ['approved', 'rejected', 'reviewed'], true)) {
+                                    return array_intersect_key(FeedbackSuggestion::STATUS_LABELS, array_flip(array_diff(FeedbackSuggestion::DECISION_STATUSES, ['in_progress'])));
+                                }
                                 return [$record->status => FeedbackSuggestion::STATUS_LABELS[$record->status] ?? $record->status];
                             }
                             return array_intersect_key(FeedbackSuggestion::STATUS_LABELS, array_flip(
@@ -60,6 +64,11 @@ class FeedbackSuggestionForm
                         ->dehydrated(false)
                         ->rows(6)
                         ->placeholder('—')
+                        ->columnSpanFull(),
+
+                    Placeholder::make('attachments')
+                        ->label('Вложения сотрудника')
+                        ->content(fn (?FeedbackSuggestion $record) => $record ? view('telegram.staff-form-attachments', ['question' => $record]) : '—')
                         ->columnSpanFull(),
 
                     Textarea::make('admin_comment')

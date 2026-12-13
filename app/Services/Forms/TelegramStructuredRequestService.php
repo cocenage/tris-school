@@ -22,26 +22,6 @@ class TelegramStructuredRequestService
         private readonly TelegramOutboundMonitor $monitor,
     ) {}
 
-    private function name(?User $user): string
-    {
-        if (! $user) {
-            return 'Неизвестный сотрудник';
-        }
-        return trim((string) $user->name)
-            ?: (trim((string) $user->telegram_first_name.' '.(string) $user->telegram_last_name)
-                ?: (filled($user->telegram_username) ? '@'.ltrim($user->telegram_username, '@') : 'Сотрудник #'.$user->id));
-    }
-
-    private function status(string $status): string
-    {
-        return match ($status) {
-            'approved', 'issued' => '✅ Одобрено',
-            'rejected', 'cancelled' => '❌ Отказано',
-            'partially_approved', 'partially_issued' => '🟠 Частично одобрено',
-            default => '🟡 Ожидает решения',
-        };
-    }
-
     private function itemLines(string $kind, array $items): array
     {
         $lines = [];
@@ -74,10 +54,7 @@ class TelegramStructuredRequestService
     {
         $record->loadMissing('user');
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
-            '',
-            '👤 <b>Сотрудник:</b> '.e(Str::limit($this->name($record->user), 120)),
-            '',
+            ...TelegramRequestCard::header($this->review->label($kind), $record),
             '<b>'.($kind === 'inventory' ? 'Позиции' : 'Даты').':</b>',
             ...$this->itemLines($kind, $items),
         ];
@@ -87,11 +64,10 @@ class TelegramStructuredRequestService
             $lines[] = '💬 <b>Комментарий сотрудника:</b>';
             $lines[] = e(Str::limit($original, 700));
         }
-        $lines[] = '';
-        $lines[] = '<b>'.$this->status((string) $record->status).'</b>';
+        array_push($lines, ...TelegramRequestCard::decision((string) $record->status));
         if ($reviewer) {
-            $lines[] = 'Рассмотрел: '.e(Str::limit($this->name($reviewer), 120));
-            $lines[] = now('Europe/Rome')->format('d.m.Y · H:i');
+            $lines[] = 'Рассмотрел: '.TelegramRequestCard::employee($reviewer);
+            $lines[] = ($record->answered_at ?? $record->reviewed_at ?? $record->processed_at ?? now())->copy()->timezone('Europe/Rome')->format('d.m.Y · H:i');
             if (filled($record->admin_comment)) {
                 $lines[] = '';
                 $lines[] = $kind === 'inventory'
@@ -100,15 +76,15 @@ class TelegramStructuredRequestService
             }
         }
 
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $record->status, 3900);
     }
 
     public function result(string $kind, Model $record, array $items): string
     {
         $lines = [
-            '<b>'.$this->review->label($kind).' · #'.$record->id.'</b>',
+            '<b>TRIS ACADEMY</b>', '<b>'.$this->review->label($kind).'</b>',
             '',
-            '<b>'.$this->status((string) $record->status).'</b>',
+            '<b>'.TelegramRequestCard::status((string) $record->status).'</b>',
             '',
             ...$this->itemLines($kind, $items),
         ];
@@ -118,7 +94,7 @@ class TelegramStructuredRequestService
                 ? StructuredRequestReview::pickupHtml($record->admin_comment)
                 : e($record->admin_comment);
         }
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $record->status);
     }
 
     public function keyboard(string $kind, int $id, bool $pending): array
@@ -136,7 +112,7 @@ class TelegramStructuredRequestService
     public function sendCreated(string $kind, Model $record): void
     {
         $record->refresh();
-        if ($record->telegram_review_version !== null || filled($record->telegram_source_message_id)) {
+        if (filled($record->telegram_source_message_id)) {
             return;
         }
         [$chat, $thread] = $this->review->destination($kind);
@@ -146,10 +122,16 @@ class TelegramStructuredRequestService
             throw new \RuntimeException('Structured review Telegram destination is not configured.');
         }
         $rows = $this->review->rows($kind, $record);
-        if ($rows->isEmpty() || ! $rows->every(fn ($row) => $row->status === 'pending')) {
-            throw new \RuntimeException('Compact review requires a new pending request.');
+        $decision = (int) $record->telegram_review_version > 0
+            ? StructuredRequestDecision::query()->where('kind', $kind)->where('request_id', $record->id)
+                ->where('version', $record->telegram_review_version)->firstOrFail()
+            : null;
+        if ($rows->isEmpty() || (! $decision && ! $rows->contains('status', 'pending'))
+            || ($record->telegram_review_version === null && ! $rows->every(fn ($row) => $row->status === 'pending'))) {
+            throw new \RuntimeException('Compact review requires a pending request or a saved decision.');
         }
-        $text = $this->card($kind, $record, $this->review->snapshot($kind, $rows));
+        $text = $decision ? $decision->card_html."\n".TelegramRequestCard::delivery($decision->delivery_status)
+            : $this->card($kind, $record, $this->review->snapshot($kind, $rows));
         $this->assertLength($text);
         $key = $kind.':created:'.$record->id;
         $context = [
@@ -162,13 +144,13 @@ class TelegramStructuredRequestService
                 ->where('notification_type', 'structured_'.$kind)->where('status', 'sent')
                 ->where('chat_id', $chat)->where('message_thread_id', $thread !== '' ? $thread : null)->first();
             if ($receipt?->telegram_message_id) {
-                $this->rememberSource($record, $chat, $thread, $receipt->telegram_message_id);
+                $this->rememberSource($kind, $record, $chat, $thread, $receipt->telegram_message_id);
             }
             return;
         }
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
-                $chat, $text, $thread !== '' ? $thread : null, replyMarkup: $this->keyboard($kind, $record->id, true),
+                $chat, $text, $thread !== '' ? $thread : null, replyMarkup: $this->keyboard($kind, $record->id, ! $decision),
             ));
         } catch (TelegramRequestNotSent $exception) {
             TelegramOutboundOperation::query()->where('operation_key', $key)->whereIn('status', ['pending', 'uncertain'])->update(['status' => 'expected']);
@@ -177,17 +159,39 @@ class TelegramStructuredRequestService
         if (! $id) {
             throw new \RuntimeException('Structured source delivery was not confirmed.');
         }
-        $this->rememberSource($record, $chat, $thread, $id);
+        $this->rememberSource($kind, $record, $chat, $thread, $id);
     }
 
-    private function rememberSource(Model $record, string $chat, string $thread, int $id): void
+    private function rememberSource(string $kind, Model $record, string $chat, string $thread, int $id): void
     {
-        $record->newQuery()->whereKey($record->id)->whereNull('telegram_review_version')->update([
-            'telegram_source_chat_id' => $chat,
-            'telegram_source_message_id' => $id,
-            'telegram_source_thread_id' => $thread !== '' ? (int) $thread : null,
-            'telegram_review_version' => 0,
-        ]);
+        $decisionId = \Illuminate\Support\Facades\DB::transaction(function () use ($kind, $record, $chat, $thread, $id) {
+            $current = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
+            if (filled($current->telegram_source_message_id)) {
+                return null;
+            }
+            $current->forceFill([
+                'telegram_source_chat_id' => $chat,
+                'telegram_source_message_id' => $id,
+                'telegram_source_thread_id' => $thread !== '' ? (int) $thread : null,
+                'telegram_review_version' => $current->telegram_review_version ?? 0,
+            ])->saveQuietly();
+            $decision = StructuredRequestDecision::query()->where('kind', $kind)->where('request_id', $current->id)
+                ->where('version', $current->telegram_review_version)->first();
+            if ($decision) {
+                $decision->update([
+                    'source_chat_id' => $chat, 'source_message_id' => $id,
+                    'card_sync_status' => 'pending', 'card_sync_attempts' => 0,
+                ]);
+            }
+            return $decision?->id;
+        }, 3);
+        if ($decisionId) {
+            try {
+                \App\Jobs\DeliverStructuredRequestDecision::dispatch($decisionId)->afterCommit();
+            } catch (\Throwable $exception) {
+                Log::warning('Late structured card reconciliation could not be queued.', ['request_id' => $record->id]);
+            }
+        }
     }
 
     public function deliver(StructuredRequestDecision $decision): void
@@ -262,6 +266,15 @@ class TelegramStructuredRequestService
         [$chat, $thread] = $this->review->destination($decision->kind);
         $model = StructuredRequestReview::model($decision->kind);
         $record = $model::query()->find($decision->request_id);
+        if ($record && (int) $record->telegram_review_version !== $decision->version) {
+            $decision->update(['card_sync_status' => 'superseded']);
+            return false;
+        }
+        if ($record && ! $record->telegram_source_message_id) {
+            // The decision is durable; the late card will bind and reconcile itself.
+            $decision->update(['card_sync_status' => 'superseded']);
+            return false;
+        }
         if (! $record || ! $this->review->hasSource($decision->kind, $record)
             || $decision->source_chat_id !== $chat || (int) $record->telegram_source_message_id !== $decision->source_message_id) {
             $decision->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
@@ -273,13 +286,7 @@ class TelegramStructuredRequestService
             'source_type' => class_basename($record), 'source_id' => $record->id,
             'chat_id' => $chat, 'message_thread_id' => $thread !== '' ? $thread : null,
         ];
-        $delivery = match ($decision->delivery_status) {
-            'sent' => '✓ Ответ отправлен в Telegram',
-            'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
-            'failed' => '⚠️ Ответ сохранён, но не доставлен',
-            'uncertain' => '⚠️ Результат доставки не подтверждён',
-            default => '⏳ Ответ ожидает отправки',
-        };
+        $delivery = TelegramRequestCard::delivery($decision->delivery_status);
         $this->monitor->expect($context);
         try {
             $edited = $this->monitor->withContext($context, fn () => $this->telegram->editMessage(

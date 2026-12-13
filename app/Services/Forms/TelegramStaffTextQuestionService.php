@@ -62,25 +62,15 @@ abstract class TelegramStaffTextQuestionService
     public function card(StaffTextQuestion $question, ?StaffTextQuestionDecision $decision = null): string
     {
         $question->loadMissing(['user', 'reviewer']);
-        $name = $this->short($this->employeeName($question->user), 120);
-        if (filled($question->user?->telegram_id) && ctype_digit((string) $question->user->telegram_id)) {
-            $name = '<a href="tg://user?id='.e((string) $question->user->telegram_id).'">'.$name.'</a>';
-        }
-        $status = match ($question->status) {
-            'approved' => '✅ Одобрено', 'rejected' => '❌ Отказано', 'in_progress' => '🔵 В работе', 'reviewed' => '✅ Рассмотрено',
-            default => '🟡 '.($question::STATUS_LABELS[$question->status] ?? 'Ожидает решения'),
-        };
         $lines = [
-            '<b>'.static::TITLE.' · #'.$question->id.'</b>', '',
-            '👤 <b>Сотрудник:</b> '.$name,
-            '📌 <b>Тема:</b> '.$this->short((string) $question->type, 200), '',
-            '💬 <b>Комментарий:</b>',
-            '<blockquote>'.$this->short((string) $question->comment, 1100).'</blockquote>', '',
-            '<b>'.$status.'</b>',
+            ...TelegramRequestCard::header(static::TITLE, $question),
+            '<b>Тема:</b> '.$this->short((string) $question->type, 200),
+            '',
+            '<b>Комментарий сотрудника:</b>',
+            '<blockquote>'.$this->short((string) $question->comment, 1100).'</blockquote>',
+            ...TelegramRequestCard::attachments($question->attachments ?? []),
+            ...TelegramRequestCard::decision((string) $question->status),
         ];
-        if (! empty($question->attachments)) {
-            $lines[] = '📎 Прикреплено файлов: '.count($question->attachments);
-        }
         if ($decision) {
             $lines[] = '';
             $lines[] = '<b>'.match ($decision->status) {
@@ -89,18 +79,12 @@ abstract class TelegramStaffTextQuestionService
             $lines[] = $this->short($decision->comment, 1800);
             $lines[] = '';
             $lines[] = ($decision->status === 'in_progress' ? 'Ответственный: ' : 'Рассмотрел: ')
-                .$this->short($this->employeeName($question->reviewer), 120);
+                .TelegramRequestCard::employee($question->reviewer);
             $lines[] = $decision->created_at->timezone('Europe/Rome')->format('d.m.Y · H:i');
-            $lines[] = match ($decision->delivery_status) {
-                'sent' => '✓ Ответ отправлен в Telegram',
-                'push_accepted' => '✓ PUSH принят Firebase (доставка не подтверждена)',
-                'failed' => '⚠️ Ответ сохранён, но не доставлен',
-                'uncertain' => '⚠️ Результат доставки не подтверждён',
-                default => '⏳ Ответ ожидает отправки',
-            };
+            $lines[] = TelegramRequestCard::delivery($decision->delivery_status);
         }
 
-        return implode("\n", $lines);
+        return TelegramRequestCard::fit(implode("\n", $lines), (string) $question->status);
     }
 
     public function sendCreated(StaffTextQuestion $question): bool
@@ -128,18 +112,16 @@ abstract class TelegramStaffTextQuestionService
                 ->where('notification_type', static::KEY)->where('status', 'sent')
                 ->where('chat_id', $chat)->where('message_thread_id', $thread)->first();
             if ($receipt?->telegram_message_id) {
-                $question->forceFill([
-                    'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
-                    'telegram_source_message_id' => $receipt->telegram_message_id,
-                ])->saveQuietly();
+                $this->rememberSource($question, $chat, $thread, (int) $receipt->telegram_message_id);
             }
             // An uncertain send is never repeated automatically.
             return false;
         }
 
+        $decision = $question->decisions()->where('version', $question->decision_version)->first();
         try {
             $id = $this->monitor->withContext($context, fn () => $this->telegram->sendMessage(
-                $chat, $this->card($question), $thread, replyMarkup: $this->keyboard($question),
+                $chat, $this->card($question, $decision), $thread, replyMarkup: $this->keyboard($question),
             ));
         } catch (TelegramRequestNotSent $exception) {
             TelegramOutboundOperation::query()->where('operation_key', $key)
@@ -150,12 +132,36 @@ abstract class TelegramStaffTextQuestionService
             throw new \RuntimeException('Salary Telegram source delivery was not confirmed.');
         }
 
-        $question->forceFill([
-            'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
-            'telegram_source_message_id' => $id,
-        ])->saveQuietly();
+        $this->rememberSource($question, $chat, $thread, $id);
 
         return true;
+    }
+
+    private function rememberSource(StaffTextQuestion $question, string $chat, string $thread, int $id): void
+    {
+        $decisionId = \Illuminate\Support\Facades\DB::transaction(function () use ($question, $chat, $thread, $id) {
+            $current = $question->newQuery()->lockForUpdate()->findOrFail($question->id);
+            if (filled($current->telegram_source_message_id)) {
+                return null;
+            }
+            $current->forceFill([
+                'telegram_source_chat_id' => $chat, 'telegram_source_thread_id' => (int) $thread,
+                'telegram_source_message_id' => $id,
+            ])->saveQuietly();
+            $decision = $current->decisions()->where('version', $current->decision_version)->first();
+            if ($decision) {
+                $decision->update(['card_sync_status' => 'pending', 'card_sync_attempts' => 0]);
+            }
+            return $decision?->id;
+        }, 3);
+        if ($decisionId) {
+            try {
+                \App\Jobs\DeliverSalaryQuestionDecision::dispatch($decisionId, static::KIND)->afterCommit();
+            } catch (\Throwable $exception) {
+                Log::warning('Late staff form card reconciliation could not be queued.', ['question_id' => $question->id]);
+            }
+        }
+        $question->refresh();
     }
 
     public function deliverDecision(StaffTextQuestionDecision $decision): void
@@ -196,10 +202,10 @@ abstract class TelegramStaffTextQuestionService
         ];
         $this->monitor->expect($context);
         $text = implode("\n", [
-            '<b>'.static::RESULT_TITLE.' · #'.$question->id.'</b>', '',
+            '<b>TRIS ACADEMY</b>', '<b>'.static::RESULT_TITLE.'</b>', '',
             '<b>Тема:</b> '.$this->short((string) $question->type, 200),
             '<b>Ваше обращение:</b> '.$this->short((string) $question->comment, 800), '',
-            '<b>'.$question::STATUS_LABELS[$decision->status].'</b>',
+            '<b>'.TelegramRequestCard::status($decision->status).'</b>',
             $this->short($decision->comment, 1800),
         ]);
 
@@ -228,21 +234,19 @@ abstract class TelegramStaffTextQuestionService
     {
         $question->refresh();
         $decision = $question->decisions()->where('version', $question->decision_version)->first();
-        if (! $decision) {
-            return false;
-        }
         if (! $question->telegram_source_chat_id || ! $question->telegram_source_message_id) {
-            $decision->update(['card_sync_status' => 'superseded']);
+            $decision?->update(['card_sync_status' => 'superseded']);
             return false;
         }
         // Never edit a different chat/topic after a configuration change.
         if ((string) $question->telegram_source_chat_id !== (string) config('services.staff_forms.chat_id')
             || (string) $question->telegram_source_thread_id !== (string) config('services.staff_forms.'.static::KIND.'_thread_id')) {
-            $decision->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
+            $decision?->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
             return false;
         }
+        $html = $this->card($question, $decision);
         $context = [
-            'operation_key' => static::KEY.':edit:'.$question->id.':'.$decision->version.':'.$decision->delivery_status,
+            'operation_key' => static::KEY.':edit:'.$question->id.':'.($decision?->version ?? 0).':'.hash('sha256', $html),
             'notification_type' => static::KEY, 'method' => 'editMessageText', 'bot' => 'work',
             'source_type' => class_basename($question), 'source_id' => $question->id,
             'chat_id' => (string) $question->telegram_source_chat_id,
@@ -252,14 +256,16 @@ abstract class TelegramStaffTextQuestionService
         try {
             $edited = $this->monitor->withContext($context, fn () => $this->telegram->editMessage(
                 (string) $question->telegram_source_chat_id, (int) $question->telegram_source_message_id,
-                [], $this->card($question, $decision), $this->keyboard($question), forceLegacy: true,
+                [], $html, $this->keyboard($question), forceLegacy: true,
             ));
         } catch (\Throwable $exception) {
             $edited = false;
             Log::warning('Salary source card sync failed.', ['question_id' => $question->id, 'exception' => class_basename($exception)]);
         }
-        $decision->newQuery()->whereKey($decision->id)->where('card_sync_status', '!=', 'superseded')
-            ->update(['card_sync_status' => $edited ? 'synced' : 'failed', 'card_sync_attempts' => min(5, $decision->card_sync_attempts + 1)]);
+        if ($decision) {
+            $decision->newQuery()->whereKey($decision->id)->where('card_sync_status', '!=', 'superseded')
+                ->update(['card_sync_status' => $edited ? 'synced' : 'failed', 'card_sync_attempts' => min(5, $decision->card_sync_attempts + 1)]);
+        }
 
         return $edited;
     }

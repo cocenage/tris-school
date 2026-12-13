@@ -42,6 +42,14 @@ abstract class StaffTextQuestionDecisionService
                 || (int) $question->reviewed_by === (int) $user->id || $user->isAdmin());
     }
 
+    /** Final decisions may be corrected only in Academy by an administrator. */
+    public function canCorrect(StaffTextQuestion $question, ?User $actor): bool
+    {
+        return is_a($question, static::MODEL) && $this->canReview($actor) && $actor->isAdmin()
+            && (int) $question->decision_version > 0
+            && in_array($question->status, ['approved', 'rejected', 'reviewed'], true);
+    }
+
     public function canOpenTelegram(StaffTextQuestion $question, ?User $user): bool
     {
         return $this->enabled() && $this->canDecide($question, $user) && $this->hasTelegramSource($question);
@@ -80,9 +88,14 @@ abstract class StaffTextQuestionDecisionService
                 throw ValidationException::withMessages(['comment' => 'Заявка уже изменена. Откройте её заново.']);
             }
 
-            if (! $this->canDecide($current, $freshActor)
+            $correction = $source === 'filament' && $this->canCorrect($current, $freshActor) && $status !== 'in_progress';
+            if ((! $this->canDecide($current, $freshActor) && ! $correction)
                 || ($source === 'telegram' && ! $this->canOpenTelegram($current, $freshActor))) {
                 throw ValidationException::withMessages(['comment' => 'Заявка уже рассмотрена или закреплена за другим руководителем.']);
+            }
+
+            if ($correction && $current->status === $status && trim((string) $current->admin_comment) === $comment) {
+                return $current->decisions()->where('version', $version)->firstOrFail();
             }
 
             $now = now();

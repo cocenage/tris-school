@@ -36,6 +36,7 @@ beforeEach(function (): void {
         '2026_04_27_055911_create_user_panel_accesses_table.php',
         '2026_10_21_000000_create_telegram_outbound_operations_table.php',
         '2026_11_24_220000_add_salary_question_decisions.php',
+        '2026_12_13_190000_create_staff_form_attachment_syncs.php',
     ] as $file) {
         (require database_path('migrations/'.$file))->up();
     }
@@ -245,4 +246,107 @@ it('falls back to one Telegram DM if FCM explicitly rejects the request notifica
     expect($decision->fresh()->delivery_status)->toBe('sent')
         ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
         ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
+});
+
+it('allows an administrator to correct a final salary decision in Academy only', function (): void {
+    $this->telegram->sendCreated($this->question);
+    $first = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'telegram');
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    expect(fn () => $this->decisions->decide($this->question, $this->manager, 'rejected', 'Уточнили.', 1, 'filament'))
+        ->toThrow(ValidationException::class);
+    $second = $this->decisions->decide($this->question, $admin, 'rejected', 'Уточнили.', 1, 'filament');
+    expect($second->version)->toBe(2)
+        ->and($first->fresh()->status)->toBe('approved')
+        ->and($this->question->fresh()->status)->toBe('rejected');
+    expect($this->decisions->canOpenTelegram($this->question->fresh(), $this->manager))->toBeFalse();
+});
+
+it('queues each file of a compact salary question and records one upload per file', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $files = [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+        ['name' => 'video.mp4', 'path' => 'staff-forms/salary/video.mp4', 'mime' => 'video/mp4', 'size' => 4],
+        ['name' => 'photo.jpg', 'path' => 'staff-forms/salary/photo.jpg', 'mime' => 'image/jpeg', 'size' => 4],
+    ];
+    foreach ($files as $file) {
+        \Illuminate\Support\Facades\Storage::disk('public')->put($file['path'], 'test');
+    }
+    $this->question->update(['attachments' => $files]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 3);
+    foreach ($files as $file) {
+        $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    }
+    Http::assertSentCount(4);
+    foreach (['sendPhoto', 'sendVideo', 'sendDocument'] as $method) {
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/'.$method));
+    }
+    expect(\App\Models\TelegramOutboundOperation::query()->where('notification_type', 'staff_form_attachment')->where('status', 'sent')->count())->toBe(3);
+});
+
+it('saves a salary decision before Telegram creates the source card', function (): void {
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'filament');
+    expect($this->question->fresh()->status)->toBe('approved')->and($this->question->fresh()->telegram_source_message_id)->toBeNull();
+    $this->telegram->sendCreated($this->question);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && str_contains($request['text'], 'Исправим.') && str_contains($request['text'], 'Одобрено'));
+    expect($decision->fresh()->card_sync_status)->toBe('pending');
+});
+
+it('allows authorized reviewers and the owner to download a staff-form attachment', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/receipt.pdf', 'test');
+    $this->question->update(['attachments' => [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+    ]]);
+    $url = route('staff-form.attachment', ['salary', $this->question->id, 0]);
+    $this->actingAs($this->manager)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $this->actingAs($this->employee)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($other)->get($url)->assertForbidden();
+});
+
+it('recovers missing queued attachments and keeps historical cards unmanaged', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    expect($sync->state)->toBe('pending');
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
+    $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+    $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    expect($sync->fresh()->state)->toBe('synced');
+});
+
+it('audits replacement and deletes only the linked old attachment', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/old.pdf', 'test');
+    $file = ['name' => 'old.pdf', 'path' => 'staff-forms/salary/old.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $monitor = app(\App\Services\Telegram\TelegramOutboundMonitor::class);
+    (new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file)))->handle($monitor);
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $url = route('staff-form.attachments.store', ['salary', $this->question->id]);
+    $payload = ['hash' => \App\Services\Forms\StaffFormAttachmentSyncService::manifestHash([$file]), 'remove' => [0], 'reason' => 'Неверный документ'];
+    $this->actingAs($this->manager)->post($url, $payload)->assertForbidden();
+    $this->actingAs($admin)->post($url, $payload)->assertRedirect();
+    expect($this->question->fresh()->attachments)->toBe([])
+        ->and(DB::table('staff_form_attachment_changes')->count())->toBe(1);
+    $this->actingAs($admin)->post($url, $payload)->assertSessionHasErrors('files');
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    $job = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
+    $job->handle($monitor);
+    $job->handle($monitor);
+    $job->handle($monitor);
+    expect($sync->fresh()->state)->toBe('synced');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/deleteMessage'));
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && ! str_contains($request['text'], 'Прикреплено файлов'));
+    \Illuminate\Support\Facades\Storage::disk('public')->assertExists($file['path']);
 });

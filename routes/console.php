@@ -117,6 +117,16 @@ Schedule::call(function (): void {
         ->each(fn ($decision) => \App\Jobs\DeliverStructuredRequestDecision::dispatch($decision->id));
 })->name('structured-request-decision-recovery')->everyMinute()->withoutOverlapping();
 
+Schedule::call(function (): void {
+    if (! \Illuminate\Support\Facades\Schema::hasTable('staff_form_attachment_syncs')) {
+        return;
+    }
+    \App\Models\StaffFormAttachmentSync::query()->where('state', 'pending')
+        ->where(fn ($query) => $query->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()))
+        ->orderBy('next_attempt_at')->orderBy('id')->limit(50)->get(['id'])
+        ->each(fn ($sync) => \App\Jobs\ReconcileStaffFormAttachments::dispatch($sync->id));
+})->name('staff-form-attachment-recovery')->everyMinute()->withoutOverlapping();
+
 Schedule::command('controls:dispatch-completion-notifications')
     ->everyMinute()
     ->withoutOverlapping();
