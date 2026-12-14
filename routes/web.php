@@ -277,6 +277,17 @@ Route::middleware(['auth', 'approved'])->group(function () {
     })->name('page-coachings');
     Route::livewire('/coachings/history', 'page-coachings')->middleware(SafeguardRolePreviewData::class)->name('page-coachings.history');
     Route::livewire('/coachings/create', 'forms.page-coaching-create')->middleware(SafeguardRolePreviewData::class)->name('page-coachings.create');
+    Route::get('/coachings/media-drafts/{batch}', [\App\Http\Controllers\CoachingMediaController::class, 'index'])
+        ->whereUuid('batch')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.index');
+    Route::put('/coachings/media-drafts/{batch}/chunks/{upload}/{index}', [\App\Http\Controllers\CoachingMediaController::class, 'chunk'])
+        ->whereUuid('batch')->whereUuid('upload')->whereNumber('index')
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,coaching-media:'])->name('coaching-media.draft.chunk');
+    Route::get('/coachings/media-drafts/{batch}/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'draftShow'])
+        ->whereUuid('batch')->whereNumber('media')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.show');
+    Route::delete('/coachings/media-drafts/{batch}/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'destroy'])
+        ->whereUuid('batch')->whereNumber('media')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.destroy');
+    Route::get('/coachings/{coaching}/media/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'show'])
+        ->whereNumber(['coaching','media'])->middleware(SafeguardRolePreviewData::class)->name('coaching-media.show');
     Route::livewire('/coachings/{coaching}', 'profile.page-coaching-result')->middleware(SafeguardRolePreviewData::class)->whereNumber('coaching')->name('page-coachings.show');
     Route::post('/checks/control/focus/upload', FocusMediaUploadController::class)
         ->middleware(['signed', 'throttle:60,1'])

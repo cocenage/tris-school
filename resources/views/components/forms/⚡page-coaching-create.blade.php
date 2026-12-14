@@ -1,6 +1,11 @@
 <?php
 
 use App\Models\Coaching;
+use App\Models\CoachingMedia;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use App\Models\ControlResponse;
 use App\Models\User;
 use App\Services\Controls\CoachingControlLinks;
@@ -28,10 +33,14 @@ new class extends Component
     #[Locked]
     public ?int $createdCoachingId = null;
 
+    #[Locked]
+    public string $mediaBatch = '';
+
     public function mount(): void
     {
         $this->authorizeCreation();
         $this->conductedDate = today()->toDateString();
+        $this->mediaBatch = (string) Str::uuid();
         $sourceId = request()->query('control_response');
         if ($sourceId !== null) {
             abort_unless((is_string($sourceId) || is_int($sourceId)) && filter_var($sourceId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false, 404);
@@ -48,7 +57,7 @@ new class extends Component
 
     protected function authorizeCreation(): void
     {
-        abort_unless(Auth::user()?->canViewAllStaffActivity(), 403);
+        abort_unless(Auth::user()?->is_active && Auth::user()->canViewAllStaffActivity(), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
@@ -140,15 +149,30 @@ new class extends Component
             return;
         }
 
-        $record = Coaching::create([
+        $record = DB::transaction(function () use ($data, $source) {
+            DB::table('users')->where('id', Auth::id())->lockForUpdate()->first();
+            $materials = Schema::hasTable('coaching_media')
+                ? CoachingMedia::query()->where('uploader_id', Auth::id())->where('batch', $this->mediaBatch)->whereNull('coaching_id')->get()
+                : collect();
+            foreach ($materials as $material) {
+                if (! $material->complete() || ! Storage::disk('local')->exists($material->path)) {
+                    throw ValidationException::withMessages(['media' => 'Завершите или удалите незагруженные материалы.']);
+                }
+            }
+            $record = Coaching::create([
             'user_id' => $data['cleanerId'],
             'supervisor_id' => Auth::id(),
             'inspection_date' => $data['conductedDate'],
             'reason' => $data['description'],
             'control_response_ids' => $source ? json_encode([(int) $source->id], JSON_THROW_ON_ERROR) : null,
             'control_id' => $source?->control_id,
-            'apartment_id' => $source?->apartment_id,
-        ]);
+                'apartment_id' => $source?->apartment_id,
+            ]);
+            if ($materials->isNotEmpty()) {
+                CoachingMedia::query()->whereKey($materials->modelKeys())->update(['coaching_id' => $record->id]);
+            }
+            return $record;
+        });
         $this->createdCoachingId = $record->id;
         $this->redirectRoute('page-checks', ['type' => 'coaching']);
     }
