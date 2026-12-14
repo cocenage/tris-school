@@ -804,3 +804,8 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-live-tour button:disabled{opacity:.5;cursor:default}
 .tris-live-tour-card [data-guide-error]{margin:7px 0 0;font-size:12px;color:#A43D37}
 @media(prefers-reduced-motion:reduce){.tris-live-tour-track i{transition:none}}
+
+/* Native dialogs remain interactive above the keyboard; only the underlying dock is disabled. */
+.tris-app-shell[data-keyboard-open="true"] dialog[open] :is(.tris-action-primary,.tris-action-back){pointer-events:auto}
+.tris-app-shell:has(>main>.tris-check-result[data-result-background="red"]){--tris-result-color:#FCE8E8}
+.tris-check-result[data-result-background="red"]{background:#FCE8E8}

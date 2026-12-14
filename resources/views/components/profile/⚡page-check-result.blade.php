@@ -147,11 +147,7 @@ new class extends Component {
         'red' => $manager ? 'red' : 'yellow',
         default => 'neutral',
     };
-    $resultBackground = match ($record->result_zone) {
-        'green' => 'green',
-        'yellow', 'red' => 'yellow',
-        default => 'neutral',
-    };
+    $resultBackground = $tone;
     $errors = $this->errors();
     $mediaItems = $record->mediaItems();
     $schema = is_array($record->schema_snapshot) ? $record->schema_snapshot : [];
@@ -192,7 +188,7 @@ new class extends Component {
         : null;
 @endphp
 
-<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
+<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#FCE8E8]' => $resultBackground === 'red', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
     <div class="mx-auto max-w-2xl space-y-4">
         <x-controls.detail-header type="control" title="Контроль" :structured="true"
             :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
@@ -209,7 +205,7 @@ new class extends Component {
         @endif
         </section>
         @if($resume !== '' || $canEditRecommendations || count($publishedRecommendationMedia))
-            <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations" x-data="{ body: @js($canEditRecommendations ? ($recommendationDraft?->body ?? $resume) : ''), saving: false, error: '', async save(publish) { if (this.saving || (publish && !this.body.trim())) return; this.saving=true; this.error=''; try { const response=await fetch(@js($canEditRecommendations ? route('control-recommendations.save', $record) : ''), {method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify({body:this.body,publish})}); if(!response.ok){const data=await response.json().catch(()=>({}));this.error=Object.values(data.errors||{}).flat()[0]||'Не удалось сохранить рекомендации.';return;} this.$refs.recommendationEditor.close(); window.location.reload(); } catch(e){this.error='Не удалось сохранить. Попробуйте ещё раз.';} finally{this.saving=false;} } }">
+            <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations">
                 <h2 class="text-[17px] font-semibold">Рекомендации</h2>
                 @if($resume !== '')
                     <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
@@ -232,15 +228,22 @@ new class extends Component {
                     @if($recommendationDraft)
                         <p class="text-sm text-[#9C5B12]">Ожидают публикации · в планере</p>
                     @endif
-                    <button type="button" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]" @click="error=''; $refs.recommendationEditor.showModal()">{{ $recommendationDraft ? 'Продолжить заполнение' : ($resume !== '' ? 'Редактировать' : 'Добавить рекомендации') }}</button>
-                    <x-mobile.bottom-sheet title="Рекомендации" ref="resultRecommendations" x-ref="recommendationEditor" wire:ignore.self>
-                        <textarea x-model="body" rows="5" maxlength="2000" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="w-full rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-base" :disabled="saving"></textarea>
-                        <p x-show="error" x-text="error" role="alert" class="mt-2 text-sm text-[#B42318]"></p>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            <button type="button" :disabled="saving" @click="save(false)" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold">Сохранить черновик</button>
-                            <button type="button" :disabled="saving || !body.trim()" @click="save(true)" class="min-h-11 rounded-full bg-[#285B86] px-4 font-semibold text-white">Отправить</button>
-                        </div>
-                    </x-mobile.bottom-sheet>
+                    @if($recommendationDraft && (int) $record->supervisor_id === (int) auth()->id())
+                        <a href="{{ route('page-home', ['recommendations' => 1, 'recommendation' => $record->id]) }}" wire:navigate class="inline-flex min-h-11 items-center rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">Продолжить заполнение</a>
+                    @else
+                        @if($editingRecommendations)
+                            <div class="space-y-2 border-t border-[#EEE] pt-3">
+                                <textarea wire:model="recommendations" rows="4" maxlength="2000" aria-label="Рекомендации" placeholder="Написать рекомендации…" class="w-full border-0 bg-transparent p-0 text-[16px] focus:ring-0"></textarea>
+                                @error('recommendations')<p class="text-sm text-[#A72B2B]" role="alert">{{ $message }}</p>@enderror
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" wire:click="saveRecommendations(false)" wire:loading.attr="disabled" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 text-sm">Сохранить</button>
+                                    <button type="button" wire:click="saveRecommendations(true)" wire:loading.attr="disabled" class="tris-action-primary">Отправить</button>
+                                </div>
+                            </div>
+                        @else
+                            <button type="button" wire:click="editRecommendations" wire:loading.attr="disabled" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">{{ $resume !== '' ? 'Редактировать' : 'Добавить рекомендации' }}</button>
+                        @endif
+                    @endif
                 @endif
             </section>
         @endif

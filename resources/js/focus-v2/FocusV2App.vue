@@ -2749,18 +2749,20 @@ onBeforeUnmount(() => {
                         <section class="space-y-3 rounded-[24px] bg-white p-4">
                             <h2 class="text-[17px] font-semibold">Рекомендации</h2>
                             <div>
-                                <div v-if="draftRecommendationMedia.length" class="mb-3 grid grid-cols-3 gap-2">
-                                    <div v-for="item in draftRecommendationMedia" :key="item.id" class="relative overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                <RecommendationTextField id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit||submitting"
+                                    placeholder="Написать рекомендации…" @change="touch">
+                                    <template #media v-if="draftRecommendationMedia.length || recommendationMediaProgress!==null">
+                                        <div v-for="item in draftRecommendationMedia" :key="item.id" class="relative overflow-hidden rounded-xl bg-[#F5F5F5]">
                                         <video v-if="item.mime.startsWith('video/')" :src="item.url" controls playsinline preload="metadata" class="aspect-square w-full object-contain"></video>
                                         <a v-else :href="item.url" target="_blank" rel="noopener"><img :src="item.url" :alt="item.name" class="aspect-square w-full object-cover"></a>
                                         <button type="button" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить вложение" :disabled="recommendationMediaBusy||submitting" @click="removeDraftRecommendationMedia(item)"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                                     </div>
-                                </div>
-                                <RecommendationTextField id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit||submitting"
-                                    placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" @change="touch">
+                                        <div v-if="recommendationMediaProgress!==null" class="grid aspect-square place-items-center rounded-xl bg-[#E4E4E4]">
+                                            <span class="grid size-10 place-items-center rounded-full bg-black/50 text-[11px] font-medium tabular-nums text-white" role="status" :aria-label="'Загрузка '+recommendationMediaProgress+'%'">{{ recommendationMediaProgress }}%</span>
+                                        </div>
+                                    </template>
                                     <RecommendationMediaPicker v-if="!testMode" :count="draftRecommendationMedia.length" :disabled="!canEdit||submitting||recommendationMediaBusy" @select="uploadDraftRecommendationMedia" />
                                 </RecommendationTextField>
-                                <p v-if="recommendationMediaProgress!==null" role="status" class="mt-2 text-[12px] text-[#777]">Загружаем · {{ recommendationMediaProgress }}%</p>
                                 <p v-if="recommendationMediaError" role="alert" class="mt-2 text-[13px] text-[#A72B2B]">{{ recommendationMediaError }} <button v-if="!recommendationMediaLoaded&&!recommendationMediaBusy" type="button" class="underline" @click="loadDraftRecommendationMedia">Повторить</button></p>
                                 <p v-if="recommendationMediaPartial&&!recommendationMediaBusy" class="mt-2 text-[13px] text-[#A72B2B]">Незавершённая загрузка. Выберите файл повторно или <button type="button" class="underline" @click="discardPartialRecommendationMedia">отмените загрузку</button>.</p>
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>

@@ -2,9 +2,11 @@
 @php
     $kind = $record->history_type;
     $isAnti = $kind === 'anti';
+    $manager = auth()->user()?->canViewAllStaffActivity() ?? false;
     $background = $kind === 'control' ? match ($record->result_zone) {
         'green' => 'bg-[#EAF7EF]',
-        'yellow', 'red' => 'bg-[#FFF4E5]',
+        'yellow' => 'bg-[#FFF4E5]',
+        'red' => $manager ? 'bg-[#FCE8E8]' : 'bg-[#FFF4E5]',
         default => 'bg-white',
     } : 'bg-white';
     $href = match ($kind) {
@@ -13,13 +15,13 @@
         'anti' => route('antigoccia.show', [$record, 'list' => $listState]),
     };
     $author = $isAnti ? ($record->user?->name ?? $record->cleaner_name) : $record->supervisor?->name;
-    $manager = auth()->user()?->canViewAllStaffActivity() ?? false;
     $apartment = $record->apartment?->name ?? 'Квартира не указана';
     $employee = $isAnti ? $author : $record->cleaner?->name;
     $title = $manager ? ($employee ?: 'Сотрудник не указан') : $apartment;
     $subtitle = $manager ? $apartment : ($isAnti ? 'Антикапля' : ($author ?: 'Супервайзер не указан'));
 @endphp
 <a href="{{ $href }}" @if(\App\Services\MobilePreview::usesShell(request())) wire:navigate @endif
+    @if($kind === 'control') style="background-color:{{ match($record->result_zone) { 'green' => '#EAF7EF', 'yellow' => '#FFF4E5', 'red' => $manager ? '#FCE8E8' : '#FFF4E5', default => '#F1F1F1' } }}" @endif
     {{ $attributes->class(['tris-mobile-card-press block rounded-[24px] px-4 pt-4 pb-[14px] text-[#171717]', $background]) }}>
     <div class="flex w-full items-start gap-4">
         <span class="shrink-0"><x-controls.history-icon :type="$kind" /></span>
