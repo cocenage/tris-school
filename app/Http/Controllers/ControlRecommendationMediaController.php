@@ -18,8 +18,10 @@ class ControlRecommendationMediaController extends Controller
     {
         abort_unless($service->canEdit($request->user(), $controlResponse), 403);
 
-        return response()->json(['media' => $service->media($controlResponse, true)])
-            ->header('Cache-Control', 'private, no-store');
+        return response()->json([
+            'media' => $service->media($controlResponse, true),
+            'body' => $service->draft($request->user(), $controlResponse)?->body ?? (string) $controlResponse->comment,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, ControlResponse $controlResponse, ControlRecommendations $service)

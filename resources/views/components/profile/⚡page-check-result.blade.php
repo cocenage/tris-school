@@ -148,12 +148,12 @@ new class extends Component {
         default => 'neutral',
     };
     $resultBackground = $tone;
-    $errors = $this->errors();
+    $findings = $this->errors();
     $mediaItems = $record->mediaItems();
     $schema = is_array($record->schema_snapshot) ? $record->schema_snapshot : [];
     $responses = is_array($record->responses) ? $record->responses : [];
-    $highlights = \App\Services\Controls\ControlResultHighlights::rooms($schema, $responses, $errors, $mediaItems);
-    $errorCount = max(count($errors), (int) $record->errors_count);
+    $highlights = \App\Services\Controls\ControlResultHighlights::rooms($schema, $responses, $findings, $mediaItems);
+    $errorCount = max(count($findings), (int) $record->errors_count);
     $resultText = $record->result_zone === 'green' ? 'Ошибок нет' : 'Нет детализации результата';
     // Russian plurals also apply to numbers above 20.
     if ($errorCount > 0) {
@@ -299,7 +299,7 @@ new class extends Component {
             </section>
         @endif
 
-        @if($errorCount > count($errors))
+        @if($errorCount > count($findings))
             <p class="text-[14px] text-[#777777]">Часть подробностей ошибок в этой записи не сохранилась.</p>
         @endif
 

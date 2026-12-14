@@ -374,7 +374,7 @@ const recommendationUploadProgress=ref(0);
 const recommendationPublishing=ref(false);
 const recommendationSavedBody=ref('');
 const recommendationDirty=computed(()=>!!editingRecommendation.value && recommendationBody.value.trim()!==recommendationSavedBody.value);
-let recommendationTimer=null, recommendationInFlight=null;
+let recommendationTimer=null, recommendationInFlight=null, recommendationLoadSerial=0;
 function recommendationUrl(value){return destination({action:{type:'navigate',url:value}});}
 async function recommendationRequest(value,method='GET',body=null){
     const url=recommendationUrl(value);
@@ -394,6 +394,7 @@ async function recommendationRequest(value,method='GET',body=null){
 }
 async function chooseRecommendation(item){
     clearTimeout(recommendationTimer);
+    const serial=++recommendationLoadSerial;
     editingRecommendation.value=item;
     recommendationBody.value=item.body||'';
     recommendationSavedBody.value=recommendationBody.value.trim();
@@ -402,9 +403,17 @@ async function chooseRecommendation(item){
     recommendationMediaLoading.value=true;
     try{
         const data=await recommendationRequest(item.media_url);
-        if(editingRecommendation.value?.id===item.id)recommendationMedia.value=data.media??[];
-    }catch(error){if(editingRecommendation.value?.id===item.id)recommendationError.value=error.message;}
-    finally{recommendationMediaLoading.value=false;}
+        if(serial!==recommendationLoadSerial || editingRecommendation.value?.id!==item.id)return;
+        recommendationMedia.value=data.media??[];
+        // A refreshed server draft may be newer than the planner snapshot.
+        // Never replace text already typed into the current editor.
+        if(!recommendationDirty.value && !recommendationInFlight && typeof data.body==='string'){
+            recommendationBody.value=data.body;
+            recommendationSavedBody.value=data.body.trim();
+            recommendationEntries.value=recommendationEntries.value.map(entry=>entry.id===item.id?{...entry,body:data.body}:entry);
+        }
+    }catch(error){if(serial===recommendationLoadSerial && editingRecommendation.value?.id===item.id)recommendationError.value=error.message;}
+    finally{if(serial===recommendationLoadSerial)recommendationMediaLoading.value=false;}
 }
 function rememberRecommendationEntries(){
     const id=taskDetail.value?.id;
@@ -412,6 +421,7 @@ function rememberRecommendationEntries(){
         const task=scope?.tasks?.find(entry=>entry.id===id);
         if(task){task.recommendations=[...recommendationEntries.value];task.subtitle='Ожидают заполнения: '+recommendationEntries.value.length;}
     }
+    props.rememberSnapshot?.(snapshot.value);
 }
 function queueRecommendationSave(){
     clearTimeout(recommendationTimer);
@@ -450,6 +460,8 @@ async function openRecommendationLink(value){
 async function backToRecommendations(){
     if(recommendationUploading.value||recommendationPublishing.value)return;
     if(!await flushRecommendation()||recommendationDirty.value)return;
+    recommendationLoadSerial++;
+    recommendationMediaLoading.value=false;
     editingRecommendation.value=null;
     recommendationError.value='';
 }
@@ -536,6 +548,8 @@ function openTask(event,task){
         taskDetail.value=task;
         if(task.kind==='control_recommendations'){
             recommendationEntries.value=[...(task.recommendations??[])];
+            recommendationLoadSerial++;
+            recommendationMediaLoading.value=false;
             editingRecommendation.value=null;
             recommendationError.value='';
         }

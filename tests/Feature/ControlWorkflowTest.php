@@ -35,7 +35,7 @@ use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
-    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'user_panel_accesses', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 
@@ -58,6 +58,14 @@ beforeEach(function () {
         $table->string('password')->nullable();
         $table->string('remember_token')->nullable();
         $table->string('telegram_id')->nullable();
+        $table->timestamps();
+    });
+
+    Schema::create('user_panel_accesses', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('user_id');
+        $table->string('panel');
+        $table->boolean('can_access')->default(false);
         $table->timestamps();
     });
 
@@ -180,7 +188,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'user_panel_accesses', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 });
@@ -2290,7 +2298,7 @@ it('persists distinct Classic media comments across draft restore and final subm
         ->assertSee('Общее замечание к контролю');
 
     $unauthorized = User::create(['name' => 'Unauthorized', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
-    $this->actingAs($unauthorized)->get($resultUrl)->assertOk();
+    $this->actingAs($unauthorized)->get($resultUrl)->assertOk()->assertSeeHtml('data-result-background="green"');
     $otherCleaner = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     $this->actingAs($otherCleaner)->get($resultUrl)->assertForbidden();
     $this->get($previewUrl)->assertForbidden();
@@ -3535,6 +3543,9 @@ it('keeps recommendations private until publication and derives one pending reco
         ->and(ControlCompletionNotification::query()->where('kind', 'recommendations')->count())->toBe(! $deferred && $text !== '' ? 1 : 0);
 
     if ($deferred) {
+        Livewire::actingAs($supervisor)->test('profile.page-check-result', ['controlResponse' => $response->fresh()])
+            ->assertSee('Продолжить заполнение')
+            ->assertSeeHtml('data-result-background="'.$response->result_zone.'"');
         expect($service->draft($supervisor, $response)->body)->toBe($text);
         $service->save($supervisor, $response, 'Новый приватный черновик', false);
         expect($response->fresh()->comment)->toBe('')

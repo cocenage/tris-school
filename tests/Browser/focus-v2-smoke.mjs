@@ -132,6 +132,13 @@ class FakeFocusBackend {
                         draft_id: state.draftId, revision: state.revision,
                     } });
                 }
+                if (/^\/focus-api\/drafts\/\d+\/recommendation-media$/.test(path) && req.method() === 'GET') {
+                    return reply({media: this.recommendationMedia ?? [], partial: false});
+                }
+                if (/^\/focus-api\/drafts\/\d+\/recommendation-media\/chunks\/[a-f0-9-]+\/0$/.test(path) && req.method() === 'PUT') {
+                    this.recommendationMedia = [{id:1,name:'instruction.png',mime:'image/png',url:dataUrl,delete_url:'/focus-api/drafts/51/recommendation-media/1'}];
+                    return reply({complete:true,media:this.recommendationMedia});
+                }
                 if (path === '/focus-api/submit') {
                     const sandbox = json().test_mode === true;
                     const state = sandbox ? this.test : this;
@@ -428,13 +435,13 @@ async function main() {
             await page.getByRole('button', { name: 'Удалить' }).click();
             await page.getByRole('button', { name: 'Открыть фото photo.png' }).waitFor({ state: 'hidden', timeout: 15000 });
             await page.getByRole('button', { name: 'К сводке' }).click();
-            await page.getByRole('heading', { name: 'Проверьте данные контроля' }).waitFor();
-            assert.equal(await page.getByText('Замечания — проверьте перед отправкой').isVisible(), true);
+            await page.getByRole('heading', { name: 'Данные контроля' }).waitFor();
+            await page.locator('details[aria-label="Обнаруженные ошибки"] summary').click();
             assert.equal(await page.getByRole('button', { name: /Открыть замечание Раковина чистая/ }).count(), 1);
             await page.getByRole('button', { name: /Открыть замечание Раковина чистая/ }).click();
             await page.locator('#focus-question-0-0').waitFor();
             await page.getByRole('button', { name: 'К сводке' }).click();
-            await page.getByRole('textbox', { name: 'Резюме контроля' }).fill('Итоговый комментарий проверки');
+            await page.getByRole('textbox', { name: 'Рекомендации' }).fill('Итоговый комментарий проверки');
             const completedTest = backend.test;
             await page.getByRole('button', { name: 'Завершить тест без статистики' }).click();
             await page.locator('#focus-cleaner').waitFor();
@@ -496,9 +503,14 @@ async function main() {
             await page.getByRole('button', { name: 'К сводке', exact: true }).click();
             await page.getByRole('heading', { name: 'Сводка', exact: true }).waitFor();
             assert.equal(await page.getByRole('button', { name: 'Отправить контроль', exact: true }).count(), 1);
-            await page.getByRole('textbox', { name: 'Резюме контроля' }).fill('Рабочее резюме: все вопросы проверены.');
+            await page.getByRole('textbox', { name: 'Рекомендации' }).fill('Рабочее резюме: все вопросы проверены.');
             for (let i = 0; backend.setup.comment !== 'Рабочее резюме: все вопросы проверены.' && i < 80; i++) await delay(100);
             assert.equal(backend.setup.comment, 'Рабочее резюме: все вопросы проверены.');
+            const editor = page.locator('section').filter({has:page.getByRole('heading',{name:'Рекомендации',exact:true})}).last();
+            await editor.getByRole('button',{name:'Добавить фото и видео'}).click();
+            await page.getByRole('dialog',{name:'Добавить фото или видео'}).locator('input[aria-label="Выбрать из галереи"]').setInputFiles({name:'instruction.png',mimeType:'image/png',buffer:image});
+            await editor.locator('img[alt="instruction.png"]').waitFor();
+            assert.equal(backend.recommendationMedia.length,1);
             await page.route('**/result', route => route.fulfill({status:200,contentType:'text/html',body:'<h1>Результат контроля</h1>'}));
             await page.getByRole('button', { name: 'Отправить контроль', exact: true }).click();
             await page.waitForURL('**/result', { timeout: 15000 });
