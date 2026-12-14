@@ -374,6 +374,10 @@ final class FocusDayService
                 'approved_absence' => 'Согласованное отсутствие',
                 default => 'График не подтверждён',
             };
+            if ($state === 'regular_day_off' && collect($day['sources'] ?? [])->contains(fn ($source) => $source['type'] === 'manual_adjustment'
+                && ($source['state'] ?? null) === 'regular_day_off' && ! ($source['superseded'] ?? false) && ! ($source['is_reversal'] ?? false))) {
+                $label = 'Внеплановый выходной';
+            }
             if ($state === 'approved_absence') {
                 $sources = collect($day['sources'] ?? [])->reject(fn ($source) => ($source['superseded'] ?? false) || ($source['is_reversal'] ?? false));
                 $manual = $sources->last(fn ($source) => $source['type'] === 'manual_adjustment'
@@ -415,11 +419,12 @@ final class FocusDayService
         }
 
         return collect($day['sources'] ?? [])->filter(fn (array $source) =>
-            (in_array($source['type'], ['day_off', 'vacation'], true) || ($source['type'] === 'manual_adjustment' && in_array($source['category'] ?? null, ['day_off','unpaid_leave','vacation'], true) && ! ($source['is_reversal'] ?? false))))
+            (in_array($source['type'], ['day_off', 'vacation'], true) || ($source['type'] === 'manual_adjustment' && (in_array($source['category'] ?? null, ['day_off','unpaid_leave','vacation'], true) || ($source['state'] ?? null) === 'regular_day_off') && ! ($source['is_reversal'] ?? false))))
             ->map(fn (array $source) => [
                 'id' => $source['type'].'-'.($source['request_day_id'] ?? $source['id']),
                 'type' => $source['type'] === 'manual_adjustment' ? 'manual_adjustment' : $source['type'],
                 'status' => $source['status'] ?? 'approved',
+                'state' => $source['state'] ?? null,
                 'reason' => $source['reason'],
                 'admin_comment' => $source['admin_comment'] ?? null,
                 'reviewer_name' => $source['reviewer_name'] ?? $source['actor_name'] ?? null,

@@ -457,3 +457,26 @@ it('records a manual day off without rewriting a rejected request and protects a
     expect(fn () => $service->changeOperationalDay($employee, $date, 'approved_absence', $actor, 'Blocked'))
         ->toThrow(\Illuminate\Validation\ValidationException::class);
 });
+
+
+it('preserves the reason of a manually assigned future regular day off', function (): void {
+    $employee = User::findOrFail(21);
+    $actor = User::findOrFail(DB::table('users')->insertGetId([
+        'name' => 'Supervisor', 'role' => 'supervisor', 'status' => 'approved',
+        'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+    $preview->shouldReceive('isActive')->andReturnFalse();
+    app()->instance(\App\Services\RolePreviewContext::class, $preview);
+    $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+    $date = '2026-11-05';
+    expect(fn () => $service->changeOperationalDay($employee, $date, 'regular_day_off', $actor, ' '))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    $service->changeOperationalDay($employee, $date, 'regular_day_off', $actor, 'Согласованная замена смены');
+    $days = app(EmployeeWorkCalendarService::class)->forEmployee($employee, Carbon::parse($date), Carbon::parse('2026-11-08'));
+    expect($days[$date]['state'])->toBe('regular_day_off')
+        ->and($days[$date]['sources'][0]['state'])->toBe('regular_day_off')
+        ->and($days[$date]['sources'][0]['reason'])->toBe('Согласованная замена смены')
+        ->and($days['2026-11-08']['state'])->toBe('regular_day_off')
+        ->and($days['2026-11-08']['sources'])->toBe([]);
+});

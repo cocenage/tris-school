@@ -290,7 +290,8 @@ new class extends Component
                             @class([
                                 'relative flex aspect-square min-w-0 items-center justify-center rounded-[14px] text-[14px]',
                                 $stateClass,
-                                'opacity-35' => ! $day['in_month'],
+                                'opacity-35' => ! $day['in_month'] && ! ($day['future'] && $day['actual_state'] === 'regular_day_off'),
+                                'opacity-75' => ! $day['in_month'] && $day['future'] && $day['actual_state'] === 'regular_day_off',
                                 'font-bold after:absolute after:bottom-1 after:left-1/2 after:h-0.5 after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-current' => $selected,
                                 
                                 'font-bold' => $day['today'] || $selected,
@@ -321,7 +322,7 @@ new class extends Component
         <section aria-live="polite" class="mt-5 border-t border-black/10 bg-white py-4">
             <h2 class="text-[16px] font-semibold text-[#111]">{{ \Carbon\Carbon::parse($this->selectedDay['date'])->translatedFormat('j F Y') }}</h2>
             <p class="mt-1 text-[14px] {{ str_contains($this->stateClass($this->selectedDay['state']), 'text-[#A72B2B]') ? 'text-[#A72B2B]' : 'text-black/65' }}">
-                {{ $this->stateLabel($this->selectedDay['state']) }}
+                {{ $this->selectedDay['actual_state'] === 'regular_day_off' && collect($this->selectedDay['sources'])->contains(fn ($source) => $source['type'] === 'manual_adjustment' && ($source['state'] ?? null) === 'regular_day_off' && ! ($source['superseded'] ?? false) && ! ($source['is_reversal'] ?? false)) ? 'Внеплановый выходной' : $this->stateLabel($this->selectedDay['state']) }}
             </p>
             @if ($this->selectedDay['pending'])
                 <p class="mt-2 text-[13px] text-[#2D6494]">Есть заявка, ожидающая решения. Текущий статус дня сохранён.</p>
@@ -335,7 +336,7 @@ new class extends Component
                                 <button type="button" wire:click="$set('dayState', '{{ $value }}')" aria-pressed="{{ $dayState === $value ? 'true' : 'false' }}" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#F0F7F1] text-[#417850]' => $value === 'planned_work', 'bg-[#FCE8E8] text-[#A72B2B]' => $value === 'regular_day_off', 'bg-[#FFF2CC] text-[#805B00]' => $value === 'approved_absence', 'ring-2 ring-current ring-inset font-semibold' => $dayState === $value])>{{ $label }}</button>
                             @endforeach
                         </div>
-                        <textarea wire:model="dayReason" rows="2" placeholder="Причина изменения" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
+                        <textarea wire:model="dayReason" rows="2" required maxlength="500" aria-label="Причина изменения (обязательно)" placeholder="{{ $dayState === 'regular_day_off' ? 'Причина внепланового выходного' : 'Причина изменения' }}" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
                         @error('dayState')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
                         @error('dayReason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
                         @error('reason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
@@ -370,8 +371,9 @@ new class extends Component
                     @foreach ($this->selectedDay['sources'] as $source)
                         <li wire:key="calendar-source-{{ $source['type'] }}-{{ $source['id'] ?? $source['request_day_id'] ?? 'entry' }}">
                             @if ($source['type'] === 'manual_adjustment')
-                                {{ $source['reason'] }}
-                                @if ($source['actor_name'])<span class="text-black/45"> · {{ $source['actor_name'] }}</span>@endif
+                                <div class="font-medium text-[#222]">{{ ($source['state'] ?? null) === 'regular_day_off' ? 'Внеплановый выходной' : 'Изменение графика' }}@if($source['superseded'] ?? false) · Изменено @endif</div>
+                                <p class="mt-1 whitespace-pre-wrap break-words">Причина: {{ $source['reason'] ?: 'Не указана' }}</p>
+                                @if ($source['actor_name'])<span class="mt-1 block text-black/45">{{ $source['actor_name'] }}</span>@endif
                             @else
                                 <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }} — {{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'approved' => 'Одобрено', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</div>
                                 <p class="mt-1 whitespace-pre-wrap break-words">{{ $source['reason'] ?: 'Причина не указана' }}</p>

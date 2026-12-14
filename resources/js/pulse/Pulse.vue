@@ -307,6 +307,7 @@ const calendarProjection = computed(()=>{
 const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
 const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
 const requestHistory = computed(() => scope.value==='team' ? [] : currentPlanner.value?.request_history ?? []);
+const manualDayOff = computed(()=>selectedDay.value?.state==='regular_day_off' && requestHistory.value.some(item=>item.type==='manual_adjustment' && item.state==='regular_day_off' && !item.superseded));
 const requestStatusLabels = {pending:'Ожидает решения',approved:'Одобрено',rejected:'Отклонено',cancelled:'Отменено',canceled:'Отменено'};
 function requestStatus(item){return item.superseded?'Изменено':requestStatusLabels[item.status]||'Статус неизвестен';}
 const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
@@ -1194,17 +1195,17 @@ const icons = {
 
                     <component v-if="scope!=='team' && selectedDay" :is="canEditSelectedDay?'button':'div'" :type="canEditSelectedDay?'button':undefined" class="tris-focus-day-status" :class="{'is-editable':canEditSelectedDay}" :aria-label="canEditSelectedDay?'Изменить день: '+calendarStateLabel(selectedDay):undefined" @click="canEditSelectedDay&&editDay()">
                         <span class="tris-focus-day-dot" :class="selectedDay.state" aria-hidden="true"></span>
-                        <span class="tris-focus-day-label">{{ calendarStateLabel(selectedDay) }}</span>
+                        <span class="tris-focus-day-label">{{ manualDayOff?'Внеплановый выходной':calendarStateLabel(selectedDay) }}</span>
                         <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </component>
                     <section v-if="requestHistory.length" class="tris-focus-request-history" aria-label="История заявок">
-                        <h3>История заявок</h3>
+                        <h3>{{ requestHistory.some(item=>item.type==='manual_adjustment')?'История дня':'История заявок' }}</h3>
                         <article v-for="item in requestHistory" :key="item.id" class="tris-focus-request-entry">
                             <div class="tris-focus-request-heading">
-                                <strong>{{ item.type==='manual_adjustment'?'Изменение графика':item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
+                                <strong>{{ item.type==='manual_adjustment'?(item.state==='regular_day_off'?'Внеплановый выходной':'Изменение графика'):item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
                                 <span :class="'request-'+(item.superseded?'superseded':item.status)">{{ requestStatus(item) }}</span>
                             </div>
-                            <p>{{ item.reason || 'Причина не указана' }}</p>
+                            <p><template v-if="item.type==='manual_adjustment'">Причина: </template>{{ item.reason || 'Причина не указана' }}</p>
                             <p v-if="item.admin_comment" class="tris-focus-request-comment">Комментарий: {{ item.admin_comment }}</p>
                             <small v-if="item.reviewer_name || item.reviewed_at">{{ item.reviewer_name }}<template v-if="item.reviewer_name && item.reviewed_at"> · </template>{{ item.reviewed_at ? new Date(item.reviewed_at).toLocaleDateString('ru-RU',{timeZone:'Europe/Rome'}) : '' }}</small>
                         </article>
@@ -1348,7 +1349,7 @@ const icons = {
                     <button type="button" class="choice-regular_day_off" :aria-pressed="dayState==='regular_day_off'" :class="{chosen:dayState==='regular_day_off'}" :disabled="daySaving" @click="dayState='regular_day_off'">Выходной</button>
                     <button type="button" class="choice-approved_absence" :aria-pressed="dayState==='approved_absence'" :class="{chosen:dayState==='approved_absence'}" :disabled="daySaving" @click="dayState='approved_absence'">Отгул</button>
                 </div>
-                <textarea v-model="dayReason" rows="3" maxlength="500" required placeholder="Причина изменения" aria-label="Причина изменения" :disabled="daySaving"></textarea>
+                <textarea v-model="dayReason" rows="3" maxlength="500" required :placeholder="dayState==='regular_day_off'?'Причина внепланового выходного':'Причина изменения'" aria-label="Причина изменения (обязательно)" :disabled="daySaving"></textarea>
                 <p v-if="dayError" role="alert">{{ dayError }}</p>
                 <button type="submit" class="tris-action-primary" :disabled="daySaving||!dayReason.trim()">{{ daySaving?'Сохраняем…':'Сохранить' }}</button>
             </form>
@@ -1809,7 +1810,8 @@ const icons = {
 
 
 .tris-focus-date-grid.is-month button.is-today.planned_work{background:#EDF6EF;color:#417850}
-.tris-focus-date-grid.is-month button.is-future.regular_day_off{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.is-future.regular_day_off,.tris-focus-date-grid.is-month button.is-future.regular_day_off.selected{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.is-future.regular_day_off.outside{opacity:.75}
 .tris-focus-day-dot{width:12px;height:12px;border-radius:50%;flex:none;background:#E6E8EB}
 .tris-focus-day-dot.planned_work{background:#B6D48E}
 .tris-focus-day-dot.regular_day_off{background:#EBA9A9}

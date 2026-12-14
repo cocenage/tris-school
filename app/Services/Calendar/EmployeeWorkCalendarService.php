@@ -138,6 +138,9 @@ class EmployeeWorkCalendarService
                         'id' => $adjustment->id,
                         'operation' => $adjustment->operation,
                         'category' => $adjustment->category,
+                        'state' => $adjustment->replacement_date?->toDateString() === $dateKey
+                            ? ($adjustment->new_state['replacement_state'] ?? $adjustment->new_state['state'] ?? null)
+                            : ($adjustment->new_state['state'] ?? null),
                         'reason' => $adjustment->reason,
                         'actor_id' => $adjustment->actor_id,
                         'actor_name' => $adjustment->actor_name_snapshot,
