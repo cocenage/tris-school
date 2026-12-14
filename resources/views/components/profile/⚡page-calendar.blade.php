@@ -225,7 +225,7 @@ new class extends Component
             'no_work', 'future_unassigned' => 'bg-white text-[#59616B]',
             'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
             'planned_work' => 'bg-white text-[#222222]',
-            'today_workday' => 'bg-[#EAF3D7] text-[#526C35]',
+            'today_workday' => 'bg-[#F0F7F1] text-[#417850]',
             'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
             'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
@@ -244,11 +244,16 @@ new class extends Component
 </x-slot:header>
 
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
-    <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
     @if($employeeId !== null && auth()->user()->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive())
-        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-3 inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-[#777]">
-            Профиль <x-heroicon-o-chevron-right class="size-3.5" />
+        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-5 flex items-center gap-3 text-[#222]" aria-label="Открыть профиль {{ $this->employee->name }}">
+            <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F5F5F5] text-[#777]">
+                @if($this->employee->avatar_url)<img src="{{ $this->employee->avatar_url }}" alt="" class="size-full object-cover" />@else{{ mb_substr($this->employee->name, 0, 1) }}@endif
+            </span>
+            <x-mobile.page-header :title="$this->employee->name" class="min-w-0 flex-1" />
+            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999]" />
         </a>
+    @else
+        <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
     @endif
     <section aria-label="Календарь сотрудника" class="py-2">
         <div class="mb-4 flex items-center justify-between gap-3">
@@ -286,7 +291,7 @@ new class extends Component
                                 'relative flex aspect-square min-w-0 items-center justify-center rounded-[14px] text-[14px]',
                                 $stateClass,
                                 'opacity-35' => ! $day['in_month'],
-                                'ring-2 ring-[#213259] ring-offset-1' => $selected,
+                                'ring-2 ring-current ring-inset' => $selected,
                                 'ring-1 ring-[#2D6494] ring-inset' => $day['today'] && ! $selected,
                                 'font-bold' => $day['today'],
                                 'font-medium' => ! $day['today'],
@@ -333,7 +338,7 @@ new class extends Component
                     <div class="mt-4 space-y-3">
                         <div class="grid grid-cols-3 gap-2">
                             @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной', 'approved_absence' => 'Отгул'] as $value => $label)
-                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#222] text-white' => $dayState === $value, 'bg-[#F1F2F4] text-[#222]' => $dayState !== $value])>{{ $label }}</button>
+                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" aria-pressed="{{ $dayState === $value ? 'true' : 'false' }}" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#F0F7F1] text-[#417850]' => $value === 'planned_work', 'bg-[#FCE8E8] text-[#A72B2B]' => $value === 'regular_day_off', 'bg-[#FFF2CC] text-[#805B00]' => $value === 'approved_absence', 'ring-2 ring-current ring-inset font-semibold' => $dayState === $value])>{{ $label }}</button>
                             @endforeach
                         </div>
                         <textarea wire:model="dayReason" rows="2" placeholder="Причина изменения" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>

@@ -12,8 +12,9 @@ const props = defineProps({
     kind: { type: String, default: 'person' },
     compact: { type: Boolean, default: false },
     error: { type: String, default: '' },
+    profileHref: { type: String, default: '' },
 });
-const emit = defineEmits(['select']);
+const emit = defineEmits(['select', 'profile']);
 const trigger = ref(null);
 const search = ref(null);
 const query = ref('');
@@ -142,11 +143,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-select-field">
+    <div class="focus-select-field" :class="{'has-profile-link':profileHref}">
+        <a v-if="profileHref" :href="profileHref" class="focus-select-profile-avatar" :aria-label="'Открыть профиль: '+(selected?.name || '')" @click="emit('profile',$event,profileHref)">
+            <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
+            <span v-else>{{ selected?.name?.slice(0,1) || '•' }}</span>
+        </a>
         <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-expanded="open" aria-haspopup="dialog" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined"
             class="flex w-full items-center gap-3 rounded-[18px] text-left disabled:opacity-50"
             :class="[compact ? 'min-h-[64px] px-3 py-2' : 'min-h-[80px] px-3 py-3', error ? 'focus-select-invalid' : '']" @click="startSearch">
-            <div class="grid shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]"
+            <div v-if="!profileHref" class="grid shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]"
                 :class="[compact ? 'size-9' : 'size-12', kind === 'apartment' ? 'rounded-[16px]' : 'rounded-full']">
                 <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
                 <span v-else-if="selected && selected.id !== '' && kind === 'person'" class="text-[17px] font-medium">{{ selected.name.slice(0, 1) }}</span>
@@ -207,4 +212,8 @@ onBeforeUnmount(() => {
 .focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
 .focus-selection .focus-search-input:focus { outline: none; box-shadow: none; border: 0; }
 .focus-select-field button.focus-select-invalid { box-shadow: inset 0 0 0 2px #C53B32; background: #FFF1F0; }
+.focus-select-field.has-profile-link{display:flex;align-items:center;padding-left:12px;gap:12px}
+.focus-select-field.has-profile-link>button{flex:1;min-width:0;padding-left:0}
+.focus-select-profile-avatar{position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#F5F5F5;color:#777;font-size:17px;font-weight:500;overflow:hidden;text-decoration:none}
+.focus-select-profile-avatar:focus-visible{outline:2px solid #417850;outline-offset:3px}
 </style>

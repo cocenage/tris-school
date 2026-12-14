@@ -2613,7 +2613,7 @@ onBeforeUnmount(() => {
                 <template v-else-if="stage === 'review'">
                     <section class="space-y-6" aria-label="Сводка контроля">
                         <div class="rounded-[24px] bg-white px-4 py-4">
-                            <h2 class="focus-room-title">Проверьте данные контроля</h2>
+                            <h2 class="focus-room-title">Данные контроля</h2>
                             <div class="mt-4 divide-y divide-[#EEEEEE]">
                                 <div class="py-3 first:pt-0"><span class="block text-[13px] text-[#777]">Квартира</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewApartmentName }}</strong></div>
                                 <div class="py-3"><span class="block text-[13px] text-[#777]">Сотрудник</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewCleanerName }}</strong></div>
@@ -2624,10 +2624,12 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                         </div>
-                        <section aria-label="Замечания" class="space-y-3">
-                            <h2 class="focus-room-title px-1">Замечания <span v-if="reviewFindings.length" class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
-                            <span v-if="reviewFindings.length" class="sr-only">Замечания — проверьте перед отправкой</span>
-                            <div v-if="reviewFindings.length" class="overflow-hidden rounded-[24px] bg-white px-4">
+                        <details v-if="reviewFindings.length" class="group overflow-hidden rounded-[24px] bg-white px-4" aria-label="Обнаруженные ошибки">
+                            <summary class="flex min-h-14 cursor-pointer list-none items-center gap-2 py-3 [&::-webkit-details-marker]:hidden">
+                                <h2 class="focus-room-title flex-1">Обнаруженные ошибки <span class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
+                                <svg class="size-5 shrink-0 text-[#777] transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </summary>
+                            <div class="border-t border-[#EEEEEE]">
                                 <button v-for="finding in reviewFindings" :key="finding.key" type="button" class="flex w-full items-center gap-3 border-b border-[#EEEEEE] py-4 text-left last:border-b-0" :aria-label="'Открыть замечание ' + finding.title" @click="openReviewFinding(finding)">
                                     <span class="min-w-0 flex-1">
                                         <span class="block text-[13px] text-[#777]">{{ finding.roomTitle }}</span>
@@ -2639,14 +2641,13 @@ onBeforeUnmount(() => {
                                     <svg class="size-5 shrink-0 text-[#777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                                 </button>
                             </div>
-                            <div v-else class="rounded-[24px] bg-white p-4 text-[15px] text-[#777]">По выбранным ответам замечаний нет.</div>
-                        </section>
+                        </details>
                         <section class="space-y-3">
                             <h2 class="focus-room-title px-1">Рекомендации</h2>
                             <div class="rounded-[24px] bg-white p-4">
                                 <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
                                 <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
-                                    placeholder="Как исправить ошибки и избежать их в будущем" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                    placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                                 <label v-if="!testMode" class="mt-4 flex min-h-11 items-center justify-between gap-3 border-t border-[#EEE] pt-3 text-[15px]"><span>Дополнить позже</span><input v-model="recommendationsDeferred" type="checkbox" :disabled="!canEdit || submitting" class="size-5 rounded accent-[#285B86]"></label>
                             </div>

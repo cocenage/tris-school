@@ -390,7 +390,7 @@ final class FocusDayService
             ];
         }
         return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'staff_summary' => $byRole, 'tasks' => []]
-            + $this->calendarEvents($viewer, $selected, $employees, $projection);
+            + $this->calendarEvents($viewer, $selected, $employees, $projection, includeTasks: false);
     }
 
     // Reasons and review details are returned only for the selected date, never
@@ -416,7 +416,7 @@ final class FocusDayService
             ])->values()->all();
     }
 
-    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection): array
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $includeTasks = true): array
     {
         $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
         $start = $selected->startOfMonth()->startOfWeek(1);
@@ -430,7 +430,7 @@ final class FocusDayService
         $events = app(CalendarEventsService::class)->getExpandedEvents($from, $through)
             ->filter(fn (array $event) => in_array($event['type'], $allowed, true)
                 && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
-        if (in_array('tasks', $allowed, true)) {
+        if ($includeTasks && in_array('tasks', $allowed, true)) {
             $events = $events->merge(app(\App\Services\Calendar\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
         }
         foreach ($events as $event) {
@@ -510,6 +510,9 @@ final class FocusDayService
         }
         unset($item);
         $filters = array_values(array_intersect($allowed, ['workflow', 'tasks', 'holiday', 'peak', 'strike', 'finance']));
+        if (! $includeTasks) {
+            $filters = array_values(array_diff($filters, ['tasks']));
+        }
         if (in_array('vacation', $allowed, true)) {
             $filters[] = 'day_off';
             $filters[] = 'vacation';
