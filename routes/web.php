@@ -393,7 +393,18 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
         return redirect()->route('page-checks', $filters);
     })->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
-    Route::livewire('/recommendations/pending', 'tasks.page-control-recommendations')->middleware(SafeguardRolePreviewData::class)->name('page-control-recommendations');
+    Route::get('/recommendations/pending', function () {
+        abort_unless(in_array(auth()->user()->role, ['supervisor', 'admin'], true), 403);
+
+        return redirect()->route('page-home', ['recommendations' => 1]);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-control-recommendations');
+    Route::post('/controls/{controlResponse}/recommendations', function (\Illuminate\Http\Request $request, \App\Models\ControlResponse $controlResponse, \App\Services\Controls\ControlRecommendations $service) {
+        abort_unless($service->canEdit($request->user(), $controlResponse), 403);
+        $data = $request->validate(['body' => ['nullable', 'string', 'max:2000'], 'publish' => ['required', 'boolean']]);
+        $service->save($request->user(), $controlResponse, (string) ($data['body'] ?? ''), (bool) $data['publish']);
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    })->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.save');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
     Route::get('/profile/all-checks', function (\Illuminate\Http\Request $request) {
         abort_unless($request->user()->canViewAllStaffActivity(), 403);

@@ -359,11 +359,47 @@ const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
 const taskDetailSheet=ref(null);
 const taskDetail=ref(null);
+const recommendationEntries=ref([]);
+const editingRecommendation=ref(null);
+const recommendationBody=ref('');
+const recommendationError=ref('');
+const recommendationSaving=ref(false);
+function chooseRecommendation(item){
+    editingRecommendation.value=item;
+    recommendationBody.value=item.body||'';
+    recommendationError.value='';
+}
+function backToRecommendations(){
+    if(recommendationSaving.value)return;
+    editingRecommendation.value=null;
+    recommendationError.value='';
+}
+async function saveRecommendation(publish){
+    const item=editingRecommendation.value;
+    if(!item||recommendationSaving.value||(publish&&!recommendationBody.value.trim()))return;
+    recommendationSaving.value=true;recommendationError.value='';
+    try{
+        const token=document.querySelector('meta[name="csrf-token"]')?.content;
+        const url=destination({action:{type:'navigate',url:item.save_url}});
+        if(!token||!url){recommendationError.value='Не удалось сохранить. Обновите страницу.';return;}
+        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({body:recommendationBody.value.trim(),publish})});
+        if(!response.ok){const data=await response.json().catch(()=>({}));recommendationError.value=actionErrorMessage(response.status,'Не удалось сохранить рекомендации.',data.errors);return;}
+        recommendationEntries.value=publish?recommendationEntries.value.filter(entry=>entry.id!==item.id):recommendationEntries.value.map(entry=>entry.id===item.id?{...entry,body:recommendationBody.value.trim()}:entry);
+        editingRecommendation.value=null;
+        if(!recommendationEntries.value.length)taskDetailSheet.value?.close();
+        if(controller){refreshPending=true;controller.abort();}else await refresh();
+    }catch{recommendationError.value=networkActionError(navigator.onLine,'Не удалось сохранить рекомендации. Попробуйте ещё раз.');}finally{recommendationSaving.value=false;}
+}
 function opensTaskDetails(task){return task.kind==='general'||task.detail_sheet===true;}
 function openTask(event,task){
     if(opensTaskDetails(task)){
         event.preventDefault();
         taskDetail.value=task;
+        if(task.kind==='control_recommendations'){
+            recommendationEntries.value=[...(task.recommendations??[])];
+            editingRecommendation.value=null;
+            recommendationError.value='';
+        }
         nextTick(()=>taskDetailSheet.value?.dispatchEvent(new Event('tris-sheet-open',{bubbles:true})));
         return;
     }
@@ -1073,7 +1109,7 @@ const icons = {
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
                         <div v-else class="tris-focus-task" :class="{done:task.done||task.archived,overdue:taskOverdue(task)||taskBehindSchedule(task),current:currentTaskId===task.id}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
-                        <component v-if="['shift_plan','shift_close','control_recommendations'].includes(task.kind)" :is="task.url?'a':'span'" class="tris-focus-task-mark" :href="task.url||undefined" :aria-label="task.title" @click="task.url&&go($event,task.url,task.kind)">
+                        <component v-if="['shift_plan','shift_close','control_recommendations'].includes(task.kind)" :is="opensTaskDetails(task)?'button':task.url?'a':'span'" class="tris-focus-task-mark" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url||undefined" :aria-label="task.title" @click="openTask($event,task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </component>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
@@ -1105,16 +1141,38 @@ const icons = {
                 <button v-if="!canViewTeam && !snapshot.focus.task_create_url && snapshot.focus.calendar" type="button" class="tris-focus-dock-text tris-focus-dock-center tris-focus-dock-blue" @click="monthOpen ? openPlanner(false) : openPersonalCalendar()">{{ monthOpen ? 'Задачи' : 'Календарь' }}</button>
             </div>
         </div>
-        <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll aria-label="Задача">
+        <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll :aria-label="taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача'">
             <div class="flex h-8 touch-none cursor-grab items-center justify-center select-none" data-sheet-handle aria-hidden="true"><div class="h-1 w-9 rounded-full bg-[#D0D0D0]"></div></div>
             <div class="tris-sheet-panel flex max-h-[85dvh] flex-col">
                 <div class="shrink-0 px-5 pb-3">
                     <div class="flex items-center justify-between gap-3">
-                        <h2 class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em]">Задача</h2>
+                        <h2 class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em]">{{ taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача' }}</h2>
                         <button type="button" class="text-[#777] p-2" data-sheet-close aria-label="Закрыть">×</button>
                     </div>
                 </div>
-                <div v-if="taskDetail" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+                <div v-if="taskDetail?.kind==='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+                    <template v-if="editingRecommendation">
+                        <button type="button" class="mb-3 text-[13px] text-[#777]" :disabled="recommendationSaving" @click="backToRecommendations">‹ Все рекомендации</button>
+                        <h3 class="text-[16px] font-semibold">{{ editingRecommendation.employee }}</h3>
+                        <p class="mb-3 text-[13px] text-[#777]">{{ editingRecommendation.apartment }} · {{ editingRecommendation.date }}</p>
+                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click="taskDetailSheet?.close()">Посмотреть контроль</a>
+                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationSaving" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
+                        <p v-if="recommendationError" role="alert" class="mt-2 text-[13px] text-[#C53B32]">{{ recommendationError }}</p>
+                        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" :disabled="recommendationSaving" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[14px]" @click="saveRecommendation(false)">Сохранить черновик</button>
+                            <button type="button" :disabled="recommendationSaving||!recommendationBody.trim()" class="tris-action-primary" @click="saveRecommendation(true)">Опубликовать</button>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <button v-for="item in recommendationEntries" :key="item.id" type="button" class="flex min-h-16 w-full items-center gap-3 border-b border-dashed border-[#DDD] py-3 text-left" @click="chooseRecommendation(item)">
+                            <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F5F5F5] text-[#777]"><img v-if="item.avatar" :src="item.avatar" alt="" class="size-full object-cover"><span v-else>{{ item.employee.slice(0,1) }}</span></span>
+                            <span class="min-w-0 flex-1"><strong class="block text-[15px]">{{ item.employee }}</strong><small class="block text-[12px] text-[#777]">{{ item.apartment }} · {{ item.date }}</small><small class="block text-[12px] text-[#417850]">{{ item.body?'Продолжить заполнение':'Добавить рекомендации' }}</small></span>
+                            <svg class="size-4 shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        </button>
+                        <p v-if="!recommendationEntries.length" class="py-4 text-[14px] text-[#777]">Все рекомендации заполнены.</p>
+                    </template>
+                </div>
+                <div v-else-if="taskDetail" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ taskDetail.title }}</strong></div>
                     <p class="tris-task-detail-description">{{ taskDetail.description || 'Описание не добавлено.' }}</p>
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
