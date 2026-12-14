@@ -184,10 +184,11 @@ new class extends Component
                 'day' => (int) $cursor->day,
                 'in_month' => $cursor->month === $month->month,
                 'today' => $date === $today,
-                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : ($date === $today ? 'today_workday' : 'planned_work')) : $state,
+                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : ($date === $today ? 'today_workday' : 'planned_work')) : ($future && $state === 'regular_day_off' ? 'future_day_off' : $state),
                 'actual_state' => $state,
                 'future' => $future,
                 'pending' => (bool) ($record['pending'] ?? false),
+                'request_declined' => (bool) ($record['request_declined'] ?? false),
                 'sources' => $record['sources'] ?? [],
             ]);
         }
@@ -212,7 +213,7 @@ new class extends Component
             'future_unassigned' => 'Пока не назначено',
             'completed_workday' => 'Рабочий день завершён по графику',
             'planned_work', 'today_workday' => 'Рабочий день по графику',
-            'regular_day_off' => 'Регулярный выходной',
+            'regular_day_off', 'future_day_off' => 'Регулярный выходной',
             'approved_absence' => 'Одобрено отсутствие',
             'not_employed' => 'До даты начала работы',
             default => 'График не зафиксирован',
@@ -227,6 +228,7 @@ new class extends Component
             'planned_work' => 'bg-white text-[#222222]',
             'today_workday' => 'bg-[#EDF6EF] text-[#417850]',
             'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
+            'future_day_off' => 'bg-[#FFF2F2] text-[#A72B2B]',
             'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
             default => 'bg-white text-[#666B73]',
@@ -284,7 +286,7 @@ new class extends Component
                             type="button"
                             wire:key="calendar-day-{{ $day['date'] }}"
                             wire:click="selectDate('{{ $day['date'] }}')"
-                            aria-label="{{ $day['date'] }} — {{ $this->stateLabel($day['state']) }}{{ $day['pending'] ? ', заявка ожидает решения' : '' }}"
+                            aria-label="{{ $day['date'] }} — {{ $this->stateLabel($day['state']) }}{{ $day['pending'] ? ', заявка ожидает решения' : '' }}{{ $day['request_declined'] ? ', заявка отклонена или отменена' : '' }}"
                             aria-pressed="{{ $selected ? 'true' : 'false' }}"
                             @if ($day['today']) aria-current="date" @endif
                             @class([
@@ -299,6 +301,9 @@ new class extends Component
                             ])
                         >
                             {{ $day['day'] }}
+                            @if ($day['request_declined'])
+                                <span class="absolute right-1 top-1 size-1.5 rounded-full bg-[#B66A6A]" aria-hidden="true"></span>
+                            @endif
                             @if ($day['pending'])
                                 <span class="absolute bottom-[4px] h-[4px] w-[4px] rounded-full bg-[#2D6494]" aria-hidden="true"></span>
                             @endif
@@ -316,6 +321,7 @@ new class extends Component
         <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FFF2CC]"></span>Отгул / отпуск</div>
         <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-black/10 bg-white"></span>Будущий / нет данных</div>
         <div class="flex items-center gap-2"><span class="size-2 rounded-full bg-[#2D6494]"></span>Заявка на рассмотрении</div>
+        <div class="flex items-center gap-2"><span class="size-2 rounded-full bg-[#B66A6A]"></span>Заявка отклонена / отменена</div>
     </section>
 
     @if ($this->selectedDay)
@@ -333,7 +339,7 @@ new class extends Component
                     <div class="mt-4 space-y-3">
                         <div class="grid grid-cols-3 gap-2">
                             @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной', 'approved_absence' => 'Отгул'] as $value => $label)
-                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" aria-pressed="{{ $dayState === $value ? 'true' : 'false' }}" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#F0F7F1] text-[#417850]' => $value === 'planned_work', 'bg-[#FCE8E8] text-[#A72B2B]' => $value === 'regular_day_off', 'bg-[#FFF2CC] text-[#805B00]' => $value === 'approved_absence', 'ring-2 ring-current ring-inset font-semibold' => $dayState === $value])>{{ $label }}</button>
+                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" aria-pressed="{{ $dayState === $value ? 'true' : 'false' }}" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#F0F7F1] text-[#417850]' => $value === 'planned_work', 'bg-[#FCE8E8] text-[#A72B2B]' => $value === 'regular_day_off', 'bg-[#FFF2CC] text-[#805B00]' => $value === 'approved_absence', 'font-semibold underline underline-offset-4 decoration-2' => $dayState === $value])>{{ $label }}</button>
                             @endforeach
                         </div>
                         <textarea wire:model="dayReason" rows="2" required maxlength="500" aria-label="Причина изменения (обязательно)" placeholder="{{ $dayState === 'regular_day_off' ? 'Причина внепланового выходного' : 'Причина изменения' }}" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
@@ -366,8 +372,7 @@ new class extends Component
             @endif
 
             @if (! empty($this->selectedDay['sources']))
-                <h3 class="mt-4 text-[15px] font-semibold">История дня</h3>
-                <ul class="mt-2 space-y-3 text-[13px] text-black/65">
+                <ul class="mt-4 space-y-3 text-[13px] text-black/65">
                     @foreach ($this->selectedDay['sources'] as $source)
                         <li wire:key="calendar-source-{{ $source['type'] }}-{{ $source['id'] ?? $source['request_day_id'] ?? 'entry' }}">
                             @if ($source['type'] === 'manual_adjustment')
@@ -375,7 +380,7 @@ new class extends Component
                                 <p class="mt-1 whitespace-pre-wrap break-words">Причина: {{ $source['reason'] ?: 'Не указана' }}</p>
                                 @if ($source['actor_name'])<span class="mt-1 block text-black/45">{{ $source['actor_name'] }}</span>@endif
                             @else
-                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }} — {{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'approved' => 'Одобрено', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</div>
+                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }}@if(($source['superseded'] ?? false) || $source['status'] !== 'approved') · <span class="text-[#A72B2B]">{{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</span>@endif</div>
                                 <p class="mt-1 whitespace-pre-wrap break-words">{{ $source['reason'] ?: 'Причина не указана' }}</p>
                                 @if (filled($source['admin_comment']))<p class="mt-1 whitespace-pre-wrap break-words">Комментарий: {{ $source['admin_comment'] }}</p>@endif
                                 @if ($source['reviewer_name'] || $source['reviewed_at'])<span class="mt-1 block text-black/45">{{ $source['reviewer_name'] }} @if($source['reviewed_at']) · {{ \Carbon\Carbon::parse($source['reviewed_at'])->timezone('Europe/Rome')->format('d.m.Y') }}@endif</span>@endif

@@ -435,7 +435,10 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::get('/users/{employee}/dossier/photos/{photo}', \App\Http\Controllers\EmployeeDossierPhotoController::class)
         ->middleware(SafeguardRolePreviewData::class)->whereNumber(['employee', 'photo'])->name('page-users.dossier.photo');
     Route::livewire('/profile/employees/history', 'profile.page-staff-history')->middleware(SafeguardRolePreviewData::class)->name('page-profile.staff-history');
-    Route::livewire('/profile/employees/{employee}/history', 'profile.page-employee-history')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
+    Route::get('/profile/employees/{employee}/history', function (\App\Models\User $employee) {
+        abort_unless(auth()->user()->canViewAllStaffActivity(), 403);
+        return redirect()->route('page-checks', ['employeeId' => (string) $employee->id]);
+    })->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
     Route::get('/profile/applications', fn () => redirect()->route('page-applications'))->middleware(SafeguardRolePreviewData::class)->name('page-profile.applications');
     Route::get('/profile/applications/{kind}/{requestId}/attachments/{index}', \App\Http\Controllers\StaffRequestAttachmentController::class)
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber(['requestId', 'index'])

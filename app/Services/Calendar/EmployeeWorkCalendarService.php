@@ -178,6 +178,8 @@ class EmployeeWorkCalendarService
                     'state' => $state,
                     'state_reason' => $base['reason'],
                     'pending' => $hasPendingRequest,
+                    'request_declined' => $sources->contains(fn (array $source) => in_array($source['type'], ['day_off', 'vacation'], true)
+                        && in_array($source['status'] ?? null, ['rejected', 'cancelled', 'canceled'], true) && ! ($source['superseded'] ?? false)),
                     'schedule_known' => $base['schedule_known'],
                     'employment_start_date' => $base['employment_start_date'],
                     'sources' => $sources->values()->all(),

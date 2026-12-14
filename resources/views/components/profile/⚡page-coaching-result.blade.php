@@ -31,7 +31,7 @@ new class extends Component
     }
     $historyUrl = match (true) {
         $fromChecks => $backUrl,
-        ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-profile.employee-history', $coaching->user_id),
+        ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-checks', ['employeeId' => (string) $coaching->user_id]),
         $isOwnCoaching => route('page-profile.checks'),
         default => $backUrl,
     };
@@ -96,7 +96,7 @@ new class extends Component
             </x-controls.detail-section>
         @endif
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(\App\Services\MobilePreview::usesShell(request())) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(\App\Services\MobilePreview::usesShell(request())) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">Контроли сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
     @if(\App\Services\MobilePreview::usesShell(request()))

@@ -144,7 +144,7 @@ const canEditSelectedDay = computed(()=>scope.value==='employee' && !!currentPla
 function editDay(){
     if(!canEditSelectedDay.value)return;
     dayState.value=selectedDay.value.state==='planned_work'?'regular_day_off':'planned_work';
-    dayReason.value='';dayError.value='';dayEditor.value?.showModal();
+    dayReason.value='';dayError.value='';dayEditor.value?.dispatchEvent(new Event('tris-sheet-open',{bubbles:true}));
 }
 async function saveDay(){
     if(daySaving.value||!canEditSelectedDay.value||!dayReason.value.trim())return;
@@ -1152,7 +1152,7 @@ const icons = {
             </div>
             <div v-for="week in weeks" :key="week.key" class="tris-focus-week">
                 <div class="tris-focus-date-grid is-month">
-                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth,'not-completed':cell.date>=todayKey,'is-today':cell.date===todayKey,'is-future':cell.date>todayKey}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+calendarStateLabel(cell)+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
+                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth,'not-completed':cell.date>=todayKey,'is-today':cell.date===todayKey,'is-future':cell.date>todayKey,'request-declined':cell.request_declined}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+calendarStateLabel(cell)+(cell.partial?' · график подтверждён не полностью':'')+(cell.request_declined?' · заявка отклонена или отменена':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
                 </div>
                 <template v-if="scope==='team'">
                     <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
@@ -1207,11 +1207,11 @@ const icons = {
                         <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </component>
                     <section v-if="requestHistory.length" class="tris-focus-request-history" aria-label="История заявок">
-                        <h3>{{ requestHistory.some(item=>item.type==='manual_adjustment')?'История дня':'История заявок' }}</h3>
+                        
                         <article v-for="item in requestHistory" :key="item.id" class="tris-focus-request-entry">
                             <div class="tris-focus-request-heading">
                                 <strong>{{ item.type==='manual_adjustment'?(item.state==='regular_day_off'?'Внеплановый выходной':'Изменение графика'):item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
-                                <span :class="'request-'+(item.superseded?'superseded':item.status)">{{ requestStatus(item) }}</span>
+                                <span v-if="item.superseded||item.status!=='approved'" :class="'request-'+(item.superseded?'superseded':item.status)">{{ requestStatus(item) }}</span>
                             </div>
                             <p><template v-if="item.type==='manual_adjustment'">Причина: </template>{{ item.reason || 'Причина не указана' }}</p>
                             <p v-if="item.admin_comment" class="tris-focus-request-comment">Комментарий: {{ item.admin_comment }}</p>
@@ -1357,9 +1357,10 @@ const icons = {
         </dialog>
     </Teleport>
     <Teleport to="body">
-        <dialog ref="dayEditor" class="tris-focus-sheet" @cancel.prevent="!daySaving&&dayEditor?.close()" @click.self="!daySaving&&dayEditor?.close()">
+        <dialog ref="dayEditor" class="tris-mobile-bottom-sheet tris-focus-sheet" data-sheet-native-scroll aria-label="Изменить день" @tris-sheet-before-close="event=>{if(daySaving)event.preventDefault()}">
+            <div class="flex h-8 touch-none cursor-grab items-center justify-center" data-sheet-handle aria-hidden="true"><div class="h-1 w-9 rounded-full bg-[#D0D0D0]"></div></div>
             <form class="tris-focus-sheet-content" @submit.prevent="saveDay">
-                <div class="tris-focus-sheet-heading"><strong>{{ selectedLabel }} · {{ calendarPerson?.name }}</strong><button type="button" :disabled="daySaving" aria-label="Закрыть" @click="dayEditor?.close()">×</button></div>
+                <div class="tris-focus-sheet-heading"><strong>{{ selectedLabel }} · {{ calendarPerson?.name }}</strong></div>
                 <div class="tris-focus-edit-options">
                     <button type="button" class="choice-planned_work" :aria-pressed="dayState==='planned_work'" :class="{chosen:dayState==='planned_work'}" :disabled="daySaving" @click="dayState='planned_work'">Рабочий день</button>
                     <button type="button" class="choice-regular_day_off" :aria-pressed="dayState==='regular_day_off'" :class="{chosen:dayState==='regular_day_off'}" :disabled="daySaving" @click="dayState='regular_day_off'">Выходной</button>
@@ -1795,7 +1796,7 @@ const icons = {
 .tris-focus-edit-options button.choice-planned_work{background:#F0F7F1;color:#417850}
 .tris-focus-edit-options button.choice-regular_day_off{background:#FCE8E8;color:#A72B2B}
 .tris-focus-edit-options button.choice-approved_absence{background:#FFF2CC;color:#805B00}
-.tris-focus-edit-options button.chosen{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor;font-weight:650}
+.tris-focus-edit-options button.chosen{border-color:transparent;box-shadow:none;font-weight:650;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
 
 /* External widget handoff is one Android window animation, not a second panel animation. */
 .tris-focus-frame.is-widget-arrival,
@@ -1826,7 +1827,8 @@ const icons = {
 
 
 .tris-focus-date-grid.is-month button.is-today.planned_work{background:#EDF6EF;color:#417850}
-.tris-focus-date-grid.is-month button.is-future.regular_day_off,.tris-focus-date-grid.is-month button.is-future.regular_day_off.selected{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.is-future.regular_day_off,.tris-focus-date-grid.is-month button.is-future.regular_day_off.selected{background:#FFF2F2;color:#A72B2B}
+.tris-focus-date-grid.is-month button.request-declined::before{content:'';position:absolute;right:4px;top:4px;width:6px;height:6px;background:#B66A6A;border-radius:50%}
 .tris-focus-date-grid.is-month button.is-future.regular_day_off.outside{opacity:.75}
 .tris-focus-day-dot{width:12px;height:12px;border-radius:50%;flex:none;background:#E6E8EB}
 .tris-focus-day-dot.planned_work{background:#B6D48E}

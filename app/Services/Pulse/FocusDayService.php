@@ -255,7 +255,7 @@ final class FocusDayService
             $start = $selected->startOfMonth()->startOfWeek(1);
             $end = $selected->endOfMonth()->endOfWeek(0);
             $days = $this->calendar->forEmployee($user, $start, $end)->values()
-                ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending']])->all();
+                ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'], 'request_declined' => (bool) ($day['request_declined'] ?? false)])->all();
         }
 
         $assignment = null;
@@ -341,6 +341,7 @@ final class FocusDayService
                 'employee' => ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url],
                 'calendar' => $projection->get($employee->id)->values()->map(fn (array $day) => [
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
+                    'request_declined' => ((int) $viewer->id === (int) $employee->id || app(SupervisorPanelAccess::class)->canViewCalendarType($viewer, 'vacation')) && (bool) ($day['request_declined'] ?? false),
                 ])->all(), 'tasks' => [],
                 'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false),
                 'profile_url' => $viewer->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive()
