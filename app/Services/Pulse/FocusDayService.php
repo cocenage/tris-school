@@ -181,7 +181,7 @@ final class FocusDayService
                     continue; // Already completed on the preceding evening.
                 }
                 if ((! $isToday && ! $history::contains($user, $planKind, $planningDate))
-                    || ($isToday && ! $plan && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time'])))) {
+                    || ($isToday && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time'])))) {
                     continue;
                 }
                 $items[] = $this->dailyFormItem($user, $planKind, $planningDate, $local, $plan?->published_at !== null,

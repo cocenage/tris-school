@@ -80,11 +80,6 @@ beforeEach(function () {
         $table->timestamps();
     });
 
-    (require database_path('migrations/2026_11_04_160000_create_employee_work_schedule_versions_table.php'))->up();
-    (require database_path('migrations/2026_11_04_160001_create_employee_calendar_adjustments_table.php'))->up();
-    (require database_path('migrations/2026_04_14_181633_create_vacation_requests_table.php'))->up();
-    (require database_path('migrations/2026_04_14_181644_create_vacation_request_days_table.php'))->up();
-
     Schema::create('day_off_requests', function (Blueprint $table): void {
         $table->id();
         $table->unsignedBigInteger('user_id');
