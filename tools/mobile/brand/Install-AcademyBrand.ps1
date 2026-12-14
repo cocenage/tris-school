@@ -22,4 +22,40 @@ if (!$application) { throw 'Android application manifest node not found.' }
 $application.SetAttribute('icon', $ns, '@mipmap/tris_academy_launcher')
 $application.SetAttribute('roundIcon', $ns, '@mipmap/tris_academy_launcher')
 $xml.Save($manifest)
+# Capacitor's launch theme must use the transparent mark, not the old splash
+# bitmap or an icon-background plate. Android still requires a window color.
+$manager = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+$manager.AddNamespace('android', $ns)
+$launcher = $xml.SelectSingleNode('/manifest/application/activity[intent-filter/action[@android:name="android.intent.action.MAIN"]]', $manager)
+$theme = if ($launcher) { $launcher.GetAttribute('theme', $ns) } else { '' }
+if ($theme -notlike '@style/*') { $theme = '@style/AppTheme.NoActionBarLaunch' }
+$styleName = $theme.Substring(7)
+$updated = 0
+Get-ChildItem $res -Directory | Where-Object { $_.Name -like 'values*' } | ForEach-Object {
+    Get-ChildItem $_.FullName -Filter '*.xml' -File | ForEach-Object {
+        [xml]$styles = Get-Content $_.FullName -Raw
+        $style = $styles.SelectSingleNode("/resources/style[@name='$styleName']")
+        if ($style) {
+            $items = @{
+                windowSplashScreenAnimatedIcon = '@drawable/tris_academy_mark'
+                windowSplashScreenBackground = '#FAFAFA'
+                'android:windowSplashScreenAnimatedIcon' = '@drawable/tris_academy_mark'
+                'android:windowSplashScreenIconBackgroundColor' = '@android:color/transparent'
+                'android:windowSplashScreenBackground' = '#FAFAFA'
+            }
+            foreach ($key in $items.Keys) {
+                $item = $style.SelectSingleNode("item[@name='$key']")
+                if (!$item) {
+                    $item = $styles.CreateElement('item')
+                    $item.SetAttribute('name', $key)
+                    [void]$style.AppendChild($item)
+                }
+                $item.InnerText = $items[$key]
+            }
+            $styles.Save($_.FullName)
+            $updated++
+        }
+    }
+}
+if (!$updated) { Write-Warning "Launch theme $styleName not found; splash appearance unchanged." }
 Write-Host 'TRIS Academy: vector mark and independent adaptive background installed.'

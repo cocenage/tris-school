@@ -17,7 +17,7 @@ export function installDockQuickActions(root = document) {
     const HOLD = 420, MOVE = 18;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
     let suppressUntil = 0, backdrop = null, keyboardInput = false;
-    let heldTouch = null;
+    let heldTouch = null, menuMarker = null, dismissUntil = 0;
     function setInputMode(keyboard) {
         keyboardInput = keyboard;
         root.documentElement?.toggleAttribute('data-tris-dock-pointer', !keyboard);
@@ -60,7 +60,8 @@ export function installDockQuickActions(root = document) {
         heldTouch = null;
         if (menu) trisHaptics.selectionEnd();
         highlight(null);
-        if (menu) menu.hidden = true;
+        if (menu) { menu.hidden = true; if (menuMarker?.isConnected) menuMarker.replaceWith(menu); else if (menuMarker) menu.remove(); }
+        menuMarker = null;
         backdrop?.remove(); backdrop = null;
         anchor?.setAttribute('aria-expanded', 'false');
         menu = anchor = null;
@@ -85,7 +86,9 @@ export function installDockQuickActions(root = document) {
         backdrop = document.createElement('div');
         backdrop.className = 'tris-dock-quick-backdrop';
         backdrop.setAttribute('aria-hidden', 'true');
-        menu.before(backdrop);
+        menuMarker = document.createComment('dock-menu');
+        menu.before(menuMarker);
+        document.body.append(backdrop, menu);
         menu.hidden = false;
         anchor.setAttribute('aria-expanded', 'true');
         place();
@@ -123,8 +126,10 @@ export function installDockQuickActions(root = document) {
         clearPress();
         suppressUntil = 0;
         if (menu) {
-            if (menu.contains(event.target) || backdrop === event.target) return;
-            close();
+            if (menu.contains(event.target)) return;
+            event.preventDefault(); event.stopImmediatePropagation();
+            dismissUntil = performance.now() + 550;
+            close(true); return;
         }
         const link = event.target.closest?.(selector);
         if (!link) return;
@@ -132,7 +137,7 @@ export function installDockQuickActions(root = document) {
         press = { link, id: event.pointerId, x: event.clientX, y: event.clientY, opened: false, moved: false, scrolling: false, scroller, scrollLeft: scroller?.scrollLeft ?? 0, touch: event.pointerType === 'touch' };
         const current = press;
         timer = setTimeout(() => openHeld(current), HOLD);
-    }, { capture: true, passive: true });
+    }, { capture: true, passive: false });
     root.addEventListener('pointermove', event => {
         if (!press || press.id !== event.pointerId) return;
         const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE;
@@ -191,6 +196,13 @@ export function installDockQuickActions(root = document) {
     // Cancel default scrolling on the original dock pill, then emulate only
     // horizontal dock scrolling and a normal tap until the hold opens.
     root.addEventListener('touchstart', event => {
+        if (menu && !menu.contains(event.target)) {
+            if (event.cancelable) event.preventDefault();
+            event.stopImmediatePropagation();
+            clearPress(); close(true);
+            suppressUntil = 0; dismissUntil = performance.now() + 550;
+            return;
+        }
         if (event.touches.length !== 1) { clearPress(); close(); return; }
         const link = event.target.closest?.(selector);
         if (!link || (menu && menu.contains(event.target))) return;
@@ -253,6 +265,12 @@ export function installDockQuickActions(root = document) {
         suppressUntil = performance.now() + 550;
     }, { capture: true, passive: true });
     root.addEventListener('click', event => {
+        if (event.isTrusted && event.detail !== 0 && performance.now() <= dismissUntil) {
+            event.preventDefault(); event.stopImmediatePropagation(); dismissUntil = 0; return;
+        }
+        if (menu && !menu.contains(event.target)) {
+            event.preventDefault(); event.stopImmediatePropagation(); clearPress(); close(true); suppressUntil = 0; return;
+        }
         if (event.isTrusted && event.detail !== 0 && performance.now() <= suppressUntil &&
             (event.target === backdrop || event.target.closest?.('[data-dock-quick], [data-dock-quick-menu]'))) {
             event.preventDefault();
@@ -329,5 +347,5 @@ export function installDockQuickActions(root = document) {
     });
     window.addEventListener('resize', place);
     root.addEventListener('visibilitychange', () => { clearPress(); close(); suppressUntil = 0; });
-    root.addEventListener('livewire:navigating', () => { clearPress(); close(); });
+    root.addEventListener('livewire:navigating', () => { clearPress(); close(); suppressUntil = 0; dismissUntil = 0; });
 }

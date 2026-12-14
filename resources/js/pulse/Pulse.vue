@@ -1328,7 +1328,8 @@ const icons = {
 .tris-focus-date-grid.is-month button.regular_day_off{background:#FCE8E8;color:#A72B2B}
 .tris-focus-date-grid.is-month button.unknown,.tris-focus-date-grid.is-month button.unknown_schedule,.tris-focus-date-grid.is-month button.no_work,.tris-focus-date-grid.is-month button.not_employed{background:#fff;color:#777}
 .tris-focus-date-grid.is-month button.outside{opacity:.42}
-.tris-focus-date-grid.is-month button.selected{border-color:transparent;font-weight:750;box-shadow:inset 0 0 0 1.5px currentColor;opacity:1}
+.tris-focus-date-grid.is-month button.selected{position:relative;border-color:transparent;font-weight:750;box-shadow:none;opacity:1}
+.tris-focus-date-grid.is-month button.selected::after{content:'';position:absolute;bottom:3px;left:50%;width:13px;height:2px;border-radius:2px;background:currentColor;transform:translateX(-50%)}
 .tris-focus-date-grid.is-month button:focus-visible{outline:2px solid #222;outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.tris-focus-date-grid.is-month button{transition:box-shadow 150ms ease,opacity 150ms ease}}
 .tris-focus-track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -1593,7 +1594,7 @@ const icons = {
 .tris-focus-event-expanded a{color:#183c61;font-size:13px;text-decoration:underline}
 
 
-.tris-focus-date-grid.is-month button.is-today.planned_work{background:#F0F7F1;color:#417850}
+.tris-focus-date-grid.is-month button.is-today.planned_work{background:#EDF6EF;color:#417850}
 .tris-focus-date-grid.is-month button.is-future.regular_day_off{background:#FCE8E8;color:#A72B2B}
 .tris-focus-day-dot{width:12px;height:12px;border-radius:50%;flex:none;background:#E6E8EB}
 .tris-focus-day-dot.planned_work{background:#B6D48E}

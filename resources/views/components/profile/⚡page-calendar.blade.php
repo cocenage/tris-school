@@ -223,9 +223,9 @@ new class extends Component
     {
         return match ($state) {
             'no_work', 'future_unassigned' => 'bg-white text-[#59616B]',
-            'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
+            'completed_workday' => 'bg-[#E3F0E5] text-[#417850]',
             'planned_work' => 'bg-white text-[#222222]',
-            'today_workday' => 'bg-[#F0F7F1] text-[#417850]',
+            'today_workday' => 'bg-[#EDF6EF] text-[#417850]',
             'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
             'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
@@ -291,8 +291,8 @@ new class extends Component
                                 'relative flex aspect-square min-w-0 items-center justify-center rounded-[14px] text-[14px]',
                                 $stateClass,
                                 'opacity-35' => ! $day['in_month'],
-                                'ring-2 ring-current ring-inset' => $selected,
-                                'ring-1 ring-[#2D6494] ring-inset' => $day['today'] && ! $selected,
+                                'font-bold after:absolute after:bottom-1 after:left-1/2 after:h-0.5 after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-current' => $selected,
+                                
                                 'font-bold' => $day['today'],
                                 'font-medium' => ! $day['today'],
                             ])
@@ -309,18 +309,12 @@ new class extends Component
     </section>
 
     <section aria-label="Обозначения" class="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-[12px] text-black/65">
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Работа не назначена</div>
-        @if($this->calendar['days']->contains('future', true))
-            <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Пока не назначено</div>
-        @endif
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#BCE8C7]"></span>Рабочий день завершён по графику</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-black/10 bg-white"></span>Плановый рабочий день</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FCE8E8]"></span>Регулярный выходной</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FFF2CC]"></span>Одобренное отсутствие</div>
-        @if($this->calendar['days']->contains('actual_state', 'unknown_schedule'))
-            <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#B9BDC4]"></span>График не зафиксирован</div>
-        @endif
-        <div class="col-span-2 flex items-center gap-2"><span class="size-2 rounded-full bg-[#2D6494]"></span>Заявка ожидает решения; цвет дня не меняется</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E3F0E5]"></span>Прошедший рабочий</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-[#D5E6D8] bg-[#EDF6EF]"></span>Сегодня, рабочий</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FCE8E8]"></span>Выходной</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FFF2CC]"></span>Отгул / отпуск</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-black/10 bg-white"></span>Будущий / нет данных</div>
+        <div class="flex items-center gap-2"><span class="size-2 rounded-full bg-[#2D6494]"></span>Заявка на рассмотрении</div>
     </section>
 
     @if ($this->selectedDay)

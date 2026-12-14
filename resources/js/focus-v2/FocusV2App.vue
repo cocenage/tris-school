@@ -998,6 +998,9 @@ const reviewCleanerName = computed(() => testMode.value || setup.value.cleaner_i
     : people.value.find(person => String(person.id) === String(setup.value.cleaner_id))?.name || 'Не выбран');
 const reviewApartmentName = computed(() => apartments.value
     .find(apartment => String(apartment.id) === String(setup.value.apartment_id))?.name || 'Не выбрана');
+const reviewCleanerPhoto = computed(() => people.value.find(person => String(person.id) === String(setup.value.cleaner_id))?.thumbnail || '');
+const reviewApartmentPhoto = computed(() => apartments.value.find(apartment => String(apartment.id) === String(setup.value.apartment_id))?.thumbnail || '');
+const reviewPreviousPhoto = computed(() => previousPeopleOptions.value.find(person => String(person.id) === String(setup.value.previous_cleaner))?.thumbnail || '');
 const reviewFindings = computed(() => {
     const findings = [];
     rooms.value.forEach((room, roomIndex) => {
@@ -2611,13 +2614,18 @@ onBeforeUnmount(() => {
                 </template>
 
                 <template v-else-if="stage === 'review'">
-                    <section class="space-y-6" aria-label="Сводка контроля">
+                    <section class="space-y-4" aria-label="Сводка контроля">
                         <div class="rounded-[24px] bg-white px-4 py-4">
-                            <h2 class="focus-room-title">Данные контроля</h2>
+                            <h2 class="text-[17px] font-semibold">Данные контроля</h2>
                             <div class="mt-4 divide-y divide-[#EEEEEE]">
-                                <div class="py-3 first:pt-0"><span class="block text-[13px] text-[#777]">Квартира</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewApartmentName }}</strong></div>
-                                <div class="py-3"><span class="block text-[13px] text-[#777]">Сотрудник</span><strong class="mt-1 block break-words text-[16px] font-semibold">{{ reviewCleanerName }}</strong></div>
-                                <div v-if="setup.previous_cleaner" class="py-3"><span class="block text-[13px] text-[#777]">Предыдущий сотрудник</span><strong class="mt-1 block break-words text-[15px] font-medium">{{ setup.previous_cleaner }}</strong></div>
+                                <div v-for="row in [{label:'Квартира',name:reviewApartmentName,photo:reviewApartmentPhoto,apartment:true},{label:'Сотрудник',name:reviewCleanerName,photo:reviewCleanerPhoto},{label:'Предыдущий сотрудник',name:setup.previous_cleaner,photo:reviewPreviousPhoto}].filter(row=>row.name)" :key="row.label" class="flex items-center gap-3 py-3 first:pt-0">
+                                    <span class="grid size-11 shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]" :class="row.apartment?'rounded-xl':'rounded-full'">
+                                        <img v-if="row.photo" :src="row.photo" alt="" class="size-full object-cover">
+                                        <svg v-else-if="row.apartment" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></svg>
+                                        <span v-else>{{ row.name.slice(0,1) }}</span>
+                                    </span>
+                                    <span class="min-w-0 flex-1"><span class="block text-[12px] text-[#777]">{{ row.label }}</span><strong class="block break-words text-[15px] font-medium">{{ row.name }}</strong></span>
+                                </div>
                                 <div class="grid grid-cols-2 gap-3 pt-3">
                                     <div><span class="block text-[13px] text-[#777]">Уборка</span><strong class="mt-1 block text-[15px] font-medium">{{ reviewDate(setup.cleaning_date) }}</strong></div>
                                     <div><span class="block text-[13px] text-[#777]">Проверка</span><strong class="mt-1 block text-[15px] font-medium">{{ reviewDate(setup.inspection_date) }}</strong></div>
@@ -2626,7 +2634,7 @@ onBeforeUnmount(() => {
                         </div>
                         <details v-if="reviewFindings.length" class="group overflow-hidden rounded-[24px] bg-white px-4" aria-label="Обнаруженные ошибки">
                             <summary class="flex min-h-14 cursor-pointer list-none items-center gap-2 py-3 [&::-webkit-details-marker]:hidden">
-                                <h2 class="focus-room-title flex-1">Обнаруженные ошибки <span class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
+                                <h2 class="text-[17px] font-semibold flex-1">Обнаруженные ошибки <span class="text-[15px] font-medium text-[#777]">{{ reviewFindings.length }}</span></h2>
                                 <svg class="size-5 shrink-0 text-[#777] transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                             </summary>
                             <div class="border-t border-[#EEEEEE]">
@@ -2642,9 +2650,9 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
                         </details>
-                        <section class="space-y-3">
-                            <h2 class="focus-room-title px-1">Рекомендации</h2>
-                            <div class="rounded-[24px] bg-white p-4">
+                        <section class="space-y-3 rounded-[24px] bg-white p-4">
+                            <h2 class="text-[17px] font-semibold">Рекомендации</h2>
+                            <div>
                                 <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
                                 <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
                                     placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
