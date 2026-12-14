@@ -15,7 +15,11 @@ if (!(Test-Path '.env.mobiledev' -PathType Leaf) -or !(Test-Path $directory -Pat
 if (!(Test-Path 'vendor/autoload.php') -or (Test-Path 'public/hot')) {
     throw 'Missing PHP dependencies or active Vite hot file. Resolve before updating.'
 }
-$diagnostic = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/__dev-build' -TimeoutSec 5
+try {
+    $diagnostic = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/__dev-build' -TimeoutSec 5
+} catch {
+    throw 'DEV server is not reachable on port 8765. In another terminal run: powershell -ExecutionPolicy Bypass -File .\tools\mobile\Start-Dev.ps1 -ServerOnly. No APK rebuild is needed.'
+}
 if ($diagnostic.environment -ne 'mobiledev' -or $diagnostic.commit -notmatch '^[a-f0-9]{40}$') {
     throw 'Port 8765 is not the expected TRIS DEV server.'
 }
