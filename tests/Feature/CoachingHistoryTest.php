@@ -25,7 +25,7 @@ beforeEach(function () {
         $table->timestamps();
     });
     foreach (['controls', 'apartments'] as $tableName) {
-        Schema::create($tableName, function (Blueprint $table) {
+        Schema::create($tableName, function (Blueprint $table) use ($tableName) {
             $table->id();
             $table->string('name')->nullable();
             if ($tableName === 'apartments') {
@@ -104,9 +104,12 @@ it('keeps the cleaner history scoped to the logged-in person and preserves the c
 it('allows administrators and supervisors to open an employee combined history', function () {
     historyFixture($this->cleaner->id, $this->supervisor->id, 'coaching', '2026-10-24', 'Admin timeline coaching');
     $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
-    Livewire::actingAs($admin)->test('profile.page-employee-history', ['employee' => $this->cleaner])->assertSee('Admin timeline coaching');
-    Livewire::actingAs($this->cleaner)->test('profile.page-employee-history', ['employee' => $this->cleaner])->assertForbidden();
-    Livewire::actingAs($this->supervisor)->test('profile.page-employee-history', ['employee' => $this->cleaner])->assertSee('Admin timeline coaching');
+    $url = route('page-profile.employee-history', $this->cleaner);
+    $target = route('page-checks', ['employeeId' => (string) $this->cleaner->id]);
+    $this->actingAs($admin)->get($url)->assertRedirect($target);
+    $this->actingAs($this->cleaner)->get($url)->assertForbidden();
+    $this->actingAs($this->supervisor)->get($url)->assertRedirect($target);
+    expect(app(\App\Services\UnifiedChecksHistory::class)->paginate($admin, ['employeeId' => (string) $this->cleaner->id])->total())->toBe(1);
 });
 
 it('includes coaching counts in the existing admin roster and preserves its activity filter', function () {
@@ -133,14 +136,12 @@ it('immediately includes a newly saved coaching in the right cleaner history wit
         ->call('save')->assertHasNoErrors();
 
     $record = Coaching::query()->sole();
-    Livewire::actingAs($admin)->test('profile.page-employee-history', ['employee' => $this->cleaner])
-        ->assertSee('New coaching in employee history')->assertSee('Existing control remains')
-        ->assertSee('20.10.2026')->assertSee('Admin author')
-        ->assertSee(route('page-coachings.show', $record), false)
-        ->set('activityType', 'coaching')->assertDontSee('Existing control remains')
-        ->set('activityType', 'control')->assertSee('Existing control remains')->assertDontSee('New coaching in employee history');
-    Livewire::actingAs($admin)->test('profile.page-employee-history', ['employee' => $other])
-        ->assertDontSee('New coaching in employee history');
+    $history = app(\App\Services\UnifiedChecksHistory::class);
+    $filters = ['employeeId' => (string) $this->cleaner->id];
+    expect($history->paginate($admin, $filters)->total())->toBe(2)
+        ->and($history->paginate($admin, $filters + ['type' => 'coaching'])->first()->id)->toBe($record->id)
+        ->and($history->paginate($admin, $filters + ['type' => 'control'])->first()->id)->toBe($controlId)
+        ->and($history->paginate($admin, ['employeeId' => (string) $other->id])->total())->toBe(0);
     expect(DB::table('control_responses')->where('id', $controlId)->first())->toEqual($before);
 });
 

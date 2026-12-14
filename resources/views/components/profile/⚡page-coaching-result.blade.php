@@ -20,6 +20,11 @@ new class extends Component
 ?>
 
 @php
+    $coachingMaterials = auth()->user()->canViewAllStaffActivity() && auth()->user()->is_active
+        && ! app(\App\Services\RolePreviewContext::class)->isActive()
+        && \Illuminate\Support\Facades\Schema::hasTable('coaching_media')
+        ? \App\Models\CoachingMedia::query()->where('coaching_id', $coaching->id)->whereNotNull('mime')->orderBy('id')->get()
+        : collect();
     $linkedControls = app(\App\Services\Controls\CoachingControlLinks::class)->forCoaching($coaching, auth()->user());
     $isOwnCoaching = (int) $coaching->user_id === (int) auth()->id();
     $fromOwnStatistics = $isOwnCoaching && request()->query('stats_view') === 'quality';
@@ -58,13 +63,13 @@ new class extends Component
         <x-controls.detail-section :compact="true" title="Что разобрали">
             <p class="whitespace-pre-wrap break-words text-[16px] leading-6 text-[#2A1F1A]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
-        @if(auth()->user()->canViewAllStaffActivity() && auth()->user()->is_active && ! app(\App\Services\RolePreviewContext::class)->isActive() && \Illuminate\Support\Facades\Schema::hasTable('coaching_media'))
-            @php($coachingMaterials = \App\Models\CoachingMedia::query()->where('coaching_id', $coaching->id)->whereNotNull('mime')->orderBy('id')->get())
             @if($coachingMaterials->isNotEmpty())
                 <x-controls.detail-section :compact="true" title="Фото и видео">
                     <div class="grid grid-cols-3 gap-2">
                         @foreach($coachingMaterials as $material)
-                            @php($materialUrl = route('coaching-media.show', [$coaching, $material]))
+                            @php
+                                $materialUrl = route('coaching-media.show', [$coaching, $material]);
+                            @endphp
                             <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
                                 @if(str_starts_with($material->mime, 'video/'))
                                     <video controls playsinline preload="metadata" src="{{ $materialUrl }}" class="aspect-square w-full object-contain"></video>
@@ -77,7 +82,6 @@ new class extends Component
                     </div>
                 </x-controls.detail-section>
             @endif
-        @endif
         @if($linkedControls->isNotEmpty())
             <x-controls.detail-section :compact="true" title="Исходный контроль">
                 @foreach($linkedControls as $source)

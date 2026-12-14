@@ -48,7 +48,8 @@ it('builds local primary and analytics schemas in order without losing existing 
     $this->actingAs(User::findOrFail($employeeId));
     $this->get(route('page-profile'))->assertOk();
     $this->get(route('page-profile.calendar'))->assertOk();
-    $this->get(route('page-profile.checks'))->assertOk();
+    $this->get(route('page-profile.checks'))->assertRedirect(route('page-checks', ['fromProfile' => (string) $employeeId]));
+    $this->get(route('page-checks', ['fromProfile' => (string) $employeeId]))->assertOk();
 
     DB::purge('analytics');
     expect(Schema::connection('analytics')->hasTable('telegram_operational_observations'))->toBeFalse();

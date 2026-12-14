@@ -352,7 +352,8 @@ it('creates an ordinary day off after selecting the date and providing a reason'
     $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
     Http::fake();
     Queue::fake();
-    $this->actingAs(dayOffTestUser());
+    DB::table('users')->insert(['id' => 1001, 'name' => 'Cleaner', 'is_active' => true, 'dip' => false, 'work_started_at' => '2025-01-01', 'weekend_days' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    $this->actingAs(User::findOrFail(1001));
 
     Livewire::test('forms.page-weekend')
         ->call('selectDate', '2026-08-25')

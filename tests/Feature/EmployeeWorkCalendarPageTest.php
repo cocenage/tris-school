@@ -152,7 +152,7 @@ it('shows only the authenticated employee calendar and keeps it read-only', func
         ->and(method_exists($component->instance(), 'updateSchedule'))->toBeFalse();
 });
 
-it('changes today to green at 19:00 in Milan and keeps future dates grey', function () {
+it('keeps today pale green throughout the day and future workdays white', function () {
     Carbon::setTestNow(Carbon::parse('2026-11-05 17:59:59', 'UTC'));
     $employee = User::findOrFail(21);
     $url = route('page-profile.calendar', ['month' => '2026-11', 'day' => '2026-11-06']);
@@ -166,12 +166,12 @@ it('changes today to green at 19:00 in Milan and keeps future dates grey', funct
     $today = $xpath->query('//button[starts-with(@aria-label, "2026-11-05")]')->item(0);
     $tomorrow = $xpath->query('//button[starts-with(@aria-label, "2026-11-06")]')->item(0);
 
-    expect($past->getAttribute('class'))->toContain('bg-[#BCE8C7]')
-        ->and($today->getAttribute('class'))->toContain('bg-[#E3F0E5]')
-        ->and($tomorrow->getAttribute('class'))->toContain('bg-[#E6E8EB]')
+    expect($past->getAttribute('class'))->toContain('bg-[#E3F0E5]')
+        ->and($today->getAttribute('class'))->toContain('bg-[#EDF6EF]')
+        ->and($tomorrow->getAttribute('class'))->toContain('bg-white')
         ->and($tomorrow->getAttribute('aria-pressed'))->toBe('true')
-        ->and($response->getContent())->toContain('Пока не назначено')
-        ->and($today->getAttribute('class'))->toContain('ring-[#2D6494]')
+        ->and($response->getContent())->toContain('Рабочий день по графику')
+        ->and($today->getAttribute('class'))->not->toContain('ring-[#2D6494]')
         ->and($today->getAttribute('aria-current'))->toBe('date')
         ->and($today->getAttribute('aria-pressed'))->toBe('false');
 
@@ -180,8 +180,8 @@ it('changes today to green at 19:00 in Milan and keeps future dates grey', funct
     $xpath = new DOMXPath($document);
     $today = $xpath->query('//button[starts-with(@aria-label, "2026-11-05")]')->item(0);
     $tomorrow = $xpath->query('//button[starts-with(@aria-label, "2026-11-06")]')->item(0);
-    expect($today->getAttribute('class'))->toContain('bg-[#BCE8C7]')
-        ->and($tomorrow->getAttribute('class'))->toContain('bg-[#E6E8EB]');
+    expect($today->getAttribute('class'))->toContain('bg-[#EDF6EF]')
+        ->and($tomorrow->getAttribute('class'))->toContain('bg-white');
 });
 
 it('denies users outside the employee roles and rejects dates outside the visible month', function () {

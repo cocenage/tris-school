@@ -17,6 +17,14 @@ beforeEach(function (): void {
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
     });
+    Schema::create('user_panel_accesses', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('user_id');
+        $table->string('panel');
+        $table->boolean('can_access')->default(false);
+        $table->timestamps();
+    });
+
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_11_29_180000_add_parent_id_to_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_04_27_033240_create_instructions_table.php'))->up();

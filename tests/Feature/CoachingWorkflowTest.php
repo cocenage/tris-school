@@ -17,7 +17,7 @@ beforeEach(function () {
         $mock->shouldReceive('label')->andReturnNull();
     });
     $this->travelTo(Carbon::parse('2026-10-24 12:00:00'));
-    foreach (['coachings', 'controls', 'apartments', 'users'] as $table) {
+    foreach (['coachings', 'controls', 'apartments', 'user_panel_accesses', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 
@@ -31,6 +31,14 @@ beforeEach(function () {
         $table->timestamps();
     });
 
+    Schema::create('user_panel_accesses', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedBigInteger('user_id');
+        $table->string('panel');
+        $table->boolean('can_access')->default(false);
+        $table->timestamps();
+    });
+
     Schema::create('controls', function (Blueprint $table): void {
         $table->id();
     });
@@ -41,7 +49,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (['coachings', 'controls', 'apartments', 'users'] as $table) {
+    foreach (['coachings', 'controls', 'apartments', 'user_panel_accesses', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 });

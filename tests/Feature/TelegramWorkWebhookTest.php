@@ -70,8 +70,6 @@ beforeEach(function () {
         $table->date('work_started_at')->default('2020-01-01');
         $table->json('weekend_days')->default('[]');
         $table->timestamp('approved_at')->nullable();
-        $table->date('work_started_at')->default('2025-01-01');
-        $table->json('weekend_days')->nullable();
         $table->unsignedBigInteger('approved_by')->nullable();
         $table->timestamp('notified_at')->nullable();
         $table->timestamp('telegram_access_approved_notified_at')->nullable();

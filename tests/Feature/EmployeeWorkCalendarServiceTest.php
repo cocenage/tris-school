@@ -88,6 +88,11 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    // Adjustments can refer to earlier adjustments; empty the self-referencing table
+    // before tearing down the fixture.
+    if (Schema::hasTable('employee_calendar_adjustments')) {
+        Schema::withoutForeignKeyConstraints(fn () => DB::table('employee_calendar_adjustments')->delete());
+    }
     foreach ([
         'vacation_request_days',
         'vacation_requests',
