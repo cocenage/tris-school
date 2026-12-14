@@ -403,15 +403,15 @@ final class FocusDayService
         }
 
         return collect($day['sources'] ?? [])->filter(fn (array $source) =>
-            in_array($source['type'], ['day_off', 'vacation'], true))
+            (in_array($source['type'], ['day_off', 'vacation'], true) || ($source['type'] === 'manual_adjustment' && in_array($source['category'] ?? null, ['day_off','unpaid_leave','vacation'], true) && ! ($source['is_reversal'] ?? false))))
             ->map(fn (array $source) => [
-                'id' => $source['type'].'-'.$source['request_day_id'],
-                'type' => $source['type'],
-                'status' => $source['status'],
+                'id' => $source['type'].'-'.($source['request_day_id'] ?? $source['id']),
+                'type' => $source['type'] === 'manual_adjustment' ? 'manual_adjustment' : $source['type'],
+                'status' => $source['status'] ?? 'approved',
                 'reason' => $source['reason'],
-                'admin_comment' => $source['admin_comment'],
-                'reviewer_name' => $source['reviewer_name'],
-                'reviewed_at' => $source['reviewed_at'],
+                'admin_comment' => $source['admin_comment'] ?? null,
+                'reviewer_name' => $source['reviewer_name'] ?? $source['actor_name'] ?? null,
+                'reviewed_at' => $source['reviewed_at'] ?? null,
                 'superseded' => (bool) $source['superseded'],
             ])->values()->all();
     }

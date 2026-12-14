@@ -28,6 +28,7 @@ const panel = ref(null);
 const optionsList = ref(null);
 let viewportFrame = 0;
 let lastViewport = '';
+let revealFrame = 0;
 const selected = computed(() => props.items.find(item => String(item.id) === String(props.modelValue)));
 const filtered = computed(() => {
     const term = query.value.trim().toLocaleLowerCase('ru');
@@ -64,13 +65,18 @@ function startSearch() {
     // Show and size the mounted panel before focusing, in the original tap.
     // A second asynchronous focus can reopen the software keyboard on iOS/Android.
     panel.value.style.display = '';
+    panel.value.classList.remove('selection-visible');
     measure();
     if (optionsList.value) optionsList.value.scrollTop = 0;
     search.value.focus({ preventScroll: true });
+    revealFrame = requestAnimationFrame(() => { revealFrame = 0; if (open.value) panel.value?.classList.add('selection-visible'); });
 }
 function close(restoreFocus = true) {
     if (!open.value) return;
     open.value = false;
+    if (revealFrame) cancelAnimationFrame(revealFrame);
+    revealFrame = 0;
+    panel.value?.classList.remove('selection-visible');
     if (viewportFrame) cancelAnimationFrame(viewportFrame);
     viewportFrame = 0;
     if (document.activeElement && panel.value?.contains(document.activeElement)) {
@@ -127,6 +133,7 @@ onMounted(() => {
     window.visualViewport?.addEventListener('scroll', scheduleMeasure);
 });
 onBeforeUnmount(() => {
+    if (revealFrame) cancelAnimationFrame(revealFrame);
     if (viewportFrame) cancelAnimationFrame(viewportFrame);
     window.removeEventListener('resize', scheduleMeasure);
     window.visualViewport?.removeEventListener('resize', scheduleMeasure);
@@ -194,6 +201,9 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .focus-selection { font-family: "Manrope", system-ui, sans-serif; top: 0; height: 100dvh; }
+.focus-selection > header, .focus-selection > [role="listbox"] { opacity:0; transition:opacity 140ms ease-out; }
+.focus-selection.selection-visible > header, .focus-selection.selection-visible > [role="listbox"] { opacity:1; }
+@media(prefers-reduced-motion:reduce){.focus-selection > header,.focus-selection > [role="listbox"]{transition:none}}
 .focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
 .focus-selection .focus-search-input:focus { outline: none; box-shadow: none; border: 0; }
 .focus-select-field button.focus-select-invalid { box-shadow: inset 0 0 0 2px #C53B32; background: #FFF1F0; }

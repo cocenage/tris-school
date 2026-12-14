@@ -84,8 +84,9 @@ new class extends Component
         $day = $this->selectedDay;
         return $this->employeeId !== null && $day
             && $day['date'] >= now('Europe/Rome')->toDateString()
-            && in_array($day['actual_state'], ['planned_work', 'regular_day_off', 'no_work'], true)
+            && in_array($day['actual_state'], ['planned_work', 'regular_day_off', 'no_work', 'approved_absence'], true)
             && ! $day['pending']
+            && ! collect($day['sources'])->contains(fn ($source) => in_array($source['type'], ['day_off', 'vacation'], true) && ($source['status'] ?? null) === 'approved' && ! ($source['superseded'] ?? false))
             && app(EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay(auth()->user(), $this->employee);
     }
 
@@ -108,7 +109,7 @@ new class extends Component
     public function saveDayEdit(): void
     {
         abort_unless($this->canChangeDay && $this->editingDay, 403);
-        $this->validate(['dayState' => ['required', 'in:planned_work,regular_day_off'], 'dayReason' => ['required', 'string', 'max:500']]);
+        $this->validate(['dayState' => ['required', 'in:planned_work,regular_day_off,approved_absence'], 'dayReason' => ['required', 'string', 'max:500']]);
         app(EmployeeWorkCalendarManagementService::class)->changeOperationalDay($this->employee, $this->selectedDate, $this->dayState, auth()->user(), $this->dayReason);
         unset($this->calendar, $this->canChangeDay);
         $this->cancelDayEdit();
@@ -183,7 +184,7 @@ new class extends Component
                 'day' => (int) $cursor->day,
                 'in_month' => $cursor->month === $month->month,
                 'today' => $date === $today,
-                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : 'planned_work') : $state,
+                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : ($date === $today ? 'today_workday' : 'planned_work')) : $state,
                 'actual_state' => $state,
                 'future' => $future,
                 'pending' => (bool) ($record['pending'] ?? false),
@@ -210,7 +211,7 @@ new class extends Component
             'no_work' => 'Работа не назначена',
             'future_unassigned' => 'Пока не назначено',
             'completed_workday' => 'Рабочий день завершён по графику',
-            'planned_work' => 'Рабочий день по графику',
+            'planned_work', 'today_workday' => 'Рабочий день по графику',
             'regular_day_off' => 'Регулярный выходной',
             'approved_absence' => 'Одобрено отсутствие',
             'not_employed' => 'До даты начала работы',
@@ -224,6 +225,7 @@ new class extends Component
             'no_work', 'future_unassigned' => 'bg-white text-[#59616B]',
             'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
             'planned_work' => 'bg-white text-[#222222]',
+            'today_workday' => 'bg-[#EAF3D7] text-[#526C35]',
             'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
             'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
@@ -244,8 +246,8 @@ new class extends Component
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
     <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
     @if($employeeId !== null && auth()->user()->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive())
-        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-3 flex min-h-11 items-center gap-2 text-[14px] font-medium text-[#222]">
-            <x-heroicon-o-user class="size-5" /> Открыть профиль <x-heroicon-o-chevron-right class="ml-auto size-4 text-[#999]" />
+        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-3 inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-[#777]">
+            Профиль <x-heroicon-o-chevron-right class="size-3.5" />
         </a>
     @endif
     <section aria-label="Календарь сотрудника" class="py-2">
@@ -329,8 +331,8 @@ new class extends Component
             @if ($this->canChangeDay)
                 @if ($editingDay)
                     <div class="mt-4 space-y-3">
-                        <div class="grid grid-cols-2 gap-2">
-                            @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной'] as $value => $label)
+                        <div class="grid grid-cols-3 gap-2">
+                            @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной', 'approved_absence' => 'Отгул'] as $value => $label)
                                 <button type="button" wire:click="$set('dayState', '{{ $value }}')" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#222] text-white' => $dayState === $value, 'bg-[#F1F2F4] text-[#222]' => $dayState !== $value])>{{ $label }}</button>
                             @endforeach
                         </div>

@@ -74,7 +74,7 @@ final class PulseController extends Controller
         $person = \App\Models\User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->findOrFail($employee);
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:2100-12-31'],
-            'state' => ['required', 'in:planned_work,regular_day_off'],
+            'state' => ['required', 'in:planned_work,regular_day_off,approved_absence'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
         $management->changeOperationalDay($person, $data['date'], $data['state'], $request->user(), $data['reason']);

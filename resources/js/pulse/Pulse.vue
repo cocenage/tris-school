@@ -139,7 +139,7 @@ function openPersonalCalendar(){
     else { expanded.value=true;monthOpen.value=true;setScope('employee'); }
 }
 const canEditSelectedDay = computed(()=>scope.value==='employee' && !!currentPlanner.value?.change_day_url && selected.value>=todayKey.value
-    && ['planned_work','regular_day_off','no_work'].includes(selectedDay.value?.state) && !selectedDay.value?.pending);
+    && ['planned_work','regular_day_off','no_work','approved_absence'].includes(selectedDay.value?.state) && !requestHistory.value.some(item=>item.type!=='manual_adjustment' && item.status==='approved' && !item.superseded) && !selectedDay.value?.pending);
 function editDay(){
     if(!canEditSelectedDay.value)return;
     dayState.value=selectedDay.value.state==='planned_work'?'regular_day_off':'planned_work';
@@ -955,7 +955,7 @@ const icons = {
                     <FocusSearchSelect id="planner-calendar-person" :items="calendarOptions" :model-value="calendarSelection"
                         label="Рабочий график" placeholder="Выбрать сотрудника" compact @select="pickCalendar" />
                     <a v-if="scope==='employee' && calendarProjection?.profile_url" class="tris-focus-profile-link" :href="calendarProjection.profile_url" @click="go($event,calendarProjection.profile_url)" aria-label="Открыть профиль сотрудника" title="Открыть профиль">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>
+                        <span>Профиль</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                     </a>
                 </div>
             </div>
@@ -971,7 +971,7 @@ const icons = {
             </div>
             <div v-for="week in weeks" :key="week.key" class="tris-focus-week">
                 <div class="tris-focus-date-grid is-month">
-                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth,'not-completed':cell.date>=todayKey}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+calendarStateLabel(cell)+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
+                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth,'not-completed':cell.date>=todayKey,'is-today':cell.date===todayKey,'is-future':cell.date>todayKey}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+calendarStateLabel(cell)+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
                 </div>
                 <template v-if="scope==='team'">
                     <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
@@ -1021,7 +1021,7 @@ const icons = {
                     </div>
 
                     <component v-if="scope!=='team' && selectedDay" :is="canEditSelectedDay?'button':'div'" :type="canEditSelectedDay?'button':undefined" class="tris-focus-day-status" :class="{'is-editable':canEditSelectedDay}" :aria-label="canEditSelectedDay?'Изменить день: '+calendarStateLabel(selectedDay):undefined" @click="canEditSelectedDay&&editDay()">
-                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
+                        <span class="tris-focus-day-dot" :class="selectedDay.state" aria-hidden="true"></span>
                         <span class="tris-focus-day-label">{{ calendarStateLabel(selectedDay) }}</span>
                         <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </component>
@@ -1029,7 +1029,7 @@ const icons = {
                         <h3>История заявок</h3>
                         <article v-for="item in requestHistory" :key="item.id" class="tris-focus-request-entry">
                             <div class="tris-focus-request-heading">
-                                <strong>{{ item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
+                                <strong>{{ item.type==='manual_adjustment'?'Изменение графика':item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
                                 <span :class="'request-'+(item.superseded?'superseded':item.status)">{{ requestStatus(item) }}</span>
                             </div>
                             <p>{{ item.reason || 'Причина не указана' }}</p>
@@ -1042,13 +1042,16 @@ const icons = {
                         <div v-for="event in currentPlanner.events??[]" :key="event.id" class="tris-focus-day-event" :class="'tone-'+eventTone(event)">
                             <button type="button" class="tris-focus-detail-event tris-focus-event-toggle" :aria-expanded="!!openDayEvents[event.id]" @click="openDayEvents={...openDayEvents,[event.id]:!openDayEvents[event.id]}">
                                 <span class="tris-focus-detail-icon tris-focus-shared-icon" v-html="iconTemplates[eventIcon(event)]||iconTemplates.calendar" aria-hidden="true"></span>
-                                <span class="tris-focus-event-title">{{ event.title }}</span>
+                                <span class="tris-focus-detail-body">
+                                    <span class="tris-focus-event-title">{{ event.title }}</span>
+                                    <small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small>
+                                    <span v-if="event.description" class="tris-focus-detail-reason" :class="{'is-truncated':!openDayEvents[event.id]}">{{ event.description }}</span>
+                                </span>
                                 <time v-if="event.time">{{ event.time }}</time>
                                 <svg class="tris-focus-event-arrow" :class="{opened:openDayEvents[event.id]}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             </button>
                             <div v-if="openDayEvents[event.id]" class="tris-focus-event-expanded">
-                                <small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small>
-                                <span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span>
+                                
                                 <a v-if="event.url" :href="event.url" @click="go($event,event.url)">Подробнее</a>
                             </div>
                         </div>
@@ -1136,6 +1139,7 @@ const icons = {
                 <div class="tris-focus-edit-options">
                     <button type="button" :class="{chosen:dayState==='planned_work'}" :disabled="daySaving" @click="dayState='planned_work'">Рабочий день</button>
                     <button type="button" :class="{chosen:dayState==='regular_day_off'}" :disabled="daySaving" @click="dayState='regular_day_off'">Выходной</button>
+                    <button type="button" :class="{chosen:dayState==='approved_absence'}" :disabled="daySaving" @click="dayState='approved_absence'">Отгул</button>
                 </div>
                 <textarea v-model="dayReason" rows="3" maxlength="500" required placeholder="Причина изменения" aria-label="Причина изменения" :disabled="daySaving"></textarea>
                 <p v-if="dayError" role="alert">{{ dayError }}</p>
@@ -1561,7 +1565,7 @@ const icons = {
 .tris-focus-sheet input,.tris-focus-sheet textarea{width:100%;border:0;border-radius:16px;background:#F5F5F5;padding:12px;font:inherit}
 
 
-.tris-focus-edit-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tris-focus-edit-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .tris-focus-edit-options button{background:#F0F0F0;border-radius:12px;min-height:44px;border:1px solid transparent}
 .tris-focus-edit-options button.chosen{border-color:#222;background:#E3F0E5}
 
@@ -1593,8 +1597,19 @@ const icons = {
 .tris-focus-event-expanded a{color:#183c61;font-size:13px;text-decoration:underline}
  .tris-focus-calendar-person-row{display:flex;align-items:center;gap:8px}
 .tris-focus-calendar-person-row>:first-child{flex:1;min-width:0}
-.tris-focus-profile-link{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;color:#222;background:transparent;text-decoration:none}
-.tris-focus-profile-link svg{width:24px;height:24px}
+.tris-focus-profile-link{display:flex;align-items:center;gap:2px;flex:none;min-height:44px;color:#777;background:transparent;text-decoration:none;font-size:12px;font-weight:500;white-space:nowrap}
+.tris-focus-profile-link svg{width:14px;height:14px}
+.tris-focus-date-grid.is-month button.is-today.planned_work{background:#EAF3D7;color:#526C35}
+.tris-focus-date-grid.is-month button.is-future.regular_day_off{background:#FCE8E8;color:#A72B2B}
+.tris-focus-day-dot{width:12px;height:12px;border-radius:50%;flex:none;background:#E6E8EB}
+.tris-focus-day-dot.planned_work{background:#B6D48E}
+.tris-focus-day-dot.regular_day_off{background:#EBA9A9}
+.tris-focus-day-dot.approved_absence{background:#E9CD76}
+.tris-focus-event-toggle .tris-focus-detail-body{text-align:left;overflow:hidden}
+.tris-focus-event-toggle .tris-focus-detail-reason.is-truncated{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tris-focus-event-toggle .tris-focus-event-title{font-weight:600}
+.tris-focus-event-toggle .tris-focus-detail-icon{align-self:flex-start;margin-top:3px}
+.tris-focus-event-expanded:empty{display:none}
 .tris-focus-request-history{padding:16px 0}
 .tris-focus-request-history h3{font-size:15px;font-weight:650;margin-bottom:4px}
 .tris-focus-request-entry{display:grid;gap:6px;padding:12px 0;border-bottom:1px dashed #DDD}

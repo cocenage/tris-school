@@ -270,7 +270,7 @@ class EmployeeWorkCalendarManagementService
         $date = $this->validateDate($date, 'date');
         $reason = $this->requiredReason($reason);
         $today = now('Europe/Rome')->toDateString();
-        if ($date < $today || ! in_array($state, ['planned_work', 'regular_day_off'], true)) {
+        if ($date < $today || ! in_array($state, ['planned_work', 'regular_day_off', 'approved_absence'], true)) {
             throw ValidationException::withMessages(['dayState' => 'Изменить можно только сегодняшний или будущий день.']);
         }
 
@@ -279,7 +279,7 @@ class EmployeeWorkCalendarManagementService
             abort_unless($this->canChangeOperationalDay($actor, $locked), 403);
             $day = CarbonImmutable::parse($date, 'Europe/Rome');
             $current = app(EmployeeWorkCalendarService::class)->forEmployee($locked, $day, $day)->first();
-            if (! in_array($current['state'] ?? null, ['planned_work', 'regular_day_off', 'no_work'], true)
+            if (! in_array($current['state'] ?? null, ['planned_work', 'regular_day_off', 'no_work', 'approved_absence'], true)
                 || ($current['pending'] ?? false)
                 || collect($current['sources'] ?? [])->contains(fn ($source) => in_array($source['type'] ?? null, ['vacation', 'day_off'], true)
                     && ($source['status'] ?? null) === 'approved' && ! ($source['superseded'] ?? false))) {
@@ -289,7 +289,7 @@ class EmployeeWorkCalendarManagementService
                 throw ValidationException::withMessages(['dayState' => 'День уже имеет этот статус.']);
             }
             return $locked->calendarAdjustments()->create([
-                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => 'other',
+                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => $state === 'approved_absence' ? 'day_off' : 'other',
                 'previous_state' => ['state' => $current['state'], 'schedule_known' => $current['schedule_known'], 'pending' => $current['pending']],
                 'new_state' => ['state' => $state], 'actor_id' => $actor->id,
                 'actor_name_snapshot' => $actor->name, 'reason' => $reason,
