@@ -1,4 +1,4 @@
-@props(['title', 'ref', 'model', 'message', 'adminUrl' => null])
+@props(['title', 'ref', 'model', 'message', 'adminUrl' => null, 'closeLabel' => 'Закрыть'])
 
 <dialog wire:key="calendar-warning-{{ $ref }}" wire:ignore.self
     x-data="{ modalOpen: @entangle($model).live }"
@@ -14,7 +14,7 @@
         <p id="{{ $ref }}-message" class="mt-3 text-[15px] leading-6 text-[#777777]">{{ $message }}</p>
         <div @class(['mt-5 grid gap-2', 'grid-cols-2' => filled($adminUrl)])>
             <button type="button" autofocus x-on:click="$el.closest('dialog').close()"
-                class="tris-mobile-press min-h-12 rounded-full bg-[#EAEAEA] px-3 text-[14px] font-semibold text-[#2A1F1A]">Закрыть</button>
+                class="tris-mobile-press min-h-12 rounded-full bg-[#EAEAEA] px-3 text-[14px] font-semibold text-[#2A1F1A]">{{ $closeLabel }}</button>
             @if(filled($adminUrl))
                 <a href="{{ $adminUrl }}" target="_blank" rel="noopener noreferrer"
                     class="tris-action-primary flex min-h-12 min-w-0 items-center justify-center rounded-full px-3 text-center text-[14px] font-semibold text-[#183C61]"
