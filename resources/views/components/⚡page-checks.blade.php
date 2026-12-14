@@ -274,10 +274,10 @@ new class extends Component
             <section>
                 <h3 class="mb-2.5 text-[13px] font-medium leading-5 text-[#777777]">Результат контроля</h3>
                 <div class="flex flex-wrap gap-[5px]" role="group" aria-label="Результат контроля">
-                    @foreach(['all' => 'Все', 'green' => 'Зелёный', 'yellow' => 'Жёлтый'] as $value => $label)
-                        <button type="button" wire:click="$set('zone', '{{ $value }}')" aria-pressed="{{ $zone === $value ? 'true' : 'false' }}"
-                            @class(['tris-mobile-press inline-flex h-9 items-center gap-2 rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => $zone === $value, 'bg-[#F2F2F2] text-[#555555]' => $zone !== $value])>
-                            @if($value !== 'all')<span class="size-2.5 rounded-full {{ $value === 'green' ? 'bg-[#60A779]' : 'bg-[#D8AD55]' }}"></span>@endif
+                    @foreach((['all' => 'Все', 'green' => 'Зелёный', 'yellow' => 'Жёлтый'] + ($manager ? ['red' => 'Красный'] : [])) as $value => $label)
+                        <button type="button" wire:click="$set('zone', '{{ $value }}')" aria-pressed="{{ ($filters['zone'] ?? 'all') === $value ? 'true' : 'false' }}"
+                            @class(['tris-mobile-press inline-flex h-9 items-center gap-2 rounded-full px-[14px] text-[14px] font-medium leading-none', 'bg-[#2A1F1A] text-white' => ($filters['zone'] ?? 'all') === $value, 'bg-[#F2F2F2] text-[#555555]' => ($filters['zone'] ?? 'all') !== $value])>
+                            @if($value !== 'all')<span class="size-2.5 rounded-full {{ match($value) { 'green' => 'bg-[#60A779]', 'red' => 'bg-[#C53B32]', default => 'bg-[#D8AD55]' } }}"></span>@endif
                             {{ $label }}
                         </button>
                     @endforeach
