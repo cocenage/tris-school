@@ -12,6 +12,9 @@ $queueDatabaseConnection = $databaseQueueConnection ?: env('DB_CONNECTION', 'sql
 
 return [
 
+    'telegram_connection' => env('TELEGRAM_QUEUE_CONNECTION', 'database'),
+    'telegram_queue' => env('TELEGRAM_QUEUE', 'default'),
+
     /*
     |--------------------------------------------------------------------------
     | Default Queue Connection Name

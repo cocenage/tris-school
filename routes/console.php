@@ -57,6 +57,11 @@ if (! config('services.telegram.scheduled_delivery_systemd_enabled', false)) {
         ->withoutOverlapping();
 }
 
+Schedule::call(fn () => app(\App\Services\Telegram\TelegramOksControlCards::class)->reconcileCurrentDay())
+    ->name('oks-card-reconciliation')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 Schedule::command('telegram:scheduled-poll')
     ->everyFiveMinutes()
     ->withoutOverlapping();

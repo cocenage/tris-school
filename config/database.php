@@ -17,6 +17,34 @@ $sqliteConnection = [
 $queueDatabase = env('DB_QUEUE_DATABASE');
 $queueDatabase = is_string($queueDatabase) ? trim($queueDatabase) : $queueDatabase;
 $queueDatabaseConfigured = is_string($queueDatabase) && $queueDatabase !== '';
+$analyticsDriver = env('DB_ANALYTICS_CONNECTION', 'sqlite');
+$analyticsConnection = match ($analyticsDriver) {
+    'pgsql' => [
+        'driver' => 'pgsql',
+        'url' => env('DB_ANALYTICS_URL', env('DB_URL')),
+        'host' => env('DB_ANALYTICS_HOST', env('DB_HOST', '127.0.0.1')),
+        'port' => env('DB_ANALYTICS_PORT', env('DB_PORT', '5432')),
+        'database' => env('DB_ANALYTICS_DATABASE', env('DB_DATABASE', 'laravel')),
+        'username' => env('DB_ANALYTICS_USERNAME', env('DB_USERNAME', 'root')),
+        'password' => env('DB_ANALYTICS_PASSWORD', env('DB_PASSWORD', '')),
+        'charset' => env('DB_ANALYTICS_CHARSET', env('DB_CHARSET', 'utf8')),
+        'prefix' => '',
+        'prefix_indexes' => true,
+        'search_path' => env('DB_ANALYTICS_SEARCH_PATH', 'analytics,public'),
+        'sslmode' => env('DB_ANALYTICS_SSLMODE', env('DB_SSLMODE', 'prefer')),
+    ],
+    'sqlite' => [
+        'driver' => 'sqlite',
+        'database' => env('DB_ANALYTICS_DATABASE', database_path('telegram_analytics.sqlite')),
+        'prefix' => '',
+        'foreign_key_constraints' => env('DB_ANALYTICS_FOREIGN_KEYS', false),
+        'busy_timeout' => (int) env('DB_ANALYTICS_BUSY_TIMEOUT', env('DB_BUSY_TIMEOUT', 5000)),
+        // OI uses short, database-only transactions; acquire the writer
+        // reservation before reading to avoid DEFERRED lock-upgrade races.
+        'transaction_mode' => 'IMMEDIATE',
+    ],
+    default => throw new RuntimeException("Unsupported analytics database driver [{$analyticsDriver}]."),
+};
 
 return [
 
@@ -139,19 +167,7 @@ return [
             'foreign_key_constraints' => false,
         ],
 
-        'analytics' => [
-            'driver' => 'sqlite',
-            'database' => env(
-                'DB_ANALYTICS_DATABASE',
-                database_path('telegram_analytics.sqlite')
-            ),
-            'prefix' => '',
-            'foreign_key_constraints' => false,
-            'busy_timeout' => (int) env('DB_ANALYTICS_BUSY_TIMEOUT', env('DB_BUSY_TIMEOUT', 5000)),
-            // OI uses short, database-only transactions; acquire the writer
-            // reservation before reading to avoid DEFERRED lock-upgrade races.
-            'transaction_mode' => 'IMMEDIATE',
-        ],
+        'analytics' => $analyticsConnection,
     ],
 
     /*

@@ -70,8 +70,8 @@ final class MobileProfileSummary
         if ($staff && ! $manager && in_array('antigoccia_reports', $tables, true)) {
             // Reports count submissions by this employee, not evaluations of the employee.
             $antigocciaCount = AntigocciaReport::query()->where('user_id', $employee->id)
-                ->whereDate(DB::raw('COALESCE(cleaning_date, created_at)'), '>=', $from)
-                ->whereDate(DB::raw('COALESCE(cleaning_date, created_at)'), '<=', $through)->count();
+                ->whereRaw('SUBSTR(COALESCE(CAST(cleaning_date AS TEXT), CAST(created_at AS TEXT)), 1, 10) BETWEEN ? AND ?', [$from, $through])
+                ->count();
         }
         $learning = null;
         if (! $preview && $actor->id === $employee->id

@@ -197,7 +197,10 @@ class TelegramScheduledControlSummaryDeliveryService
             return 0;
         }
         $delivery->update(['queued_at' => now(), 'status' => 'queued']);
-        $job = (new DeliverScheduledControlSummary($delivery->id, $operationKey))->onConnection('database')->onQueue('default')->afterCommit();
+        $job = (new DeliverScheduledControlSummary($delivery->id, $operationKey))
+            ->onConnection(config('queue.telegram_connection'))
+            ->onQueue(config('queue.telegram_queue'))
+            ->afterCommit();
         try {
             Bus::dispatch($job);
         } catch (\Throwable $error) {

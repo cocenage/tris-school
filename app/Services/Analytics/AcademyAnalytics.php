@@ -25,7 +25,7 @@ class AcademyAnalytics
     public function quality(User $viewer, CarbonImmutable $from, CarbonImmutable $through): Collection
     {
         // The same date precedence as the existing control history.
-        $date = "COALESCE(NULLIF(inspection_date, ''), NULLIF(cleaning_date, ''), NULLIF(sent_at, ''), created_at)";
+        $date = "COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT))";
 
         return ControlResponse::query()
             ->select(['id', 'cleaner_id', 'supervisor_id', 'apartment_id', 'result_zone', 'score_percent', 'total_points', 'max_points'])

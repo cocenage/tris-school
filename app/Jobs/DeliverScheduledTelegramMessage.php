@@ -176,6 +176,7 @@ class DeliverScheduledTelegramMessage implements ShouldQueue
         if ($claimed !== 1) {
             return;
         }
+        $delivery->refresh();
 
         try {
             if (($delivery->sequence_context['opening_quick'] ?? false) && TelegramOksRichCard::available()) {
@@ -265,6 +266,10 @@ class DeliverScheduledTelegramMessage implements ShouldQueue
         if ($isOksCard && TelegramScheduledMessageDelivery::query()->whereKey($delivery->id)
             ->whereIn('status', ['pending', 'retrying'])->update(['status' => 'uncertain', 'failure_reason' => 'oks_delivery_unconfirmed']) !== 1) {
             return;
+        }
+
+        if ($isOksCard) {
+            $delivery->refresh();
         }
 
         try {

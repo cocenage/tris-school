@@ -31,6 +31,17 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/download', [\App\Http\Controllers\AndroidDownloadController::class, 'show'])->name('academy.download');
 Route::get('/download/android', [\App\Http\Controllers\AndroidDownloadController::class, 'download'])->name('academy.download.android');
+Route::get('/download/android/image/{index}', [\App\Http\Controllers\AndroidDownloadController::class, 'image'])
+    ->whereNumber('index')->name('academy.download.image');
+Route::middleware('auth')->prefix('admin/app-releases')->name('academy.releases.')
+    ->controller(\App\Http\Controllers\AndroidReleaseAdminController::class)->group(function () {
+        Route::get('/', 'index')->name('admin');
+        Route::post('/upload', 'begin')->block()->name('begin');
+        Route::post('/upload/{offset}', 'chunk')->whereNumber('offset')->block()->name('chunk');
+        Route::post('/', 'store')->block()->name('store');
+        Route::get('/{release}/file', 'download')->name('file');
+        Route::post('/{release}/status', 'status')->name('status');
+    });
 
 Route::get('/.well-known/assetlinks.json', \App\Http\Controllers\AndroidAssetLinksController::class)
     ->name('android.asset-links');

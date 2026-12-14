@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Blade;
 
 beforeEach(function (): void {
     $this->withoutVite();
+    (require database_path('migrations/2026_12_08_120000_create_android_releases_table.php'))->up();
 });
 
 it('shows a public download page without authentication and hides the unpublished APK', function () {

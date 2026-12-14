@@ -45,6 +45,12 @@ class AdminPanelProvider extends PanelProvider
                 'Система',
             ])
             ->navigationItems([
+                \Filament\Navigation\NavigationItem::make('Релизы приложения')
+                    ->group('Система')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->url(fn () => route('academy.releases.admin'))
+                    ->visible(fn () => auth()->user()?->isApproved() && auth()->user()?->isAdmin())
+                    ->sort(111),
                 \Filament\Navigation\NavigationItem::make('Устройства и уведомления')
                     ->group('Система')
                     ->icon('heroicon-o-device-phone-mobile')

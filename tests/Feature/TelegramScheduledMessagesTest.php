@@ -4,6 +4,7 @@ use App\Filament\Resources\TelegramScheduledMessages\Pages\CreateTelegramSchedul
 use App\Filament\Resources\TelegramScheduledMessages\TelegramScheduledMessageResource;
 use App\Jobs\DeliverScheduledControlFollowup;
 use App\Jobs\DeliverScheduledTelegramMessage;
+use App\Jobs\RecoverOksDelivery;
 use App\Jobs\RefreshTelegramOksCard;
 use App\Jobs\RefreshTelegramOksOpening;
 use App\Jobs\RefreshTelegramWorkControlMessage;
@@ -1037,9 +1038,14 @@ it('starts the new OKS shift with individual district answers and only sends con
     $openingAttempts = 0;
     Http::fake(function ($request) use (&$openingAttempts) {
         $opening = str_contains((string) ($request['rich_message']['html'] ?? $request['text'] ?? ''), 'Открытие смены');
-        if ($opening && str_ends_with($request->url(), '/sendRichMessage') && ++$openingAttempts === 1) {
-            throw new ConnectionException('Connection refused', 0, new ConnectException(
-                'Connection refused', new GuzzleRequest('POST', $request->url()), handlerContext: ['errno' => 7],
+        if ($opening && str_ends_with($request->url(), '/sendRichMessage') && ++$openingAttempts <= 2) {
+            $context = $openingAttempts === 1 ? ['errno' => 7] : [
+                'errno' => 28, 'error' => 'Failed to connect: Timeout was reached',
+                'connect_time' => 0.0, 'pretransfer_time' => 0.0, 'request_size' => 0,
+                'size_upload' => 0.0, 'http_code' => 0,
+            ];
+            throw new ConnectionException('Connection failed', 0, new ConnectException(
+                'Connection failed', new GuzzleRequest('POST', $request->url()), handlerContext: $context,
             ));
         }
 
@@ -1050,9 +1056,12 @@ it('starts the new OKS shift with individual district answers and only sends con
     $job = Queue::pushed(DeliverScheduledTelegramMessage::class)->sole();
     expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
     expect($opening->refresh()->status)->toBe('retrying');
+    expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
+    expect($opening->refresh()->status)->toBe('retrying');
     $job->handle(app(TelegramBotService::class));
     $job->handle(app(TelegramBotService::class));
-    expect($opening->refresh()->status)->toBe('sent')->and($openingAttempts)->toBe(2);
+    expect($opening->refresh()->status)->toBe('sent')->and($openingAttempts)->toBe(3)
+        ->and($opening->failure_reason)->toBeNull();
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage'));
 
     foreach ([['lodi', 'yes', 103], ['navigli', 'yes', 102], ['como', 'no', 102], ['navigli', 'no', 102]] as $i => [$district, $choice, $actor]) {
@@ -1068,7 +1077,8 @@ it('starts the new OKS shift with individual district answers and only sends con
     $this->artisan('telegram:scheduled-messages-send')->assertExitCode(0);
     $control = TelegramScheduledMessageDelivery::query()->where('control_type', 'oks_schedule')->sole();
     (new DeliverScheduledTelegramMessage($control->id, now()->toImmutable()->addHour()))->handle(app(TelegramBotService::class));
-    expect($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $supervisor]);
+    expect($control->refresh()->sequence_context['oks_assignments'])->toBe(['navigli' => $supervisor])
+        ->and($control->failure_reason)->toBeNull();
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/sendRichMessage')
         && str_contains((string) ($request['rich_message']['html'] ?? ''), 'Время уборок и заметки')
         && str_contains($request['rich_message']['html'], 'Navigli') && ! str_contains($request['rich_message']['html'], 'Como')
@@ -1267,6 +1277,49 @@ it('runs interactive OKS cards in the requested topic without altering the work 
         ->and(Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendRichMessage')))->toHaveCount(12);
 });
 
+it('retries only a proven pre-connect OKS timeout, never an ambiguous POST timeout', function (array $transport, bool $safe): void {
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    $delivery = $anchor->deliveries()->create([
+        'control_type' => 'oks_linen', 'bot_type' => 'work', 'status' => 'retrying', 'scheduled_for' => now(),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42', 'sequence_context' => ['oks_assignments' => ['navigli' => 11]],
+    ]);
+    config(['services.telegram.bot_token' => 'test-work', 'services.telegram.bot_username' => 'test_work_bot']);
+    $attempts = 0;
+    Http::fake(function ($request) use (&$attempts, $transport) {
+        if (++$attempts === 1) {
+            throw new ConnectionException('Timed out', 0, new ConnectException(
+                'Timed out', new GuzzleRequest('POST', $request->url()), handlerContext: $transport,
+            ));
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 900]]);
+    });
+    $job = new DeliverScheduledTelegramMessage($delivery->id, now()->toImmutable()->addHour());
+    if ($safe) {
+        expect(fn () => $job->handle(app(TelegramBotService::class)))->toThrow(ConnectionException::class);
+        expect($delivery->fresh()->status)->toBe('retrying');
+    } else {
+        $job->handle(app(TelegramBotService::class));
+        expect($delivery->fresh()->status)->toBe('uncertain');
+    }
+    $job->handle(app(TelegramBotService::class));
+    expect($attempts)->toBe($safe ? 2 : 1)
+        ->and($delivery->fresh()->status)->toBe($safe ? 'sent' : 'uncertain');
+    if ($safe) {
+        expect($delivery->fresh()->failure_reason)->toBeNull();
+    }
+})->with([
+    'connect timeout' => [[
+        'errno' => 28, 'error' => 'Connection timed out after 3000 milliseconds',
+        'connect_time' => 0.0, 'pretransfer_time' => 0.0, 'request_size' => 0, 'size_upload' => 0.0, 'http_code' => 0,
+    ], true],
+    'response timeout after upload' => [[
+        'errno' => 28, 'error' => 'Operation timed out',
+        'connect_time' => 0.1, 'pretransfer_time' => 0.2, 'request_size' => 200, 'size_upload' => 100.0, 'http_code' => 0,
+    ], false],
+    'missing transfer statistics' => [['errno' => 28, 'error' => 'Connection timed out'], false],
+]);
+
 it('does not send an OKS card again when Telegram delivery is uncertain', function (): void {
     $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
     $delivery = $anchor->deliveries()->create([
@@ -1342,8 +1395,17 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     Queue::assertPushed(RefreshTelegramOksCard::class, 1);
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
         && $request['callback_query_id'] === 'fast-oks-1'
-        && $request['text'] === 'Ответ сохранён.');
+        && $request['text'] === 'Ответ сохранён. Сводка обновится автоматически; повторно отвечать не нужно.'
+        && ! ($request['show_alert'] ?? false));
     Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText'));
+
+    // Unauthorized OKS actions open the native error dialog, without saving an answer.
+    $click('fast-oks-denied', 'oksc:'.$oks->id.':check:lambrate:yes', 501);
+    expect($oks->responses()->count())->toBe(1);
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/answerCallbackQuery')
+        && $request['callback_query_id'] === 'fast-oks-denied'
+        && $request['show_alert'] === true
+        && $request['text'] === 'Ответить может дежурный этого района.');
 
     // Re-delivering the same callback does not duplicate the stored answer.
     $click('fast-oks-1', 'oksc:'.$oks->id.':check:navigli:yes', 501);
@@ -1386,6 +1448,164 @@ it('saves OKS callbacks before acknowledging and refreshes Telegram cards in bac
     );
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && in_array((int) $request['message_id'], [501, 502, 503], true));
+
+    // A rejected Telegram acknowledgement must not undo a saved partial answer.
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(['ok' => false, 'description' => 'Bad Request: query is too old and response timeout expired'], 400)]);
+    $partial = $anchor->deliveries()->create([
+        'control_type' => 'oks_start_ten', 'bot_type' => 'work', 'status' => 'sent',
+        'scheduled_for' => now()->startOfMinute()->addMinutes(2), 'sent_at' => now(),
+        'telegram_message_id' => 504, 'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['oks_assignments' => ['navigli' => $duty->id], 'oks_rich_card' => true],
+    ]);
+    $cards = app(TelegramOksControlCards::class);
+    $partial->update(['render_hash' => $cards->payload($partial)['render_hash']]);
+    $click('partial-oks-1', 'oksc:'.$partial->id.':start:navigli:yes', 504);
+    expect($partial->responses()->count())->toBe(1);
+    $partial->refresh();
+    $payload = $cards->payload($partial);
+    expect($payload['text'])->toContain('✅ Уборки начались', 'Поздние выезды — ждём ответа')
+        ->and($partial->render_hash)->not->toBe($payload['render_hash']);
+    $click('partial-oks-2', 'oksc:'.$partial->id.':start:navigli:yes', 504);
+    expect($partial->responses()->count())->toBe(1);
+
+    // The periodic reconciliation requeues a stale card even after the original jobs are lost.
+    Queue::fake();
+    expect($cards->reconcileCurrentDay())->toBe(1)
+        ->and($cards->reconcileCurrentDay())->toBe(0);
+    Queue::assertPushed(RefreshTelegramOksCard::class, fn ($job): bool => $job->deliveryId === $partial->id);
+});
+
+
+it('recovers the OKS opening after explicit absence confirmation and resumes skipped production cards', function (): void {
+    Schema::create('users', function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+    config([
+        'services.telegram.oks_current_controls_enabled' => true,
+        'services.telegram.bot_token' => 'test-work',
+        'services.telegram.bot_username' => 'test_work_bot',
+        'cache.default' => 'array',
+    ]);
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Queue::fake();
+    Carbon::setTestNow(Carbon::parse('2026-11-23 09:05:20', 'Europe/Rome'));
+
+    $opening = $anchor->deliveries()->create([
+        'control_type' => ScheduledControlTypes::SHIFT_OPENING,
+        'bot_type' => 'work', 'status' => 'pending',
+        'scheduled_for' => now()->setTime(9, 0),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['opening_quick' => true],
+    ]);
+    $attempts = 0;
+    Http::fake(function () use (&$attempts): never {
+        $attempts++;
+        throw new ConnectionException('No confirmation from Telegram');
+    });
+    $original = new DeliverScheduledTelegramMessage($opening->id, now()->toImmutable()->addHour());
+    $original->handle(app(TelegramBotService::class));
+    $original->handle(app(TelegramBotService::class));
+    expect($opening->refresh()->status)->toBe('uncertain')->and($attempts)->toBe(1);
+
+    Carbon::setTestNow(Carbon::parse('2026-11-23 09:35:20', 'Europe/Rome'));
+    $card = $anchor->deliveries()->create([
+        'control_type' => 'oks_schedule', 'bot_type' => 'work', 'status' => 'pending',
+        'scheduled_for' => now()->setTime(9, 30),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => [OksControlSchedule::COPY_VERSION => 2],
+    ]);
+    (new DeliverScheduledTelegramMessage($card->id, now()->toImmutable()->addHour()))->handle(app(TelegramBotService::class));
+    expect($card->refresh()->status)->toBe('skipped')
+        ->and($card->failure_reason)->toBe('oks_opening_unavailable');
+
+    Carbon::setTestNow(Carbon::parse('2026-11-23 10:40:20', 'Europe/Rome'));
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    $this->artisan('telegram:oks-recover', ['delivery' => $opening->id])->assertExitCode(2);
+    Queue::assertNotPushed(RecoverOksDelivery::class);
+    $this->artisan('telegram:oks-recover', ['delivery' => $opening->id, '--confirmed-absent' => true])->assertSuccessful();
+    $recover = Queue::pushed(RecoverOksDelivery::class)->sole();
+
+    // Reset the HTTP factory so the successful response does not share the timeout stub.
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response(['ok' => true, 'result' => ['message_id' => 900]])]);
+    $recover->handle(app(TelegramBotService::class));
+    $recover->handle(app(TelegramBotService::class));
+    expect($opening->refresh()->status)->toBe('sent')->and($opening->telegram_message_id)->toBe(900);
+    Http::assertSentCount(1);
+
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    Queue::assertPushed(RecoverOksDelivery::class, 1);
+
+    $opening->update(['sequence_context' => [...$opening->sequence_context, 'opening_draft' => ['navigli' => 11]]]);
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    Queue::assertPushed(RecoverOksDelivery::class, 2);
+    $recoverCard = Queue::pushed(RecoverOksDelivery::class, fn ($job) => $job->deliveryId === $card->id)->sole();
+    $recoverCard->handle(app(TelegramBotService::class));
+    $recoverCard->handle(app(TelegramBotService::class));
+    expect($card->refresh()->status)->toBe('sent')
+        ->and($card->sequence_context['oks_assignments'])->toBe(['navigli' => 11])
+        ->and($card->sequence_context[OksControlSchedule::COPY_VERSION])->toBe(2);
+    expect(TelegramScheduledMessageDelivery::query()->count())->toBe(2);
+    Http::assertSentCount(2);
+});
+
+it('does not reopen an uncertain OKS delivery twice when the manual recovery also times out', function (): void {
+    Schema::create('users', function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
+    config([
+        'services.telegram.oks_current_controls_enabled' => true,
+        'services.telegram.bot_token' => 'test-work',
+        'services.telegram.bot_username' => 'test_work_bot',
+    ]);
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Carbon::setTestNow(Carbon::parse('2026-11-23 09:05:20', 'Europe/Rome'));
+    $opening = $anchor->deliveries()->create([
+        'control_type' => ScheduledControlTypes::SHIFT_OPENING, 'bot_type' => 'work',
+        'status' => 'uncertain', 'failure_reason' => 'opening_delivery_unconfirmed',
+        'scheduled_for' => now()->setTime(9, 0),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['opening_quick' => true],
+    ]);
+    Carbon::setTestNow(Carbon::parse('2026-11-23 10:40:20', 'Europe/Rome'));
+    $attempts = 0;
+    Http::fake(function () use (&$attempts): never {
+        $attempts++;
+        throw new ConnectionException('No confirmation from Telegram');
+    });
+    $job = new RecoverOksDelivery($opening->id, now()->toImmutable()->addHour(), (string) $opening->getRawOriginal('updated_at'));
+    $job->handle(app(TelegramBotService::class));
+    $job->handle(app(TelegramBotService::class));
+    expect($opening->refresh()->status)->toBe('uncertain')->and($attempts)->toBe(1);
+});
+
+it('does not automatically recover OKS cards for a day with no active districts', function (): void {
+    config(['services.telegram.oks_current_controls_enabled' => true, 'cache.default' => 'array']);
+    $anchor = makeScheduledTelegramMessage(['control_type' => 'schedule_checked', 'send_time' => '09:30:00']);
+    Carbon::setTestNow(Carbon::parse('2026-11-23 10:40:20', 'Europe/Rome'));
+    Queue::fake();
+    $anchor->deliveries()->create([
+        'control_type' => ScheduledControlTypes::SHIFT_OPENING, 'bot_type' => 'work',
+        'status' => 'sent', 'telegram_message_id' => 77, 'sent_at' => now(),
+        'scheduled_for' => now()->setTime(9, 0),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+        'sequence_context' => ['opening_quick' => true, 'opening_draft' => array_fill_keys(array_keys(ScheduledControlTypes::DISTRICTS), 0)],
+    ]);
+    $card = $anchor->deliveries()->create([
+        'control_type' => 'oks_schedule', 'bot_type' => 'work',
+        'status' => 'skipped', 'failure_reason' => 'oks_no_active_districts',
+        'scheduled_for' => now()->setTime(9, 30),
+        'chat_id' => '-100000000001', 'message_thread_id' => '42',
+    ]);
+    $this->artisan('telegram:scheduled-messages-send')->assertSuccessful();
+    Queue::assertNotPushed(RecoverOksDelivery::class);
+    expect($card->refresh()->status)->toBe('skipped');
 });
 
 it('recovers a missed current OKS occurrence within the opt-in window only once', function (): void {

@@ -293,7 +293,10 @@ class MobilityStrikeSyncService
             return 0;
         }
         $message->forceFill(['queued_at' => now()])->save();
-        DeliverMobilityAlert::dispatch($message->id)->onConnection('database')->onQueue('default')->afterCommit();
+        DeliverMobilityAlert::dispatch($message->id)
+            ->onConnection(config('queue.telegram_connection'))
+            ->onQueue(config('queue.telegram_queue'))
+            ->afterCommit();
 
         return 1;
     }

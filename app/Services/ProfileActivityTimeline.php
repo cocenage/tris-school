@@ -15,8 +15,8 @@ class ProfileActivityTimeline
 {
     private function query(string $search = ''): Builder
     {
-        $controls = DB::table('control_responses')->selectRaw("'control' AS item_type, id, cleaner_id, COALESCE(NULLIF(inspection_date, ''), NULLIF(cleaning_date, ''), NULLIF(sent_at, ''), created_at) AS sort_date");
-        $coachings = DB::table('coachings')->selectRaw("'coaching' AS item_type, id, user_id AS cleaner_id, COALESCE(NULLIF(inspection_date, ''), created_at) AS sort_date");
+        $controls = DB::table('control_responses')->selectRaw("'control' AS item_type, id, cleaner_id, COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT)) AS sort_date");
+        $coachings = DB::table('coachings')->selectRaw("'coaching' AS item_type, id, user_id AS cleaner_id, COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), CAST(created_at AS TEXT)) AS sort_date");
 
         $this->applySearch($controls, 'control_responses', 'cleaner_id', 'comment', $search);
         $this->applySearch($coachings, 'coachings', 'user_id', 'reason', $search);
@@ -75,7 +75,7 @@ class ProfileActivityTimeline
         return $query
             ->when(in_array($zone, ['green', 'yellow', 'red'], true), fn ($query) => $query->where('result_zone', $zone))
             ->when($supervisorId !== null, fn ($query) => $query->where('supervisor_id', $supervisorId))
-            ->orderByRaw("COALESCE(NULLIF(inspection_date, ''), NULLIF(cleaning_date, ''), NULLIF(sent_at, ''), created_at) DESC")
+            ->orderByRaw("COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT)) DESC")
             ->orderByDesc('id')
             ->paginate(20);
     }
