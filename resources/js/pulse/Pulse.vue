@@ -789,6 +789,14 @@ async function refresh() {
         props.rememberSnapshot?.(next);
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
+        if (props.focusMode && new URLSearchParams(location.search).get('recommendations') === '1') {
+            const url = new URL(location.href);
+            url.searchParams.delete('recommendations');
+            history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+            openPlanner(false);
+            const task = next.focus?.tasks?.find(item=>item.kind==='control_recommendations');
+            if(task) nextTick(()=>openTask({preventDefault(){}},task));
+        }
         const remaining = Date.parse(next.valid_until) - Date.now();
         schedule(Number.isFinite(remaining) ? Math.max(1000, Math.min(30000, remaining)) : 30000);
     } catch {

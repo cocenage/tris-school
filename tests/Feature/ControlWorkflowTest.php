@@ -3543,10 +3543,15 @@ it('keeps recommendations private until publication and derives one pending reco
         Livewire::test('profile.page-check-result', ['controlResponse' => $response->fresh()])
             ->assertDontSee('Новый приватный черновик')
             ->call('editRecommendations')->assertForbidden();
-        $this->actingAs($supervisor);
+        $this->postJson(route('control-recommendations.save', $response), ['body' => 'Запрещено', 'publish' => true])->assertForbidden();
+        $this->actingAs($other)->postJson(route('control-recommendations.save', $response), ['body' => 'Чужой черновик', 'publish' => false])->assertForbidden();
+        $this->actingAs($supervisor)->postJson(route('control-recommendations.save', $response), ['body' => 'Продолженный черновик', 'publish' => false])->assertOk();
+        expect($service->draft($supervisor, $response)->body)->toBe('Продолженный черновик')
+            ->and($response->fresh()->comment)->toBe('');
     }
 
-    $service->save($supervisor, $response, 'Опубликованные рекомендации', true);
+    $this->actingAs($supervisor)->postJson(route('control-recommendations.save', $response), ['body' => '', 'publish' => true])->assertUnprocessable();
+    $this->postJson(route('control-recommendations.save', $response), ['body' => 'Опубликованные рекомендации', 'publish' => true])->assertOk();
     expect($response->fresh()->comment)->toBe('Опубликованные рекомендации')
         ->and($service->pending($supervisor)->count())->toBe(0)
         ->and(ControlCompletionNotification::query()->where('kind', 'recommendations')->count())->toBe(1);

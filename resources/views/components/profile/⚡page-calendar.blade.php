@@ -293,8 +293,8 @@ new class extends Component
                                 'opacity-35' => ! $day['in_month'],
                                 'font-bold after:absolute after:bottom-1 after:left-1/2 after:h-0.5 after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-current' => $selected,
                                 
-                                'font-bold' => $day['today'],
-                                'font-medium' => ! $day['today'],
+                                'font-bold' => $day['today'] || $selected,
+                                'font-medium' => ! $day['today'] && ! $selected,
                             ])
                         >
                             {{ $day['day'] }}
