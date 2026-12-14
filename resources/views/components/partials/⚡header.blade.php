@@ -15,4 +15,4 @@ new class extends Component {
             дефолтный хедер
         </div>
     @endif
-</в>
+</div>

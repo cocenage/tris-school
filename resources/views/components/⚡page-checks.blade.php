@@ -136,7 +136,7 @@ new class extends Component
         $addFilter('period', $from && $to ? $from.' – '.$to : ($from ? 'С '.$from : 'По '.$to));
     }
     if (isset($filters['zone'])) {
-        $addFilter('zone', 'Результат: '.(['green' => 'Зелёный', 'yellow' => 'Жёлтый'][$filters['zone']] ?? $filters['zone']));
+        $addFilter('zone', 'Результат: '.(['green' => 'Зелёный', 'yellow' => 'Жёлтый', 'red' => 'Красный'][$filters['zone']] ?? $filters['zone']));
     }
     foreach ([
         ['apartment', 'apartmentId', 'apartment', 'apartments', 'Квартира', 'Снять фильтр квартиры'],

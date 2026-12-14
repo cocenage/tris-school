@@ -38,7 +38,7 @@ new class extends Component
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -96,10 +96,10 @@ new class extends Component
             </x-controls.detail-section>
         @endif
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(\App\Services\MobilePreview::usesShell(request())) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <x-mobile.page-action-bar :back="$backUrl" />
     @endif
 </div>

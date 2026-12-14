@@ -1,5 +1,5 @@
 @php
-    $trisMobileShell = (app()->environment('mobiledev') || \App\Services\MobilePreview::active(request())) && auth()->user()?->isApproved();
+    $trisMobileShell = \App\Services\MobilePreview::usesShell(request());
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">

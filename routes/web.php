@@ -376,10 +376,37 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->name('form-guides.seen');
 
     Route::livewire('/profile', 'page-profile')->name('page-profile');
-    Route::livewire('/profile/checks', 'profile.page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
+    // Old bookmarks, notifications and result back links use the unified list.
+    Route::get('/profile/checks', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        $filters = ['fromProfile' => (string) $user->id];
+        if ($user->canViewAllStaffActivity()) {
+            if ($request->query('tab') === 'conducted') {
+                $filters += ['type' => 'control', 'checkerId' => (string) $user->id];
+            } else {
+                $filters['employeeId'] = (string) $user->id;
+            }
+        }
+        if (is_string($request->query('search')) && filled($request->query('search'))) {
+            $filters['search'] = \Illuminate\Support\Str::limit($request->query('search'), 160, '');
+        }
+
+        return redirect()->route('page-checks', $filters);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
     Route::livewire('/recommendations/pending', 'tasks.page-control-recommendations')->middleware(SafeguardRolePreviewData::class)->name('page-control-recommendations');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
-    Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
+    Route::get('/profile/all-checks', function (\Illuminate\Http\Request $request) {
+        abort_unless($request->user()->canViewAllStaffActivity(), 403);
+        $filters = ['type' => 'control', 'fromProfile' => (string) $request->user()->id];
+        if (in_array($request->query('zone'), ['green', 'yellow', 'red'], true)) {
+            $filters['zone'] = $request->query('zone');
+        }
+        if (is_string($request->query('search')) && filled($request->query('search'))) {
+            $filters['search'] = \Illuminate\Support\Str::limit($request->query('search'), 160, '');
+        }
+
+        return redirect()->route('page-checks', $filters);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
     Route::livewire('/quality-department', 'profile.page-quality-department')->middleware(SafeguardRolePreviewData::class)->name('page-quality-department');
     Route::livewire('/users', 'profile.page-users')->middleware(SafeguardRolePreviewData::class)->name('page-users');
     Route::livewire('/users/{employee}', 'profile.page-user')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-users.show');

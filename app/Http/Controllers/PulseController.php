@@ -19,11 +19,11 @@ final class PulseController extends Controller
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
 
         $now = CarbonImmutable::now('Europe/Rome');
-        if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
+        if ($request->boolean('focus') && \App\Services\MobilePreview::usesShell($request)) {
             app(\App\Services\Tasks\AcademyOnboardingTask::class)->ensureFor($request->user());
         }
         $snapshot = $pulse->snapshot($request->user(), $now);
-        if ($request->boolean('focus') && (app()->environment('mobiledev') || \App\Services\MobilePreview::active($request))) {
+        if ($request->boolean('focus') && \App\Services\MobilePreview::usesShell($request)) {
             $snapshot['focus'] = $day->snapshot($request->user(), $now);
             $snapshot['focus']['can_view_team'] = in_array($request->user()->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::forUser($request->user())->allows('view-employee-calendars');
             $snapshot['focus']['calendar_people'] = $snapshot['focus']['can_view_team']
@@ -68,7 +68,7 @@ final class PulseController extends Controller
     }
     public function changeDay(Request $request, int $employee, RolePreviewContext $preview, \App\Services\Calendar\EmployeeWorkCalendarManagementService $management): JsonResponse
     {
-        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
         $preview->assertWritable();
         \Illuminate\Support\Facades\Gate::authorize('view-employee-calendars');
         $person = \App\Models\User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->findOrFail($employee);
@@ -83,7 +83,7 @@ final class PulseController extends Controller
 
     public function skipDailyForm(Request $request, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
-        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
         $preview->assertWritable();
         abort_unless(in_array($request->user()->role, ['supervisor', 'admin'], true), 403);
         $data = $request->validate([
@@ -98,7 +98,7 @@ final class PulseController extends Controller
 
     public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
     {
-        abort_unless((app()->environment('mobiledev') || \App\Services\MobilePreview::active($request)) && $request->user()?->isApproved(), 403);
+        abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
         $preview->assertWritable();
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
         $data = $request->validate(['done' => ['required', 'boolean']]);

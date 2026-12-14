@@ -127,7 +127,7 @@ new class extends Component {
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -311,7 +311,7 @@ new class extends Component {
                 @empty
                     <p class="text-[14px] leading-5 text-[#777777]">По этому контролю ещё не проводился.</p>
                 @endforelse
-                @if($canCreateCoaching && !app()->environment('mobiledev'))
+                @if($canCreateCoaching && !\App\Services\MobilePreview::usesShell(request()))
                     <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#78B3F5] px-4 text-[14px] font-semibold text-[#183C61]">Провести коучинг</a>
                 @endif
             </x-controls.detail-section>
@@ -321,7 +321,7 @@ new class extends Component {
             <x-mobile.media-viewer label="Фото и видео контроля" />
         @endif
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <x-mobile.page-action-bar :back="$backUrl" :class="$canCreateCoaching ? 'tris-request-actions' : ''">
             @if($canCreateCoaching)
                 <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-action-primary whitespace-nowrap">Провести коучинг</a>
