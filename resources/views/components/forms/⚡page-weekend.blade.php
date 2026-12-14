@@ -125,17 +125,6 @@ public function getFormButtonTextProperty(): string
                 $changed = true;
                 continue;
             }
-            $mandatory = false;
-            foreach (CarbonPeriod::create($start, $end) as $day) {
-                if ($this->isMandatoryWorkday($day->toDateString())) {
-                    $mandatory = true;
-                    break;
-                }
-            }
-            if ($mandatory) {
-                $changed = true;
-                continue;
-            }
             $this->ranges[] = ['start' => $start, 'end' => $end];
         }
         // The current weekend picker selects individual dates, not an open range.
@@ -492,12 +481,6 @@ public function getFormButtonTextProperty(): string
             return;
         }
 
-        if ($this->isMandatoryWorkday($date)) {
-            $this->policyModalDate = $picked->format('d.m.Y');
-            $this->policyModalOpen = true;
-            return;
-        }
-
         $this->ranges[] = [
             'start' => $date,
             'end' => $date,
@@ -506,6 +489,11 @@ public function getFormButtonTextProperty(): string
         $this->draftStartDate = null;
 
         $this->persistDraft();
+
+        if ($this->isMandatoryWorkday($date)) {
+            $this->policyModalDate = $picked->format('d.m.Y');
+            $this->policyModalOpen = true;
+        }
     }
 
     public function calendarDays(): array
@@ -681,14 +669,6 @@ public function getFormButtonTextProperty(): string
             $dates = array_values(array_unique($dates));
             sort($dates);
 
-            $mandatoryDate = collect($dates)->first(fn (string $date) => $this->isMandatoryWorkday($date));
-            if ($mandatoryDate !== null) {
-                $this->policyModalDate = Carbon::parse($mandatoryDate)->format('d.m.Y');
-                $this->policyModalOpen = true;
-                $this->addError('ranges', 'Выходные в воскресенье и понедельник согласуются с администратором.');
-                return;
-            }
-
             $request = DB::transaction(function () use ($dates) {
     $employee = \App\Models\User::query()->whereKey(Auth::id())->lockForUpdate()->firstOrFail();
     foreach ($dates as $date) {
@@ -838,7 +818,7 @@ public function getFormButtonTextProperty(): string
     </form>
 
     <x-mobile.request-calendar-warning title="Обязательный рабочий день" ref="mandatoryWorkday" model="policyModalOpen"
-        :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' необходимо согласовать с администратором.'" :admin-url="$adminChatUrl" />
+        :message="'Выходной'.($policyModalDate ? ' на '.$policyModalDate : '').' необходимо согласовать с супервизором или администратором. Вы можете отправить заявку на рассмотрение.'" :admin-url="$adminChatUrl" close-label="Хорошо" />
 
     <x-mobile.request-calendar-warning :title="$dateWarningTitle" ref="weekendDateWarning" model="dateWarningOpen" :message="$dateWarningMessage" />
 
