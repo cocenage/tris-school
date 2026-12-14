@@ -241,7 +241,7 @@ new class extends Component {
 @endphp
 
 <div class="tris-mobile-requests min-h-full bg-[#F5F5F5] px-5 pt-[42px] pb-8 text-[#171717]">
-    <x-mobile.page-header :title="$canRequest && !$onlyAccessible ? 'Запрос доступа' : 'Квартиры'" :subtitle="$totalLabel" class="mb-5" />
+    <x-mobile.page-header data-guide-target="academy-apartments-page" :title="$canRequest && !$onlyAccessible ? 'Запрос доступа' : 'Квартиры'" :subtitle="$totalLabel" class="mb-5" />
     @if($canRequest && !$onlyAccessible)
         <p class="mb-4 text-[14px] leading-5 text-[#777777]">Выберите квартиру, к которой нужен доступ.</p>
     @endif

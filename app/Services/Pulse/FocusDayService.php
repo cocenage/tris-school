@@ -24,10 +24,7 @@ final class FocusDayService
 
     public static function assigned(User $user): Builder
     {
-        return Task::query()->where(function (Builder $query) use ($user): void {
-            $query->where('assigned_to', $user->id)
-                ->orWhereHas('assignees', fn (Builder $q) => $q->where('users.id', $user->id));
-        });
+        return Task::query()->assignedTo($user);
     }
 
     public static function outstanding(User $user): Builder
@@ -67,22 +64,25 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with('room')->get()
+        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
         $chatUrls = [];
         $allowedIds = collect();
+        $visibleApartments = collect();
         $requestableApartments = collect();
         $apartmentIds = $tasks->pluck('apartment_id')->filter()->unique()->values();
         if ($apartmentIds->isNotEmpty()) {
             try {
-                $allowedIds = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)->pluck('id');
+                $visibleApartments = app(ApartmentAccessService::class)->visibleQuery($user)->whereIn('id', $apartmentIds)
+                    ->get(['id', 'name', 'address', 'district'])->keyBy('id');
+                $allowedIds = $visibleApartments->keys();
                 $requests = app(ApartmentAccessRequests::class);
-                $missingCleaningIds = $tasks->filter(fn (Task $task) => $task->taskType() === 'cleaning')
+                $missingWorkIds = $tasks->filter(fn (Task $task) => in_array($task->taskType(), ['cleaning', 'control'], true))
                     ->pluck('apartment_id')->filter()->unique()->diff($allowedIds);
-                if ($missingCleaningIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
-                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingCleaningIds)->pluck('name', 'id');
+                if ($missingWorkIds->isNotEmpty() && ApartmentAccessRequests::available() && $requests->canRequest($user)) {
+                    $requestableApartments = $requests->catalog($user)->whereIn('id', $missingWorkIds)->pluck('name', 'id');
                 }
                 if ($allowedIds->isNotEmpty() && Schema::connection('analytics')->hasTable('telegram_topics') && Schema::connection('analytics')->hasTable('telegram_chats')) {
                     $presenter = app(TelegramTopicPresenter::class);
@@ -100,7 +100,13 @@ final class FocusDayService
                 // Telegram analytics must not prevent the planner from loading.
             }
         }
-        $items = $tasks->map(function (Task $task) use ($marks, $now, $isToday, $chatUrls, $allowedIds, $requestableApartments): array {
+        $shiftPlan = in_array($user->role, ['admin', 'supervisor'], true) && Schema::hasTable('shift_plans')
+            ? \App\Models\ShiftPlan::query()->whereDate('date', $selected->toDateString())->first() : null;
+        $activityTasks = collect(\App\Services\Tasks\ShiftPlanWork::rows($shiftPlan, \App\Services\Tasks\ShiftPlanWork::ACTIVITY_SOURCE))
+            ->filter(fn (array $row) => in_array((int) $user->id, array_map('intval', $row['assignees'] ?? []), true))
+            ->keyBy('task_id');
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments, $activityTasks): array {
+            $activity = $activityTasks->get($task->id);
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
             $done = $task->is_academy_onboarding ? $task->isDone() : ($marked !== null || $task->isDone());
@@ -114,15 +120,36 @@ final class FocusDayService
                     $url = route('page-apartments', ['onlyAccessible' => 0, 'search' => $requestableApartments->get($task->apartment_id)], false);
                 }
             }
-            $untimedShiftTask = $task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00';
+            // Open the existing action form, without bypassing its authorization or changing its draft.
+            if (! $done && ! $task->is_academy_onboarding && $user->isApproved() && $user->is_active) {
+                if ($user->canViewAllStaffActivity()) {
+                    if ($task->taskType() === 'control') {
+                        $url = route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', ['task' => $task->id], false);
+                    } elseif ($task->taskType() === 'coaching') {
+                        $url = route('page-coachings.create', ['task' => $task->id], false);
+                    }
+                }
+                if ($task->taskType() === 'antigoccia' && (! $task->apartment_id || $allowedIds->contains($task->apartment_id))) {
+                    $url = route('antigoccia.index', $task->apartment_id ? ['apartment' => $task->apartment_id] : [], false);
+                }
+            }
+            $untimedShiftTask = $activity !== null || ($task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00');
             return [
                 'id' => $task->id,
                 'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
                 'apartment_chat_url' => $chatUrls[$task->apartment_id] ?? null,
-                'type_label' => $task->is_academy_onboarding ? 'Обучение' : $task->typeLabel(),
-                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией' : $task->title,
+                'type_label' => $task->is_academy_onboarding ? 'Обучение' : ($activity['label'] ?? $task->typeLabel()),
+                'subtitle' => $activity['subtitle'] ?? null,
+                'title' => $task->is_academy_onboarding ? 'Знакомство с Академией'
+                    : $task->plannerTitle($visibleApartments->get($task->apartment_id), $requestableApartments->get($task->apartment_id)),
+                'partners' => $task->assignees->concat($task->assignee ? [$task->assignee] : [])->unique('id')
+                    ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
+                'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
+                'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
                 'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
+                'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
+                'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
@@ -132,22 +159,93 @@ final class FocusDayService
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
 
-        // Planning tomorrow's shift is a daily administrative action, not an assigned Task.
-        if ($isToday && $user->role === 'admin' && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
-            $planningDate = $now->addDay()->toDateString();
-            $published = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)
-                ->whereNotNull('published_at')->exists();
+        $local = $now->setTimezone('Europe/Rome');
+        $today = $local->toDateString();
+        $yesterday = $local->subDay()->toDateString();
+        $tomorrow = $local->addDay()->toDateString();
+        $selectedDate = $selected->toDateString();
+        $window = \App\Services\Tasks\DailyFormTaskWindow::class;
+        $settings = \App\Services\Tasks\DailyTaskSettings::class;
+        $planKind = $settings::PLAN;
+        $closeKind = $settings::CLOSE;
+        $history = \App\Services\Tasks\DailyFormTaskHistory::class;
+
+        // Shared plan: a publication closes the same dated reminder for every assignee.
+        if (Schema::hasTable('shift_plans')) {
+            $assigned = $settings::assigned($planKind, $user);
+            $dates = $isToday ? ($assigned ? [$today, $tomorrow] : [])
+                : ($selectedDate < $today ? [$selected->addDay()->toDateString()] : []);
+            foreach ($dates as $planningDate) {
+                $plan = \App\Models\ShiftPlan::query()->whereDate('date', $planningDate)->whereNotNull('published_at')->first();
+                if ($isToday && $planningDate === $today && $plan && $plan->published_at->setTimezone('Europe/Rome')->toDateString() < $today) {
+                    continue; // Already completed on the preceding evening.
+                }
+                if ((! $isToday && ! $history::contains($user, $planKind, $planningDate))
+                    || ($isToday && $local->lt($window::opensAt($planKind, $planningDate, $settings::get($planKind)['start_time'])))) {
+                    continue;
+                }
+                $items[] = $this->dailyFormItem($user, $planKind, $planningDate, $local, $plan?->published_at !== null,
+                    ($settings::canPlan($user) && ($planningDate >= $today || $plan))
+                        ? route('page-shift-plan', ['date' => $planningDate], false) : null,
+                    $plan?->published_at?->toIso8601String(), ! $isToday);
+            }
+        }
+
+        // Reports retain their existing per-author identity and Telegram receipt.
+        if (in_array($user->role, $settings::roles($closeKind), true) && Schema::hasTable('shift_close_reports')) {
+            $service = \App\Services\ShiftCloseService::class;
+            $dates = $isToday ? [$yesterday, $today] : [$selectedDate];
+            foreach ($dates as $reportDate) {
+                $report = $service::report($user, $reportDate);
+                $submitted = $report?->submitted_at !== null;
+                if (! $submitted && ($isToday
+                    ? (! $settings::assigned($closeKind, $user) || ! $service::eligible($user, $reportDate, $local)
+                        || $local->lt($window::opensAt($closeKind, $reportDate, $settings::get($closeKind)['start_time'])))
+                    : ($selectedDate >= $today || ! $history::contains($user, $closeKind, $reportDate)))) {
+                    continue;
+                }
+                // A report finished before midnight already belongs to yesterday's history.
+                if ($isToday && $reportDate === $yesterday && $submitted
+                    && $report->submitted_at->setTimezone('Europe/Rome')->toDateString() < $today) {
+                    continue;
+                }
+                $items[] = $this->dailyFormItem($user, $closeKind, $reportDate, $local, $submitted,
+                    ($submitted || $service::eligible($user, $reportDate, $local))
+                        ? route('page-shift-close', ['date' => $reportDate], false) : null,
+                    $report?->submitted_at?->toIso8601String(), ! $isToday);
+            }
+        }
+
+        // A single derived task, never manually completed or copied to another date.
+        if ($isToday && ($pendingRecommendations = app(\App\Services\Controls\ControlRecommendations::class)->pending($user))->isNotEmpty()) {
             $items[] = [
-                'id' => 'shift-plan-'.$planningDate,
-                'kind' => 'shift_plan',
-                'title' => 'Планирование смены',
+                'id' => 'control-recommendations-'.$user->id,
+                'kind' => 'control_recommendations',
+                'title' => 'Рекомендации',
+                'type_label' => 'Рекомендации',
+                'subtitle' => 'Ожидают заполнения: '.$pendingRecommendations->count(),
                 'time' => null,
                 'sort_at' => null,
-                'done' => $published,
+                'done' => false,
                 'editable' => false,
                 'marked_at' => null,
                 'overdue' => false,
-                'url' => route('page-shift-plan', [], false),
+                'url' => null,
+                'detail_sheet' => true,
+                'recommendations' => $pendingRecommendations->map(fn ($draft) => [
+                    'id' => $draft->control_response_id,
+                    'employee' => $draft->response->cleaner?->name ?? 'Сотрудник',
+                    'avatar' => $draft->response->cleaner?->avatar_url,
+                    'profile_url' => \App\Services\EmployeeDossier::canView($user, $draft->response->cleaner)
+                        ? route('page-users.show', ['employee' => $draft->response->cleaner_id], false) : null,
+                    'error_count' => (int) $draft->response->errors_count,
+                    'apartment' => $draft->response->apartment?->name ?? 'Квартира',
+                    'date' => $draft->response->inspection_date?->format('d.m.Y') ?? $draft->created_at->format('d.m.Y'),
+                    'body' => (string) $draft->body,
+                    'save_url' => route('control-recommendations.save', ['controlResponse' => $draft->control_response_id], false),
+                    'media_url' => route('control-recommendations.media.index', ['controlResponse' => $draft->control_response_id], false),
+                    'result_url' => route('page-profile.checks.result', ['controlResponse' => $draft->control_response_id, 'from' => 'recommendations'], false),
+                ])->values()->all(),
                 'completion_url' => null,
             ];
         }
@@ -157,14 +255,13 @@ final class FocusDayService
             $start = $selected->startOfMonth()->startOfWeek(1);
             $end = $selected->endOfMonth()->endOfWeek(0);
             $days = $this->calendar->forEmployee($user, $start, $end)->values()
-                ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending']])->all();
+                ->map(fn (array $day) => ['date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'], 'request_declined' => (bool) ($day['request_declined'] ?? false)])->all();
         }
 
         $assignment = null;
-        if (in_array($user->role, ['admin', 'supervisor'], true) && \Illuminate\Support\Facades\Schema::hasTable('shift_plans')) {
-            $plan = \App\Models\ShiftPlan::query()->whereDate('date', $selected->toDateString())->first();
-            $row = collect($plan?->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
-            if ($row) {
+        if ($shiftPlan) {
+            $row = collect($shiftPlan->assignments ?? [])->first(fn ($item) => (int) $item['user_id'] === (int) $user->id);
+            if ($row && $activityTasks->keys()->intersect($tasks->modelKeys())->isEmpty()) {
                 $assignment = [
                     'title' => \App\Services\ShiftPlanService::assignmentTitle($row),
                     'districts' => array_map(fn ($key) => \App\Services\Telegram\ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts']),
@@ -177,6 +274,49 @@ final class FocusDayService
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
     }
 
+    private function dailyFormItem(User $user, string $kind, string $date, CarbonImmutable $now, bool $submitted, ?string $url, ?string $markedAt, bool $historical = false): array
+    {
+        $window = \App\Services\Tasks\DailyFormTaskWindow::class;
+        $plan = $kind === \App\Services\Tasks\DailyTaskSettings::PLAN;
+        $skipped = Schema::hasTable('daily_form_task_skips') && DB::table('daily_form_task_skips')
+            ->where(['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date])->exists();
+        $state = $window::state($kind, $date, $now, $submitted, $skipped);
+        $title = $plan ? 'График дежурств' : 'Итоги дня';
+
+        return [
+            'id' => $plan ? 'shift-plan-'.$date : 'shift-close-'.$user->id.'-'.$date,
+            'kind' => $kind, 'title' => $title, 'type_label' => $title,
+            'subtitle' => $historical ? CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru')->translatedFormat('j F') : $window::subtitle($kind, $date, $now),
+            'form_date' => $date, 'daily_state' => $state,
+            'archived' => in_array($state, ['skipped', 'expired'], true),
+            'time' => null, 'sort_at' => null, 'done' => $submitted,
+            'editable' => false, 'marked_at' => $markedAt,
+            'overdue' => $state === 'active' && ($plan ? $date === $now->toDateString() : $date < $now->toDateString()),
+            'url' => $url, 'completion_url' => null,
+            'skip_url' => ! $historical && Schema::hasTable('daily_form_task_skips') && in_array($state, ['active', 'skipped'], true)
+                ? route('focus.daily-form.skip', [], false) : null,
+        ];
+    }
+
+    public function skipDailyForm(User $user, string $kind, string $date, bool $skip, CarbonImmutable $now): void
+    {
+        abort_unless(Schema::hasTable('daily_form_task_skips'), 503);
+        $item = collect($this->snapshot($user, $now)['tasks'])->first(fn (array $task) =>
+            ($task['kind'] ?? null) === $kind && ($task['form_date'] ?? null) === $date);
+        abort_unless($item && in_array($item['daily_state'], ['active', 'skipped'], true), 409);
+        $key = ['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date];
+        DB::transaction(function () use ($key, $now, $skip): void {
+            if (Schema::hasTable('daily_form_task_occurrences')) {
+                DB::table('daily_form_task_occurrences')->insertOrIgnore($key + ['opened_at' => $now]);
+            }
+            if ($skip) {
+                DB::table('daily_form_task_skips')->insertOrIgnore($key + ['created_at' => $now]);
+            } else {
+                DB::table('daily_form_task_skips')->where($key)->delete();
+            }
+        });
+    }
+
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
     {
         $start = $selected->startOfMonth()->startOfWeek(1);
@@ -185,7 +325,8 @@ final class FocusDayService
         if ($scope === 'mine') {
             $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
             $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
-            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
+            return $result + ['request_history' => $this->requestHistory($viewer, $viewer, $projection->get($viewer->id, collect())->get($date, []))]
+                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
         }
 
         abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
@@ -200,8 +341,12 @@ final class FocusDayService
                 'employee' => ['id' => $employee->id, 'name' => $employee->name, 'avatar' => $employee->avatar_url],
                 'calendar' => $projection->get($employee->id)->values()->map(fn (array $day) => [
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
+                    'request_declined' => ((int) $viewer->id === (int) $employee->id || app(SupervisorPanelAccess::class)->canViewCalendarType($viewer, 'vacation')) && (bool) ($day['request_declined'] ?? false),
                 ])->all(), 'tasks' => [],
                 'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false),
+                'profile_url' => $viewer->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive()
+                    ? route('page-users.show', ['employee' => $employee->id], false) : null,
+                'request_history' => $this->requestHistory($viewer, $employee, $projection->get($employee->id)->get($date, [])),
                 'change_day_url' => app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay($viewer, $employee)
                     ? route('focus.employee.day', ['employee' => $employee->id], false) : null]
                 + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection);
@@ -233,6 +378,10 @@ final class FocusDayService
                 'approved_absence' => 'Согласованное отсутствие',
                 default => 'График не подтверждён',
             };
+            if ($state === 'regular_day_off' && collect($day['sources'] ?? [])->contains(fn ($source) => $source['type'] === 'manual_adjustment'
+                && ($source['state'] ?? null) === 'regular_day_off' && ! ($source['superseded'] ?? false) && ! ($source['is_reversal'] ?? false))) {
+                $label = 'Внеплановый выходной';
+            }
             if ($state === 'approved_absence') {
                 $sources = collect($day['sources'] ?? [])->reject(fn ($source) => ($source['superseded'] ?? false) || ($source['is_reversal'] ?? false));
                 $manual = $sources->last(fn ($source) => $source['type'] === 'manual_adjustment'
@@ -261,10 +410,34 @@ final class FocusDayService
             ];
         }
         return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'staff_summary' => $byRole, 'tasks' => []]
-            + $this->calendarEvents($viewer, $selected, $employees, $projection);
+            + $this->calendarEvents($viewer, $selected, $employees, $projection, includeTasks: false);
     }
 
-    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection): array
+    // Reasons and review details are returned only for the selected date, never
+    // in the month grid or to a viewer without absence-calendar access.
+    private function requestHistory(User $viewer, User $employee, array $day): array
+    {
+        if ((int) $viewer->id !== (int) $employee->id
+            && ! app(SupervisorPanelAccess::class)->canViewCalendarType($viewer, 'vacation')) {
+            return [];
+        }
+
+        return collect($day['sources'] ?? [])->filter(fn (array $source) =>
+            (in_array($source['type'], ['day_off', 'vacation'], true) || ($source['type'] === 'manual_adjustment' && (in_array($source['category'] ?? null, ['day_off','unpaid_leave','vacation'], true) || ($source['state'] ?? null) === 'regular_day_off') && ! ($source['is_reversal'] ?? false))))
+            ->map(fn (array $source) => [
+                'id' => $source['type'].'-'.($source['request_day_id'] ?? $source['id']),
+                'type' => $source['type'] === 'manual_adjustment' ? 'manual_adjustment' : $source['type'],
+                'status' => $source['status'] ?? 'approved',
+                'state' => $source['state'] ?? null,
+                'reason' => $source['reason'],
+                'admin_comment' => $source['admin_comment'] ?? null,
+                'reviewer_name' => $source['reviewer_name'] ?? $source['actor_name'] ?? null,
+                'reviewed_at' => $source['reviewed_at'] ?? null,
+                'superseded' => (bool) $source['superseded'],
+            ])->values()->all();
+    }
+
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $includeTasks = true): array
     {
         $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
         $start = $selected->startOfMonth()->startOfWeek(1);
@@ -278,7 +451,7 @@ final class FocusDayService
         $events = app(CalendarEventsService::class)->getExpandedEvents($from, $through)
             ->filter(fn (array $event) => in_array($event['type'], $allowed, true)
                 && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
-        if (in_array('tasks', $allowed, true)) {
+        if ($includeTasks && in_array('tasks', $allowed, true)) {
             $events = $events->merge(app(\App\Services\Calendar\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
         }
         foreach ($events as $event) {
@@ -358,6 +531,9 @@ final class FocusDayService
         }
         unset($item);
         $filters = array_values(array_intersect($allowed, ['workflow', 'tasks', 'holiday', 'peak', 'strike', 'finance']));
+        if (! $includeTasks) {
+            $filters = array_values(array_diff($filters, ['tasks']));
+        }
         if (in_array('vacation', $allowed, true)) {
             $filters[] = 'day_off';
             $filters[] = 'vacation';

@@ -40,6 +40,7 @@ new class extends Component {
 
     public ?int $openRoomIndex = 0;
     public bool $attemptedSubmit = false;
+    public bool $recommendationsDeferred = false;
     public bool $reviewSheetOpen = false;
     public bool $isSubmitting = false;
 
@@ -507,6 +508,7 @@ protected function getDraftPayload(?array $media = null): array
         $this->comment = '';
         $this->openRoomIndex = 0;
         $this->attemptedSubmit = false;
+        $this->recommendationsDeferred = false;
         $this->reviewSheetOpen = false;
         $this->isSubmitting = false;
         $this->successSheetOpen = false;
@@ -1544,7 +1546,7 @@ protected function getDraftPayload(?array $media = null): array
                         'cleaning_date' => $this->cleaning_date,
                         'inspection_date' => $this->inspection_date,
 
-                        'comment' => trim($this->comment),
+                        'comment' => $this->recommendationsDeferred ? '' : trim($this->comment),
                         'responses' => $answersForSave,
                         'schema_snapshot' => $this->rooms,
 
@@ -1561,7 +1563,11 @@ protected function getDraftPayload(?array $media = null): array
                         'sent_at' => now(),
                     ]);
 
+                    if ($this->recommendationsDeferred) {
+                        app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, $this->comment);
+                    }
                     app(ControlCompletionNotificationService::class)->queueFor($response);
+                        app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                     activity()
                         ->causedBy(Auth::user())
@@ -1586,6 +1592,7 @@ protected function getDraftPayload(?array $media = null): array
 
                     return [
                         'score' => $score,
+                        'response_id' => $response->id,
                     ];
                 });
 
@@ -1616,8 +1623,7 @@ protected function getDraftPayload(?array $media = null): array
             $this->resetControlForm();
 
             $this->isSubmitting = false;
-            $this->successMessage = "Контроль отправлен. Оценка: {$score['total_points']} / {$score['max_points']} ({$score['score_percent']}%).";
-            $this->successSheetOpen = true;
+            $this->redirectRoute('page-profile.checks.result', ['controlResponse' => $responseData['response_id']], navigate: true);
         } finally {
             $mediaLock->release();
         }
@@ -2818,7 +2824,7 @@ protected function getDraftPayload(?array $media = null): array
                         <div class="mb-[12px] flex items-center justify-between">
                             <div>
                                 <h2 class="text-[17px] font-semibold tracking-[-0.02em] text-[#111827]">
-                                    Резюме контроля
+                                    Рекомендации
                                 </h2>
                                 <p class="mt-[4px] text-[12px] font-medium text-[#94A3B8]">
                                     Необязательно
@@ -2839,7 +2845,7 @@ protected function getDraftPayload(?array $media = null): array
                             <textarea
                                 wire:model.blur="comment"
                                 rows="4"
-                                placeholder="Итоговый комментарий супервайзера"
+                                placeholder="Как исправить ошибки и избежать их в будущем"
                                 class="w-full rounded-[20px] border border-[#E6ECF2] bg-white px-[16px] py-[13px] text-[15px] font-medium text-[#111827] placeholder:text-[#94A3B8] focus:ring-2 focus:ring-[#213259]/15"
                             ></textarea>
 
@@ -2854,7 +2860,7 @@ protected function getDraftPayload(?array $media = null): array
             </div>
         </div>
 
-        <div class="shrink-0 border-t border-[#E7ECE8] bg-white/95 px-[16px] pt-[10px] backdrop-blur {{ app()->environment('mobiledev') ? 'tris-page-actions tris-control-actions' : '' }}" @if(app()->environment('mobiledev')) data-tris-page-actions @endif style="padding-bottom: calc(10px + env(safe-area-inset-bottom))">
+        <div class="shrink-0 border-t border-[#E7ECE8] bg-white/95 px-[16px] pt-[10px] backdrop-blur {{ \App\Services\MobilePreview::usesShell(request()) ? 'tris-page-actions tris-control-actions' : '' }}" @if(\App\Services\MobilePreview::usesShell(request())) data-tris-page-actions @endif style="padding-bottom: calc(10px + env(safe-area-inset-bottom))">
             <div class="grid grid-cols-3 gap-[10px]">
                 <div class="col-span-1">
                     <x-ui.button
@@ -2944,11 +2950,12 @@ protected function getDraftPayload(?array $media = null): array
 
                 @if(filled(trim($comment)))
                     <section class="mt-[14px] rounded-[18px] bg-[#F8FAFC] p-[12px]">
-                        <h2 class="text-[14px] font-semibold text-[#111827]">Резюме</h2>
+                        <h2 class="text-[14px] font-semibold text-[#111827]">Рекомендации</h2>
                         <p class="mt-1 whitespace-pre-wrap break-words text-[14px] text-[#111827]">{{ trim($comment) }}</p>
                     </section>
                 @endif
 
+                <label class="mt-3 flex min-h-11 items-center justify-between gap-3 text-sm font-semibold">Дополнить рекомендации позже<input type="checkbox" wire:model="recommendationsDeferred" class="size-5 rounded accent-[#213259]"></label>
                 @if(count($this->reviewProblems) > 0)
                     <div class="mt-[14px] space-y-[8px]">
                         <div class="text-[13px] font-semibold text-[#B42318]">Ошибки и корректирующие действия</div>

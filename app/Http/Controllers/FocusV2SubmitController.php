@@ -41,6 +41,7 @@ final class FocusV2SubmitController extends Controller
 
         $input = $request->validate([
             'test_mode' => ['sometimes', 'boolean'],
+            'recommendations_deferred' => ['sometimes', 'boolean'],
             'control_id' => ['required', 'integer', 'min:1'],
             'run_id' => ['required', 'uuid'],
             'schema_version' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/i'],
@@ -127,6 +128,20 @@ final class FocusV2SubmitController extends Controller
 
                 $this->validateSetup($draft, $sandbox);
                 $this->validateMedia($draft, $rooms, $sandbox);
+                if (! $sandbox && \Illuminate\Support\Facades\Schema::hasTable('control_draft_recommendation_media')) {
+                    if (Storage::disk('local')->files('control-recommendations-draft-staging/'.$draft->id.'/'.$user->id)) {
+                        throw ValidationException::withMessages(['recommendations' => 'Завершите или отмените незавершённую загрузку материалов рекомендаций.']);
+                    }
+                    $recommendationMedia = \App\Models\ControlDraftRecommendationMedia::query()->where('draft_id', $draft->id)->get();
+                    foreach ($recommendationMedia as $material) {
+                        if (! Storage::disk('local')->exists($material->path)) {
+                            throw ValidationException::withMessages(['recommendations' => 'Не найден материал рекомендаций. Удалите его или добавьте повторно.']);
+                        }
+                    }
+                    if ($recommendationMedia->isNotEmpty() && empty($input['recommendations_deferred']) && blank($draft->comment)) {
+                        throw ValidationException::withMessages(['recommendations' => 'Напишите рекомендации к материалам или выберите «Дополнить позже».']);
+                    }
+                }
 
                 // Never publish scores or queue notifications before every
                 // selected upload has been attached to its draft. A crashed
@@ -170,7 +185,7 @@ final class FocusV2SubmitController extends Controller
                         'previous_cleaner' => trim((string) $draft->previous_cleaner),
                         'cleaning_date' => $draft->cleaning_date,
                         'inspection_date' => $draft->inspection_date,
-                        'comment' => trim((string) $draft->comment),
+                        'comment' => ! empty($input['recommendations_deferred']) ? '' : trim((string) $draft->comment),
                         'responses' => $answers,
                         'schema_snapshot' => $rooms,
                         'schema_version' => $schema->version(),
@@ -178,9 +193,22 @@ final class FocusV2SubmitController extends Controller
                         'status' => ControlResponse::STATUS_SENT,
                         'sent_at' => now(),
                     ],
-                    afterCreate: function (ControlResponse $response) use ($notifications, $user, $control, $draft, $score): void {
+                    afterCreate: function (ControlResponse $response) use ($notifications, $user, $control, $draft, $score, $input): void {
+                        if (! empty($input['recommendations_deferred'])) {
+                            app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, (string) $draft->comment);
+                        }
+                        if (\Illuminate\Support\Facades\Schema::hasTable('control_draft_recommendation_media')) {
+                            foreach (\App\Models\ControlDraftRecommendationMedia::query()->where('draft_id', $draft->id)->get() as $material) {
+                                \App\Models\ControlRecommendationMedia::query()->create([
+                                    'control_response_id' => $response->id, 'path' => $material->path,
+                                    'original_name' => $material->original_name, 'mime' => $material->mime, 'size' => $material->size,
+                                    'published_at' => empty($input['recommendations_deferred']) ? now() : null,
+                                ]);
+                            }
+                        }
                         // All media are already attached; notify exactly once.
                         $notifications->queueFor($response);
+                        app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                         activity()->causedBy($user)->performedOn($response)->event('control_completed')
                             ->withProperties([

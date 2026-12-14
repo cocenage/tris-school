@@ -9,6 +9,7 @@ return [
 
     'weatherapi' => [
         'key' => env('WEATHERAPI_KEY'),
+        'dev_scene' => env('WEATHERAPI_DEV_SCENE'),
     ],
 
     /*
@@ -80,8 +81,10 @@ return [
         'admin_thread_id' => env('TELEGRAM_ADMIN_THREAD_ID'),
         'apartment_access_chat_id' => env('TELEGRAM_APARTMENT_ACCESS_CHAT_ID', '-1002456236139'),
         'apartment_access_thread_id' => env('TELEGRAM_APARTMENT_ACCESS_THREAD_ID', '31330'),
-        'shift_plan_chat_id' => $requestsChat,
-        'shift_plan_thread_id' => $requestsThread,
+        'shift_plan_chat_id' => env('TELEGRAM_SHIFT_PLAN_CHAT_ID'),
+        'shift_plan_thread_id' => env('TELEGRAM_SHIFT_PLAN_THREAD_ID'),
+        'shift_close_chat_id' => env('TELEGRAM_SHIFT_CLOSE_CHAT_ID', env('TELEGRAM_SHIFT_PLAN_CHAT_ID')),
+        'shift_close_thread_id' => env('TELEGRAM_SHIFT_CLOSE_THREAD_ID', env('TELEGRAM_SHIFT_PLAN_THREAD_ID')),
 
         'chat_id_formweekend' => $requestsChat,
         'thread_id_formweekend' => $requestsThread,

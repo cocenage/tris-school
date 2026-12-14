@@ -70,7 +70,20 @@ class DaysRelationManager extends RelationManager
                     ->action(function (VacationRequestDay $record): void {
                         abort_unless($record->request()->first()?->telegram_review_version === null, 409, 'Используйте общую форму рассмотрения.');
                         Gate::authorize('review', $record);
-                        $request = $record->request;
+                        \Illuminate\Support\Facades\DB::transaction(function () use ($record): void {
+                            $employee = \App\Models\User::query()->whereKey($record->user_id)->lockForUpdate()->firstOrFail();
+                            $record = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
+                            $request = $record->request()->lockForUpdate()->firstOrFail();
+                            abort_unless($request->telegram_review_version === null, 409);
+                            if ($record->status === 'approved') {
+                                return;
+                            }
+                            $conflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)
+                                ->reason($employee, $record->date->toDateString(), 'vacation', (int) $record->id);
+                            if ($conflict !== null) {
+                                \Filament\Notifications\Notification::make()->title('Дата недоступна')->body($conflict)->warning()->send();
+                                return;
+                            }
 
                         if ($record->status !== 'approved') {
                             $request->resetNotification();
@@ -84,6 +97,7 @@ class DaysRelationManager extends RelationManager
                         ]);
 
                         $request->syncStatusAndNotify();
+                        });
                     }),
 
                 Action::make('reject')

@@ -100,7 +100,7 @@ new class extends Component
         @endphp
         @forelse($staffPage as $cleaner)
             @php($stat = $data['stats']->get($cleaner->id))
-            <a wire:key="employee-{{ $cleaner->id }}" href="{{ route('page-profile.employee-history', $cleaner) }}" class="block rounded-[30px] border border-[#EAEAEA] p-4">
+            <a wire:key="employee-{{ $cleaner->id }}" href="{{ route('page-checks', ['employeeId' => (string) $cleaner->id]) }}" class="block rounded-[30px] border border-[#EAEAEA] p-4">
                 <div class="font-semibold">{{ $cleaner->name }}</div>
                 <p class="mt-2 text-sm text-black/50">Начало работы: {{ $cleaner->work_started_at?->format('d.m.Y') ?? '—' }}</p>
                 <p class="mt-2 text-sm">Контроли: {{ (int) ($stat?->controls_count ?? 0) }} · Коучинги: {{ (int) ($stat?->coachings_count ?? 0) }}</p>

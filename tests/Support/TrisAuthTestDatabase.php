@@ -33,5 +33,10 @@ final class TrisAuthTestDatabase
             $migration = require database_path('migrations/'.$filename);
             $migration->up();
         }
+
+        // The onboarding migration also touches tasks, which auth-only fixtures omit.
+        Schema::table('users', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->boolean('academy_onboarding_pending')->default(false);
+        });
     }
 }

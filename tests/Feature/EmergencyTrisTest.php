@@ -147,7 +147,7 @@ it('uses one configurable feedback form and omits unsafe or primary-origin endpo
     expect($snapshot['feedback']['endpoint'])->toBe('https://feedback.example.test/v1/reports')
         ->and(collect($snapshot['feedback']['types'])->pluck('value'))->toContain('problem', 'question', 'change', 'completed', 'help', 'other')
         ->and(collect($snapshot['feedback']['areas'])->pluck('value'))->toContain('cleaning', 'access', 'courier', 'payment', 'apartment', 'system', 'other')
-        ->and(collect($snapshot['feedback']['urgencies'])->pluck('value'))->toEqual(['normal', 'important', 'urgent']);
+        ->and(collect($snapshot['feedback']['urgencies'])->pluck('value')->all())->toEqual(['normal', 'important', 'urgent']);
 
     config(['emergency.feedback_endpoint' => 'https://feedback.example.test/submit?token=secret-value']);
     $unsafeEndpoint = app(EmergencySnapshotBuilder::class)->build();
@@ -173,6 +173,7 @@ it('preserves a local editable report draft and exposes a truthful manual fallba
 
 it('publishes an immutable release before replacing the static entry point', function (): void {
     emergencyTestInstruction();
+    config(['filesystems.disks.emergency-test' => ['driver' => 'local', 'root' => config('emergency.build_path').'/publication']]);
     Storage::fake('emergency-test');
     config(['emergency.publication_disk' => 'emergency-test']);
     $build = app(EmergencyStaticSiteBuilder::class)->build();
@@ -191,6 +192,7 @@ it('publishes an immutable release before replacing the static entry point', fun
 
 it('leaves the previous local and published site intact when a later build or target check fails', function (): void {
     emergencyTestInstruction();
+    config(['filesystems.disks.emergency-test' => ['driver' => 'local', 'root' => config('emergency.build_path').'/publication']]);
     Storage::fake('emergency-test');
     config(['emergency.publication_disk' => 'emergency-test']);
     $builder = app(EmergencyStaticSiteBuilder::class);
@@ -216,6 +218,7 @@ it('schedules emergency publishing every five minutes with overlap protection on
 
     expect(collect($schedule->events())->contains(fn ($event): bool => str_contains($event->command ?? '', 'emergency:publish')))->toBeFalse();
 
+    config(['filesystems.disks.emergency-test' => ['driver' => 'local', 'root' => config('emergency.build_path').'/publication']]);
     Storage::fake('emergency-test');
     config(['emergency.publication_disk' => 'emergency-test']);
     $registrar->register($schedule);

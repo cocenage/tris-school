@@ -648,8 +648,10 @@ class TelegramWorkWebhookController extends Controller
         $status = $action === 'approve' ? 'approved' : 'rejected';
 
         $decisionApplied = false;
+        $calendarConflict = null;
 
-        DB::transaction(function () use (&$day, &$dayOffRequest, $status, $reviewer, &$decisionApplied): void {
+        DB::transaction(function () use (&$day, &$dayOffRequest, $status, $reviewer, &$decisionApplied, &$calendarConflict): void {
+            $employee = User::query()->whereKey($day->user_id)->lockForUpdate()->firstOrFail();
             $lockedDay = DayOffRequestDay::query()->lockForUpdate()->find($day->id);
 
             if (! $lockedDay || $lockedDay->status !== 'pending') {
@@ -662,7 +664,15 @@ class TelegramWorkWebhookController extends Controller
                 return;
             }
 
-            $reviewedAt = now('UTC');
+            if ($status === 'approved') {
+                $calendarConflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)
+                    ->reason($employee, $lockedDay->date->toDateString(), 'day_off', (int) $lockedDay->id);
+                if ($calendarConflict !== null) {
+                    return;
+                }
+            }
+
+            $reviewedAt = now('Europe/Rome');
 
             $lockedDay->forceFill([
                 'status' => $status,
@@ -680,6 +690,13 @@ class TelegramWorkWebhookController extends Controller
             $dayOffRequest = $lockedRequest;
             $decisionApplied = true;
         });
+
+        if ($calendarConflict !== null) {
+            $this->logCallbackEvent($data, true, true, true, 'dayoffday_calendar_conflict');
+            $this->answerCallback($callbackQuery, $calendarConflict);
+
+            return response()->json(['ok' => true, 'skipped' => 'calendar_conflict']);
+        }
 
         if (! $decisionApplied) {
             $this->logCallbackEvent($data, true, true, true, 'dayoffday_already_reviewed');

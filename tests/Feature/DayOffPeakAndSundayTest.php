@@ -21,6 +21,8 @@ beforeEach(function () {
     Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('activity_log');
     Schema::dropIfExists('calendar_events');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
 
     Schema::create('users', function (Blueprint $table) {
@@ -30,8 +32,14 @@ beforeEach(function () {
         $table->boolean('is_active')->default(true);
         $table->date('birthday')->nullable();
         $table->date('work_started_at')->nullable();
+        $table->string('role')->default('cleaner');
+        $table->string('status')->default('approved');
+        $table->json('weekend_days')->nullable();
         $table->timestamps();
     });
+
+    (require database_path('migrations/2026_11_04_160000_create_employee_work_schedule_versions_table.php'))->up();
+    (require database_path('migrations/2026_11_04_160001_create_employee_calendar_adjustments_table.php'))->up();
 
     Schema::create('calendar_events', function (Blueprint $table) {
         $table->id();
@@ -112,6 +120,8 @@ afterEach(function () {
     Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('activity_log');
     Schema::dropIfExists('calendar_events');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
 });
 
@@ -119,6 +129,8 @@ function dayOffTestUser(): User
 {
     $user = new User;
     $user->setAttribute('id', 1001);
+    $user->setAttribute('work_started_at', '2025-01-01');
+    $user->setAttribute('weekend_days', []);
 
     return $user;
 }
@@ -340,7 +352,8 @@ it('creates an ordinary day off after selecting the date and providing a reason'
     $this->travelTo(Carbon::parse('2026-08-01 12:00:00', 'Europe/Rome'));
     Http::fake();
     Queue::fake();
-    $this->actingAs(dayOffTestUser());
+    DB::table('users')->insert(['id' => 1001, 'name' => 'Cleaner', 'is_active' => true, 'dip' => false, 'work_started_at' => '2025-01-01', 'weekend_days' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+    $this->actingAs(User::findOrFail(1001));
 
     Livewire::test('forms.page-weekend')
         ->call('selectDate', '2026-08-25')

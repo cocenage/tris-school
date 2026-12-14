@@ -60,6 +60,8 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_01_000000_add_sequential_check_state_to_scheduled_deliveries.php'))->up();
     config([
         'services.telegram.main_bot_auto_replies_enabled' => false,
+        // These scenarios assert the synchronous edit path; queued callbacks have separate coverage.
+        'services.telegram.work_fast_callbacks_enabled' => false,
         'services.telegram.work_webhook_secret' => 'work-test',
         'services.telegram.work_allowed_chat_ids' => ['-1001'],
         'services.telegram.scheduled_webhook_secret' => 'scheduled-test',
@@ -3043,7 +3045,8 @@ it('keeps early silence and explicit no second cleanings out of unanswered and n
     $html = app(TelegramScheduledControlSummaryRichFormatter::class)->fallbackHtml($final);
     expect($final['totals']['districts_without_answer'])->toBe(4)
         ->and($html)->toContain('Проверка не требовалась', 'Lodi — вторые уборки', 'Без ответа · точек: 4')
-        ->and($html)->not->toContain('Требует внимания');
+        ->and($html)->toContain('Требует внимания: 0')
+        ->not->toContain('<b>Требует внимания</b>');
 });
 
 it('counts missing follow-up responses only for districts that received the repeat question', function (): void {

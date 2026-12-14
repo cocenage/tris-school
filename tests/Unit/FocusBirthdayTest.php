@@ -4,6 +4,8 @@ use App\Models\User;
 use App\Services\Pulse\FocusBirthday;
 use Carbon\CarbonImmutable;
 
+uses(Tests\TestCase::class);
+
 it('celebrates only the signed-in employee on their birthday in Rome', function () {
     $user = new User(['birthday' => '1990-12-02']);
     $user->id = 10;

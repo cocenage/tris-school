@@ -93,7 +93,20 @@ final class SearchRegistry
             }
         }
 
-        return $this->routes($definitions);
+        $rows = $this->routes($definitions);
+        if (! $preview && in_array($user->role, ['cleaner', 'supervisor', 'admin'], true)
+            && (app()->environment('mobiledev') || MobilePreview::active(request()))) {
+            array_unshift($rows, $this->row(
+                'Обучение · Знакомство с Академией',
+                'Открыть вводное обучение',
+                route('page-home', ['guide' => 1]),
+                'academic-cap',
+                'обучение знакомство инструкция по приложению гайд tour onboarding guide /home?guide=1',
+                ['full_navigation' => true, 'search_roles' => ['cleaner', 'supervisor', 'admin']]
+            ));
+        }
+
+        return $rows;
     }
 
     public function actions(User $user): array

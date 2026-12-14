@@ -74,8 +74,9 @@ new class extends Component {
 
                 <div id="browser-login" class="hidden">
                     <div class="rounded-[30px] border border-[#E7E7E7] bg-[#F8F8F8] p-[20px]">
-                        <div class="mb-[22px] flex h-[68px] w-[68px] items-center justify-center rounded-[26px] bg-white border border-[#E7E7E7] text-[#213259]">
-                            <x-heroicon-o-paper-airplane class="h-[30px] w-[30px] stroke-[2]" />
+                        <div class="mb-[22px] flex items-center gap-3">
+                            <img src="{{ asset('images/brand/tris-academy-mark.svg') }}" width="68" height="68" alt="" aria-hidden="true">
+                            <span class="text-[22px] font-semibold tracking-tight text-[#111111]">TRIS Academy</span>
                         </div>
 
                         <h1 class="text-[28px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#111111]">

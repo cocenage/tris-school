@@ -56,3 +56,42 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
         config(['database.default' => $original]);
     }
 });
+
+it('filters personal tasks by both direct assignment and additional assignees', function () {
+    $original = config('database.default');
+    config(['database.connections.focus_assigned_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'focus_assigned_test']);
+    try {
+        Schema::create('users', fn (Blueprint $table) => $table->id());
+        Schema::create('tasks', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('assigned_to')->nullable();
+            $table->string('status');
+        });
+        Schema::create('task_assignees', function (Blueprint $table) {
+            $table->unsignedBigInteger('task_id');
+            $table->unsignedBigInteger('user_id');
+        });
+        DB::table('users')->insert([['id' => 1], ['id' => 2]]);
+        DB::table('tasks')->insert([
+            ['id' => 1, 'assigned_to' => 1, 'status' => 'new'],
+            ['id' => 2, 'assigned_to' => 2, 'status' => 'new'],
+            ['id' => 3, 'assigned_to' => 2, 'status' => 'new'],
+            ['id' => 4, 'assigned_to' => 1, 'status' => 'done'],
+            ['id' => 5, 'assigned_to' => null, 'status' => 'new'],
+        ]);
+        DB::table('task_assignees')->insert([
+            ['task_id' => 1, 'user_id' => 1],
+            ['task_id' => 2, 'user_id' => 1],
+        ]);
+        $viewer = (new User)->forceFill(['id' => 1, 'role' => 'admin']);
+
+        expect(Task::query()->visibleFor($viewer)->assignedTo($viewer)->notClosed()->orderBy('id')->pluck('id')->all())
+            ->toBe([1, 2]);
+        expect(FocusDayService::assigned($viewer)->orderBy('id')->pluck('id')->all())->toBe([1, 2, 4]);
+        expect(Task::query()->visibleFor($viewer)->assignedTo(2)->notClosed()->orderBy('id')->pluck('id')->all())
+            ->toBe([2, 3]);
+    } finally {
+        DB::purge('focus_assigned_test');
+        config(['database.default' => $original]);
+    }
+});

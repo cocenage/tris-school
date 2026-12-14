@@ -294,6 +294,7 @@ it('shows only the TRIS zones covered by the strike', function (array $fields, ?
 ]);
 
 it('puts the announced dates and Rome times together above a short official source link', function (): void {
+    $this->travelTo(Carbon::parse('2026-11-01 10:00:00', 'Europe/Rome'));
     fakeMitHttp(['*' => Http::response(mitStrikeTable([
         'Inizio' => '20/11/2026', 'Fine' => '21/11/2026', 'Settore*' => 'Ferroviario',
         'Categoria' => 'Personale ferroviario Trenord', 'Modalità' => '21:00–20:00',
@@ -435,7 +436,11 @@ it('accepts official RFI RSS links containing the content/rfi prefix and request
         ->and($result['events'][0])->toMatchArray([
             'source' => 'trenord', 'url' => $canonical,
             'starts_at' => '2026-11-20', 'ends_at' => '2026-11-21',
-            'metadata' => ['notice_provider' => 'rfi', 'duration' => '21:00–20:00'],
+            'metadata' => [
+                'notice_provider' => 'rfi', 'duration' => '21:00–20:00',
+                'status' => 'scheduled', 'operator' => 'Trenord', 'sector' => 'Ferroviario',
+                'region' => 'Lombardia', 'scope' => 'Nazionale', 'publication_date' => '2026-11-20',
+            ],
         ]);
     Http::assertSentCount(2);
 });

@@ -9,6 +9,7 @@ class ControlCompletionNotification extends Model
 {
     protected $fillable = [
         'control_response_id',
+        'kind',
         'recipient_user_id',
         'status',
         'attempts',

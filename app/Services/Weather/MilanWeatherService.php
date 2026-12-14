@@ -165,6 +165,7 @@ class MilanWeatherService
 
         return [
             'scene' => $scene,
+            'intensity' => AtmosphereIntensity::forCondition($scene, $code),
             'condition' => $condition,
             'temperature' => (int) round($temperature),
             'night' => $day === 0,

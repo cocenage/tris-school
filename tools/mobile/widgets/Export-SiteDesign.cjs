@@ -10,6 +10,7 @@ const mobile = 'resources/views/components/mobile/';
 const task = read(mobile+'task-icon.blade.php');
 const request = read(mobile+'request-icon.blade.php');
 const dock = read(mobile+'dock-icon.blade.php');
+const profile = read(mobile+'profile-data-icon.blade.php');
 const history = read('resources/views/components/controls/history-icon.blade.php');
 const pulse = read('resources/js/pulse/Pulse.vue');
 const app = read('resources/css/app.css');
@@ -33,6 +34,7 @@ function svg(contents) {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">'+contents.replaceAll('currentColor','#222')+'</svg>';
 }
 const icons = {
+    search:inner(branch(dock,'search')), supervisor:branch(profile,'academic-cap'), admin:branch(profile,'shield-check'),
     general:inner(branch(dock,'clipboard')), done:inner(branch(dock,'approved')),
     cleaning:inner(task), control:branch(history,'control'), coaching:branch(history,'coaching'),
     antigoccia:branch(history,'default'), inventory:branch(request,'inventory'), shift_plan:branch(request,'schedule'),
@@ -72,7 +74,10 @@ const tokens={
     pulseMax:parseInt(value(focus,'font-size').match(/,\s*(\d+)px\)/)[1],10),
     pulseWeight:parseInt(value(focus,'font-weight'),10),
     pulseAccentWeight:parseInt(value(rule('.tris-pulse-mobile .tris-pulse-accent '),'font-weight'),10),
-    pulseLineHeight:parseFloat(value(focus,'line-height'))
+    pulseLineHeight:parseFloat(value(focus,'line-height')),
+    pulseIconSize:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'width')),
+    pulseIconGap:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'margin-inline-end')),
+    pulseIconBaseline:parseFloat(value(rule('.tris-pulse-mobile .tris-pulse-copy .tris-pulse-icon'),'vertical-align'))
 };
 fs.mkdirSync(path.join(output,'icons'),{recursive:true});
 for(const [name,contents] of Object.entries(icons)) fs.writeFileSync(path.join(output,'icons',name+'.svg'),svg(contents));
@@ -80,4 +85,5 @@ fs.writeFileSync(path.join(output,'tokens.json'),JSON.stringify(tokens,null,2));
 for(const file of ['journal-calm.webp','journal-alert.webp']) {
     fs.copyFileSync(path.join(root,'public/images/mascot',file),path.join(output,file));
 }
+require('./Render-Atmosphere.cjs').render(path.join(output,'atmosphere-v2'));
 console.log('Exported '+Object.keys(icons).length+' original SVGs, mascot assets and Focus CSS tokens');

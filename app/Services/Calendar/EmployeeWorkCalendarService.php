@@ -138,6 +138,9 @@ class EmployeeWorkCalendarService
                         'id' => $adjustment->id,
                         'operation' => $adjustment->operation,
                         'category' => $adjustment->category,
+                        'state' => $adjustment->replacement_date?->toDateString() === $dateKey
+                            ? ($adjustment->new_state['replacement_state'] ?? $adjustment->new_state['state'] ?? null)
+                            : ($adjustment->new_state['state'] ?? null),
                         'reason' => $adjustment->reason,
                         'actor_id' => $adjustment->actor_id,
                         'actor_name' => $adjustment->actor_name_snapshot,
@@ -161,10 +164,13 @@ class EmployeeWorkCalendarService
 
                 $base = $this->baseState($user, $userVersions, $dateKey, (int) $date->dayOfWeekIso);
                 $adjustedState = $this->adjustedState($activeAdjustments, $dateKey);
-                $state = $adjustedState ?? match (true) {
-                    $base['state'] === 'not_employed' => 'not_employed',
-                    $approvedRequestExists => 'approved_absence',
-                    default => $base['state'],
+                // An ordinary work-day correction changes the schedule, not the
+                // outcome of a later (or existing) approved absence request.
+                // Cancellation/movement must explicitly supersede the request day.
+                $state = match (true) {
+                    $base['state'] === 'not_employed' => $adjustedState ?? 'not_employed',
+                    $approvedRequestExists && ($adjustedState === null || in_array($adjustedState, ['planned_work', 'regular_day_off'], true)) => 'approved_absence',
+                    default => $adjustedState ?? $base['state'],
                 };
 
                 $days->push([
@@ -172,6 +178,8 @@ class EmployeeWorkCalendarService
                     'state' => $state,
                     'state_reason' => $base['reason'],
                     'pending' => $hasPendingRequest,
+                    'request_declined' => $sources->contains(fn (array $source) => in_array($source['type'], ['day_off', 'vacation'], true)
+                        && in_array($source['status'] ?? null, ['rejected', 'cancelled', 'canceled'], true) && ! ($source['superseded'] ?? false)),
                     'schedule_known' => $base['schedule_known'],
                     'employment_start_date' => $base['employment_start_date'],
                     'sources' => $sources->values()->all(),

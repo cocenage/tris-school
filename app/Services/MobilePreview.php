@@ -23,6 +23,16 @@ final class MobilePreview
         return in_array((string) $user->getKey(), $ids, true);
     }
 
+    // Presentation only; never grants access to preview login or DEV services.
+    public static function usesShell(Request $request): bool
+    {
+        $user = $request->user();
+
+        return (bool) ($user?->isApproved()
+            && in_array($user->role, ['cleaner', 'supervisor', 'admin'], true)
+            && (app()->environment('mobiledev') || config('mobile_preview.shell_enabled', true) || self::active($request)));
+    }
+
     public static function active(Request $request): bool
     {
         return self::allowed($request->user())

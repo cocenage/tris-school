@@ -148,6 +148,7 @@ class EmployeeWorkCalendarManagementService
         }
 
         return DB::transaction(function () use ($employee, $change, $actor, $reason, $operation): EmployeeCalendarAdjustment {
+            $employee = User::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
             if ($operation === 'reverse') {
                 return $this->reverseAdjustment($employee, $change, $actor, $reason);
             }
@@ -189,6 +190,11 @@ class EmployeeWorkCalendarManagementService
                     if ($replacementDate === $date) {
                         throw ValidationException::withMessages(['replacement_date' => 'Выберите другую дату для переноса.']);
                     }
+                    $kind = $sourceType === 'vacation_request_day' ? 'vacation' : 'day_off';
+                    $conflict = app(EmployeeCalendarConflictService::class)->reason($employee, $replacementDate, $kind);
+                    if ($conflict !== null) {
+                        throw ValidationException::withMessages(['replacement_date' => $conflict]);
+                    }
                     $newState = ['replacement_state' => 'approved_absence'];
                     $category = $category ?: ($sourceType === 'vacation_request_day' ? 'vacation' : 'day_off');
                 } else {
@@ -211,6 +217,14 @@ class EmployeeWorkCalendarManagementService
                 CarbonImmutable::parse($date),
                 CarbonImmutable::parse($endsOn ?? $date),
             );
+            if ($operation === 'set_state' && $previousProjection->contains(fn (array $day) =>
+                collect($day['sources'])->contains(fn (array $item) =>
+                    in_array($item['type'] ?? null, ['day_off', 'vacation'], true)
+                    && in_array($item['status'] ?? null, ['pending', 'approved'], true)
+                    && ! ($item['superseded'] ?? false)))) {
+                throw ValidationException::withMessages(['date' => 'Дата связана с действующей заявкой. Сначала рассмотрите её или используйте отмену/перенос дня заявки.']);
+            }
+
             $previousState = $previousProjection->count() === 1
                 ? [
                     'state' => $previousProjection->first()['state'] ?? 'unknown_schedule',
@@ -256,7 +270,7 @@ class EmployeeWorkCalendarManagementService
         $date = $this->validateDate($date, 'date');
         $reason = $this->requiredReason($reason);
         $today = now('Europe/Rome')->toDateString();
-        if ($date < $today || ! in_array($state, ['planned_work', 'regular_day_off'], true)) {
+        if ($date < $today || ! in_array($state, ['planned_work', 'regular_day_off', 'approved_absence'], true)) {
             throw ValidationException::withMessages(['dayState' => 'Изменить можно только сегодняшний или будущий день.']);
         }
 
@@ -265,7 +279,7 @@ class EmployeeWorkCalendarManagementService
             abort_unless($this->canChangeOperationalDay($actor, $locked), 403);
             $day = CarbonImmutable::parse($date, 'Europe/Rome');
             $current = app(EmployeeWorkCalendarService::class)->forEmployee($locked, $day, $day)->first();
-            if (! in_array($current['state'] ?? null, ['planned_work', 'regular_day_off', 'no_work'], true)
+            if (! in_array($current['state'] ?? null, ['planned_work', 'regular_day_off', 'no_work', 'approved_absence'], true)
                 || ($current['pending'] ?? false)
                 || collect($current['sources'] ?? [])->contains(fn ($source) => in_array($source['type'] ?? null, ['vacation', 'day_off'], true)
                     && ($source['status'] ?? null) === 'approved' && ! ($source['superseded'] ?? false))) {
@@ -275,11 +289,78 @@ class EmployeeWorkCalendarManagementService
                 throw ValidationException::withMessages(['dayState' => 'День уже имеет этот статус.']);
             }
             return $locked->calendarAdjustments()->create([
-                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => 'other',
+                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => $state === 'approved_absence' ? 'day_off' : 'other',
                 'previous_state' => ['state' => $current['state'], 'schedule_known' => $current['schedule_known'], 'pending' => $current['pending']],
                 'new_state' => ['state' => $state], 'actor_id' => $actor->id,
                 'actor_name_snapshot' => $actor->name, 'reason' => $reason,
             ]);
+        });
+    }
+
+    /**
+     * Only the duty-plan form may grant a peer supervisor a day off.
+     * Its own adjustment ID is recorded in the published assignment; revisions
+     * can reverse that adjustment, never an unrelated calendar correction.
+     */
+    public function syncShiftPlanDayOff(User $employee, string $date, User $actor, bool $off, string $reason, ?int $previousId): ?int
+    {
+        $settings = \App\Services\Tasks\DailyTaskSettings::class;
+        abort_unless($settings::canPlan($actor) && $actor->is_active
+            && $employee->role === 'supervisor' && $employee->isApproved() && $employee->is_active
+            && $settings::subjects($settings::PLAN, ['supervisor'])->whereKey($employee->id)->exists(), 403);
+        app(\App\Services\RolePreviewContext::class)->assertWritable();
+        abort_unless(in_array($date, \App\Services\ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true), 422);
+        if (! $off && $previousId === null) {
+            return null;
+        }
+        $reason = $off ? $this->requiredReason($reason) : 'Отмена выходного в графике дежурств';
+
+        return DB::transaction(function () use ($employee, $date, $actor, $off, $reason, $previousId): ?int {
+            $locked = User::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->role === 'supervisor' && $locked->isApproved() && $locked->is_active, 403);
+            $day = CarbonImmutable::parse($date, 'Europe/Rome');
+            $calendar = app(EmployeeWorkCalendarService::class);
+            $current = $calendar->forEmployee($locked, $day, $day)->first();
+            $conflict = fn ($projection) => ($projection['pending'] ?? false)
+                || collect($projection['sources'] ?? [])->contains(fn ($source) =>
+                    in_array($source['type'] ?? null, ['vacation', 'day_off'], true)
+                    && in_array($source['status'] ?? null, ['pending', 'approved'], true)
+                    && ! ($source['superseded'] ?? false));
+            if ($conflict($current)) {
+                throw ValidationException::withMessages(['assignments' => 'День связан с заявкой сотрудника. Согласуйте её перед изменением графика.']);
+            }
+            if ($previousId !== null) {
+                $previous = $locked->calendarAdjustments()->whereKey($previousId)->lockForUpdate()->first();
+                $latest = collect($current['sources'] ?? [])->last(fn ($source) =>
+                    ($source['type'] ?? null) === 'manual_adjustment'
+                    && ! ($source['superseded'] ?? false) && ! ($source['is_reversal'] ?? false));
+                if (! $previous || $previous->starts_on?->toDateString() !== $date
+                    || ($previous->new_state['state'] ?? null) !== 'regular_day_off'
+                    || ($previous->new_state['origin'] ?? null) !== 'shift_plan'
+                    || (int) ($latest['id'] ?? 0) !== $previousId
+                    || ($current['state'] ?? null) !== 'regular_day_off') {
+                    throw ValidationException::withMessages(['assignments' => 'Выходной изменён в календаре. Согласуйте календарь перед изменением графика.']);
+                }
+                if ($off && $previous->reason === $reason) {
+                    return $previousId;
+                }
+                $this->reverseAdjustment($locked, ['adjustment_id' => $previousId], $actor,
+                    $off ? 'Изменение причины выходного в графике дежурств' : $reason);
+                $current = $calendar->forEmployee($locked, $day, $day)->first();
+            }
+            if (($current['state'] ?? null) !== 'planned_work' || $conflict($current)) {
+                throw ValidationException::withMessages(['assignments' => 'Рабочий день сотрудника изменился. Обновите график.']);
+            }
+            if (! $off) {
+                return null;
+            }
+
+            return (int) $locked->calendarAdjustments()->create([
+                'starts_on' => $date, 'ends_on' => null, 'operation' => 'set_state', 'category' => 'day_off',
+                'previous_state' => ['state' => $current['state'], 'schedule_known' => $current['schedule_known'], 'pending' => $current['pending']],
+                'new_state' => ['state' => 'regular_day_off', 'origin' => 'shift_plan'],
+                'actor_id' => $actor->id, 'actor_name_snapshot' => $actor->name, 'reason' => $reason,
+            ])->id;
         });
     }
 

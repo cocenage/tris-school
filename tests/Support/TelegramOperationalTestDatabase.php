@@ -41,6 +41,7 @@ class TelegramOperationalTestDatabase
         if (! $primarySchema->hasTable('users')) {
             $primarySchema->create('users', function (Blueprint $table) {
                 $table->id();
+                $table->string('tris_id', 8)->nullable()->unique();
                 $table->string('name');
                 $table->string('telegram_id')->nullable();
                 $table->timestamps();

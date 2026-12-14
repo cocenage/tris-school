@@ -45,6 +45,10 @@ beforeEach(function (): void {
     DB::purge('sqlite');
     foreach ([
         '0001_01_01_000000_create_users_table.php',
+        '2026_11_27_235900_add_tris_id_to_users_table.php',
+        '2026_05_23_181514_add_weekend_days_to_users_table.php',
+        '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
+        '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_04_08_115509_create_day_off_requests_table.php',
         '2026_04_08_115519_create_day_off_request_days_table.php',
         '2026_04_14_181633_create_vacation_requests_table.php',
@@ -55,6 +59,7 @@ beforeEach(function (): void {
         '2026_10_18_000001_add_request_telegram_source_messages.php',
         '2026_10_21_000000_create_telegram_outbound_operations_table.php',
         '2026_11_25_110000_add_structured_request_reviews.php',
+        '2026_12_12_190000_allow_structured_decisions_without_telegram_source.php',
     ] as $file) {
         (require database_path('migrations/'.$file))->up();
     }
@@ -67,7 +72,8 @@ beforeEach(function (): void {
     Queue::fake();
     Http::preventStrayRequests();
     Http::fake(fn () => Http::response(['ok' => true, 'result' => ['message_id' => 700]], 200));
-    $this->employee = User::create(['name' => 'Анна', 'telegram_id' => '12345', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $this->employee = User::create(['name' => 'Анна', 'telegram_id' => '12345', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true, 'work_started_at' => '2020-01-01', 'weekend_days' => []]);
+    $this->employee->forceFill(['work_started_at' => '2025-01-01', 'weekend_days' => []])->saveQuietly();
     $this->manager = User::create(['name' => 'Supervisor', 'telegram_id' => '23456', 'role' => 'supervisor', 'status' => 'approved', 'is_active' => true]);
     $this->admin = User::create(['name' => 'Admin', 'telegram_id' => '34567', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
     $this->review = app(StructuredRequestReview::class);
@@ -211,4 +217,40 @@ it('keeps historical inventory requests and cards on the old workflow while the 
     $first->update(['issued_qty' => 5, 'status' => 'issued']);
     $record->recalculateStatus();
     expect((int) $first->fresh()->issued_qty)->toBe(5)->and(StructuredRequestDecision::query()->count())->toBe(0);
+});
+
+it('preserves the prior structured decision when an administrator corrects it', function (): void {
+    [$record, $first, $second] = createStructuredAbsence($this->employee, 'day_off');
+    $old = $this->review->decide('day_off', $record, $this->manager, $this->review->fingerprint('day_off', $record), [
+        $first->id => ['choice' => 'approved'], $second->id => ['choice' => 'approved'],
+    ], null);
+    $record->refresh();
+    expect($this->review->canOpen('day_off', $record, $this->manager))->toBeFalse();
+    expect($this->review->canOpen('day_off', $record, $this->admin, false))->toBeTrue();
+    $new = $this->review->decide('day_off', $record, $this->admin, $this->review->fingerprint('day_off', $record), [
+        $first->id => ['choice' => 'approved'], $second->id => ['choice' => 'rejected', 'reason' => 'Уточнили график'],
+    ], null, false);
+    expect($new->version)->toBe(2)
+        ->and($old->fresh()->status)->toBe('approved')
+        ->and($record->fresh()->status)->toBe('partially_approved')
+        ->and($new->snapshot['correction'])->toBeTrue();
+    expect($this->telegram->syncSource($old))->toBeFalse();
+    (new DeliverStructuredRequestDecision($new->id))->handle($this->telegram);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/editMessageText') && str_contains($request['text'], 'Уточнили график'));
+});
+
+it('allows Academy to decide a new request before Telegram is available', function (): void {
+    $record = DayOffRequest::create(['user_id' => $this->employee->id, 'reason' => 'Личные дела', 'status' => 'pending']);
+    $record->forceFill(['telegram_review_version' => 0])->saveQuietly();
+    $day = DayOffRequestDay::create(['day_off_request_id' => $record->id, 'user_id' => $this->employee->id, 'date' => '2026-12-01', 'status' => 'pending']);
+    expect($this->review->canOpen('day_off', $record, $this->admin, false))->toBeTrue();
+    expect($this->review->canOpen('day_off', $record, $this->manager))->toBeFalse();
+    $decision = $this->review->decide('day_off', $record, $this->admin, $this->review->fingerprint('day_off', $record), [
+        $day->id => ['choice' => 'approved'],
+    ], null, false);
+    expect($decision->source_message_id)->toBeNull()->and($record->fresh()->status)->toBe('approved');
+    $this->telegram->sendCreated('day_off', $record);
+    expect($record->fresh()->telegram_review_version)->toBe(1)
+        ->and($decision->fresh()->source_message_id)->toBe(700);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], 'Одобрено'));
 });

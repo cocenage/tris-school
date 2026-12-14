@@ -20,6 +20,11 @@ new class extends Component
 ?>
 
 @php
+    $coachingMaterials = auth()->user()->canViewAllStaffActivity() && auth()->user()->is_active
+        && ! app(\App\Services\RolePreviewContext::class)->isActive()
+        && \Illuminate\Support\Facades\Schema::hasTable('coaching_media')
+        ? \App\Models\CoachingMedia::query()->where('coaching_id', $coaching->id)->whereNotNull('mime')->orderBy('id')->get()
+        : collect();
     $linkedControls = app(\App\Services\Controls\CoachingControlLinks::class)->forCoaching($coaching, auth()->user());
     $isOwnCoaching = (int) $coaching->user_id === (int) auth()->id();
     $fromOwnStatistics = $isOwnCoaching && request()->query('stats_view') === 'quality';
@@ -31,14 +36,14 @@ new class extends Component
     }
     $historyUrl = match (true) {
         $fromChecks => $backUrl,
-        ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-profile.employee-history', $coaching->user_id),
+        ! $fromOwnStatistics && auth()->user()->canViewAllStaffActivity() => route('page-checks', ['employeeId' => (string) $coaching->user_id]),
         $isOwnCoaching => route('page-profile.checks'),
         default => $backUrl,
     };
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -51,15 +56,34 @@ new class extends Component
 
 <div data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
     <div class="mx-auto max-w-2xl space-y-4">
-        <x-controls.detail-header type="coaching" title="Коучинг"
+        <x-controls.detail-header type="coaching" title="Коучинг" :structured="true"
             :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
             :employee="$coaching->cleaner" :apartment="$coaching->apartment?->name" :author="$coaching->supervisor" />
 
-        <x-controls.detail-section title="Что разобрали">
+        <x-controls.detail-section :compact="true" title="Что разобрали">
             <p class="whitespace-pre-wrap break-words text-[16px] leading-6 text-[#2A1F1A]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
+            @if($coachingMaterials->isNotEmpty())
+                <x-controls.detail-section :compact="true" title="Фото и видео">
+                    <div class="grid grid-cols-3 gap-2">
+                        @foreach($coachingMaterials as $material)
+                            @php
+                                $materialUrl = route('coaching-media.show', [$coaching, $material]);
+                            @endphp
+                            <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                @if(str_starts_with($material->mime, 'video/'))
+                                    <video controls playsinline preload="metadata" src="{{ $materialUrl }}" class="aspect-square w-full object-contain"></video>
+                                @else
+                                    <a href="{{ $materialUrl }}" target="_blank" rel="noopener"><img src="{{ $materialUrl }}" alt="{{ $material->original_name }}" loading="lazy" class="aspect-square w-full object-cover"></a>
+                                @endif
+                                <a href="{{ $materialUrl }}" target="_blank" rel="noopener" class="block truncate p-2 text-xs">{{ $material->original_name }}</a>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-controls.detail-section>
+            @endif
         @if($linkedControls->isNotEmpty())
-            <x-controls.detail-section title="Исходный контроль">
+            <x-controls.detail-section :compact="true" title="Исходный контроль">
                 @foreach($linkedControls as $source)
                     @php
                         $sourceErrors = \App\Models\ControlResponse::analyzeAnswers($source->schema_snapshot ?? [], $source->responses ?? [])['errors'] ?? [];
@@ -91,15 +115,15 @@ new class extends Component
                 @endforeach
             </x-controls.detail-section>
         @elseif($coaching->control)
-            <x-controls.detail-section title="Шаблон контроля">
+            <x-controls.detail-section :compact="true" title="Шаблон контроля">
                 <p class="break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->control->name ?: 'Контроль #'.$coaching->control->id }}</p>
             </x-controls.detail-section>
         @endif
         @unless($historyUrl === $backUrl)
-            <a href="{{ $historyUrl }}" @if(app()->environment('mobiledev')) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">История сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
+            <a href="{{ $historyUrl }}" @if(\App\Services\MobilePreview::usesShell(request())) wire:navigate @endif class="tris-mobile-press flex items-center justify-between rounded-[24px] bg-white p-4 text-[15px] font-medium">Контроли сотрудника <x-heroicon-o-chevron-right class="size-4 text-[#999999]" /></a>
         @endunless
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <x-mobile.page-action-bar :back="$backUrl" />
     @endif
 </div>

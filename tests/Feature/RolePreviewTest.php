@@ -40,6 +40,7 @@ beforeEach(function () {
 
     Schema::connection('sqlite')->create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name');
         $table->string('email')->nullable();
         $table->string('password')->nullable();

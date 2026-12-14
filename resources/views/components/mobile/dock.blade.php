@@ -11,7 +11,11 @@
     $quickEnabled = $quickUser?->isApproved() && $quickUser->is_active && !app(\App\Services\RolePreviewContext::class)->isActive();
     $quickRequests = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickChecks = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
-    $quickHome = $quickEnabled && $quickUser->canManageTasks();
+    $quickHome = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
+    $quickCreateTask = $quickHome && $quickUser->canManageTasks();
+    $quickAdminPanel = $quickHome && $quickUser->role === 'admin';
+    $quickSupervisorPanel = $quickHome && $quickUser->role === 'supervisor'
+        && $quickUser->canAccessPanel(\Filament\Facades\Filament::getPanel('education'));
     $quickSearch = $quickEnabled && in_array($quickUser->role, ['cleaner', 'supervisor', 'admin'], true);
     $quickPeople = $quickSearch && $quickUser->canViewAllStaffActivity();
     $quickQuality = $quickSearch && !$quickPeople && \App\Services\QualityDepartment::canView($quickUser);
@@ -37,7 +41,7 @@
                 @if($quickBase)<span class="tris-dock-resume-dot" data-dock-reading-dot hidden aria-label="Есть недочитанная инструкция"></span>@endif
             </a>
             <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" data-tris-menu-entry @unless($quickSearch) wire:navigate @endunless aria-label="Меню" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
-                <x-mobile.dock-icon name="search" /><span class="tris-dock-label"><span>Меню</span></span>
+                <x-mobile.dock-icon name="app" /><span class="tris-dock-label"><span>Меню</span></span>
             </a>
             <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" @unless($quickHome) wire:navigate @endunless aria-label="Трис" @if($quickHome) data-dock-quick="tris-sheet-dockHome" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>
@@ -116,10 +120,27 @@
 
 @if($quickHome)
     <div id="tris-sheet-dockHome" class="tris-dock-quick-menu" data-dock-quick-menu role="menu" aria-label="Быстрые действия Фокуса" hidden>
-        <a href="{{ route('page-tasks', ['create' => 1]) }}" role="menuitem" class="tris-dock-quick-item">
-            <x-mobile.dock-icon name="approved" />
-            <span>Создать задачу</span>
+        @if($quickCreateTask)
+            <a href="{{ route('page-tasks', ['create' => 1]) }}" role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.dock-icon name="approved" />
+                <span>Создать задачу</span>
+            </a>
+        @endif
+        <a href="{{ route('page-profile') }}" role="menuitem" class="tris-dock-quick-item">
+            <x-mobile.profile-data-icon name="user" />
+            <span>Профиль</span>
         </a>
+        @if($quickAdminPanel)
+            <a href="{{ url('/admin') }}" data-dock-full-navigation role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="cog-6-tooth" />
+                <span>Админ-панель</span>
+            </a>
+        @elseif($quickSupervisorPanel)
+            <a href="{{ url('/admin/supervisor') }}" data-dock-full-navigation role="menuitem" class="tris-dock-quick-item">
+                <x-mobile.profile-data-icon name="academic-cap" />
+                <span>Панель супервайзера</span>
+            </a>
+        @endif
     </div>
 @endif
 @if($quickSearch)

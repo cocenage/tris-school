@@ -15,6 +15,8 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
+import android.graphics.RectF
 import android.text.Spanned
 import com.caverock.androidsvg.SVG
 import org.json.JSONObject
@@ -22,13 +24,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Native drawing of exported site resources; no WebView or network in the renderer. */
-internal class SiteDesign(private val context: Context) {
+internal class SiteDesign(private val context: Context, val atmospheric: Boolean = false) {
     private val tokens = JSONObject(context.assets.open("tris-design/tokens.json").bufferedReader().use { it.readText() })
     private val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-    val ink = if (dark) Color.rgb(244,244,244) else Color.parseColor(tokens.getString("ink"))
-    val muted = if (dark) Color.rgb(174,174,174) else Color.parseColor(tokens.getString("muted"))
+    val ink = if (atmospheric) Color.WHITE else if (dark) Color.rgb(244,244,244) else Color.parseColor(tokens.getString("ink"))
+    val muted = if (atmospheric) Color.rgb(223,233,244) else if (dark) Color.rgb(174,174,174) else Color.parseColor(tokens.getString("muted"))
     val background = if (dark) Color.rgb(28,28,30) else Color.parseColor(tokens.getString("background"))
-    private val done = if (dark) Color.rgb(143,143,143) else Color.rgb(165,165,165)
+    private val done = if (atmospheric) Color.rgb(174,194,214) else if (dark) Color.rgb(143,143,143) else Color.rgb(165,165,165)
     private val scale = context.resources.displayMetrics.density.coerceIn(1f, 1.5f)
     private val font = HashMap<Int, Typeface>()
     private fun face(weight: Int): Typeface = font.getOrPut(weight) {
@@ -42,6 +44,7 @@ internal class SiteDesign(private val context: Context) {
         textSize = size * scale
         this.color = color
         typeface = face(weight)
+        if (atmospheric) setShadowLayer(1.4f*scale,0f,.65f*scale,Color.argb(150,0,0,0))
     }
 
     private fun bitmap(width: Int, height: Int): Bitmap =
@@ -68,8 +71,8 @@ internal class SiteDesign(private val context: Context) {
         val metaWeight = 600
         val metaLineHeight = metaSize * 1.2f
         val metaTop = (height - metaLineHeight * 2f).coerceAtLeast(0f) / 2f
-        val monthColor = if (dark) Color.rgb(174,174,174) else Color.rgb(133,133,133)
-        val weekdayColor = if (dark) Color.rgb(133,133,133) else Color.rgb(181,181,181)
+        val monthColor = if (atmospheric) Color.WHITE else if (dark) Color.rgb(174,174,174) else Color.rgb(133,133,133)
+        val weekdayColor = if (atmospheric) muted else if (dark) Color.rgb(133,133,133) else Color.rgb(181,181,181)
         canvas.line(month.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop, metaSize, monthColor, metaWeight, true)
         canvas.line(weekday.replaceFirstChar { it.titlecase(ru) }, width.toFloat(), metaTop + metaLineHeight, metaSize, weekdayColor, metaWeight, true)
         return b
@@ -85,9 +88,18 @@ internal class SiteDesign(private val context: Context) {
         val accent = tokens.getInt("pulseAccentWeight")
         val text = SpannableStringBuilder()
         for (segment in segments) {
+            if (segment.text.isEmpty()) continue
             val start = text.length
+            val iconKey = if (segment.accent) pulseIconKey(segment.icon) else null
+            val artwork = iconKey?.let { runCatching { pulseSvg(it) }.getOrNull() }
+            if (artwork != null) {
+                val iconStart = text.length
+                text.append('\uFFFC')
+                text.setSpan(PulseIconSpan(artwork), iconStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Keep the icon attached to the following accent rather than leaving it at the line end.
+                text.append('\u2060')
+            }
             text.append(segment.text)
-            if (start == text.length) continue
             if (segment.accent) {
                 text.setSpan(ForegroundColorSpan(ink),start,text.length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val typeface = face(accent)
@@ -98,13 +110,60 @@ internal class SiteDesign(private val context: Context) {
             }
         }
         val textPaint = paint(size,muted,regular)
-        val lines = (height / pulseLineHeight(width)).coerceAtLeast(1)
-        val layout = StaticLayout.Builder.obtain(text,0,text.length,textPaint,b.width)
+        var lines = (height / pulseLineHeight(width)).coerceAtLeast(1)
+        fun measure(maxLines: Int) = StaticLayout.Builder.obtain(text,0,text.length,textPaint,b.width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false)
             .setLineSpacing(0f,tokens.getDouble("pulseLineHeight").toFloat())
-            .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(lines).build()
-        layout.draw(Canvas(b))
+            .setEllipsize(TextUtils.TruncateAt.END).setMaxLines(maxLines).build()
+        var layout = measure(lines)
+        // The font's actual metrics, including spacing and accent weights, can
+        // exceed the estimated height. Only render fully visible lines.
+        while (layout.height > b.height && lines > 1) {
+            layout = measure(--lines)
+        }
+        if (layout.height <= b.height) layout.draw(Canvas(b))
         return b
+    }
+
+    // The exported artwork and em-based metrics are shared with the web Pulse.
+    // Unknown server icons are omitted rather than replaced with misleading symbols.
+    private fun pulseIconKey(icon: String?): String? = when (icon) {
+        "task", "control" -> "done"
+        "request" -> "general"
+        "sun" -> "day_off"
+        "calendar", "day_off", "vacation", "inventory", "finance",
+        "birthday", "anniversary", "holiday", "strike", "peak" -> icon
+        else -> null
+    }
+
+    private val pulseIcons = HashMap<String, SVG>()
+    private fun pulseSvg(key: String): SVG = pulseIcons.getOrPut(key) {
+        val source = context.assets.open("tris-design/icons/$key.svg").bufferedReader().use { it.readText() }
+        SVG.getFromString(if (dark || atmospheric) source.replace("#222", "#E5E5E5").replace("#B5B5B5", "#777777") else source)
+    }
+
+    private inner class PulseIconSpan(private val svg: SVG) : ReplacementSpan() {
+        private fun size(paint: Paint) = paint.textSize * tokens.optDouble("pulseIconSize", 1.1).toFloat()
+        private fun baselineOffset(paint: Paint) = -paint.textSize * tokens.optDouble("pulseIconBaseline", -.18).toFloat()
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            val side = size(paint)
+            val baselineBottom = baselineOffset(paint)
+            if (fm != null) {
+                val original = paint.fontMetricsInt
+                fm.ascent = minOf(original.ascent, kotlin.math.floor(baselineBottom - side).toInt())
+                fm.descent = maxOf(original.descent, kotlin.math.ceil(baselineBottom).toInt())
+                fm.top = minOf(original.top, fm.ascent)
+                fm.bottom = maxOf(original.bottom, fm.descent)
+            }
+            return kotlin.math.ceil(side + paint.textSize * tokens.optDouble("pulseIconGap", .12).toFloat()).toInt()
+        }
+
+        override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+            val side = size(paint)
+            val lower = y + baselineOffset(paint)
+            svg.renderToCanvas(canvas, RectF(x, lower - side, x + side, lower))
+        }
     }
 
     private fun icon(canvas: Canvas, name: String, x: Float, y: Float, faded: Boolean) {
@@ -112,7 +171,7 @@ internal class SiteDesign(private val context: Context) {
             "vacation","day_off","calendar","finance","birthday","anniversary","holiday","strike","peak")
         val key = if (name in supported) name else "general"
         val svgText = context.assets.open("tris-design/icons/$key.svg").bufferedReader().use { it.readText() }
-            .let { if (dark) it.replace("#222","#E5E5E5").replace("#B5B5B5","#777777") else it }
+            .let { if (dark || atmospheric) it.replace("#222","#E5E5E5").replace("#B5B5B5","#777777") else it }
         val svg = SVG.getFromString(svgText)
         canvas.save()
         canvas.translate(x*scale,y*scale)
@@ -138,7 +197,7 @@ internal class SiteDesign(private val context: Context) {
         } else canvas.line(item.title,44f,13f,15f,primary,500,maxWidth=available)
         item.time?.let { canvas.line(it,right,13f,13f,secondary,400,true) }
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (dark) Color.rgb(70,70,70) else Color.rgb(217,217,217)
+            color = if (atmospheric) Color.argb(75,255,255,255) else if (dark) Color.rgb(70,70,70) else Color.rgb(217,217,217)
             strokeWidth = scale
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(3*scale,3*scale),0f)
         }

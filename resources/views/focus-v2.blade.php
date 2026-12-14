@@ -1,5 +1,5 @@
 @php
-    $trisMobileShell = (app()->environment('mobiledev') || \App\Services\MobilePreview::active(request())) && auth()->user()?->isApproved();
+    $trisMobileShell = \App\Services\MobilePreview::usesShell(request());
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -26,7 +26,7 @@
     @endif
     <div
         id="focus-v2-app"
-        data-bootstrap-url="{{ route('page-checks.control.focus-v2.bootstrap', [], false) }}"
+        data-bootstrap-url="{{ route('page-checks.control.focus-v2.bootstrap', request()->filled('task') ? ['task' => request()->query('task')] : [], false) }}"
         data-draft-url="{{ route('page-checks.control.focus-v2.draft', [], false) }}"
         data-reset-url="{{ route('page-checks.control.focus-v2.reset', [], false) }}"
         data-session-url="{{ route('page-checks.control.focus-v2.session', [], false) }}"

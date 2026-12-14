@@ -22,6 +22,26 @@ object WidgetRuntime {
     private var csrfToken: String? = null
     private var activeCompletion: Long? = null
     private var publicationBoundary = 0L
+    private var weatherOwner: String? = null
+    private var weatherEpoch = 0L
+    private var weatherJob: Job? = null
+    private var weatherRetryAt = 0L
+
+    @JvmStatic fun atmosphereEnabled(context: Context): Boolean =
+        context.getSharedPreferences("tris_widget_appearance", Context.MODE_PRIVATE).getBoolean("weather",false)
+
+    @JvmStatic @Synchronized fun setAtmosphereEnabled(context: Context, enabled: Boolean) {
+        if (context.packageName != "eu.trisservice.academy.dev") return
+        context.getSharedPreferences("tris_widget_appearance", Context.MODE_PRIVATE).edit().putBoolean("weather",enabled).apply()
+        if (!enabled) {
+            resetWeather()
+            refresh(context, combinedOnly = true)
+        } else {
+            weatherOwner = sessionFingerprint
+            refresh(context, combinedOnly = true)
+            refreshWeather(context)
+        }
+    }
 
     @JvmStatic @Synchronized
     fun publish(context: Context, source: String, csrf: String?, startedAt: Long): Boolean {
@@ -119,8 +139,13 @@ object WidgetRuntime {
         // This is a maximum age, not a guarantee of OS background execution.
         val ttl = 20 * 60 * 1000L
         deadline = SystemClock.elapsedRealtime() + ttl
-        snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null)
+        if (weatherOwner != sessionFingerprint) resetWeather()
+        weatherOwner = sessionFingerprint
+        val priorWeather = snapshot.value?.weather?.takeIf { it.fresh() && weatherOwner != null && !it.condition.startsWith("Демо · ") }
+        snapshot.value = next.copy(actionNonce = if (csrfToken != null) UUID.randomUUID().toString() else null,
+            weather = next.weather ?: priorWeather)
         refresh(context)
+        refreshWeather(context)
         expiry = scope.launch {
             delay(ttl)
             expire(context.applicationContext)
@@ -146,11 +171,74 @@ object WidgetRuntime {
         expiry?.cancel()
         expiry = null
         deadline = 0
+        resetWeather()
         snapshot.value = null
         refresh(context)
     }
 
-    private fun refresh(context: Context) {
+    // Weather is optional and cannot refresh the task TTL or grant authorization.
+    // Every result is fenced by the session fingerprint and independent weather generation.
+    private fun resetWeather() {
+        weatherEpoch++
+        weatherJob?.cancel()
+        weatherJob = null
+        weatherOwner = null
+        weatherRetryAt = 0L
+        snapshot.value = snapshot.value?.copy(weather = null)
+    }
+
+    private fun refreshWeather(context: Context) {
+        val app = context.applicationContext
+        val owner = sessionFingerprint ?: return
+        if (!atmosphereEnabled(app) || weatherOwner != owner || gate.ticket() == null ||
+            snapshot.value?.weather?.let { it.condition.startsWith("Демо · ") && it.fresh() } == true ||
+            weatherJob?.isActive == true || SystemClock.elapsedRealtime() < weatherRetryAt) return
+        val installed = runCatching {
+            android.appwidget.AppWidgetManager.getInstance(app).getAppWidgetIds(
+                android.content.ComponentName(app, CombinedReceiver::class.java)).isNotEmpty()
+        }.getOrDefault(false)
+        if (!installed) return
+        val epoch = weatherEpoch
+        weatherRetryAt = SystemClock.elapsedRealtime() + 120_000L
+        weatherJob = scope.launch {
+            val result = try {
+                val cookie = withContext(Dispatchers.Main) {
+                    CookieManager.getInstance().getCookie(WIDGET_WEATHER_URL)
+                }
+                if (cookie.isNullOrBlank() || widgetCookieFingerprint(cookie) != owner) {
+                    android.util.Log.i("TrisAtmosphere", "Weather session fingerprint changed")
+                    null
+                }
+                else withContext(Dispatchers.IO) { fetchWidgetWeather(cookie) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("TrisAtmosphere", "Weather fetch failed: " + error.javaClass.simpleName)
+                null
+            }
+            val current = withContext(Dispatchers.Main) {
+                CookieManager.getInstance().getCookie(WIDGET_PULSE_URL)
+            }
+            finishWeather(app, epoch, owner, current, result)
+        }
+    }
+
+    @Synchronized private fun finishWeather(context: Context, epoch: Long, owner: String, cookie: String?, result: WidgetWeather?) {
+        if (!atmosphereEnabled(context) || epoch != weatherEpoch || weatherOwner != owner || sessionFingerprint != owner ||
+            widgetCookieFingerprint(cookie) != owner || gate.ticket() == null ||
+            SystemClock.elapsedRealtime() >= deadline) return
+        val current = snapshot.value ?: return
+        weatherJob = null
+        if (current.weather?.let { it.condition.startsWith("Демо · ") && it.fresh() } == true) return
+        val weather = result?.takeIf { it.fresh() }
+        weatherRetryAt = SystemClock.elapsedRealtime() + if (weather != null) 600_000L else 120_000L
+        if (weather != current.weather) {
+            snapshot.value = current.copy(weather = weather)
+            refresh(context, combinedOnly = true)
+        }
+    }
+
+    private fun refresh(context: Context, combinedOnly: Boolean = false) {
         val app = context.applicationContext
         scope.launch {
             renderLock.withLock {
@@ -166,6 +254,7 @@ object WidgetRuntime {
                     for (id in ids) OperationsStatusWidget().update(app, manager.getGlanceIdBy(id))
                 }
                 for ((receiver, kind) in providers) {
+                    if (combinedOnly && kind != WidgetKind.COMBINED) continue
                     runCatching {
                         val ids = android.appwidget.AppWidgetManager.getInstance(app)
                             .getAppWidgetIds(android.content.ComponentName(app, receiver))

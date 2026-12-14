@@ -80,6 +80,7 @@ new class extends Component
     public string $previous_cleaner = '';
 
     public string $comment = '';
+    public bool $recommendationsDeferred = false;
 
     public string $draftState = 'idle';
 
@@ -117,6 +118,11 @@ new class extends Component
         $this->cleaning_date = now()->toDateString();
         $this->inspection_date = now()->toDateString();
         $this->restoreDraft();
+        if ($this->draftId === null && ! $this->draftSchemaConflict) {
+            $suggestions = \App\Services\Tasks\TaskActionContext::resolve(Auth::user(), request()->query('task'), 'control');
+            $this->cleaner_id = $suggestions['cleaner_id'] ?? null;
+            $this->apartment_id = $suggestions['apartment_id'] ?? null;
+        }
 
         $this->peopleOptions = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])
             ->orderBy('name')->get(['id', 'name', 'telegram_avatar_path', 'telegram_photo_url'])
@@ -1077,7 +1083,7 @@ new class extends Component
                     'previous_cleaner' => trim($this->previous_cleaner),
                     'cleaning_date' => $this->cleaning_date,
                     'inspection_date' => $this->inspection_date,
-                    'comment' => trim($this->comment),
+                    'comment' => $this->recommendationsDeferred ? '' : trim($this->comment),
                     'responses' => $answers,
                     'schema_snapshot' => $rooms,
                     'schema_version' => $this->schemaVersion,
@@ -1093,7 +1099,11 @@ new class extends Component
                     'sent_at' => now(),
                 ],
                 afterCreate: function (ControlResponse $response) use ($score): void {
+                    if ($this->recommendationsDeferred) {
+                        app(\App\Services\Controls\ControlRecommendations::class)->deferOnCompletion($response, $this->comment);
+                    }
                     app(ControlCompletionNotificationService::class)->queueFor($response);
+                    app(\App\Services\Controls\ControlRecommendations::class)->notifyPublished($response);
 
                     activity()->causedBy(Auth::user())->performedOn($response)->event('control_completed')
                         ->withProperties([
@@ -1119,7 +1129,7 @@ new class extends Component
             $this->submittedResponseId = $response->id;
             $this->submitted = true;
             $this->stage = 'done';
-            $this->successMessage = "Оценка: {$response->total_points} / {$response->max_points} ({$response->score_percent}%).";
+            $this->redirectRoute('page-profile.checks.result', ['controlResponse' => $response->id], navigate: true);
         } catch (ValidationException $e) {
             $this->addError('submit', $e->errors()['draft'][0] ?? $e->errors()['submit'][0] ?? 'Черновик изменился. Перезагрузите контроль перед отправкой.');
         } catch (Throwable $e) {
@@ -1807,11 +1817,12 @@ new class extends Component
                     </details>
                 @endforeach
             </div>
-            <label class="mt-4 block text-sm font-semibold">Общий комментарий <span class="font-normal text-[#596476]">· необязательно</span>
+            <label class="mt-4 block text-sm font-semibold">Рекомендации <span class="font-normal text-[#596476]">· необязательно</span>
                 <textarea x-model="controlComment" x-on:input="scheduleAutosave(900)" maxlength="2000" rows="3"
                     class="mt-1.5 w-full rounded-[22px] border-0 bg-[#F8FAFC] px-4 py-3 text-base font-normal text-[#20262D] focus:ring-2 focus:ring-[#285B86]"></textarea>
             </label>
             @error('comment') <p class="mt-2 text-sm text-[#B42318]">{{ $message }}</p> @enderror
+            <label class="mt-3 flex min-h-11 items-center justify-between gap-3 text-sm font-semibold">Дополнить позже<input type="checkbox" wire:model="recommendationsDeferred" class="size-5 rounded accent-[#285B86]"></label>
             <template x-for="file in uploads.filter(item => ['ошибка', 'отменено'].includes(item.status))" :key="file.id">
                 <button type="button" @click="enqueueMutation(() => $wire.goToQuestion(file.room, file.question))"
                     class="mt-2 block min-h-11 text-left text-sm font-semibold text-[#B42318]"

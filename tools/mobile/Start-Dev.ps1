@@ -1,5 +1,5 @@
 # Run in a separate PowerShell process. Only the USB-connected DEV app is affected.
-param([switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots, [ValidateRange(0,2147483647)][int]$DemoUserId = 0, [switch]$CompactPulse)
+param([switch]$ServerOnly, [switch]$NativeTelegram, [switch]$Widgets, [switch]$NativeMediaPicker, [switch]$PersonalMonitor, [switch]$BackgroundMedia, [switch]$AllowScreenshots, [ValidateRange(0,2147483647)][int]$DemoUserId = 0, [switch]$CompactPulse)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
@@ -33,7 +33,7 @@ Write-Host "TRIS DEV source: $devBranch @ $devCommit"
 $mobile = Join-Path $root 'mobile'
 $configFile = Join-Path $mobile 'capacitor.config.json'
 $gradle = Join-Path $mobile 'android\gradlew.bat'
-if (!(Test-Path $configFile) -or !(Test-Path $gradle)) {
+if (!$ServerOnly -and (!(Test-Path $configFile) -or !(Test-Path $gradle))) {
     throw 'The existing local Capacitor Android project is required.'
 }
 if (!(Test-Path 'vendor/autoload.php')) { throw 'Run composer install in the auth worktree first.' }
@@ -46,11 +46,15 @@ Get-ChildItem Env: | Where-Object {
 } | ForEach-Object { Remove-Item ("Env:" + $_.Name) }
 
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-if (!(Test-Path "$env:ANDROID_HOME\platforms\android-36")) { throw 'Android SDK 36 is missing.' }
-$jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | Select-Object -First 1
-if (!$jdk) { throw 'Temurin JDK 21 not found.' }
-$env:JAVA_HOME = $jdk.FullName
-$env:Path = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
+if (!$ServerOnly) {
+    if (!(Test-Path "$env:ANDROID_HOME\platforms\android-36")) { throw 'Android SDK 36 is missing.' }
+    $jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$jdk) { throw 'Temurin JDK 21 not found.' }
+    $env:JAVA_HOME = $jdk.FullName
+    $env:Path = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
+} else {
+    $env:Path = "$env:ANDROID_HOME\platform-tools;$env:Path"
+}
 
 $directory = Join-Path $root 'storage\app\mobile-dev'
 New-Item -ItemType Directory -Path $directory -Force | Out-Null
@@ -124,9 +128,11 @@ if ((Test-Path $firebase) -and (Test-Path $credentials)) {
     $env:TRIS_PUSH_ENABLED = 'true'
     $env:TRIS_PUSH_REQUESTS_ENABLED = 'true'
     Run { composer install --working-dir=tools/mobile/fcm --no-interaction }
-    Set-Location $mobile
-    Run { npm.cmd install @capacitor/push-notifications@8 }
-    Set-Location $root
+    if (!$ServerOnly) {
+        Set-Location $mobile
+        Run { npm.cmd install @capacitor/push-notifications@8 }
+        Set-Location $root
+    }
     Write-Host 'PUSH 0.2 (requests) enabled for this isolated DEV project.'
 } else {
     Write-Host 'Push disabled: both DEV Firebase files are required.'
@@ -141,24 +147,28 @@ if ($NativeTelegram) {
     if ([string]$telegramNative.client_id -ne '8262627457') { throw 'DEV Telegram client ID does not match registered Android app.' }
     $env:TRIS_NATIVE_TELEGRAM_CLIENT_ID = '8262627457'
     Run { composer install --working-dir=tools/mobile/telegram-auth --no-interaction }
-    & (Join-Path $PSScriptRoot 'telegram-auth\Install-AndroidBridge.ps1') -AndroidRoot (Join-Path $mobile 'android')
+    if (!$ServerOnly) {
+        & (Join-Path $PSScriptRoot 'telegram-auth\Install-AndroidBridge.ps1') -AndroidRoot (Join-Path $mobile 'android')
+    }
     $env:TRIS_NATIVE_TELEGRAM_ENABLED = 'true'
     Write-Host 'Native Telegram DEV login enabled.'
 }
-& (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android') -AllowScreenshots:$AllowScreenshots
-if ($Widgets -or $PersonalMonitor) {
-    & (Join-Path $PSScriptRoot 'widgets\Install-DevWidgets.ps1') -AndroidRoot (Join-Path $mobile 'android') -Update -PersonalMonitor:$PersonalMonitor
+if (!$ServerOnly) {
+    & (Join-Path $PSScriptRoot 'Install-SecureActivity.ps1') -AndroidRoot (Join-Path $mobile 'android') -AllowScreenshots:$AllowScreenshots
+    if ($Widgets -or $PersonalMonitor) {
+        & (Join-Path $PSScriptRoot 'widgets\Install-DevWidgets.ps1') -AndroidRoot (Join-Path $mobile 'android') -Update -PersonalMonitor:$PersonalMonitor
+    }
+    if ($NativeMediaPicker) {
+        & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
+    }
+    if ($BackgroundMedia) {
+        & (Join-Path $PSScriptRoot 'background-media\Install-DevBackgroundMedia.ps1') -AndroidRoot (Join-Path $mobile 'android')
+    }
+    Push-Location $mobile
+    try {
+        Run { npm.cmd install @capacitor/haptics@8 --save-exact }
+    } finally { Pop-Location }
 }
-if ($NativeMediaPicker) {
-    & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot (Join-Path $mobile 'android')
-}
-if ($BackgroundMedia) {
-    & (Join-Path $PSScriptRoot 'background-media\Install-DevBackgroundMedia.ps1') -AndroidRoot (Join-Path $mobile 'android')
-}
-Push-Location $mobile
-try {
-    Run { npm.cmd install @capacitor/haptics@8 --save-exact }
-} finally { Pop-Location }
 Run { npm.cmd ci }
 if ($BackgroundMedia) {
     Run { node --test tests/JavaScript/FocusV2BackgroundMedia.test.mjs tests/JavaScript/FocusV2WorkPosition.test.mjs }
@@ -185,30 +195,37 @@ if ($DemoUserId -gt 0) {
 
 # Temporarily configure the existing debug APK to open the local Laravel server.
 # Do not commit this cleartext server URL or use it in release builds.
-$original = [IO.File]::ReadAllBytes($configFile)
-try {
-    $config = Get-Content $configFile -Raw | ConvertFrom-Json
-    if ($config.appId -ne 'eu.trisservice.academy.dev') {
-        throw 'Refusing to modify a non-DEV app ID.'
+if (!$ServerOnly) {
+    $original = [IO.File]::ReadAllBytes($configFile)
+    try {
+        $config = Get-Content $configFile -Raw | ConvertFrom-Json
+        if ($config.appId -ne 'eu.trisservice.academy.dev') {
+            throw 'Refusing to modify a non-DEV app ID.'
+        }
+        $config | Add-Member -NotePropertyName server -NotePropertyValue ([pscustomobject]@{
+            url = 'http://127.0.0.1:8765'
+            cleartext = $true
+        }) -Force
+        [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 30), $utf8)
+        Set-Location $mobile
+        Run { npx.cmd cap sync android }
+        & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot (Join-Path $mobile 'android')
+        Set-Location (Join-Path $mobile 'android')
+        Run { .\gradlew.bat assembleDebug }
+        Assert-DevPortFree
+        Run { adb reverse tcp:8765 tcp:8765 }
+        Run { adb install -r .\app\build\outputs\apk\debug\app-debug.apk }
+        Run { adb shell am force-stop eu.trisservice.academy.dev }
+    } finally {
+        [IO.File]::WriteAllBytes($configFile, $original)
+        Set-Location $root
     }
-    $config | Add-Member -NotePropertyName server -NotePropertyValue ([pscustomobject]@{
-        url = 'http://127.0.0.1:8765'
-        cleartext = $true
-    }) -Force
-    [IO.File]::WriteAllText($configFile, ($config | ConvertTo-Json -Depth 30), $utf8)
-    Set-Location $mobile
-    Run { npx.cmd cap sync android }
-    & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot (Join-Path $mobile 'android')
-    Set-Location (Join-Path $mobile 'android')
-    Run { .\gradlew.bat assembleDebug }
+} else {
     Assert-DevPortFree
     Run { adb reverse tcp:8765 tcp:8765 }
-    Run { adb install -r .\app\build\outputs\apk\debug\app-debug.apk }
-    Run { adb shell am force-stop eu.trisservice.academy.dev }
-} finally {
-    [IO.File]::WriteAllBytes($configFile, $original)
-    Set-Location $root
+    Write-Host 'Server-only mode: existing DEV APK is unchanged. Native changes require a separate rebuild.'
 }
+Remove-Item (Join-Path $directory 'web-build.json') -ErrorAction SilentlyContinue
 
 Write-Host "Expected server commit: $devCommit"
 Write-Host 'Check http://127.0.0.1:8765/__dev-build in the PC browser after Laravel starts.'

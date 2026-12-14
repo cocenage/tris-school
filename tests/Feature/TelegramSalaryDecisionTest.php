@@ -31,10 +31,12 @@ beforeEach(function (): void {
     DB::purge('sqlite');
     foreach ([
         '0001_01_01_000000_create_users_table.php',
+        '2026_11_27_235900_add_tris_id_to_users_table.php',
         '2026_04_17_183858_create_salary_questions_table.php',
         '2026_04_27_055911_create_user_panel_accesses_table.php',
         '2026_10_21_000000_create_telegram_outbound_operations_table.php',
         '2026_11_24_220000_add_salary_question_decisions.php',
+        '2026_12_13_190000_create_staff_form_attachment_syncs.php',
     ] as $file) {
         (require database_path('migrations/'.$file))->up();
     }
@@ -244,4 +246,121 @@ it('falls back to one Telegram DM if FCM explicitly rejects the request notifica
     expect($decision->fresh()->delivery_status)->toBe('sent')
         ->and(DB::table('mobile_push_notifications')->count())->toBe(1)
         ->and(Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345')->count())->toBe(1);
+});
+
+it('allows an administrator to correct a final salary decision in Academy only', function (): void {
+    $this->telegram->sendCreated($this->question);
+    $first = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'telegram');
+    $admin = User::create(['name' => 'Admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    expect(fn () => $this->decisions->decide($this->question, $this->manager, 'rejected', 'Уточнили.', 1, 'filament'))
+        ->toThrow(ValidationException::class);
+    $second = $this->decisions->decide($this->question, $admin, 'rejected', 'Уточнили.', 1, 'filament');
+    expect($second->version)->toBe(2)
+        ->and($first->fresh()->status)->toBe('approved')
+        ->and($this->question->fresh()->status)->toBe('rejected');
+    expect($this->decisions->canOpenTelegram($this->question->fresh(), $this->manager))->toBeFalse();
+});
+
+it('queues each file of a compact salary question and records one upload per file', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $files = [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+        ['name' => 'video.mp4', 'path' => 'staff-forms/salary/video.mp4', 'mime' => 'video/mp4', 'size' => 4],
+        ['name' => 'photo.jpg', 'path' => 'staff-forms/salary/photo.jpg', 'mime' => 'image/jpeg', 'size' => 4],
+    ];
+    foreach ($files as $file) {
+        \Illuminate\Support\Facades\Storage::disk('public')->put($file['path'], 'test');
+    }
+    $this->question->update(['attachments' => $files]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 3);
+    foreach ($files as $file) {
+        $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+        $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    }
+    Http::assertSentCount(4);
+    foreach (['sendPhoto', 'sendVideo', 'sendDocument'] as $method) {
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/'.$method));
+    }
+    expect(\App\Models\TelegramOutboundOperation::query()->where('notification_type', 'staff_form_attachment')->where('status', 'sent')->count())->toBe(3);
+});
+
+it('saves a salary decision before Telegram creates the source card', function (): void {
+    $decision = $this->decisions->decide($this->question, $this->manager, 'approved', 'Исправим.', 0, 'filament');
+    expect($this->question->fresh()->status)->toBe('approved')->and($this->question->fresh()->telegram_source_message_id)->toBeNull();
+    $this->telegram->sendCreated($this->question);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && str_contains($request['text'], 'Исправим.') && str_contains($request['text'], 'Одобрено'));
+    expect($decision->fresh()->card_sync_status)->toBe('pending');
+});
+
+it('allows authorized reviewers and the owner to download a staff-form attachment', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/receipt.pdf', 'test');
+    $this->question->update(['attachments' => [
+        ['name' => 'receipt.pdf', 'path' => 'staff-forms/salary/receipt.pdf', 'mime' => 'application/pdf', 'size' => 4],
+    ]]);
+    $url = route('staff-form.attachment', ['salary', $this->question->id, 0]);
+    $this->actingAs($this->manager)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $this->actingAs($this->employee)->get($url)->assertOk()->assertDownload('receipt.pdf');
+    $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($other)->get($url)->assertForbidden();
+});
+
+it('recovers missing queued attachments after a partial queue failure', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    // Simulate a crash after the manifest and card were saved but before the file was queued.
+    $sync = \App\Models\StaffFormAttachmentSync::query()->create(['kind' => 'salary', 'request_id' => $this->question->id, 'next_attempt_at' => now()]);
+    $this->telegram->sendCreated($this->question);
+    expect($sync->fresh()->state)->toBe('pending');
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
+    $job = new \App\Jobs\DeliverStaffFormAttachment('salary', $this->question->id, \App\Jobs\DeliverStaffFormAttachment::fingerprint($file));
+    $reconcile = new \App\Jobs\ReconcileStaffFormAttachments($sync->id);
+    $reconcile->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    // A job that is still queued owns its uniqueness lock.
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 1);
+    // Simulate a lost job after its unique lock has expired.
+    app(\Illuminate\Bus\UniqueLock::class)->release($job);
+    $reconcile->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    Queue::assertPushed(\App\Jobs\DeliverStaffFormAttachment::class, 2);
+    $job->handle(app(\App\Services\Telegram\TelegramOutboundMonitor::class));
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
+    expect($sync->fresh()->state)->toBe('synced');
+});
+
+it('does not resend an attachment with an ambiguous delivery receipt', function (): void {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    \Illuminate\Support\Facades\Storage::disk('public')->put('staff-forms/salary/a.pdf', 'test');
+    $file = ['name' => 'a.pdf', 'path' => 'staff-forms/salary/a.pdf', 'mime' => 'application/pdf', 'size' => 4];
+    $this->question->update(['attachments' => [$file]]);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    $key = 'staff-attachment:salary:'.$this->question->id.':'.\App\Jobs\DeliverStaffFormAttachment::fingerprint($file);
+    \App\Models\TelegramOutboundOperation::query()->create([
+        'operation_key' => $key, 'notification_type' => 'staff_form_attachment', 'method' => 'sendDocument',
+        'bot' => 'work', 'chat_id' => '-100123456', 'message_thread_id' => '25',
+        'source_type' => 'SalaryQuestion', 'source_id' => (string) $this->question->id, 'status' => 'uncertain',
+    ]);
+    $sync = \App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id);
+    (new \App\Jobs\ReconcileStaffFormAttachments($sync->id))->handle();
+    expect($sync->fresh()->state)->toBe('attention');
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendDocument'));
+});
+
+it('does not adopt or resend attachments belonging to a historical card', function (): void {
+    $this->telegram->sendCreated($this->question);
+    app(StaffFormTelegramService::class)->sendSalaryQuestion($this->question);
+    expect(\App\Services\Forms\StaffFormAttachmentSyncService::find('salary', $this->question->id))->toBeNull();
+    Queue::assertNotPushed(\App\Jobs\DeliverStaffFormAttachment::class);
+    Http::assertSentCount(1);
+});
+
+it('keeps the employee attachments immutable and exposes no attachment management routes', function (): void {
+    expect(\Illuminate\Support\Facades\Route::has('staff-form.attachments.manage'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Route::has('staff-form.attachments.store'))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Route::has('staff-form.attachment'))->toBeTrue();
 });

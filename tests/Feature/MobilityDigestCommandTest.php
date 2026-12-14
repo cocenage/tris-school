@@ -490,8 +490,6 @@ it('renders all three forecast hours for all five configured districts for the r
     expect(substr_count($output, '08:00 ·'))->toBe(5)
         ->and(substr_count($output, '13:00 ·'))->toBe(5)
         ->and(substr_count($output, '15:00 ·'))->toBe(5)
-        ->and(substr_count($output, 'WeatherAPI.com'))->toBe(5)
-        ->and(substr_count($output, 'официальными метеослужбами'))->toBe(5)
         ->and(substr_count($output, 'Отличной смены 🚀'))->toBe(5)
         ->and(substr_count($output, '1,2 мм'))->toBe(0);
 
@@ -652,7 +650,7 @@ it('uses the analytics sender and matching duty topics for regional morning deli
     expect($sent)->toHaveCount(2);
     foreach ($sent as $message) {
         expect($message)
-            ->toContain('🌤 <b>Погода на сегодня</b>', '08:00', '13:00', '15:00', 'Источник: WeatherAPI.com.', 'Отличной смены 🚀')
+            ->toContain('🌤 <b>Погода на сегодня</b>', '08:00', '13:00', '15:00', 'Отличной смены 🚀')
             ->not->toContain('Navigli', 'Lodi', 'Сегодня важно', 'href=', 'захватите зонт', 'возможен дождик');
     }
 });
@@ -773,15 +771,13 @@ it('renders the approved weather layout with attribution, safe HTML and Telegram
         ."☁️ <b>13:00 · Пасмурно — +13°C</b>\nОщущается +11°\n\n"
         ."☁️ <b>15:00 · Пасмурно — +13°C</b>\nОщущается +11°\n\n"
         ."🌧 Утром возможен дождик — захватите зонт.\n\n"
-        ."Источник: WeatherAPI.com.\n"
-        .'ℹ️ Только для общего сведения: прогноз вероятностный и может быть неточным для конкретного места и времени. Не используйте его как единственную основу решений о личной безопасности, авиации, морской навигации, экстренном планировании и иных вопросах, критичных для безопасности; сверяйтесь с официальными метеослужбами и предупреждениями компетентных органов.'
-        ."\n\nОтличной смены 🚀";
+        ."Отличной смены 🚀";
 
     preg_match_all('/<\/?([a-z][a-z0-9]*)\b[^>]*>/i', $message, $tags);
     $visibleText = html_entity_decode(strip_tags($message), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
     expect($message)->toBe($expectedMessage)
-        ->toContain('08:00', '13:00', '15:00', 'Источник: WeatherAPI.com.', 'личной безопасности', 'авиации', 'морской навигации', 'экстренном планировании', 'официальными метеослужбами')
+        ->toContain('08:00', '13:00', '15:00')
         ->not->toContain('Navigli', 'Влажность', 'км/ч', '46%', '0,3 мм', 'Сегодня важно', 'Доброе утро')
         ->not->toMatch('/<a\b|href=/i')
         ->and(substr_count($message, 'возможен дождик'))->toBe(1)

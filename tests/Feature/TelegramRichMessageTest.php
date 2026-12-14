@@ -27,6 +27,7 @@ beforeEach(function (): void {
 it('sends readable Russian access notices and button labels over HTML', function (): void {
     config(['services.telegram.rich_messages_enabled' => false]);
     (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
+    (require database_path('migrations/2026_11_27_235900_add_tris_id_to_users_table.php'))->up();
     (require database_path('migrations/2026_04_28_073428_add_telegram_access_approved_notified_at_to_users_table.php'))->up();
     (require database_path('migrations/2026_05_13_171603_add_telegram_access_pending_notified_at_to_users_table.php'))->up();
 

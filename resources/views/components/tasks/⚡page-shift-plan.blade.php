@@ -5,6 +5,7 @@ use App\Models\ShiftPlan;
 use App\Models\User;
 use App\Services\RolePreviewContext;
 use App\Services\ShiftPlanService;
+use App\Services\Tasks\DailyTaskSettings;
 use App\Services\StaffDirectory;
 use App\Services\Telegram\ScheduledControlTypes;
 use Carbon\CarbonImmutable;
@@ -18,6 +19,7 @@ new class extends Component {
     #[Locked]
     public string $date = '';
     public array $assignments = [];
+    public array $work = [];
 
     #[Locked]
     public array $calendarStatuses = [];
@@ -36,16 +38,38 @@ new class extends Component {
 
     public function boot(): void
     {
-        abort_unless(auth()->user()?->isApproved() && auth()->user()->role === 'admin', 403);
+        abort_unless(auth()->user() && \App\Services\Tasks\DailyTaskSettings::canPlan(auth()->user()), 403);
         app(RolePreviewContext::class)->assertWritable();
     }
 
     public function mount(): void
     {
-        $this->date = now('Europe/Rome')->addDay()->toDateString();
+        $now = CarbonImmutable::now('Europe/Rome');
+        $requested = request()->query('date');
+        if ($requested !== null) {
+            abort_unless(is_string($requested) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $requested), 404);
+            [$year, $month, $day] = array_map('intval', explode('-', $requested));
+            abort_unless(checkdate($month, $day, $year), 404);
+            abort_unless(in_array($requested, ShiftPlanService::allowedDates($now), true)
+                || ($this->ready && $requested < $now->toDateString()
+                    && ShiftPlan::query()->whereDate('date', $requested)->whereNotNull('published_at')->exists()), 404);
+        }
+        $this->date = $requested ?? ($this->ready ? ShiftPlanService::defaultDate($now) : $now->addDay()->toDateString());
         if ($this->ready) {
             $this->loadDay();
         }
+    }
+
+    public function selectDate(string $date): void
+    {
+        abort_unless($this->ready && in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true), 422);
+        if ($date === $this->date) {
+            return;
+        }
+        $this->date = $date;
+        $this->loadDay();
+        $this->dispatch('shift-menu-close');
+        $this->dispatch('shift-scroll-top');
     }
 
     #[Computed]
@@ -63,7 +87,7 @@ new class extends Component {
     #[Computed]
     public function people()
     {
-        return User::query()->activeStaff()->whereIn('role', ['admin', 'supervisor'])->orderBy('name')->get();
+        return DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['admin', 'supervisor'])->orderBy('name')->get();
     }
 
     private function loadDay(): void
@@ -74,7 +98,13 @@ new class extends Component {
         $this->revision = null;
         $this->stage = 'setup';
         $this->activeIndex = null;
+        $this->work = \App\Services\Tasks\ShiftPlanWork::rows($this->published);
         if ($this->published) {
+            if ($this->published->published_at === null) {
+                $this->editPlan();
+
+                return;
+            }
             $this->assignments = $this->published->assignments;
 
             return;
@@ -97,11 +127,17 @@ new class extends Component {
     public function editPlan(): void
     {
         abort_unless($this->published !== null, 404);
+        abort_unless(in_array($this->date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true), 403);
         $plan = $this->published;
         $this->resetValidation();
         $this->revision = ShiftPlanService::revision($plan);
         $this->calendarStatuses = app(ShiftPlanService::class)->calendarStatuses($this->people, $this->date);
         $previous = collect($plan->assignments)->keyBy('user_id');
+        foreach ($previous as $id => $row) {
+            if (isset($row['calendar_adjustment_id']) && ($this->calendarStatuses[$id] ?? null) === 'off') {
+                $this->calendarStatuses[$id] = 'work';
+            }
+        }
         $this->assignments = $this->people->map(function (User $person) use ($previous): array {
             $row = $previous->get($person->id, []);
             $working = ($this->calendarStatuses[$person->id] ?? 'unknown') === 'work';
@@ -110,9 +146,10 @@ new class extends Component {
                 'user_id' => $person->id, 'name' => $person->name,
                 'activities' => $working ? ShiftPlanService::activitiesFor($row) : [],
                 'districts' => $working ? ($row['districts'] ?? []) : [],
-                'note' => $working ? ($row['note'] ?? '') : '',
+                'note' => $row['note'] ?? '',
             ];
         })->all();
+        $this->work = \App\Services\Tasks\ShiftPlanWork::rows($plan);
         $this->editing = true;
         $this->stage = 'setup';
         $this->activeIndex = null;
@@ -155,6 +192,9 @@ new class extends Component {
         if (! $row['activities']) {
             return 1;
         }
+        if (in_array('off', $row['activities'], true)) {
+            return trim($row['note'] ?? '') === '' ? 1 : 0;
+        }
         if (! in_array('duty', $row['activities'], true)) {
             return 0;
         }
@@ -191,8 +231,12 @@ new class extends Component {
         $this->resetValidation('person');
         if ($this->remainingFor($index)) {
             $row = $this->assignments[$index];
-            $field = empty($row['activities']) ? 'activities' : 'districts';
-            $message = $field === 'activities' ? 'Назначьте обязанности.' : (empty($row['districts']) ? 'Выберите районы дежурства.' : 'У района может быть только один дежурный.');
+            $field = empty($row['activities']) ? 'activities' : (in_array('off', $row['activities'], true) ? 'reason' : 'districts');
+            $message = match ($field) {
+                'activities' => 'Назначьте обязанности.',
+                'reason' => 'Укажите причину выходного.',
+                default => empty($row['districts']) ? 'Выберите районы дежурства.' : 'У района может быть только один дежурный.',
+            };
             $this->addError('person', $message);
             $this->dispatch('shift-invalid', field: $field);
             return;
@@ -215,10 +259,20 @@ new class extends Component {
         abort_unless(isset($this->assignments[$index], ShiftPlanService::ACTIVITIES[$activity]), 422);
         abort_unless(($this->calendarStatuses[$this->assignments[$index]['user_id']] ?? 'unknown') === 'work', 403);
         $current = $this->assignments[$index]['activities'];
-        $this->assignments[$index]['activities'] = in_array($activity, $current, true)
-            ? array_values(array_diff($current, [$activity]))
-            : [...$current, $activity];
-        unset($this->districtOwners);
+        if ($activity === 'off') {
+            abort_unless($this->people->firstWhere('id', $this->assignments[$index]['user_id'])?->role === 'supervisor', 403);
+            $this->assignments[$index]['activities'] = in_array('off', $current, true) ? [] : ['off'];
+            $this->assignments[$index]['districts'] = [];
+            $this->assignments[$index]['note'] = '';
+        } elseif (in_array('off', $current, true)) {
+            $this->assignments[$index]['activities'] = [$activity];
+            $this->assignments[$index]['note'] = '';
+        } else {
+            $this->assignments[$index]['activities'] = in_array($activity, $current, true)
+                ? array_values(array_diff($current, [$activity]))
+                : [...$current, $activity];
+        }
+        unset($this->districtOwners, $this->workPeople);
         $this->resetValidation('person');
     }
 
@@ -246,12 +300,63 @@ new class extends Component {
         $this->resetValidation('person');
     }
 
+    #[Computed]
+    public function workPeople()
+    {
+        $people = DailyTaskSettings::subjects(DailyTaskSettings::PLAN)->orderBy('name')->get();
+        $statuses = app(ShiftPlanService::class)->calendarStatuses($people, $this->date);
+
+        $draft = collect($this->assignments)->keyBy('user_id');
+        return $people->filter(fn ($person) => ! in_array('off', $draft->get($person->id)['activities'] ?? [], true)
+            && (($this->calendarStatuses[$person->id] ?? $statuses[$person->id] ?? null) === 'work'))->values();
+    }
+
+    #[Computed]
+    public function workSubjects()
+    {
+        return DailyTaskSettings::subjects(DailyTaskSettings::PLAN, ['cleaner', 'supervisor'])->orderBy('name')->get();
+    }
+
+    #[Computed]
+    public function workApartments()
+    {
+        return app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery(auth()->user())
+            ->where('is_active', true)->orderBy('name')->get();
+    }
+
+    public function addWork(): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_if(count($this->work) >= 100, 422);
+        $this->work[] = [
+            'key' => (string) \Illuminate\Support\Str::uuid(), 'type' => 'cleaning',
+            'assignees' => [], 'apartment_id' => null, 'subject_employee_id' => null,
+            'start' => '09:00', 'end' => null, 'title' => '', 'note' => '',
+        ];
+    }
+
+    public function removeWork(int $index): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_unless(isset($this->work[$index]), 404);
+        array_splice($this->work, $index, 1);
+    }
+
+    public function toggleWorkAssignee(int $index, int $id): void
+    {
+        abort_if($this->published !== null && ! $this->editing, 409);
+        abort_unless(isset($this->work[$index]) && $this->workPeople->contains('id', $id), 422);
+        $ids = array_map('intval', $this->work[$index]['assignees'] ?? []);
+        $this->work[$index]['assignees'] = in_array($id, $ids, true)
+            ? array_values(array_diff($ids, [$id])) : [...$ids, $id];
+    }
+
     public function publish(ShiftPlanService $service): void
     {
         abort_unless($this->ready, 503);
         abort_if($this->published !== null && ! $this->editing, 409);
         try {
-            $service->publish(auth()->user(), $this->date, $this->assignments, $this->revision);
+            $service->publish(auth()->user(), $this->date, $this->assignments, $this->revision, $this->work);
         } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
             if (ShiftPlan::query()->whereDate('date', $this->date)->exists()) {
                 throw ValidationException::withMessages(['date' => 'План уже опубликован другим администратором. Обновите страницу.']);
@@ -271,20 +376,9 @@ new class extends Component {
     x-on:shift-invalid.window="const field = $event.detail.field; $nextTick(() => $el.querySelector('[data-shift-field=' + field + ']')?.scrollIntoView({block:'center',behavior:'smooth'}))">
     <form wire:submit="publish" class="mx-auto max-w-2xl">
         @php
-            $shiftDate = CarbonImmutable::parse($date, 'Europe/Rome')->locale('ru');
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
-        <header class="tris-shift-date flex items-center justify-between gap-3" style="margin-bottom:clamp(24px,6vw,32px)" aria-label="{{ $shiftDate->translatedFormat('j F Y, l') }}">
-            <time datetime="{{ $date }}" class="tris-shift-date-number inline-flex text-[72px] font-bold leading-[0.96] tracking-[-0.055em] tabular-nums text-[#111111]" style="font-variant-numeric:lining-nums tabular-nums;font-synthesis:none">
-                @foreach(str_split($shiftDate->format('d')) as $digit)
-                    <span class="inline-grid h-[1.04em] w-[0.6em] place-items-center leading-[1.02]">{{ $digit }}</span>
-                @endforeach
-            </time>
-            <div class="tris-shift-date-meta flex flex-col items-end text-right capitalize text-[clamp(18px,4.8vw,24px)] font-medium leading-[1.35] tracking-[-0.035em]">
-                <span class="text-[#444444]">{{ $shiftDate->translatedFormat('F') }}</span>
-                <span class="text-[#858585]">{{ $shiftDate->translatedFormat('l') }}</span>
-            </div>
-        </header>
+        <x-mobile.shift-date :date="$date" />
 
         @if($pageErrors)
             <div role="alert" class="mb-4 space-y-1 text-[14px] text-[#C53B32]">
@@ -293,25 +387,28 @@ new class extends Component {
         @endif
 
         @if(!$this->ready)
-            <p class="py-4 text-[14px] text-[#858585]">Планирование смены пока недоступно.</p>
+            <p class="py-4 text-[14px] text-[#858585]">График дежурств пока недоступен.</p>
             <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
         @else
             @php
                 $plan = $this->published;
                 $readonly = $plan && !$editing;
-                $peopleById = $this->people->keyBy('id');
+                $peopleById = ($readonly ? User::query()->whereIn('id', collect($plan->assignments)->pluck('user_id'))->get() : $this->people)->keyBy('id');
                 $rows = collect($readonly ? $plan->assignments : $assignments);
                 $statusFor = fn ($row) => $readonly
                     ? ($row['calendar_status'] ?? (($row['duty'] ?? '') === 'off' ? 'off' : 'work'))
                     : ($calendarStatuses[$row['user_id']] ?? 'unknown');
                 $working = $rows->filter(fn ($row) => $statusFor($row) === 'work');
                 $ordered = $working->union($rows->diffKeys($working));
-                $canPublish = $rows->isNotEmpty() && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
+                $canPublish = ($rows->isNotEmpty() || (DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN) !== null && count($work) > 0)) && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
             @endphp
 
-            <section aria-label="Планирование смены">
+            <section aria-label="График дежурств">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
-                    <h1 class="tris-shift-title">Планирование смены</h1>
+                    <h1 class="tris-shift-title">График дежурств</h1>
+                    @if(auth()->user()?->role === 'supervisor')
+                        <a href="{{ route('page-profile.calendar') }}" class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
+                    @endif
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
                 <div>
@@ -336,12 +433,17 @@ new class extends Component {
                                 @endif
                             </span>
                             <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
-                                <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
+                                @if($status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars')))
+                                    <a class="font-semibold text-[#317AB4] underline" href="{{ $person->id === auth()->id() ? route('page-profile.calendar', ['day' => $date, 'month' => substr($date, 0, 7)]) : route('employees.calendar', ['employee' => $person->id, 'day' => $date, 'month' => substr($date, 0, 7)]) }}">{{ $row['name'] }}</a>
+                                @else
+                                    <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
+                                @endif
                                 <span class="block break-words text-[clamp(13px,3.2vw,15px)] font-normal leading-[1.35] text-[#777777]">{{ $status !== 'work' ? StaffDirectory::statusLabel($status) : ($activities ? ShiftPlanService::assignmentTitle($row) : 'Назначить') }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                 @if(filled($row['note'] ?? null))<span class="block whitespace-pre-wrap break-words text-[13px] leading-[1.35] text-[#777777]">{{ $row['note'] }}</span>@endif
                             </span>
                             @if($editablePerson)<span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]"><svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif
                         @if($editablePerson)</button>@else</div>@endif
+
                     @empty
                         <p class="py-4 text-[14px] text-[#777777]">Нет сотрудников</p>
                     @endforelse
@@ -349,20 +451,18 @@ new class extends Component {
             </section>
 
             @if($readonly)
-                <button type="button" wire:key="shift-copy-{{ ShiftPlanService::revision($plan) }}" x-data="{copied:false}" x-on:click="try { await navigator.clipboard.writeText(@js(ShiftPlanService::formatTelegram($date, $plan->assignments))); copied=true } catch { copied=false }" class="tris-mobile-press mt-3 flex min-h-11 items-center gap-2 text-[13px] text-[#777777]">
-                    <x-heroicon-o-document-duplicate class="size-4" />
-                    <span x-text="copied?'Скопировано':'Копировать для Telegram'"></span>
-                </button>
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить план</button>
+                    @if(in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true))
+                        <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
+                    @endif
                 </x-mobile.page-action-bar>
             @else
                 @if($editing)
                     <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="mt-4 w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
                 <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения плана?' : 'Опубликовать план на завтра?' }}">
-                        <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать план' }}</span>
+                    <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на '.CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m').'?' }}">
+                        <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать график' }}</span>
                         <span wire:loading wire:target="publish">Сохраняем…</span>
                     </button>
                 </x-mobile.page-action-bar>
@@ -381,10 +481,11 @@ new class extends Component {
                                 @if($errors->has('person') && !$activities)<p role="alert" class="mb-2 text-[13px] text-[#C53B32]">{{ $errors->first('person') }}</p>@endif
                                 <div>
                                     @foreach(ShiftPlanService::ACTIVITIES as $key => $label)
+                                        @continue($key === 'off' && $peopleById->get($row['user_id'])?->role !== 'supervisor')
                                         @php
                                             $chosen = in_array($key, $activities, true);
                                         @endphp
-                                        <button type="button" wire:click="toggleActivity({{ $activeIndex }}, '{{ $key }}')" aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="tris-mobile-press flex min-h-[48px] w-full items-center gap-3 border-b border-dashed border-[#D9D9D9] py-3 text-left text-[15px] {{ $chosen ? 'font-semibold text-[#111111]' : 'font-medium text-[#777777]' }}">
+                                        <button type="button" wire:click="toggleActivity({{ $activeIndex }}, '{{ $key }}')" @if($key === 'off' && !$chosen && $activities) wire:confirm="Снять другие назначения и выбрать выходной?" @endif aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="tris-mobile-press flex min-h-[48px] w-full items-center gap-3 border-b border-dashed border-[#D9D9D9] py-3 text-left text-[15px] {{ $chosen ? 'font-semibold text-[#111111]' : 'font-medium text-[#777777]' }}">
                                             <span class="flex-1">{{ $label }}</span>
                                             @if($chosen)<x-heroicon-o-check class="size-5 shrink-0" />@endif
                                         </button>
@@ -415,7 +516,13 @@ new class extends Component {
                                 </section>
                             @endif
 
-                            <textarea aria-label="Комментарий" wire:model="assignments.{{ $activeIndex }}.note" maxlength="300" rows="2" placeholder="Комментарий (необязательно)" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:ring-0" style="box-shadow:none"></textarea>
+                            @if(in_array('off', $activities, true))
+                                <section data-shift-field="reason">
+                                    <label class="block mb-2 text-[13px] font-medium text-[#555]">Причина выходного (обязательно)</label>
+                                    @error('person')<p role="alert" class="mb-2 text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
+                                    <textarea aria-label="Причина выходного" wire:model="assignments.{{ $activeIndex }}.note" maxlength="300" rows="2" placeholder="Укажите причину выходного" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:ring-0" style="box-shadow:none"></textarea>
+                                </section>
+                            @endif
                         </div>
                     @endif
                     <x-slot:footer>

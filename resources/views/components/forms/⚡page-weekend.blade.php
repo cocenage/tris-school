@@ -479,6 +479,12 @@ public function getFormButtonTextProperty(): string
             return;
         }
 
+        $conflict = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)->reason(Auth::user(), $date, 'day_off');
+        if ($conflict !== null) {
+            $this->showDateWarning('Дата недоступна', $conflict);
+            return;
+        }
+
         if ($this->isPeakDay($date)) {
             $this->peakModalDate = Carbon::parse($date)->format('d.m.Y');
             $this->peakModalOpen = true;
@@ -684,11 +690,23 @@ public function getFormButtonTextProperty(): string
             }
 
             $request = DB::transaction(function () use ($dates) {
+    $employee = \App\Models\User::query()->whereKey(Auth::id())->lockForUpdate()->firstOrFail();
+    foreach ($dates as $date) {
+        $reason = app(\App\Services\Calendar\EmployeeCalendarConflictService::class)->reason($employee, $date, 'day_off');
+        if ($reason !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['form' => Carbon::parse($date)->format('d.m.Y').': '.$reason]);
+        }
+    }
+
     $request = DayOffRequest::create([
         'user_id' => Auth::id(),
         'reason' => trim($this->comment),
         'status' => 'pending',
     ]);
+
+    if (app(\App\Services\Forms\StructuredRequestReview::class)->enabled('day_off')) {
+        $request->forceFill(['telegram_review_version' => 0])->saveQuietly();
+    }
 
     foreach ($dates as $date) {
         DayOffRequestDay::create([
@@ -739,6 +757,10 @@ public function getFormButtonTextProperty(): string
 
             $this->successMessage = $this->buildSuccessMessage();
             $this->successSheetOpen = true;
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $message = $e->validator->errors()->first();
+            $this->addError('form', $message);
+            $this->toast('warning', 'Заявка не отправлена', $message);
         } catch (QueryException $e) {
             Log::error('Day off request duplicate date error', [
                 'error' => $e->getMessage(),

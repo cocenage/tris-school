@@ -24,6 +24,7 @@ class Task extends Model
     protected $fillable = [
         'type',
         'apartment_id',
+        'subject_employee_id',
         'task_room_id',
         'task_board_id',
         'task_board_column_id',
@@ -65,6 +66,20 @@ class Task extends Model
     public function typeLabel(): string
     {
         return self::TYPES[$this->taskType()];
+    }
+
+    /** The caller supplies only apartment data already visible to the viewer. */
+    public function plannerTitle(?Apartment $visibleApartment = null, ?string $catalogName = null): string
+    {
+        if (! in_array($this->taskType(), ['cleaning', 'control'], true) || ! $this->apartment_id) {
+            return (string) $this->title;
+        }
+
+        $label = $visibleApartment && (int) $visibleApartment->id === (int) $this->apartment_id
+            ? $visibleApartment->workLabel() : '';
+        $catalogName = trim((string) $catalogName);
+
+        return $label !== '' ? $label : ($catalogName !== '' ? $catalogName : (string) $this->title);
     }
 
     public function apartment(): BelongsTo
@@ -118,6 +133,16 @@ class Task extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(TaskNotification::class);
+    }
+
+    public function scopeAssignedTo(Builder $query, User|int $user): Builder
+    {
+        $id = $user instanceof User ? $user->id : $user;
+
+        return $query->where(function (Builder $query) use ($id): void {
+            $query->where('assigned_to', $id)
+                ->orWhereHas('assignees', fn (Builder $assignees) => $assignees->where('users.id', $id));
+        });
     }
 
     public function scopeVisibleFor(Builder $query, User $user): Builder

@@ -20,6 +20,16 @@ on:
       - 'resources/views/telegram/structured-decision.blade.php'
       - 'database/migrations/*structured_request*'
       - 'app/Jobs/DeliverStructuredRequestDecision.php'
+      - 'app/Jobs/*StaffFormAttachment*.php'
+      - 'app/Models/StaffFormAttachmentSync.php'
+      - 'app/Filament/Pages/RequestStatistics.php'
+      - 'app/Http/Controllers/StaffFormAttachmentController.php'
+      - 'resources/views/telegram/*staff-form-attachments.blade.php'
+      - 'resources/views/filament/pages/request-statistics.blade.php'
+      - 'database/migrations/*staff_form_attachment*'
+      - 'tests/Feature/StaffRequestStatisticsTest.php'
+      - 'tests/Unit/StaffRequestStatisticsTest.php'
+      - 'tests/Unit/TelegramRequestCardTest.php'
       - '.github/workflows/telegram-salary-decisions.yml'
   workflow_dispatch:
 
@@ -66,6 +76,8 @@ jobs:
           php artisan key:generate --no-interaction
       - name: Verify salary Mini App and decision delivery
         run: php artisan test tests/Feature/TelegramSalaryDecisionTest.php tests/Feature/TelegramStaffTextDecisionTest.php tests/Feature/TelegramStructuredDecisionTest.php
+      - name: Verify request statistics and common card formatting
+        run: php artisan test tests/Feature/StaffRequestStatisticsTest.php tests/Unit/StaffRequestStatisticsTest.php tests/Unit/TelegramRequestCardTest.php
       - name: Verify existing request source messages
         run: php artisan test tests/Feature/TelegramRequestSourceMessagesTest.php tests/Feature/RequestFormGuidesTest.php
       - name: Verify OKS and Work bot callbacks

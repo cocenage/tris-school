@@ -1,4 +1,4 @@
-@props(['employee' => null, 'publicMember' => null, 'status' => 'unknown', 'role' => '', 'preview' => false, 'dossier' => false])
+@props(['employee' => null, 'publicMember' => null, 'status' => 'unknown', 'role' => '', 'preview' => false, 'dossier' => false, 'editAvatar' => false])
 @php
     $tabs = ['Качество', 'Развитие', 'Данные'];
     if ($dossier) $tabs[] = 'Досье';
@@ -29,7 +29,13 @@
             {{ $roleLabel }}
             @if($location !== '')<div class="text-[12px] font-normal text-[#777777]">{{ $location }}</div>@endif
         </div>
-        <x-mobile.user-avatar :employee="$avatarEmployee" :status="$status" :show-status="$publicMember === null" size="lg" />
+        @if($editAvatar && !$preview && $publicMember === null)
+            <button type="button" class="tris-mobile-press relative" aria-label="Изменить фото профиля" x-on:click="$wire.openProfileEdit()">
+                <x-mobile.user-avatar :employee="$avatarEmployee" :status="$status" :show-status="true" size="lg" />
+            </button>
+        @else
+            <x-mobile.user-avatar :employee="$avatarEmployee" :status="$status" :show-status="$publicMember === null" size="lg" />
+        @endif
         <div class="pt-2 text-right">
             @if($tenure)
                 <div class="text-[16px] font-semibold leading-5">{{ $tenure }}</div>

@@ -7,6 +7,7 @@ use App\Models\FocusV2MediaUpload;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 final class PruneFocusV2MediaUploads extends Command
@@ -17,12 +18,18 @@ final class PruneFocusV2MediaUploads extends Command
 
     public function handle(): int
     {
-        // Do not touch Focus V2 tables on the production Academy or while
-        // the experimental feature is switched off.
-        if (app()->environment('production') || ! config('focus-v2.enabled', false)) {
+        $production = app()->environment('production');
+        if (! config('focus-v2.enabled', false)
+            || ($production && ! config('focus-v2.production_media_prune', false))) {
             $this->info('Focus V2 cleanup skipped (preview disabled).');
 
             return self::SUCCESS;
+        }
+
+        if ($production && (! Schema::hasTable('focus_v2_media_uploads') || ! Schema::hasTable('control_response_drafts'))) {
+            $this->warn('Focus V2 cleanup skipped: migrations are missing.');
+
+            return self::FAILURE;
         }
 
         $hours = max(24, (int) $this->option('hours'));
@@ -34,6 +41,10 @@ final class PruneFocusV2MediaUploads extends Command
             // failed or cancelled uploads, until an explicit retention policy
             // and review workflow can safely account for every file.
             ->whereNull('control_response_id')
+            // In production never expire recoverable active drafts or orphan evidence.
+            ->when($production, fn ($query) => $query->whereIn('draft_id', ControlResponseDraft::query()
+                ->where('state', 'discarded')->select('id'))
+                ->whereIn('status', ['pending', 'ready', 'cancelled']))
             // Sandbox sessions use a seven-day retention policy and are
             // exclusively cleaned by focus-v2:prune-sandbox.
             ->whereNotIn('draft_id', ControlResponseDraft::query()
@@ -53,7 +64,7 @@ final class PruneFocusV2MediaUploads extends Command
 
         foreach ($ids as $id) {
             try {
-                DB::transaction(function () use ($id, $threshold, &$deleted): void {
+                DB::transaction(function () use ($id, $threshold, $production, &$deleted): void {
                     $upload = FocusV2MediaUpload::query()->whereKey($id)->lockForUpdate()->first();
                     if (! $upload || ! in_array($upload->status, ['pending', 'ready', 'cancelled', 'attached'], true)
                         || ! $upload->updated_at?->lt($threshold)) {
@@ -61,6 +72,11 @@ final class PruneFocusV2MediaUploads extends Command
                     }
                     // Never prune a manifest tied to a completed result.
                     if ($upload->control_response_id !== null) {
+                        return;
+                    }
+                    // Recheck the draft after locking the upload, before deleting files.
+                    if ($production && ($upload->status === 'attached'
+                        || ControlResponseDraft::query()->whereKey($upload->draft_id)->value('state') !== 'discarded')) {
                         return;
                     }
                     if ($upload->status === 'attached'

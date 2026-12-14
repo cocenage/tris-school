@@ -16,6 +16,12 @@ final class MenuAtmosphereController extends Controller
         abort_unless(app()->environment('mobiledev'), 404);
         abort_unless($request->user()?->isApproved() && ! $preview->isActive(), 403);
 
+        // Explicit visual QA only; the existing environment and session guards remain mandatory.
+        // Never feed synthetic observations into operational weather services.
+        if ($demo = \App\Services\Weather\DevAtmosphere::snapshot()) {
+            return response()->json($demo)->header('Cache-Control', 'private, no-store');
+        }
+
         // A declared city is not GPS. Only explicitly supported cities are used.
         $city = match (mb_strtolower(StaffDirectory::city($request->user()))) {
             'милан', 'milano', 'milan' => ['milan', 'Милан', 45.4642, 9.1900],
@@ -24,21 +30,23 @@ final class MenuAtmosphereController extends Controller
             default => null,
         };
 
-        $result = ['available' => false];
-        if ($city !== null) {
+        $result = ['available' => false, 'reason' => 'unsupported_city'];
+        if ($city !== null && ! filled(config('services.weatherapi.key'))) {
+            $result = ['available' => false, 'reason' => 'missing_api_key'];
+        } elseif ($city !== null) {
             // Cache both successful and failed lookups per city, not per employee.
             // Never make weather a prerequisite for rendering the menu.
             try {
                 $result = Cache::remember('menu-atmosphere:v1:'.$city[0], now()->addMinutes(10), function () use ($city, $weather): array {
                     $current = $weather->currentAtmosphere($city[2], $city[3]);
-                    return $current === null ? ['available' => false] : [
+                    return $current === null ? ['available' => false, 'reason' => 'weather_unavailable'] : [
                         'available' => true,
                         'city' => $city[1],
                         ...$current,
                     ];
                 });
             } catch (\Throwable) {
-                $result = ['available' => false];
+                $result = ['available' => false, 'reason' => 'weather_unavailable'];
             }
         }
 

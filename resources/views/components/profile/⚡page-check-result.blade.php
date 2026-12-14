@@ -6,6 +6,8 @@ use Livewire\Component;
 
 new class extends Component {
     public ControlResponse $controlResponse;
+    public string $recommendations = '';
+    public bool $editingRecommendations = false;
 
     public function mount(ControlResponse $controlResponse): void
     {
@@ -24,6 +26,24 @@ new class extends Component {
             'supervisor',
             'apartment',
         ]);
+    }
+
+    public function editRecommendations(): void
+    {
+        $service = app(\App\Services\Controls\ControlRecommendations::class);
+        $draft = $service->draft(Auth::user(), $this->controlResponse);
+        $this->recommendations = $draft?->body ?? (string) $this->controlResponse->comment;
+        $this->editingRecommendations = true;
+    }
+
+    public function saveRecommendations(bool $publish = false): void
+    {
+        app(\App\Services\Controls\ControlRecommendations::class)->save(
+            Auth::user(), $this->controlResponse, $this->recommendations, $publish,
+        );
+        $this->controlResponse->refresh();
+        $this->editingRecommendations = false;
+        $this->recommendations = '';
     }
 
     protected function color(): string
@@ -101,13 +121,13 @@ new class extends Component {
 @php
     $canReturnToAll = request()->query('from') === 'all' && Auth::user()?->canViewAllStaffActivity();
     $fromChecks = request()->query('from') === 'checks';
-    $backUrl = $fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
+    $backUrl = request()->query('from') === 'recommendations' && Auth::user()?->canViewAllStaffActivity() ? route('page-home', ['recommendations' => 1, 'recommendation' => $controlResponse->id]) : ($fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
         ? route('page-profile.all-checks')
-        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : []));
+        : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : [])));
 @endphp
 
 <x-slot:header>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <div class="hidden"></div>
     @else
         <div class="flex h-[70px] items-center justify-between px-5">
@@ -127,17 +147,13 @@ new class extends Component {
         'red' => $manager ? 'red' : 'yellow',
         default => 'neutral',
     };
-    $resultBackground = match ($record->result_zone) {
-        'green' => 'green',
-        'yellow', 'red' => 'yellow',
-        default => 'neutral',
-    };
-    $errors = $this->errors();
+    $resultBackground = $tone;
+    $findings = $this->errors();
     $mediaItems = $record->mediaItems();
     $schema = is_array($record->schema_snapshot) ? $record->schema_snapshot : [];
     $responses = is_array($record->responses) ? $record->responses : [];
-    $highlights = \App\Services\Controls\ControlResultHighlights::rooms($schema, $responses, $errors, $mediaItems);
-    $errorCount = max(count($errors), (int) $record->errors_count);
+    $highlights = \App\Services\Controls\ControlResultHighlights::rooms($schema, $responses, $findings, $mediaItems);
+    $errorCount = max(count($findings), (int) $record->errors_count);
     $resultText = $record->result_zone === 'green' ? 'Ошибок нет' : 'Нет детализации результата';
     // Russian plurals also apply to numbers above 20.
     if ($errorCount > 0) {
@@ -157,6 +173,11 @@ new class extends Component {
     $linkedCoachings = $coachingLinks->forControl($record, auth()->user());
     $canCreateCoaching = $coachingLinks->canCreateFrom(auth()->user(), $record);
     $resume = trim((string) ($record->comment ?? ''));
+    $recommendationService = app(\App\Services\Controls\ControlRecommendations::class);
+    $canEditRecommendations = \Illuminate\Support\Facades\Schema::hasTable('control_recommendation_drafts')
+        && $recommendationService->canEdit(auth()->user(), $record);
+    $publishedRecommendationMedia = $recommendationService->media($record);
+    $recommendationDraft = $canEditRecommendations ? $recommendationService->draft(auth()->user(), $record) : null;
     $canReviewEvidence = Auth::id() === $record->supervisor_id || Auth::user()?->role === 'admin';
     $hasV2Evidence = $canReviewEvidence
         && \Illuminate\Support\Facades\Schema::hasTable('focus_v2_media_uploads')
@@ -167,15 +188,15 @@ new class extends Component {
         : null;
 @endphp
 
-<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
+<div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#FCE8E8]' => $resultBackground === 'red', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
     <div class="mx-auto max-w-2xl space-y-4">
-        <x-controls.detail-header type="control" title="Контроль"
+        <x-controls.detail-header type="control" title="Контроль" :structured="true"
             :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
             :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor" />
 
         <section class="space-y-3 rounded-[24px] bg-white p-4">
-            <h2 class="text-[26px] font-semibold leading-8 tracking-[-0.035em] {{ $resultColor }}">{{ $resultText }}</h2>
-            <p class="whitespace-pre-wrap break-words text-[15px] leading-6 {{ $resume === '' ? 'text-[#777777]' : 'text-[#444444]' }}">{{ $resume !== '' ? $resume : 'Резюме не добавлено' }}</p>
+            <h2 class="text-[17px] font-semibold leading-6 {{ $resultColor }}">{{ $resultText }}</h2>
+
         @if($manager)
             <div class="space-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] leading-5 text-[#777777]">
                 <p>{{ $this->zoneLabel() }} · Штрафные баллы: {{ (int) $record->penalty_points }}</p>
@@ -183,13 +204,57 @@ new class extends Component {
             </div>
         @endif
         </section>
+        @if($resume !== '' || $canEditRecommendations || count($publishedRecommendationMedia))
+            <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations">
+                <h2 class="text-[17px] font-semibold">Рекомендации</h2>
+                @if($resume !== '')
+                    <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
+                @endif
+                @if(count($publishedRecommendationMedia))
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach($publishedRecommendationMedia as $media)
+                            <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                @if(str_starts_with($media['mime'], 'video/'))
+                                    <video controls playsinline preload="metadata" src="{{ $media['url'] }}" class="aspect-video w-full object-contain"></video>
+                                @else
+                                    <a href="{{ $media['url'] }}" target="_blank" rel="noopener"><img src="{{ $media['url'] }}" alt="{{ $media['name'] }}" loading="lazy" class="aspect-square w-full object-cover"></a>
+                                @endif
+                                <a href="{{ $media['url'] }}" target="_blank" rel="noopener" class="block truncate p-2 text-xs">{{ $media['name'] }}</a>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+                @if($canEditRecommendations)
+                    @if($recommendationDraft)
+                        <p class="text-sm text-[#9C5B12]">Ожидают публикации · в планере</p>
+                    @endif
+                    @if($recommendationDraft && (int) $record->supervisor_id === (int) auth()->id())
+                        <a href="{{ route('page-home', ['recommendations' => 1, 'recommendation' => $record->id]) }}" wire:navigate class="inline-flex min-h-11 items-center rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">Продолжить заполнение</a>
+                    @else
+                        @if($editingRecommendations)
+                            <div class="space-y-2 border-t border-[#EEE] pt-3">
+                                <textarea wire:model="recommendations" rows="4" maxlength="2000" aria-label="Рекомендации" placeholder="Написать рекомендации…" class="w-full border-0 bg-transparent p-0 text-[16px] focus:ring-0"></textarea>
+                                @error('recommendations')<p class="text-sm text-[#A72B2B]" role="alert">{{ $message }}</p>@enderror
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" wire:click="saveRecommendations(false)" wire:loading.attr="disabled" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 text-sm">Сохранить</button>
+                                    <button type="button" wire:click="saveRecommendations(true)" wire:loading.attr="disabled" class="tris-action-primary">Отправить</button>
+                                </div>
+                            </div>
+                        @else
+                            <button type="button" wire:click="editRecommendations" wire:loading.attr="disabled" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">{{ $resume !== '' ? 'Редактировать' : 'Добавить рекомендации' }}</button>
+                        @endif
+                    @endif
+                @endif
+            </section>
+        @endif
+
 
         @if($highlights->isNotEmpty())
-            <section aria-label="Замечания и материалы" class="space-y-5">
+            <section aria-label="Обнаруженные ошибки и материалы" class="space-y-3">
                 @foreach($highlights as $roomEntries)
-                    <section class="space-y-3">
-                        <h3 class="text-[20px] font-semibold leading-6 tracking-[-0.02em]">{{ $roomEntries->first()['room_title'] }}</h3>
-                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-3.5 py-1">
+                    <section class="space-y-2 rounded-[24px] bg-white p-4">
+                        <h3 class="text-[17px] font-semibold leading-6">{{ $roomEntries->first()['room_title'] }}</h3>
+                        <div class="divide-y divide-[#EEEEEE]">
                         @foreach($roomEntries as $entry)
                             @php
                                 $finding = $entry['finding'];
@@ -234,7 +299,7 @@ new class extends Component {
             </section>
         @endif
 
-        @if($errorCount > count($errors))
+        @if($errorCount > count($findings))
             <p class="text-[14px] text-[#777777]">Часть подробностей ошибок в этой записи не сохранилась.</p>
         @endif
 
@@ -246,12 +311,10 @@ new class extends Component {
                 </span>
                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
             </a>
-        @elseif($hasV2Evidence)
-            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 rounded-[24px] bg-white p-4 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
         @endif
 
         @if($linkedCoachings->isNotEmpty() || $canCreateCoaching)
-            <x-controls.detail-section title="Коучинг" >
+            <x-controls.detail-section title="Коучинг" :compact="true">
                 @forelse($linkedCoachings as $linkedCoaching)
                     <a href="{{ route('page-coachings.show', ['coaching' => $linkedCoaching, 'from_control' => $record->id]) }}" wire:navigate class="tris-mobile-press flex items-start gap-3 py-2">
                         <span class="min-w-0 flex-1">
@@ -263,7 +326,7 @@ new class extends Component {
                 @empty
                     <p class="text-[14px] leading-5 text-[#777777]">По этому контролю ещё не проводился.</p>
                 @endforelse
-                @if($canCreateCoaching && !app()->environment('mobiledev'))
+                @if($canCreateCoaching && !\App\Services\MobilePreview::usesShell(request()))
                     <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-mobile-press flex min-h-11 items-center justify-center rounded-full bg-[#78B3F5] px-4 text-[14px] font-semibold text-[#183C61]">Провести коучинг</a>
                 @endif
             </x-controls.detail-section>
@@ -273,7 +336,7 @@ new class extends Component {
             <x-mobile.media-viewer label="Фото и видео контроля" />
         @endif
     </div>
-    @if(app()->environment('mobiledev'))
+    @if(\App\Services\MobilePreview::usesShell(request()))
         <x-mobile.page-action-bar :back="$backUrl" :class="$canCreateCoaching ? 'tris-request-actions' : ''">
             @if($canCreateCoaching)
                 <a href="{{ route('page-coachings.create', ['control_response' => $record->id]) }}" wire:navigate class="tris-action-primary whitespace-nowrap">Провести коучинг</a>

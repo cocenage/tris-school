@@ -88,6 +88,11 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    // Adjustments can refer to earlier adjustments; empty the self-referencing table
+    // before tearing down the fixture.
+    if (Schema::hasTable('employee_calendar_adjustments')) {
+        Schema::withoutForeignKeyConstraints(fn () => DB::table('employee_calendar_adjustments')->delete());
+    }
     foreach ([
         'vacation_request_days',
         'vacation_requests',
@@ -312,4 +317,188 @@ it('counts approved absence once, keeps pending separate, and marks missing sche
         ->and($digest)->toContain('график клинеров подтверждён не полностью', 'График не подтверждён у <b>1</b> сотрудника')
         ->not->toContain('Все клинеры доступны')
         ->and(User::findOrFail($unknownUserId)->workScheduleVersions()->count())->toBe(0);
+});
+
+
+it('keeps an approved request effective after a manual schedule change to a working day', function () {
+    $employee = User::findOrFail(21);
+    DB::table('employee_calendar_adjustments')->insert([
+        'user_id' => 21,
+        'starts_on' => '2026-11-08',
+        'operation' => 'set_state',
+        'category' => 'other',
+        'previous_state' => json_encode(['state' => 'regular_day_off']),
+        'new_state' => json_encode(['state' => 'planned_work']),
+        'actor_name_snapshot' => 'fixture manager',
+        'reason' => 'Schedule swap',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+    expect($validator->reason($employee, '2026-11-08', 'day_off'))->toBeNull();
+
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'pending',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21,
+        'date' => '2026-11-08', 'status' => 'pending',
+    ]);
+    expect($validator->reason($employee, '2026-11-08', 'day_off', $row))->toBeNull()
+        ->and($validator->reason($employee, '2026-11-08', 'vacation'))->not->toBeNull();
+
+    DB::table('day_off_request_days')->where('id', $row)->update(['status' => 'approved']);
+    DB::table('day_off_requests')->where('id', $request)->update(['status' => 'approved']);
+
+    $day = Carbon::parse('2026-11-08');
+    $projection = app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->first();
+    expect($projection['state'])->toBe('approved_absence')
+        ->and($validator->reason($employee, '2026-11-08', 'day_off'))->not->toBeNull();
+});
+
+it('blocks individual regular days off but allows them inside a vacation period', function () {
+    $employee = User::findOrFail(21);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+
+    expect($validator->reason($employee, '2026-11-08', 'day_off'))->not->toBeNull()
+        ->and($validator->reason($employee, '2026-11-08', 'vacation'))->toBeNull()
+        ->and($validator->reason($employee, '2026-11-06', 'day_off'))->toBeNull()
+        ->and($validator->reason($employee, '2019-12-31', 'day_off'))->not->toBeNull();
+});
+
+it('revalidates a pending request against the changed schedule', function () {
+    $employee = User::findOrFail(21);
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'pending',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21,
+        'date' => '2026-11-06', 'status' => 'pending',
+    ]);
+    $validator = app(\App\Services\Calendar\EmployeeCalendarConflictService::class);
+    expect($validator->reason($employee, '2026-11-06', 'day_off', $row))->toBeNull();
+
+    $employee->workScheduleVersions()->create([
+        'effective_from' => '2026-11-06',
+        'version_type' => 'schedule_change',
+        'employment_start_date' => '2020-04-15',
+        'weekend_days' => [5],
+        'previous_values' => ['weekend_days' => [7]],
+        'new_values' => ['employment_start_date' => '2020-04-15', 'weekend_days' => [5]],
+        'reason' => 'Schedule changed',
+    ]);
+    expect($validator->reason($employee, '2026-11-06', 'day_off', $row))->not->toBeNull();
+});
+
+
+it('lets a designated planner set and reverse only its own supervisor day off with a reason', function (): void {
+    \Carbon\CarbonImmutable::setTestNow(\Carbon\CarbonImmutable::parse('2026-11-04 18:00', 'Europe/Rome'));
+    try {
+        $employee = User::findOrFail(21);
+        $employee->forceFill(['role' => 'supervisor'])->saveQuietly();
+        $actorId = DB::table('users')->insertGetId([
+            'name' => 'Planning supervisor', 'role' => 'supervisor', 'status' => 'approved',
+            'is_active' => true, 'work_started_at' => '2020-04-15', 'weekend_days' => '[7]',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $actor = User::findOrFail($actorId);
+        $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+        $preview->shouldReceive('assertWritable')->andReturnNull();
+        app()->instance(\App\Services\RolePreviewContext::class, $preview);
+        $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+        $date = '2026-11-05';
+        $day = Carbon::parse($date, 'Europe/Rome');
+        $project = fn () => app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->get($date);
+
+        expect(fn () => $service->syncShiftPlanDayOff($employee, $date, $actor, true, ' ', null))
+            ->toThrow(\Illuminate\Validation\ValidationException::class);
+        expect($project()['state'])->toBe('planned_work');
+        $id = $service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Согласовано', null);
+        expect($project()['state'])->toBe('regular_day_off')
+            ->and($employee->calendarAdjustments()->findOrFail($id)->reason)->toBe('Согласовано')
+            ->and($service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Согласовано', $id))->toBe($id)
+            ->and($employee->calendarAdjustments()->count())->toBe(1);
+
+        $changed = $service->syncShiftPlanDayOff($employee, $date, $actor, true, 'Новая причина', $id);
+        expect($changed)->not->toBe($id)
+            ->and($project()['state'])->toBe('regular_day_off')
+            ->and($employee->calendarAdjustments()->count())->toBe(3);
+        expect($service->syncShiftPlanDayOff($employee, $date, $actor, false, '', $changed))->toBeNull()
+            ->and($project()['state'])->toBe('planned_work')
+            ->and($employee->calendarAdjustments()->count())->toBe(4);
+    } finally {
+        \Carbon\CarbonImmutable::setTestNow();
+    }
+});
+
+
+it('records a manual day off without rewriting a rejected request and protects active requests', function (): void {
+    $employee = User::findOrFail(21);
+    $actor = User::findOrFail(DB::table('users')->insertGetId([
+        'name' => 'Supervisor', 'role' => 'supervisor', 'status' => 'approved',
+        'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+    $preview->shouldReceive('isActive')->andReturnFalse();
+    app()->instance(\App\Services\RolePreviewContext::class, $preview);
+    $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+    $date = '2026-11-05';
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'rejected', 'reason' => 'Original reason',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21, 'date' => $date, 'status' => 'rejected',
+    ]);
+    $day = Carbon::parse($date, 'Europe/Rome');
+    $project = fn () => app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->first();
+    $adjustment = $service->changeOperationalDay($employee, $date, 'approved_absence', $actor, 'Manual approval');
+    expect($adjustment->category)->toBe('day_off')
+        ->and($adjustment->reason)->toBe('Manual approval')
+        ->and($project()['state'])->toBe('approved_absence')
+        ->and(DB::table('day_off_request_days')->where('id', $row)->value('status'))->toBe('rejected');
+    $service->changeOperationalDay($employee, $date, 'planned_work', $actor, 'Correction');
+    expect($project()['state'])->toBe('planned_work');
+    DB::table('day_off_request_days')->where('id', $row)->update(['status' => 'pending']);
+    expect(fn () => $service->changeOperationalDay($employee, $date, 'approved_absence', $actor, 'Blocked'))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+});
+
+
+it('preserves the reason of a manually assigned future regular day off', function (): void {
+    $employee = User::findOrFail(21);
+    $actor = User::findOrFail(DB::table('users')->insertGetId([
+        'name' => 'Supervisor', 'role' => 'supervisor', 'status' => 'approved',
+        'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+    $preview->shouldReceive('isActive')->andReturnFalse();
+    app()->instance(\App\Services\RolePreviewContext::class, $preview);
+    $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+    $date = '2026-11-05';
+    expect(fn () => $service->changeOperationalDay($employee, $date, 'regular_day_off', $actor, ' '))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    $service->changeOperationalDay($employee, $date, 'regular_day_off', $actor, 'Согласованная замена смены');
+    $days = app(EmployeeWorkCalendarService::class)->forEmployee($employee, Carbon::parse($date), Carbon::parse('2026-11-08'));
+    expect($days[$date]['state'])->toBe('regular_day_off')
+        ->and($days[$date]['sources'][0]['state'])->toBe('regular_day_off')
+        ->and($days[$date]['sources'][0]['reason'])->toBe('Согласованная замена смены')
+        ->and($days['2026-11-08']['state'])->toBe('regular_day_off')
+        ->and($days['2026-11-08']['sources'])->toBe([]);
+});
+
+
+it('marks declined or cancelled requests without changing the underlying work day', function (): void {
+    foreach (['2026-11-05' => 'rejected', '2026-11-06' => 'cancelled'] as $date => $status) {
+        $request = DB::table('day_off_requests')->insertGetId([
+            'user_id' => 21, 'status' => $status, 'reason' => 'Test request',
+        ]);
+        DB::table('day_off_request_days')->insert([
+            'day_off_request_id' => $request, 'user_id' => 21, 'date' => $date, 'status' => $status,
+        ]);
+    }
+    $days = app(EmployeeWorkCalendarService::class)->forEmployee(User::findOrFail(21), Carbon::parse('2026-11-05'), Carbon::parse('2026-11-08'));
+    foreach (['2026-11-05','2026-11-06'] as $date) {
+        expect($days[$date]['state'])->toBe('planned_work')->and($days[$date]['request_declined'])->toBeTrue();
+    }
+    expect($days['2026-11-08']['state'])->toBe('regular_day_off')->and($days['2026-11-08']['request_declined'])->toBeFalse();
 });

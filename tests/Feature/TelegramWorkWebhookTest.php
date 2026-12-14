@@ -50,18 +50,25 @@ beforeEach(function () {
 
     Schema::dropIfExists('day_off_request_days');
     Schema::dropIfExists('day_off_requests');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('telegram_outbound_operations');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
 
     Schema::create('users', function (Blueprint $table): void {
         $table->id();
+        $table->string('tris_id', 8)->nullable()->unique();
         $table->string('name')->nullable();
         $table->string('telegram_id')->nullable();
         $table->string('telegram_username')->nullable();
         $table->string('status')->default('pending');
         $table->string('role')->default('cleaner');
         $table->boolean('is_active')->default(true);
+        $table->date('work_started_at')->default('2020-01-01');
+        $table->json('weekend_days')->default('[]');
         $table->timestamp('approved_at')->nullable();
         $table->unsignedBigInteger('approved_by')->nullable();
         $table->timestamp('notified_at')->nullable();
@@ -99,6 +106,10 @@ beforeEach(function () {
     });
 
     foreach ([
+        '2026_04_14_181633_create_vacation_requests_table.php',
+        '2026_04_14_181644_create_vacation_request_days_table.php',
+        '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
+        '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_09_27_000000_create_telegram_scheduled_messages_tables.php',
         '2026_10_01_020000_create_scheduled_control_response_tables.php',
         '2026_10_03_000000_allow_replyless_scheduled_control_responses.php',
@@ -110,12 +121,20 @@ beforeEach(function () {
 afterEach(function () {
     TelegramOperationalTestDatabase::purge();
     File::deleteDirectory($this->pollingHealthCachePath);
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
     Schema::dropIfExists('telegram_scheduled_control_summary_deliveries');
     Schema::dropIfExists('telegram_scheduled_message_responses');
     Schema::dropIfExists('telegram_scheduled_message_deliveries');
     Schema::dropIfExists('telegram_scheduled_messages');
     Schema::dropIfExists('day_off_request_days');
     Schema::dropIfExists('day_off_requests');
+    Schema::dropIfExists('vacation_request_days');
+    Schema::dropIfExists('vacation_requests');
+    Schema::dropIfExists('employee_calendar_adjustments');
+    Schema::dropIfExists('employee_work_schedule_versions');
     Schema::dropIfExists('users');
 });
 
@@ -1032,6 +1051,7 @@ it('renders each day-off decision with its reviewer and Rome time while retainin
     expect($days[0]->refresh()->reviewed_by)->toBe($firstReviewer->id)
         ->and($days[1]->refresh()->reviewed_by)->toBe($secondReviewer->id)
         ->and($days[2]->refresh()->status)->toBe('pending');
+
 
     Http::assertSent(fn (ClientRequest $httpRequest): bool => str_ends_with($httpRequest->url(), '/editMessageText')
         && str_contains($httpRequest['text'], 'частично рассмотрена')

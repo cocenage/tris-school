@@ -57,11 +57,11 @@ class UnifiedChecksHistory
             }
 
             $zone = $filters['zone'] ?? 'all';
-            if (in_array($zone, ['green', 'yellow'], true)) {
+            if (in_array($zone, ['green', 'yellow', 'red'], true)) {
                 if ($kind !== 'control') {
                     $q->whereRaw('1 = 0');
                 } else {
-                    $q->whereIn('r.result_zone', $zone === 'green' ? ['green'] : ['yellow', 'red']);
+                    $q->whereIn('r.result_zone', match ($zone) { 'green' => ['green'], 'red' => ['red'], default => ['yellow', 'red'] });
                 }
             }
 

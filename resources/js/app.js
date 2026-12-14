@@ -2,6 +2,7 @@ import './bootstrap';
 import { trisInventory } from './tris-inventory';
 import { controlMediaGallery } from './control-media-gallery';
 import { academySearch } from './academy-search';
+import { trisSpotlightGuide, openAcademyGuide } from './spotlight-guide';
 import { installMobileBottomSheets } from './mobile-bottom-sheet';
 import { installDockQuickActions } from './dock-quick-actions';
 import { trisHaptics } from './tris-haptics';
@@ -9,6 +10,7 @@ import { installDockReadingResume } from './dock-reading-resume';
 import { installDockNotifications } from './dock-notifications';
 
 window.TrisHaptics = trisHaptics;
+window.TrisOpenAcademyGuide = () => openAcademyGuide();
 
 installDockReadingResume();
 installDockQuickActions();
@@ -27,6 +29,7 @@ installMobileBottomSheets();
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('controlMediaGallery', controlMediaGallery);
     window.Alpine.data('academySearch', academySearch);
+    window.Alpine.data('trisSpotlightGuide', trisSpotlightGuide);
     window.Alpine.data('trisInventory', trisInventory);
     window.Alpine.data('trisFocusField', () => {
         let dispose;

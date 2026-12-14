@@ -29,6 +29,9 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/download', [\App\Http\Controllers\AndroidDownloadController::class, 'show'])->name('academy.download');
+Route::get('/download/android', [\App\Http\Controllers\AndroidDownloadController::class, 'download'])->name('academy.download.android');
+
 Route::get('/.well-known/assetlinks.json', \App\Http\Controllers\AndroidAssetLinksController::class)
     ->name('android.asset-links');
 
@@ -49,11 +52,26 @@ if (app()->environment('mobiledev')) {
     // Loopback DEV diagnostics only: no user data, credentials or filesystem paths.
     Route::get('/__dev-build', function () {
         $sha = env('TRIS_DEV_BUILD_SHA');
+        $sha = is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null;
+        $marker = storage_path('app/mobile-dev/web-build.json');
+        $webBuild = is_file($marker) ? json_decode((string) file_get_contents($marker), true) : null;
+        $webSha = $webBuild['web_commit'] ?? null;
         return response()->json([
             'environment' => 'mobiledev',
-            'commit' => is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null,
+            'commit' => $sha,
+            'web_commit' => $sha && ($webBuild['launch_commit'] ?? null) === $sha
+                && is_string($webSha) && preg_match('/^[a-f0-9]{40}$/D', $webSha) ? $webSha : $sha,
         ])->header('Cache-Control', 'no-store');
     });
+    Route::get('/__dev-avatar/{user}', function (\App\Models\User $user) {
+        $path = $user->profile_avatar_path;
+        $prefix = 'profile-avatars/'.$user->id.'/';
+        abort_unless(is_string($path) && str_starts_with($path, $prefix)
+            && preg_match('/\A[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/i', substr($path, strlen($prefix))), 404);
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        abort_unless($disk->exists($path), 404);
+        return $disk->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    })->middleware(['auth', 'approved'])->name('dev.profile-avatar');
     Route::get('/login', [\App\Http\Controllers\MobileAuthSceneController::class, 'welcome'])->name('landing.page');
 } else {
     Route::livewire('/login', 'landing')->name('landing.page');
@@ -85,6 +103,14 @@ Route::controller(\App\Http\Controllers\NativeTelegramLoginController::class)->g
 });
 
 Route::get('/mobile-preview/login', \App\Http\Controllers\MobilePreviewLoginController::class)->name('mobile-preview.login');
+
+Route::controller(\App\Http\Controllers\TelegramBrowserLoginController::class)
+    ->prefix('telegram/oauth')->name('telegram.oauth.')
+    ->group(function () {
+        Route::post('/start', 'start')->middleware('throttle:10,1')->name('start');
+        Route::get('/callback', 'callback')->middleware('throttle:20,1')->name('callback');
+        Route::post('/poll', 'poll')->middleware('throttle:60,1')->name('poll');
+    });
 
 Route::controller(\App\Http\Controllers\PreviewTelegramLoginController::class)->group(function () {
     Route::post('/telegram/preview/start', 'start')->middleware('throttle:5,1')->name('telegram.preview.start');
@@ -158,6 +184,24 @@ Route::post('/focus/journal/{event}/read', [\App\Http\Controllers\JournalControl
 Route::post('/admin/journal/publish', [\App\Http\Controllers\JournalController::class, 'publish'])
     ->middleware(['auth', 'throttle:10,1'])->name('focus.journal.publish');
 
+// Launcher shortcuts are navigation hints only; the server always rechecks the actual role.
+Route::get('/mobile/quick-action/{action}', function (string $action) {
+    abort_unless(app()->environment('mobiledev'), 404);
+    $user = auth()->user();
+    $role = $user?->role;
+    abort_unless($user?->isApproved() && !app(\App\Services\RolePreviewContext::class)->isActive(), 403);
+    $destination = match ($action) {
+        'search' => in_array($role, ['admin', 'supervisor', 'cleaner'], true) ? route('page-menu') : null,
+        'control' => $role === 'supervisor' ? route(config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus') : null,
+        'coaching' => $role === 'supervisor' ? route('page-coachings.create') : null,
+        'supervisor' => $role === 'supervisor' ? url('/admin/supervisor') : null,
+        'admin' => $role === 'admin' ? url('/admin') : null,
+        default => null,
+    };
+    abort_unless($destination !== null, 403);
+    return redirect()->to($destination);
+})->where('action', 'search|control|coaching|supervisor|admin')->middleware(['auth', 'approved'])->name('mobile.quick-action');
+
 Route::get('/menu/atmosphere', \App\Http\Controllers\MenuAtmosphereController::class)
     ->middleware(['auth', 'throttle:20,1'])->name('menu.atmosphere');
 
@@ -165,10 +209,15 @@ Route::get('/focus/pulse', \App\Http\Controllers\PulseController::class)
     ->middleware(['auth', 'throttle:60,1'])->name('focus.pulse');
 Route::post('/focus/employees/{employee}/day', [\App\Http\Controllers\PulseController::class, 'changeDay'])
     ->whereNumber('employee')->middleware(['auth', 'throttle:60,1'])->name('focus.employee.day');
+Route::post('/focus/daily-form/skip', [\App\Http\Controllers\PulseController::class, 'skipDailyForm'])
+    ->middleware(['auth', 'throttle:60,1'])->name('focus.daily-form.skip');
 Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
     ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 
 Route::middleware(['auth', 'approved'])->group(function () {
+    Route::get('/requests/staff-attachments/{kind}/{questionId}/{index}', \App\Http\Controllers\StaffFormAttachmentController::class)
+        ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber('questionId')->whereNumber('index')
+        ->name('staff-form.attachment');
     Route::get('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'show'])
         ->whereNumber('salaryQuestion')->where('action', 'approve|reject|work|review')->name('salary.decision.show');
     Route::post('/requests/salary/{salaryQuestion}/{action}', [TelegramSalaryDecisionController::class, 'store'])
@@ -202,6 +251,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::livewire('/home', 'page-home')->name('page-home');
     Route::livewire('/menu', 'page-menu')->name('page-menu');
     Route::livewire('/shift-plan', 'tasks.page-shift-plan')->name('page-shift-plan');
+    Route::livewire('/shift-close/{date}', 'tasks.page-shift-close')->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}')->name('page-shift-close');
 
     Route::livewire('/analytics', 'page-analytics')
         ->can('view-academy-analytics')
@@ -227,6 +277,17 @@ Route::middleware(['auth', 'approved'])->group(function () {
     })->name('page-coachings');
     Route::livewire('/coachings/history', 'page-coachings')->middleware(SafeguardRolePreviewData::class)->name('page-coachings.history');
     Route::livewire('/coachings/create', 'forms.page-coaching-create')->middleware(SafeguardRolePreviewData::class)->name('page-coachings.create');
+    Route::get('/coachings/media-drafts/{batch}', [\App\Http\Controllers\CoachingMediaController::class, 'index'])
+        ->whereUuid('batch')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.index');
+    Route::put('/coachings/media-drafts/{batch}/chunks/{upload}/{index}', [\App\Http\Controllers\CoachingMediaController::class, 'chunk'])
+        ->whereUuid('batch')->whereUuid('upload')->whereNumber('index')
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,coaching-media:'])->name('coaching-media.draft.chunk');
+    Route::get('/coachings/media-drafts/{batch}/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'draftShow'])
+        ->whereUuid('batch')->whereNumber('media')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.show');
+    Route::delete('/coachings/media-drafts/{batch}/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'destroy'])
+        ->whereUuid('batch')->whereNumber('media')->middleware(SafeguardRolePreviewData::class)->name('coaching-media.draft.destroy');
+    Route::get('/coachings/{coaching}/media/{media}', [\App\Http\Controllers\CoachingMediaController::class, 'show'])
+        ->whereNumber(['coaching','media'])->middleware(SafeguardRolePreviewData::class)->name('coaching-media.show');
     Route::livewire('/coachings/{coaching}', 'profile.page-coaching-result')->middleware(SafeguardRolePreviewData::class)->whereNumber('coaching')->name('page-coachings.show');
     Route::post('/checks/control/focus/upload', FocusMediaUploadController::class)
         ->middleware(['signed', 'throttle:60,1'])
@@ -272,6 +333,16 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::post('/checks/control/focus-v2/draft/reset', FocusV2ResetController::class)
         ->middleware([SafeguardRolePreviewData::class, 'throttle:20,1,focus-v2-draft-reset:'])
         ->name('page-checks.control.focus-v2.reset');
+    Route::get('/checks/control/focus-v2/drafts/{draft}/recommendation-media', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'index'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber('draft')->name('control-draft-recommendations.media.index');
+    Route::put('/checks/control/focus-v2/drafts/{draft}/recommendation-media/chunks/{upload}/{index}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'chunk'])
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,control-draft-recommendations-chunks:'])->whereNumber(['draft','index'])->whereUuid('upload')->name('control-draft-recommendations.media.chunk');
+    Route::delete('/checks/control/focus-v2/drafts/{draft}/recommendation-media/partial', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'discardPartial'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber('draft')->name('control-draft-recommendations.media.discard');
+    Route::get('/checks/control/focus-v2/drafts/{draft}/recommendation-media/{media}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'show'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['draft','media'])->name('control-draft-recommendations.media.show');
+    Route::delete('/checks/control/focus-v2/drafts/{draft}/recommendation-media/{media}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'destroy'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['draft','media'])->name('control-draft-recommendations.media.destroy');
     Route::post('/checks/control/focus-v2/submit', FocusV2SubmitController::class)
         ->middleware([SafeguardRolePreviewData::class, 'throttle:20,1,focus-v2-submit:'])
         ->name('page-checks.control.focus-v2.submit');
@@ -326,16 +397,69 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->name('form-guides.seen');
 
     Route::livewire('/profile', 'page-profile')->name('page-profile');
-    Route::livewire('/profile/checks', 'profile.page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
+    // Old bookmarks, notifications and result back links use the unified list.
+    Route::get('/profile/checks', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        $filters = ['fromProfile' => (string) $user->id];
+        if ($user->canViewAllStaffActivity()) {
+            if ($request->query('tab') === 'conducted') {
+                $filters += ['type' => 'control', 'checkerId' => (string) $user->id];
+            } else {
+                $filters['employeeId'] = (string) $user->id;
+            }
+        }
+        if (is_string($request->query('search')) && filled($request->query('search'))) {
+            $filters['search'] = \Illuminate\Support\Str::limit($request->query('search'), 160, '');
+        }
+
+        return redirect()->route('page-checks', $filters);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks');
+    Route::get('/recommendations/pending', function () {
+        abort_unless(in_array(auth()->user()->role, ['supervisor', 'admin'], true), 403);
+
+        return redirect()->route('page-home', ['recommendations' => 1]);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-control-recommendations');
+    Route::post('/controls/{controlResponse}/recommendations', function (\Illuminate\Http\Request $request, \App\Models\ControlResponse $controlResponse, \App\Services\Controls\ControlRecommendations $service) {
+        abort_unless($service->canEdit($request->user(), $controlResponse), 403);
+        $data = $request->validate(['body' => ['nullable', 'string', 'max:2000'], 'publish' => ['required', 'boolean']]);
+        $service->save($request->user(), $controlResponse, (string) ($data['body'] ?? ''), (bool) $data['publish']);
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    })->middleware([SafeguardRolePreviewData::class, 'throttle:120,1,control-recommendations-save:'])->name('control-recommendations.save');
+    Route::get('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'index'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.index');
+    Route::post('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'store'])
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.media.store');
+    Route::put('/controls/{controlResponse}/recommendations/media/chunks/{upload}/{index}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'chunk'])
+        ->whereUuid('upload')->whereNumber('index')
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,control-recommendations-chunks:'])->name('control-recommendations.media.chunk');
+    Route::get('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'show'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.show');
+    Route::delete('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'destroy'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.destroy');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
-    Route::livewire('/profile/all-checks', 'profile.page-all-checks')->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
+    Route::get('/profile/all-checks', function (\Illuminate\Http\Request $request) {
+        abort_unless($request->user()->canViewAllStaffActivity(), 403);
+        $filters = ['type' => 'control', 'fromProfile' => (string) $request->user()->id];
+        if (in_array($request->query('zone'), ['green', 'yellow', 'red'], true)) {
+            $filters['zone'] = $request->query('zone');
+        }
+        if (is_string($request->query('search')) && filled($request->query('search'))) {
+            $filters['search'] = \Illuminate\Support\Str::limit($request->query('search'), 160, '');
+        }
+
+        return redirect()->route('page-checks', $filters);
+    })->middleware(SafeguardRolePreviewData::class)->name('page-profile.all-checks');
     Route::livewire('/quality-department', 'profile.page-quality-department')->middleware(SafeguardRolePreviewData::class)->name('page-quality-department');
     Route::livewire('/users', 'profile.page-users')->middleware(SafeguardRolePreviewData::class)->name('page-users');
     Route::livewire('/users/{employee}', 'profile.page-user')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-users.show');
     Route::get('/users/{employee}/dossier/photos/{photo}', \App\Http\Controllers\EmployeeDossierPhotoController::class)
         ->middleware(SafeguardRolePreviewData::class)->whereNumber(['employee', 'photo'])->name('page-users.dossier.photo');
     Route::livewire('/profile/employees/history', 'profile.page-staff-history')->middleware(SafeguardRolePreviewData::class)->name('page-profile.staff-history');
-    Route::livewire('/profile/employees/{employee}/history', 'profile.page-employee-history')->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
+    Route::get('/profile/employees/{employee}/history', function (\App\Models\User $employee) {
+        abort_unless(auth()->user()->canViewAllStaffActivity(), 403);
+        return redirect()->route('page-checks', ['employeeId' => (string) $employee->id]);
+    })->middleware(SafeguardRolePreviewData::class)->whereNumber('employee')->name('page-profile.employee-history');
     Route::get('/profile/applications', fn () => redirect()->route('page-applications'))->middleware(SafeguardRolePreviewData::class)->name('page-profile.applications');
     Route::get('/profile/applications/{kind}/{requestId}/attachments/{index}', \App\Http\Controllers\StaffRequestAttachmentController::class)
         ->whereIn('kind', ['salary', 'schedule', 'feedback'])->whereNumber(['requestId', 'index'])

@@ -15,6 +15,7 @@ beforeEach(function (): void {
     ]);
     DB::purge('sqlite');
     (require database_path('migrations/0001_01_01_000000_create_users_table.php'))->up();
+    (require database_path('migrations/2026_11_27_235900_add_tris_id_to_users_table.php'))->up();
     (require database_path('migrations/2026_04_17_183858_create_salary_questions_table.php'))->up();
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 44]])]);

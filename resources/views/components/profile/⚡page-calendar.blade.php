@@ -84,8 +84,9 @@ new class extends Component
         $day = $this->selectedDay;
         return $this->employeeId !== null && $day
             && $day['date'] >= now('Europe/Rome')->toDateString()
-            && in_array($day['actual_state'], ['planned_work', 'regular_day_off', 'no_work'], true)
+            && in_array($day['actual_state'], ['planned_work', 'regular_day_off', 'no_work', 'approved_absence'], true)
             && ! $day['pending']
+            && ! collect($day['sources'])->contains(fn ($source) => in_array($source['type'], ['day_off', 'vacation'], true) && ($source['status'] ?? null) === 'approved' && ! ($source['superseded'] ?? false))
             && app(EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay(auth()->user(), $this->employee);
     }
 
@@ -108,7 +109,7 @@ new class extends Component
     public function saveDayEdit(): void
     {
         abort_unless($this->canChangeDay && $this->editingDay, 403);
-        $this->validate(['dayState' => ['required', 'in:planned_work,regular_day_off'], 'dayReason' => ['required', 'string', 'max:500']]);
+        $this->validate(['dayState' => ['required', 'in:planned_work,regular_day_off,approved_absence'], 'dayReason' => ['required', 'string', 'max:500']]);
         app(EmployeeWorkCalendarManagementService::class)->changeOperationalDay($this->employee, $this->selectedDate, $this->dayState, auth()->user(), $this->dayReason);
         unset($this->calendar, $this->canChangeDay);
         $this->cancelDayEdit();
@@ -169,7 +170,7 @@ new class extends Component
         $projection = app(EmployeeWorkCalendarService::class)->forEmployee($this->employee, $start, $end);
         $now = now('Europe/Rome');
         $today = $now->toDateString();
-        $lastCompletedDay = $now->hour >= 19 ? $today : $now->copy()->subDay()->toDateString();
+        $lastCompletedDay = $now->copy()->subDay()->toDateString();
         $days = collect();
 
         for ($cursor = $start->copy(); $cursor->lte($end); $cursor->addDay()) {
@@ -183,10 +184,11 @@ new class extends Component
                 'day' => (int) $cursor->day,
                 'in_month' => $cursor->month === $month->month,
                 'today' => $date === $today,
-                'state' => $future ? 'future_unassigned' : ($state === 'planned_work' && $date <= $lastCompletedDay ? 'completed_workday' : $state),
+                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : ($date === $today ? 'today_workday' : 'planned_work')) : ($future && $state === 'regular_day_off' ? 'future_day_off' : $state),
                 'actual_state' => $state,
                 'future' => $future,
                 'pending' => (bool) ($record['pending'] ?? false),
+                'request_declined' => (bool) ($record['request_declined'] ?? false),
                 'sources' => $record['sources'] ?? [],
             ]);
         }
@@ -210,9 +212,9 @@ new class extends Component
             'no_work' => 'Работа не назначена',
             'future_unassigned' => 'Пока не назначено',
             'completed_workday' => 'Рабочий день завершён по графику',
-            'planned_work' => 'Рабочий день по графику',
-            'regular_day_off' => 'Регулярный выходной',
-            'approved_absence' => 'Одобрено отсутствие',
+            'planned_work', 'today_workday' => 'Рабочий день по графику',
+            'regular_day_off', 'future_day_off' => 'Регулярный выходной',
+            'approved_absence' => 'Отгул / отпуск',
             'not_employed' => 'До даты начала работы',
             default => 'График не зафиксирован',
         };
@@ -221,13 +223,15 @@ new class extends Component
     protected function stateClass(string $state): string
     {
         return match ($state) {
-            'no_work', 'future_unassigned' => 'bg-[#E6E8EB] text-[#59616B]',
-            'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
-            'planned_work' => 'bg-[#E3F0E5] text-[#417850]',
-            'regular_day_off' => 'bg-[#F0F0F0] text-[#777]',
-            'approved_absence' => 'bg-[#EBE2F3] text-[#796098]',
+            'no_work', 'future_unassigned' => 'bg-white text-[#59616B]',
+            'completed_workday' => 'bg-[#E3F0E5] text-[#417850]',
+            'planned_work' => 'bg-white text-[#222222]',
+            'today_workday' => 'bg-[#EDF6EF] text-[#417850]',
+            'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
+            'future_day_off' => 'bg-[#FFF2F2] text-[#A72B2B]',
+            'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
-            default => 'bg-[#F1F2F4] text-[#666B73]',
+            default => 'bg-white text-[#666B73]',
         };
     }
 };
@@ -242,7 +246,17 @@ new class extends Component
 </x-slot:header>
 
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
-    <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
+    @if($employeeId !== null && auth()->user()->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive())
+        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-5 flex items-center gap-3 text-[#222]" aria-label="Открыть профиль {{ $this->employee->name }}">
+            <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F5F5F5] text-[#777]">
+                @if($this->employee->avatar_url)<img src="{{ $this->employee->avatar_url }}" alt="" class="size-full object-cover" />@else{{ mb_substr($this->employee->name, 0, 1) }}@endif
+            </span>
+            <x-mobile.page-header :title="$this->employee->name" class="min-w-0 flex-1" />
+            <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999]" />
+        </a>
+    @else
+        <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
+    @endif
     <section aria-label="Календарь сотрудника" class="py-2">
         <div class="mb-4 flex items-center justify-between gap-3">
             <button type="button" wire:click="previousMonth" aria-label="Предыдущий месяц" class="flex size-10 items-center justify-center rounded-full bg-white text-[#213259]">
@@ -272,20 +286,24 @@ new class extends Component
                             type="button"
                             wire:key="calendar-day-{{ $day['date'] }}"
                             wire:click="selectDate('{{ $day['date'] }}')"
-                            aria-label="{{ $day['date'] }} — {{ $this->stateLabel($day['state']) }}{{ $day['pending'] ? ', заявка ожидает решения' : '' }}"
+                            aria-label="{{ $day['date'] }} — {{ $this->stateLabel($day['state']) }}{{ $day['pending'] ? ', заявка ожидает решения' : '' }}{{ $day['request_declined'] ? ', заявка отклонена или отменена' : '' }}"
                             aria-pressed="{{ $selected ? 'true' : 'false' }}"
                             @if ($day['today']) aria-current="date" @endif
                             @class([
                                 'relative flex aspect-square min-w-0 items-center justify-center rounded-[14px] text-[14px]',
                                 $stateClass,
-                                'opacity-35' => ! $day['in_month'],
-                                'ring-2 ring-[#213259] ring-offset-1' => $selected,
-                                'ring-1 ring-[#2D6494] ring-inset' => $day['today'] && ! $selected,
-                                'font-bold' => $day['today'],
-                                'font-medium' => ! $day['today'],
+                                'opacity-35' => ! $day['in_month'] && ! ($day['future'] && $day['actual_state'] === 'regular_day_off'),
+                                'opacity-75' => ! $day['in_month'] && $day['future'] && $day['actual_state'] === 'regular_day_off',
+                                'font-bold after:absolute after:bottom-1 after:left-1/2 after:h-0.5 after:w-3 after:-translate-x-1/2 after:rounded-full after:bg-current' => $selected,
+                                
+                                'font-bold' => $day['today'] || $selected,
+                                'font-medium' => ! $day['today'] && ! $selected,
                             ])
                         >
                             {{ $day['day'] }}
+                            @if ($day['request_declined'])
+                                <span class="absolute right-1 top-1 size-1.5 rounded-full bg-[#B66A6A]" aria-hidden="true"></span>
+                            @endif
                             @if ($day['pending'])
                                 <span class="absolute bottom-[4px] h-[4px] w-[4px] rounded-full bg-[#2D6494]" aria-hidden="true"></span>
                             @endif
@@ -297,25 +315,20 @@ new class extends Component
     </section>
 
     <section aria-label="Обозначения" class="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-[12px] text-black/65">
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Работа не назначена</div>
-        @if($this->calendar['days']->contains('future', true))
-            <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Пока не назначено</div>
-        @endif
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#BCE8C7]"></span>Рабочий день завершён по графику</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E3F0E5]"></span>Плановый рабочий день</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#F0F0F0] border border-black/10"></span>Регулярный выходной</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#EBE2F3]"></span>Одобренное отсутствие</div>
-        @if($this->calendar['days']->contains('actual_state', 'unknown_schedule'))
-            <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#B9BDC4]"></span>График не зафиксирован</div>
-        @endif
-        <div class="col-span-2 flex items-center gap-2"><span class="size-2 rounded-full bg-[#2D6494]"></span>Заявка ожидает решения; цвет дня не меняется</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E3F0E5]"></span>Прошедший рабочий</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-[#D5E6D8] bg-[#EDF6EF]"></span>Сегодня, рабочий</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FCE8E8]"></span>Выходной</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FFF2CC]"></span>Отгул / отпуск</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-black/10 bg-white"></span>Будущий / нет данных</div>
+        <div class="flex items-center gap-2"><span class="size-2 rounded-full bg-[#2D6494]"></span>Заявка на рассмотрении</div>
+        <div class="flex items-center gap-2"><span class="size-2 rounded-full bg-[#B66A6A]"></span>Заявка отклонена / отменена</div>
     </section>
 
     @if ($this->selectedDay)
         <section aria-live="polite" class="mt-5 border-t border-black/10 bg-white py-4">
             <h2 class="text-[16px] font-semibold text-[#111]">{{ \Carbon\Carbon::parse($this->selectedDay['date'])->translatedFormat('j F Y') }}</h2>
             <p class="mt-1 text-[14px] {{ str_contains($this->stateClass($this->selectedDay['state']), 'text-[#A72B2B]') ? 'text-[#A72B2B]' : 'text-black/65' }}">
-                {{ $this->stateLabel($this->selectedDay['state']) }}
+                {{ $this->selectedDay['actual_state'] === 'regular_day_off' && collect($this->selectedDay['sources'])->contains(fn ($source) => $source['type'] === 'manual_adjustment' && ($source['state'] ?? null) === 'regular_day_off' && ! ($source['superseded'] ?? false) && ! ($source['is_reversal'] ?? false)) ? 'Внеплановый выходной' : $this->stateLabel($this->selectedDay['state']) }}
             </p>
             @if ($this->selectedDay['pending'])
                 <p class="mt-2 text-[13px] text-[#2D6494]">Есть заявка, ожидающая решения. Текущий статус дня сохранён.</p>
@@ -324,12 +337,12 @@ new class extends Component
             @if ($this->canChangeDay)
                 @if ($editingDay)
                     <div class="mt-4 space-y-3">
-                        <div class="grid grid-cols-2 gap-2">
-                            @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной'] as $value => $label)
-                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#222] text-white' => $dayState === $value, 'bg-[#F1F2F4] text-[#222]' => $dayState !== $value])>{{ $label }}</button>
+                        <div class="grid grid-cols-3 gap-2">
+                            @foreach(['planned_work' => 'Рабочий день', 'regular_day_off' => 'Выходной', 'approved_absence' => 'Отгул'] as $value => $label)
+                                <button type="button" wire:click="$set('dayState', '{{ $value }}')" aria-pressed="{{ $dayState === $value ? 'true' : 'false' }}" @class(['min-h-12 rounded-2xl px-3 text-sm font-medium', 'bg-[#F0F7F1] text-[#417850]' => $value === 'planned_work', 'bg-[#FCE8E8] text-[#A72B2B]' => $value === 'regular_day_off', 'bg-[#FFF2CC] text-[#805B00]' => $value === 'approved_absence', 'font-semibold underline underline-offset-4 decoration-2' => $dayState === $value])>{{ $label }}</button>
                             @endforeach
                         </div>
-                        <textarea wire:model="dayReason" rows="2" placeholder="Причина изменения" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
+                        <textarea wire:model="dayReason" rows="2" required maxlength="500" aria-label="Причина изменения (обязательно)" placeholder="{{ $dayState === 'regular_day_off' ? 'Причина внепланового выходного' : 'Причина изменения' }}" class="w-full rounded-2xl bg-[#F5F5F5] p-3 text-sm"></textarea>
                         @error('dayState')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
                         @error('dayReason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
                         @error('reason')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
@@ -359,15 +372,18 @@ new class extends Component
             @endif
 
             @if (! empty($this->selectedDay['sources']))
-                <ul class="mt-3 space-y-2 border-t border-black/5 pt-3 text-[13px] text-black/65">
+                <ul class="mt-4 space-y-3 text-[13px] text-black/65">
                     @foreach ($this->selectedDay['sources'] as $source)
                         <li wire:key="calendar-source-{{ $source['type'] }}-{{ $source['id'] ?? $source['request_day_id'] ?? 'entry' }}">
                             @if ($source['type'] === 'manual_adjustment')
-                                {{ $source['reason'] }}
-                                @if ($source['actor_name'])<span class="text-black/45"> · {{ $source['actor_name'] }}</span>@endif
+                                <div class="font-medium text-[#222]">{{ ($source['state'] ?? null) === 'regular_day_off' ? 'Внеплановый выходной' : 'Изменение графика' }}@if($source['superseded'] ?? false) · Изменено @endif</div>
+                                <p class="mt-1 whitespace-pre-wrap break-words">Причина: {{ $source['reason'] ?: 'Не указана' }}</p>
+                                @if ($source['actor_name'])<span class="mt-1 block text-black/45">{{ $source['actor_name'] }}</span>@endif
                             @else
-                                {{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }} — {{ $source['status'] }}
-                                @if ($source['reviewer_name'])<span class="text-black/45"> · {{ $source['reviewer_name'] }}</span>@endif
+                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }}@if(($source['superseded'] ?? false) || $source['status'] !== 'approved') · <span class="{{ $source['status'] === 'pending' && ! ($source['superseded'] ?? false) ? 'text-[#2D6494]' : 'text-[#A72B2B]' }}">{{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</span>@endif</div>
+                                <p class="mt-1 whitespace-pre-wrap break-words">{{ $source['reason'] ?: 'Причина не указана' }}</p>
+                                @if (filled($source['admin_comment']))<p class="mt-1 whitespace-pre-wrap break-words">Комментарий: {{ $source['admin_comment'] }}</p>@endif
+                                @if ($source['reviewer_name'] || $source['reviewed_at'])<span class="mt-1 block text-black/45">{{ $source['reviewer_name'] }} @if($source['reviewed_at']) · {{ \Carbon\Carbon::parse($source['reviewed_at'])->timezone('Europe/Rome')->format('d.m.Y') }}@endif</span>@endif
                             @endif
                         </li>
                     @endforeach

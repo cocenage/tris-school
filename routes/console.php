@@ -20,6 +20,9 @@ Schedule::command('calendar:notify-celebrations')
 
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
 
+Schedule::call(fn () => \App\Services\Tasks\DailyFormTaskHistory::capture(\Carbon\CarbonImmutable::now('Europe/Rome')))
+    ->name('daily-form-task-history')->everyMinute()->withoutOverlapping();
+
 Schedule::command('mobility:sync')
     ->everyFifteenMinutes()
     ->when(fn (): bool => config('mobility.strike_notifications_enabled') || now()->minute === 0)
@@ -117,16 +120,26 @@ Schedule::call(function (): void {
         ->each(fn ($decision) => \App\Jobs\DeliverStructuredRequestDecision::dispatch($decision->id));
 })->name('structured-request-decision-recovery')->everyMinute()->withoutOverlapping();
 
+Schedule::call(function (): void {
+    if (! \Illuminate\Support\Facades\Schema::hasTable('staff_form_attachment_syncs')) {
+        return;
+    }
+    \App\Models\StaffFormAttachmentSync::query()->where('state', 'pending')
+        ->where(fn ($query) => $query->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()))
+        ->orderBy('next_attempt_at')->orderBy('id')->limit(50)->get(['id'])
+        ->each(fn ($sync) => \App\Jobs\ReconcileStaffFormAttachments::dispatch($sync->id));
+})->name('staff-form-attachment-recovery')->everyMinute()->withoutOverlapping();
+
 Schedule::command('controls:dispatch-completion-notifications')
     ->everyMinute()
     ->withoutOverlapping();
 
-// Experimental uploads must not schedule DB queries on production while
-// Focus V2 is disabled or before its isolated staging migrations exist.
+// Production cleanup requires an explicit opt-in; the command preserves active drafts.
 Schedule::command('focus-v2:prune-media')
     ->dailyAt('03:25')
     ->timezone('Europe/Rome')
-    ->when(fn (): bool => config('focus-v2.enabled', false) && ! app()->environment('production'))
+    ->when(fn (): bool => config('focus-v2.enabled', false)
+        && (! app()->environment('production') || config('focus-v2.production_media_prune', false)))
     ->withoutOverlapping();
 
 // Unlike the legacy preview-only media pruner, the new sandbox cleanup

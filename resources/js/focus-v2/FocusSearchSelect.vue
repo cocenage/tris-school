@@ -12,8 +12,9 @@ const props = defineProps({
     kind: { type: String, default: 'person' },
     compact: { type: Boolean, default: false },
     error: { type: String, default: '' },
+    profileHref: { type: String, default: '' },
 });
-const emit = defineEmits(['select']);
+const emit = defineEmits(['select', 'profile']);
 const trigger = ref(null);
 const search = ref(null);
 const query = ref('');
@@ -28,6 +29,7 @@ const panel = ref(null);
 const optionsList = ref(null);
 let viewportFrame = 0;
 let lastViewport = '';
+let revealFrame = 0;
 const selected = computed(() => props.items.find(item => String(item.id) === String(props.modelValue)));
 const filtered = computed(() => {
     const term = query.value.trim().toLocaleLowerCase('ru');
@@ -64,13 +66,18 @@ function startSearch() {
     // Show and size the mounted panel before focusing, in the original tap.
     // A second asynchronous focus can reopen the software keyboard on iOS/Android.
     panel.value.style.display = '';
+    panel.value.classList.remove('selection-visible');
     measure();
     if (optionsList.value) optionsList.value.scrollTop = 0;
     search.value.focus({ preventScroll: true });
+    revealFrame = requestAnimationFrame(() => { revealFrame = 0; if (open.value) panel.value?.classList.add('selection-visible'); });
 }
 function close(restoreFocus = true) {
     if (!open.value) return;
     open.value = false;
+    if (revealFrame) cancelAnimationFrame(revealFrame);
+    revealFrame = 0;
+    panel.value?.classList.remove('selection-visible');
     if (viewportFrame) cancelAnimationFrame(viewportFrame);
     viewportFrame = 0;
     if (document.activeElement && panel.value?.contains(document.activeElement)) {
@@ -127,6 +134,7 @@ onMounted(() => {
     window.visualViewport?.addEventListener('scroll', scheduleMeasure);
 });
 onBeforeUnmount(() => {
+    if (revealFrame) cancelAnimationFrame(revealFrame);
     if (viewportFrame) cancelAnimationFrame(viewportFrame);
     window.removeEventListener('resize', scheduleMeasure);
     window.visualViewport?.removeEventListener('resize', scheduleMeasure);
@@ -135,11 +143,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="focus-select-field">
+    <div class="focus-select-field" :class="{'has-profile-link':profileHref}">
+        <a v-if="profileHref" :href="profileHref" class="focus-select-profile-avatar" :aria-label="'Открыть профиль: '+(selected?.name || '')" @click="emit('profile',$event,profileHref)">
+            <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
+            <span v-else>{{ selected?.name?.slice(0,1) || '•' }}</span>
+        </a>
         <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-expanded="open" aria-haspopup="dialog" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined"
             class="flex w-full items-center gap-3 rounded-[18px] text-left disabled:opacity-50"
             :class="[compact ? 'min-h-[64px] px-3 py-2' : 'min-h-[80px] px-3 py-3', error ? 'focus-select-invalid' : '']" @click="startSearch">
-            <div class="grid shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]"
+            <div v-if="!profileHref" class="grid shrink-0 place-items-center overflow-hidden bg-[#F5F5F5] text-[#777]"
                 :class="[compact ? 'size-9' : 'size-12', kind === 'apartment' ? 'rounded-[16px]' : 'rounded-full']">
                 <img v-if="selected?.thumbnail" :src="selected.thumbnail" alt="" class="size-full object-cover">
                 <span v-else-if="selected && selected.id !== '' && kind === 'person'" class="text-[17px] font-medium">{{ selected.name.slice(0, 1) }}</span>
@@ -194,7 +206,14 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .focus-selection { font-family: "Manrope", system-ui, sans-serif; top: 0; height: 100dvh; }
+.focus-selection > header, .focus-selection > [role="listbox"] { opacity:0; transition:opacity 140ms ease-out; }
+.focus-selection.selection-visible > header, .focus-selection.selection-visible > [role="listbox"] { opacity:1; }
+@media(prefers-reduced-motion:reduce){.focus-selection > header,.focus-selection > [role="listbox"]{transition:none}}
 .focus-selection input[type="search"]::-webkit-search-cancel-button { display: none; }
 .focus-selection .focus-search-input:focus { outline: none; box-shadow: none; border: 0; }
 .focus-select-field button.focus-select-invalid { box-shadow: inset 0 0 0 2px #C53B32; background: #FFF1F0; }
+.focus-select-field.has-profile-link{display:flex;align-items:center;padding-left:12px;gap:12px}
+.focus-select-field.has-profile-link>button{flex:1;min-width:0;padding-left:0}
+.focus-select-profile-avatar{position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#F5F5F5;color:#777;font-size:17px;font-weight:500;overflow:hidden;text-decoration:none}
+.focus-select-profile-avatar:focus-visible{outline:2px solid #417850;outline-offset:3px}
 </style>

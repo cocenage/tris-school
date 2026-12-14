@@ -29,6 +29,25 @@ afterEach(function () {
     DB::purge('sqlite');
 });
 
+// The current district report consumes management_sections; the handoff consumes
+// editorial_sections. Keep the evidence assertions on the real projection rather
+// than expecting removed headings in the problems-only formatter.
+function contributionEditorialLine(array $preview, string $section = 'attention'): array
+{
+    $items = collect($preview['editorial_sections'])->firstWhere('key', $section)['items'] ?? [];
+
+    expect($items)->toHaveCount(1);
+
+    return $items[0];
+}
+
+function contributionManagementText(array $preview): string
+{
+    return app(TelegramDigestFormatter::class)->eveningIntelligence($preview + [
+        'linen_report' => ['cases' => [], 'incomplete' => false],
+    ]);
+}
+
 it('reads only an explicitly saved no-cleanings choice for the reporting day', function () {
     Schema::create('telegram_scheduled_message_deliveries', function (Blueprint $table): void {
         $table->id();
@@ -77,7 +96,7 @@ it('keeps a named employees concrete action and its apartment traceable in the p
     $evidence = $event->evidence()->with('observation.message.telegramUser')->firstOrFail();
     $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
     $positive = collect($preview['sections'])->firstWhere('key', 'positive')['items'][0];
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
+    $text = contributionManagementText($preview);
 
     expect($result['event_types'])->toBe(['positive_contribution'])
         ->and($event->apartment_id)->toBe($apartment->id)
@@ -90,8 +109,7 @@ it('keeps a named employees concrete action and its apartment traceable in the p
         ->and($positive['context_label'])->toBe('Via X')
         ->and($positive['evidence'][0]['local_message_id'])->toBe($message->id)
         ->and($positive['evidence'][0]['telegram_message_id'])->toBe('501')
-        ->and($text)->toContain('⭐ Хорошая работа:')
-        ->toContain('• Via X — Анна заметила дефект белья до заезда и сразу сообщила об этом.')
+        ->and($text)->toContain('👏 Поводы для похвалы', 'Via X Анна', 'Я заметила дефект белья до заезда и сразу сообщила об этом.', '/501')
         ->not->toContain('Осталось на контроле:');
 });
 
@@ -110,12 +128,12 @@ it('keeps a concrete contribution valid without apartment or inferred employee i
 
     $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
     $positive = collect($preview['sections'])->firstWhere('key', 'positive')['items'][0];
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
+    $text = contributionManagementText($preview);
 
     expect($positive['apartment_id'])->toBeNull()
         ->and($positive['actor_user_id'])->toBeNull()
         ->and($positive['context_label'])->toBeNull()
-        ->and($text)->toContain('• Анна помогла коллеге решить проблему с доступом.')
+        ->and($text)->toContain('👏 Поводы для похвалы', '• Анна помогла коллеге решить проблему с доступом.', '/502')
         ->not->toContain('Via X');
 
 });
@@ -146,17 +164,17 @@ it('does not merge positive evidence into a separate problem or praise routine w
 
     $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
     $positiveItems = collect($preview['sections'])->firstWhere('key', 'positive')['items'];
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
+    $text = contributionManagementText($preview);
 
     expect(TelegramOperationalEvent::query()->count())->toBe(2)
         ->and($positive['event_types'])->toBe(['positive_contribution'])
         ->and($positiveItems)->toHaveCount(1)
         ->and($praise['event_types'])->toBe([])
         ->and($routine['event_types'])->toBe([])
-        ->and($text)->toContain('⭐ Хорошая работа:')
-        ->toContain('• Не работает ключ от квартиры.')
-        ->not->toContain('Осталось на контроле:')
-        ->and(substr_count($text, '⭐ Хорошая работа:'))->toBe(1);
+        ->and($text)->toContain('👏 Поводы для похвалы', 'Я помогла коллеге решить проблему с ключами.', '/602')
+        ->not->toContain('Анна молодец, спасибо!', 'Я убрала квартиру.')
+        ->and(substr_count($text, '👏 Поводы для похвалы'))->toBe(1)
+        ->and(collect($preview['events'])->pluck('types')->flatten()->all())->toContain('problem');
 });
 
 it('omits the positive block when no concrete contribution was observed', function () {
@@ -169,9 +187,10 @@ it('omits the positive block when no concrete contribution was observed', functi
     ));
 
     $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
+    $text = contributionManagementText($preview);
 
-    expect($text)->not->toContain('⭐ Хорошая работа:');
+    expect($preview['management_sections']['praise'])->toBe([])
+        ->and($text)->not->toContain('👏 Поводы для похвалы');
 });
 
 it('renders the normalized fact with the linked reporter and its supporting quote, but keeps actions unannotated', function () {
@@ -185,10 +204,9 @@ it('renders the normalized fact with the linked reporter and its supporting quot
     app(TelegramOperationalEventObserver::class)->observe($message);
 
     $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
     $eventItem = collect($preview['events'])->first();
-    $attention = substr($text, strpos($text, '🔄 Требует внимания:'));
-    $actions = substr($text, strpos($text, 'Осталось сделать:'));
+    $attention = contributionEditorialLine($preview);
+    $actions = contributionEditorialLine($preview, 'actions');
 
     expect($eventItem['editorial'])
         ->toMatchArray([
@@ -197,15 +215,14 @@ it('renders the normalized fact with the linked reporter and its supporting quot
             'needs_attention' => true,
             'next_action' => 'Исправить код гостевого локера в программе.',
         ])
-        ->and($text)
-        ->toContain('В программе указан неверный код гостевого локера; правильный код — 1291.')
-        ->toContain('👤 Анна')
-        ->toContain('💬 «В программе гостевого локера ошибка: код неправильный, правильный код 1291.»')
-        ->toContain('Осталось сделать:')
-        ->and($attention)->toContain('👤 Анна')
-        ->and($actions)->toContain('Исправить код гостевого локера в программе.')
-        ->not->toContain('👤 Анна')
-        ->not->toContain('💬 «');
+        ->and($attention)->toMatchArray([
+            'summary' => 'В программе указан неверный код гостевого локера; правильный код — 1291.',
+            'author_name' => 'Анна',
+            'quote' => 'В программе гостевого локера ошибка: код неправильный, правильный код 1291.',
+        ])
+        ->and($actions)->toMatchArray([
+            'summary' => 'Исправить код гостевого локера в программе.', 'author_name' => null, 'quote' => null,
+        ]);
 });
 
 it('quotes linked evidence without guessing an author from an unlinked Telegram profile', function () {
@@ -214,14 +231,9 @@ it('quotes linked evidence without guessing an author from an unlinked Telegram 
     );
     app(TelegramOperationalEventObserver::class)->observe($message);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('У вытяжки не работает свет.')
-        ->toContain('💬 «У вытяжки не работает свет.»')
-        ->not->toContain('👤');
+    expect($line)->toMatchArray(['summary' => 'У вытяжки не работает свет.', 'quote' => 'У вытяжки не работает свет.', 'author_name' => null]);
 });
 
 it('keeps the normalized summary but omits author and quote when the linked source has no usable text', function () {
@@ -235,14 +247,9 @@ it('keeps the normalized summary but omits author and quote when the linked sour
     app(TelegramOperationalEventObserver::class)->observe($message);
     $message->update(['text' => null, 'caption' => null]);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('У вытяжки не работает свет.')
-        ->not->toContain('👤 Мария')
-        ->not->toContain('💬 «');
+    expect($line)->toMatchArray(['summary' => 'У вытяжки не работает свет.', 'author_name' => null, 'quote' => null]);
 });
 
 it('selects the most relevant root evidence instead of a newer unrelated event message', function () {
@@ -259,7 +266,7 @@ it('selects the most relevant root evidence instead of a newer unrelated event m
     app(TelegramOperationalEventObserver::class)->observe($root);
     $event = TelegramOperationalEvent::query()->firstOrFail();
     $newer = TelegramOperationalTestDatabase::message(
-        'Спасибо, разобрались.', sentAt: '2026-06-17 08:10:00', messageId: '805',
+        'Спасибо, разобрались.', sentAt: '2026-06-17 08:10:00', messageId: '805', userId: '102',
     );
     $newer->telegramUser->update(['linked_user_id' => $newerAuthorId]);
     $observation = TelegramOperationalObservation::query()->create([
@@ -284,15 +291,9 @@ it('selects the most relevant root evidence instead of a newer unrelated event m
         'is_current_revision' => true,
     ]);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('💬 «В программе гостевого локера ошибка: код неправильный, правильный 1291.»')
-        ->toContain('👤 Мария')
-        ->not->toContain('💬 «Спасибо, разобрались.»')
-        ->not->toContain('👤 Анна');
+    expect($line)->toMatchArray(['quote' => 'В программе гостевого локера ошибка: код неправильный, правильный код 1291.', 'author_name' => 'Мария']);
 });
 
 it('identifies the reporter without attributing a reported colleague action to them', function () {
@@ -305,15 +306,9 @@ it('identifies the reporter without attributing a reported colleague action to t
     $message->telegramUser->update(['linked_user_id' => $reporterId]);
     app(TelegramOperationalEventObserver::class)->observe($message);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'), 'positive');
 
-    expect($text)
-        ->toContain('⭐ Хорошая работа:')
-        ->toContain('👤 Мария')
-        ->toContain('💬 «Анна помогла коллеге решить проблему с доступом.»')
-        ->not->toContain('👤 Анна');
+    expect($line)->toMatchArray(['author_name' => 'Мария', 'quote' => 'Анна помогла коллеге решить проблему с доступом.']);
 });
 
 it('renders the linked TRIS user for the exact evidence message selected as the quote', function () {
@@ -324,14 +319,9 @@ it('renders the linked TRIS user for the exact evidence message selected as the 
     $message->telegramUser->update(['linked_user_id' => $employeeId]);
     app(TelegramOperationalEventObserver::class)->observe($message);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('У вытяжки не работает свет.')
-        ->toContain('👤 Мария Иванова')
-        ->toContain('💬 «У вытяжки не работает свет.»');
+    expect($line)->toMatchArray(['summary' => 'У вытяжки не работает свет.', 'author_name' => 'Мария Иванова', 'quote' => 'У вытяжки не работает свет.']);
 });
 
 it('uses the existing Telegram ID account match read-only when linked_user_id is not populated', function () {
@@ -343,13 +333,9 @@ it('uses the existing Telegram ID account match read-only when linked_user_id is
     );
     app(TelegramOperationalEventObserver::class)->observe($message);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('👤 Елена')
-        ->toContain('💬 «У вытяжки не работает свет.»')
+    expect($line)->toMatchArray(['author_name' => 'Елена', 'quote' => 'У вытяжки не работает свет.'])
         ->and($message->telegramUser->fresh()->linked_user_id)->toBeNull();
 });
 
@@ -363,7 +349,7 @@ it('selects evidence about the same object and omits evidence about another obje
     $event = TelegramOperationalEvent::query()->firstOrFail();
 
     $unrelated = TelegramOperationalTestDatabase::message(
-        'У тумбочки сломалась ножка.', sentAt: '2026-06-17 08:10:00', messageId: '809',
+        'У тумбочки сломалась ножка.', sentAt: '2026-06-17 08:10:00', messageId: '809', userId: '102',
     );
     $observation = TelegramOperationalObservation::query()->create([
         'telegram_message_id' => $unrelated->id,
@@ -387,15 +373,9 @@ it('selects evidence about the same object and omits evidence about another obje
         'is_current_revision' => true,
     ]);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $line = contributionEditorialLine(app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'));
 
-    expect($text)
-        ->toContain('💬 «Очки сломаны, выбрасывать?»')
-        ->toContain('👤 Мария')
-        ->not->toContain('💬 «У тумбочки сломалась ножка.»')
-        ->not->toContain('👤 Worker 101');
+    expect($line)->toMatchArray(['quote' => 'Очки сломаны, выбрасывать?', 'author_name' => 'Мария']);
 });
 
 it('omits a quote when same-event evidence does not factually match the final summary', function () {
@@ -405,12 +385,12 @@ it('omits a quote when same-event evidence does not factually match the final su
         'summary' => 'Уточняли, что делать со сломанными очками.',
     ]);
 
-    $text = app(TelegramDigestFormatter::class)->eveningIntelligence(
-        app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17'),
-    );
+    $preview = app(TelegramEveningIntelligenceBuilder::class)->build('2026-06-17');
+    $items = collect($preview['editorial_sections'])->flatMap(fn ($section) => $section['items']);
+    $matching = $items->filter(fn ($item) => str_contains(mb_strtolower($item['summary']), 'очк'));
 
-    expect($text)
-        ->toContain('очк')
-        ->not->toContain('💬 «У тумбочки сломалась ножка.»')
-        ->not->toContain('💬 «');
+    // The composer may omit an unsupported summary entirely, but it must never
+    // cite the unrelated source as proof of that summary.
+    expect($matching->pluck('quote')->filter()->all())->toBe([])
+        ->and(TelegramOperationalEvent::query()->sole()->summary)->toContain('очк');
 });

@@ -27,6 +27,9 @@ beforeEach(function () {
         '2026_09_27_000000_create_telegram_scheduled_messages_tables.php',
         '2026_10_01_020000_create_scheduled_control_response_tables.php',
         '2026_10_03_000000_allow_replyless_scheduled_control_responses.php',
+        '2026_10_14_000000_support_scheduled_control_button_responses.php',
+        '2026_10_18_000000_add_district_answers_to_scheduled_controls.php',
+        '2026_10_27_000000_add_scheduled_control_followups.php',
     ] as $file) {
         (require database_path('migrations/'.$file))->up();
     }

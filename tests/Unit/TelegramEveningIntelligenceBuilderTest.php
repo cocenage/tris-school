@@ -1402,14 +1402,16 @@ it('attributes a daily card to the original report without inventing access deta
     $text = app(TelegramDigestFormatter::class)->eveningIntelligence($preview);
 
     expect($card['quote'])->toBe('Не работает замок')
-        ->and($card['author_name'])->toBe($withMetadata ? 'Test Worker' : null)
+        ->and($card['author_name'])->toBeNull()
+        ->and($card['telegram_display_name'])->toBe($withMetadata ? 'Test Worker' : null)
         ->and($card['source_url'])->toBe($withMetadata ? 'https://t.me/c/12345/4201' : null)
         ->and($text)->toContain('10:42', '💬 «Не работает замок»')
         ->not->toContain('Незакрытых проблем:')
         ->not->toContain('входной', 'электронный', 'не может попасть', 'дверь закрыта', 'Осталось сделать:')
         ->and(substr_count($text, '• '))->toBe(1);
     if ($withMetadata) {
-        expect($text)->toContain('👤 Test Worker · 10:42', 'https://t.me/c/12345/4201');
+        expect($text)->toContain('🕒 10:42', 'https://t.me/c/12345/4201')
+            ->not->toContain('👤', 'Test Worker', 'Worker 202');
     } else {
         expect($text)->not->toContain('👤', '🔗', 'Worker 202');
     }
@@ -1436,7 +1438,8 @@ it('requires a factual condition even when legacy evidence is labelled as a prob
 
     $card = collect($preview['daily_problems'])->sole();
     expect($card['quote'])->toBe($source)
-        ->and($card['author_name'])->toBe('Test Worker')
+        ->and($card['author_name'])->toBeNull()
+        ->and($card['telegram_display_name'])->toBe('Test Worker')
         ->and(Carbon::parse($card['source_time'])->setTimezone('Europe/Rome')->format('H:i'))->toBe('08:09')
         ->and($card['source_url'])->toBe('https://t.me/c/12345/4301');
     if ($conclusion !== null) {
