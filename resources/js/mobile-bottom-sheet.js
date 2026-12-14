@@ -32,6 +32,13 @@ export function installMobileBottomSheets(root = document) {
     const close = sheet => {
         if (!sheet.open || sheet.dataset.state === 'closing') return;
         const state = stateFor(sheet);
+        if (!sheet.dispatchEvent(new Event('tris-sheet-before-close', { cancelable: true }))) {
+            state.drag = null;
+            delete sheet.dataset.state;
+            sheet.style.removeProperty('--sheet-offset');
+            sheet.style.removeProperty('--sheet-backdrop-opacity');
+            return;
+        }
         state.drag = null;
         sheet.dataset.state = 'closing';
         const finish = () => {

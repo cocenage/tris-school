@@ -364,31 +364,115 @@ const editingRecommendation=ref(null);
 const recommendationBody=ref('');
 const recommendationError=ref('');
 const recommendationSaving=ref(false);
-function chooseRecommendation(item){
+const recommendationMedia=ref([]);
+const recommendationMediaLoading=ref(false);
+const recommendationUploading=ref(false);
+const recommendationPublishing=ref(false);
+const recommendationSavedBody=ref('');
+const recommendationDirty=computed(()=>!!editingRecommendation.value && recommendationBody.value.trim()!==recommendationSavedBody.value);
+let recommendationTimer=null, recommendationInFlight=null;
+function recommendationUrl(value){return destination({action:{type:'navigate',url:value}});}
+async function recommendationRequest(value,method='GET',body=null){
+    const url=recommendationUrl(value);
+    const token=document.querySelector('meta[name="csrf-token"]')?.content;
+    if(!url||!token)throw new Error('Не удалось открыть рекомендации. Обновите страницу.');
+    const headers={Accept:'application/json','X-CSRF-TOKEN':token};
+    if(body!==null && !(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body);}
+    const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers,body});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(response.status===413?'Файл слишком большой для сервера. Выберите более короткое видео.':actionErrorMessage(response.status,'Не удалось сохранить рекомендации.',data.errors));
+    return data;
+}
+async function chooseRecommendation(item){
+    clearTimeout(recommendationTimer);
     editingRecommendation.value=item;
     recommendationBody.value=item.body||'';
+    recommendationSavedBody.value=recommendationBody.value.trim();
+    recommendationMedia.value=[];
     recommendationError.value='';
+    recommendationMediaLoading.value=true;
+    try{
+        const data=await recommendationRequest(item.media_url);
+        if(editingRecommendation.value?.id===item.id)recommendationMedia.value=data.media??[];
+    }catch(error){if(editingRecommendation.value?.id===item.id)recommendationError.value=error.message;}
+    finally{recommendationMediaLoading.value=false;}
 }
-function backToRecommendations(){
-    if(recommendationSaving.value)return;
+function queueRecommendationSave(){
+    clearTimeout(recommendationTimer);
+    recommendationTimer=setTimeout(()=>void flushRecommendation(),900);
+}
+async function flushRecommendation(){
+    clearTimeout(recommendationTimer);
+    if(recommendationInFlight)await recommendationInFlight;
+    const item=editingRecommendation.value;
+    if(!item||!recommendationDirty.value)return true;
+    const body=recommendationBody.value.trim();
+    recommendationSaving.value=true;
+    recommendationError.value='';
+    recommendationInFlight=(async()=>{
+        try{
+            await recommendationRequest(item.save_url,'POST',{body,publish:false});
+            recommendationSavedBody.value=body;
+            recommendationEntries.value=recommendationEntries.value.map(entry=>entry.id===item.id?{...entry,body}:entry);
+            return true;
+        }catch(error){recommendationError.value=error.message;return false;}
+        finally{recommendationSaving.value=false;}
+    })();
+    const result=await recommendationInFlight;
+    recommendationInFlight=null;
+    if(result&&recommendationDirty.value)queueRecommendationSave();
+    return result;
+}
+async function backToRecommendations(){
+    if(recommendationUploading.value||recommendationPublishing.value||recommendationMediaLoading.value)return;
+    if(!await flushRecommendation()||recommendationDirty.value)return;
     editingRecommendation.value=null;
     recommendationError.value='';
 }
+function beforeRecommendationClose(event){
+    if(taskDetail.value?.kind!=='control_recommendations'||!editingRecommendation.value)return;
+    if(recommendationUploading.value||recommendationPublishing.value){event.preventDefault();return;}
+    if(recommendationDirty.value||recommendationSaving.value){
+        event.preventDefault();
+        void (async()=>{if(await flushRecommendation()&&!recommendationDirty.value)taskDetailSheet.value?.close();})();
+    }
+}
 async function saveRecommendation(publish){
     const item=editingRecommendation.value;
-    if(!item||recommendationSaving.value||(publish&&!recommendationBody.value.trim()))return;
-    recommendationSaving.value=true;recommendationError.value='';
+    if(!publish){await flushRecommendation();return;}
+    if(!item||recommendationPublishing.value||recommendationUploading.value||!recommendationBody.value.trim())return;
+    recommendationPublishing.value=true;recommendationError.value='';
     try{
-        const token=document.querySelector('meta[name="csrf-token"]')?.content;
-        const url=destination({action:{type:'navigate',url:item.save_url}});
-        if(!token||!url){recommendationError.value='Не удалось сохранить. Обновите страницу.';return;}
-        const response=await fetch(url,{method:'POST',credentials:'same-origin',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({body:recommendationBody.value.trim(),publish})});
-        if(!response.ok){const data=await response.json().catch(()=>({}));recommendationError.value=actionErrorMessage(response.status,'Не удалось сохранить рекомендации.',data.errors);return;}
-        recommendationEntries.value=publish?recommendationEntries.value.filter(entry=>entry.id!==item.id):recommendationEntries.value.map(entry=>entry.id===item.id?{...entry,body:recommendationBody.value.trim()}:entry);
+        if(!await flushRecommendation()||recommendationDirty.value)return;
+        await recommendationRequest(item.save_url,'POST',{body:recommendationBody.value.trim(),publish:true});
+        recommendationEntries.value=recommendationEntries.value.filter(entry=>entry.id!==item.id);
         editingRecommendation.value=null;
         if(!recommendationEntries.value.length)taskDetailSheet.value?.close();
         if(controller){refreshPending=true;controller.abort();}else await refresh();
-    }catch{recommendationError.value=networkActionError(navigator.onLine,'Не удалось сохранить рекомендации. Попробуйте ещё раз.');}finally{recommendationSaving.value=false;}
+    }catch(error){recommendationError.value=error.message;}finally{recommendationPublishing.value=false;}
+}
+async function addRecommendationMedia(event){
+    const files=Array.from(event.target.files||[]);event.target.value='';
+    const item=editingRecommendation.value;
+    if(!item||!files.length||recommendationUploading.value||recommendationPublishing.value)return;
+    recommendationUploading.value=true;recommendationError.value='';
+    try{
+        if(!await flushRecommendation()||recommendationDirty.value)return;
+        for(const file of files){
+            if(file.size>32*1024*1024)throw new Error('Размер файла не должен превышать 32 МБ.');
+            const form=new FormData();form.append('file',file);
+            const data=await recommendationRequest(item.media_url,'POST',form);
+            recommendationMedia.value=data.media??[];
+        }
+    }catch(error){recommendationError.value=error.message;}finally{recommendationUploading.value=false;}
+}
+async function removeRecommendationMedia(media){
+    if(!media.delete_url||recommendationUploading.value||recommendationPublishing.value)return;
+    recommendationUploading.value=true;recommendationError.value='';
+    try{
+        const data=await recommendationRequest(media.delete_url,'DELETE');
+        recommendationMedia.value=data.media??[];
+    }catch(error){recommendationError.value=error.message;}finally{recommendationUploading.value=false;}
 }
 function opensTaskDetails(task){return task.kind==='general'||task.detail_sheet===true;}
 function openTask(event,task){
@@ -1149,27 +1233,38 @@ const icons = {
                 <button v-if="!canViewTeam && !snapshot.focus.task_create_url && snapshot.focus.calendar" type="button" class="tris-focus-dock-text tris-focus-dock-center tris-focus-dock-blue" @click="monthOpen ? openPlanner(false) : openPersonalCalendar()">{{ monthOpen ? 'Задачи' : 'Календарь' }}</button>
             </div>
         </div>
-        <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll :aria-label="taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача'">
+        <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll :aria-label="taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача'" @tris-sheet-before-close="beforeRecommendationClose">
             <div class="flex h-8 touch-none cursor-grab items-center justify-center select-none" data-sheet-handle aria-hidden="true"><div class="h-1 w-9 rounded-full bg-[#D0D0D0]"></div></div>
             <div class="tris-sheet-panel flex max-h-[85dvh] flex-col">
                 <div class="shrink-0 px-5 pb-3">
                     <div class="flex items-center justify-between gap-3">
                         <h2 class="text-[24px] font-semibold leading-[1.2] tracking-[-0.035em]">{{ taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача' }}</h2>
-                        <button type="button" class="text-[#777] p-2" data-sheet-close aria-label="Закрыть">×</button>
+                        <button v-if="taskDetail?.kind!=='control_recommendations'" type="button" class="text-[#777] p-2" data-sheet-close aria-label="Закрыть">×</button>
                     </div>
                 </div>
                 <div v-if="taskDetail?.kind==='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <template v-if="editingRecommendation">
-                        <button type="button" class="mb-3 text-[13px] text-[#777]" :disabled="recommendationSaving" @click="backToRecommendations">‹ Все рекомендации</button>
                         <h3 class="text-[16px] font-semibold">{{ editingRecommendation.employee }}</h3>
                         <p class="mb-3 text-[13px] text-[#777]">{{ editingRecommendation.apartment }} · {{ editingRecommendation.date }}</p>
-                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click="taskDetailSheet?.close()">Посмотреть контроль</a>
-                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationSaving" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
-                        <p v-if="recommendationError" role="alert" class="mt-2 text-[13px] text-[#C53B32]">{{ recommendationError }}</p>
-                        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-                            <button type="button" :disabled="recommendationSaving" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[14px]" @click="saveRecommendation(false)">Сохранить черновик</button>
-                            <button type="button" :disabled="recommendationSaving||!recommendationBody.trim()" class="tris-action-primary" @click="saveRecommendation(true)">Опубликовать</button>
+                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click.prevent="async()=>{if(!recommendationUploading&&!recommendationPublishing&&await flushRecommendation()&&!recommendationDirty)window.location.assign(editingRecommendation.result_url)}">Посмотреть контроль</a>
+                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
+                        <p class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
+                        <div class="mt-4 space-y-3">
+                            <div class="flex items-center justify-between"><strong class="text-[14px]">Фото и видео</strong><small class="text-[#777]">{{ recommendationMedia.length }}/10</small></div>
+                            <div v-if="recommendationMediaLoading" class="text-[13px] text-[#777]">Загрузка материалов…</div>
+                            <div v-if="recommendationMedia.length" class="grid grid-cols-2 gap-2">
+                                <div v-for="media in recommendationMedia" :key="media.id" class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                    <video v-if="media.mime.startsWith('video/')" :src="media.url" controls playsinline preload="metadata" class="aspect-video w-full object-contain"></video>
+                                    <a v-else :href="media.url" target="_blank" rel="noopener"><img :src="media.url" :alt="media.name" class="aspect-square w-full object-cover"></a>
+                                    <div class="flex items-center gap-1 p-2 text-xs"><a :href="media.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate">{{ media.name }}</a><button v-if="!media.published" type="button" :disabled="recommendationUploading||recommendationPublishing" class="shrink-0 p-1 text-[#A72B2B]" aria-label="Удалить вложение" @click="removeRecommendationMedia(media)">×</button></div>
+                                </div>
+                            </div>
+                            <label class="flex min-h-11 items-center gap-2 rounded-xl bg-[#F5F5F5] px-3 text-[14px] font-medium" :class="{'opacity-50':recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10}">
+                                <span aria-hidden="true">＋</span>{{ recommendationUploading?'Загружаем…':'Добавить фото или видео' }}
+                                <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" multiple class="sr-only" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10" @change="addRecommendationMedia">
+                            </label>
                         </div>
+                        <p v-if="recommendationError" role="alert" class="mt-2 text-[13px] text-[#C53B32]">{{ recommendationError }} <button v-if="recommendationDirty" type="button" class="underline" @click="flushRecommendation">Повторить</button></p>
                     </template>
                     <template v-else>
                         <button v-for="item in recommendationEntries" :key="item.id" type="button" class="flex min-h-16 w-full items-center gap-3 border-b border-dashed border-[#DDD] py-3 text-left" @click="chooseRecommendation(item)">
@@ -1179,6 +1274,11 @@ const icons = {
                         </button>
                         <p v-if="!recommendationEntries.length" class="py-4 text-[14px] text-[#777]">Все рекомендации заполнены.</p>
                     </template>
+                </div>
+                <div v-if="taskDetail?.kind==='control_recommendations'" class="shrink-0 flex items-center justify-between gap-2 px-5 pt-2 pb-[max(16px,env(safe-area-inset-bottom))]">
+                    <button v-if="editingRecommendation" type="button" aria-label="Назад" class="grid size-[50px] place-items-center rounded-full bg-[#F5F5F5]" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading" @click="backToRecommendations"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
+                    <button v-else type="button" aria-label="Назад" class="grid size-[50px] place-items-center rounded-full bg-[#F5F5F5]" data-sheet-close><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
+                    <button v-if="editingRecommendation" type="button" :disabled="recommendationPublishing||recommendationUploading||recommendationMediaLoading||!recommendationBody.trim()" class="tris-action-primary" @click="saveRecommendation(true)">{{ recommendationPublishing?'Публикуем…':'Опубликовать' }}</button>
                 </div>
                 <div v-else-if="taskDetail" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ taskDetail.title }}</strong></div>

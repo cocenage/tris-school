@@ -404,7 +404,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
         $service->save($request->user(), $controlResponse, (string) ($data['body'] ?? ''), (bool) $data['publish']);
 
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
-    })->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.save');
+    })->middleware([SafeguardRolePreviewData::class, 'throttle:120,1,control-recommendations-save:'])->name('control-recommendations.save');
     Route::get('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'index'])
         ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.index');
     Route::post('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'store'])
