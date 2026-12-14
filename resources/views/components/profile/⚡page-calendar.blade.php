@@ -169,7 +169,7 @@ new class extends Component
         $projection = app(EmployeeWorkCalendarService::class)->forEmployee($this->employee, $start, $end);
         $now = now('Europe/Rome');
         $today = $now->toDateString();
-        $lastCompletedDay = $now->hour >= 19 ? $today : $now->copy()->subDay()->toDateString();
+        $lastCompletedDay = $now->copy()->subDay()->toDateString();
         $days = collect();
 
         for ($cursor = $start->copy(); $cursor->lte($end); $cursor->addDay()) {
@@ -183,7 +183,7 @@ new class extends Component
                 'day' => (int) $cursor->day,
                 'in_month' => $cursor->month === $month->month,
                 'today' => $date === $today,
-                'state' => $future ? 'future_unassigned' : ($state === 'planned_work' && $date <= $lastCompletedDay ? 'completed_workday' : $state),
+                'state' => $state === 'planned_work' ? ($date <= $lastCompletedDay ? 'completed_workday' : 'planned_work') : $state,
                 'actual_state' => $state,
                 'future' => $future,
                 'pending' => (bool) ($record['pending'] ?? false),
@@ -221,13 +221,13 @@ new class extends Component
     protected function stateClass(string $state): string
     {
         return match ($state) {
-            'no_work', 'future_unassigned' => 'bg-[#E6E8EB] text-[#59616B]',
+            'no_work', 'future_unassigned' => 'bg-white text-[#59616B]',
             'completed_workday' => 'bg-[#BCE8C7] text-[#205734]',
-            'planned_work' => 'bg-[#E3F0E5] text-[#417850]',
-            'regular_day_off' => 'bg-[#F0F0F0] text-[#777]',
-            'approved_absence' => 'bg-[#EBE2F3] text-[#796098]',
+            'planned_work' => 'bg-white text-[#222222]',
+            'regular_day_off' => 'bg-[#FCE8E8] text-[#A72B2B]',
+            'approved_absence' => 'bg-[#FFF2CC] text-[#805B00]',
             'not_employed' => 'bg-white text-black/35',
-            default => 'bg-[#F1F2F4] text-[#666B73]',
+            default => 'bg-white text-[#666B73]',
         };
     }
 };

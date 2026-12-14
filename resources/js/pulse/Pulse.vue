@@ -1302,13 +1302,14 @@ const icons = {
 .tris-focus-filters button[aria-pressed=true]{color:#111;font-weight:650}
 .tris-focus-weekdays{margin-bottom:5px}
 .tris-focus-week{display:grid;gap:3px;margin-bottom:8px}
-.tris-focus-date-grid.is-month button{min-height:39px;height:clamp(38px,10vw,44px);border-radius:8px;font-size:15px;color:#222;background:#F1F1F1}
+.tris-focus-date-grid.is-month button{min-height:39px;height:clamp(38px,10vw,44px);border-radius:8px;font-size:15px;color:#222;background:#fff}
 .tris-focus-date-grid.is-month button.good,.tris-focus-date-grid.is-month button.planned_work{background:#E3F0E5;color:#417850}
-.tris-focus-date-grid.is-month button.not-completed.planned_work,.tris-focus-date-grid.is-month button.not-completed.good{background:#F1F1F1;color:#222}
+.tris-focus-date-grid.is-month button.not-completed.planned_work,.tris-focus-date-grid.is-month button.not-completed.good{background:#fff;color:#222}
 .tris-focus-date-grid.is-month button.warning{background:#F8EDCF;color:#94701F}
 .tris-focus-date-grid.is-month button.critical{background:#F8DEDE;color:#A83C3C}
-.tris-focus-date-grid.is-month button.approved_absence{background:#EBE2F3;color:#796098}
-.tris-focus-date-grid.is-month button.regular_day_off,.tris-focus-date-grid.is-month button.unknown,.tris-focus-date-grid.is-month button.no_work{background:#F0F0F0;color:#777}
+.tris-focus-date-grid.is-month button.approved_absence{background:#FFF2CC;color:#805B00}
+.tris-focus-date-grid.is-month button.regular_day_off{background:#FCE8E8;color:#A72B2B}
+.tris-focus-date-grid.is-month button.unknown,.tris-focus-date-grid.is-month button.unknown_schedule,.tris-focus-date-grid.is-month button.no_work,.tris-focus-date-grid.is-month button.not_employed{background:#fff;color:#777}
 .tris-focus-date-grid.is-month button.outside{opacity:.42}
 .tris-focus-date-grid.is-month button.selected{border-color:transparent;font-weight:750;box-shadow:inset 0 0 0 2px currentColor,inset 0 0 0 4px #fff;opacity:1}
 .tris-focus-date-grid.is-month button:focus-visible{outline:2px solid #222;outline-offset:2px}
