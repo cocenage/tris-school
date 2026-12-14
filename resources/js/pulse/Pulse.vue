@@ -1539,7 +1539,7 @@ const icons = {
 .tris-focus-task-actions .tris-focus-create-task,.tris-focus-dock-center{grid-column:2;grid-row:1;justify-self:center}
 .tris-focus-dock-left{grid-column:1;grid-row:1;justify-self:start}
 .tris-focus-dock-right{grid-column:3;grid-row:1;justify-self:end}
-.tris-focus-dock-text{height:var(--tris-nav-height,50px);min-width:var(--tris-nav-cell,65px);padding:0 16px;border:0;border-radius:999px;background:#F0F0F0;color:#222;font-size:14px;font-weight:600;pointer-events:auto;white-space:nowrap;touch-action:manipulation}
+.tris-focus-dock-text{height:var(--tris-nav-height,50px);min-width:var(--tris-nav-cell,65px);box-sizing:border-box;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#222;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;pointer-events:auto;white-space:nowrap;touch-action:manipulation}
 .tris-focus-dock-text[aria-pressed="true"],.tris-focus-dock-blue{background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
 .tris-focus-task-action-reveal:not(.is-visible) .tris-focus-dock-text{pointer-events:none}
 .tris-focus-scroll.has-task-action{--focus-action-reserve:var(--focus-dock-reserve)}
