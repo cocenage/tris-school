@@ -480,3 +480,20 @@ it('preserves the reason of a manually assigned future regular day off', functio
         ->and($days['2026-11-08']['state'])->toBe('regular_day_off')
         ->and($days['2026-11-08']['sources'])->toBe([]);
 });
+
+
+it('marks declined or cancelled requests without changing the underlying work day', function (): void {
+    foreach (['2026-11-05' => 'rejected', '2026-11-06' => 'cancelled'] as $date => $status) {
+        $request = DB::table('day_off_requests')->insertGetId([
+            'user_id' => 21, 'status' => $status, 'reason' => 'Test request',
+        ]);
+        DB::table('day_off_request_days')->insert([
+            'day_off_request_id' => $request, 'user_id' => 21, 'date' => $date, 'status' => $status,
+        ]);
+    }
+    $days = app(EmployeeWorkCalendarService::class)->forEmployee(User::findOrFail(21), Carbon::parse('2026-11-05'), Carbon::parse('2026-11-08'));
+    foreach (['2026-11-05','2026-11-06'] as $date) {
+        expect($days[$date]['state'])->toBe('planned_work')->and($days[$date]['request_declined'])->toBeTrue();
+    }
+    expect($days['2026-11-08']['state'])->toBe('regular_day_off')->and($days['2026-11-08']['request_declined'])->toBeFalse();
+});

@@ -570,7 +570,7 @@ const eventLabels = {workflow:'Рабочий процесс',tasks:'Задач�
 const shiftLabels={good:'Нормальный состав',warning:'Неполный состав',critical:'Критическая нехватка',unknown:'График не подтверждён'};
 function eventIcon(event){return event.subtype==='birthday'?'birthday':event.subtype==='work_anniversary'?'anniversary':({day_off:'day_off',vacation:'vacation',tasks:'task',workflow:'request',finance:'finance',holiday:'holiday',peak:'peak',strike:'strike'})[event.type]||'calendar';}
 const stateLabels = {
-    planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
+    planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Отгул / отпуск',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
 };
 function calendarStateLabel(day) {

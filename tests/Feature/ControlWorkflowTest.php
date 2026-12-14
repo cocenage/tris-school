@@ -35,7 +35,7 @@ use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
-    foreach (['control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 
@@ -180,7 +180,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (['control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_draft_recommendation_media', 'control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 });
@@ -224,7 +224,7 @@ function createControlCompletionNotificationFixture(): array
         ->call('setAnswer', 0, 0, 'yes')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     return [
         ControlResponse::query()->sole(),
@@ -1288,7 +1288,7 @@ it('queues one durable completion notification for each Classic and Focus result
         ->call('setAnswer', 0, 0, 'yes')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     Livewire::test('forms.page-control-focus')
         ->set('cleaner_id', $cleaner->id)
@@ -1370,7 +1370,7 @@ it('keeps a completed Classic result when the Work Bot returns an error', functi
         ->call('setAnswer', 0, 0, 'yes')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     expect(ControlResponse::query()->count())->toBe(1)
         ->and(ControlCompletionNotification::query()->sole()->status)->toBe('uncertain');
@@ -1530,7 +1530,7 @@ it('hides corrective details and does not require them for a negative answer', f
         ->call('confirmSubmit')
         ->assertHasNoErrors()
         ->assertSet('reviewSheetOpen', false)
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 });
 
 it('does not acknowledge an empty Classic upload as saved', function () {
@@ -1717,7 +1717,7 @@ it('preserves real Classic video bytes through reload, finalization, Range and a
     Storage::disk('local')->assertExists($media[0]['path']);
     $this->actingAs($supervisor);
     Livewire::test('forms.page-control')->assertSet('answers.0.0.media', $media)
-        ->call('setAnswer', 0, 0, 'yes')->call('confirmSubmit')->assertSet('successSheetOpen', true);
+        ->call('setAnswer', 0, 0, 'yes')->call('confirmSubmit')->assertRedirect();
     $result = ControlResponse::query()->sole();
     $saved = $result->responses[0][0]['media'];
     expect($saved)->toHaveCount(1)
@@ -1754,7 +1754,7 @@ it('keeps committed Classic media when the completed cache marker fails', functi
     config(['cache.default' => 'control-marker-failure', 'cache.stores.control-marker-failure' => ['driver' => 'control-marker-failure']]);
 
     $staleComponent = Livewire::test('forms.page-control');
-    $component->call('submit')->assertSet('successSheetOpen', true);
+    $component->call('submit')->assertRedirect();
     $response = ControlResponse::query()->sole();
     expect($response->status)->toBe(ControlResponse::STATUS_SENT);
     Storage::disk('local')->assertExists($response->responses[0][0]['media'][0]['path']);
@@ -1778,7 +1778,7 @@ it('does not acknowledge a late Classic attachment between result creation and d
         $ack = $lateUpload->instance()->finishPhotoUpload(0, 0, $id, $id.'_1');
     });
     try {
-        $component->call('confirmSubmit')->assertSet('successSheetOpen', true);
+        $component->call('confirmSubmit')->assertRedirect();
     } finally {
         ControlResponse::flushEventListeners();
     }
@@ -1967,7 +1967,7 @@ it('saves corrective fields for the matching problem on submit', function () {
         ->call('openReview')
         ->assertSet('reviewSheetOpen', true)
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $responses = json_decode((string) DB::table('control_responses')->value('responses'), true);
 
@@ -1991,7 +1991,7 @@ it('stores a short video with its Classic control question', function () {
         ->call('openReview')
         ->assertSet('reviewSheetOpen', true)
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $responses = json_decode((string) DB::table('control_responses')->value('responses'), true);
     expect($responses[0][0]['media'])->toHaveCount(1)
@@ -2028,7 +2028,7 @@ it('keeps sequential videos in the draft and result when a later upload is rejec
     $component->assertReturned('Можно загружать только фото и видео')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $resultMedia = ControlResponse::query()->sole()->responses[0][0]['media'];
     expect($resultMedia)->toHaveCount(2)
@@ -2054,7 +2054,7 @@ it('isolates saved media between consecutive apartment controls in one Livewire 
         ->call('finishPhotoUpload', 0, 0)
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true)
+        ->assertRedirect()
         ->call('resetControl')
         ->set('cleaner_id', $cleaner->id)
         ->set('apartment_id', $secondApartment)
@@ -2063,7 +2063,7 @@ it('isolates saved media between consecutive apartment controls in one Livewire 
         ->call('finishPhotoUpload', 0, 0)
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $responses = ControlResponse::query()->orderBy('id')->get();
     expect($responses)->toHaveCount(2)
@@ -2114,7 +2114,7 @@ it('recovers from a failed optional Classic upload without losing answers or blo
         ->assertCount('answers.0.0.media', 0)
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     expect(DB::table('control_responses')->count())->toBe(1)
         ->and(json_decode((string) DB::table('control_responses')->value('responses'), true)[0][0]['selected'])->toBe('yes');
@@ -2161,7 +2161,7 @@ it('restores, removes and submits Classic draft media without accepting a foreig
         ->assertCount('answers.0.0.media', 2)
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     Storage::disk('local')->assertMissing($draftMedia[0]['path']);
     Storage::disk('local')->assertMissing($draftMedia[1]['path']);
@@ -2251,7 +2251,7 @@ it('persists distinct Classic media comments across draft restore and final subm
         ->assertSet('answers.0.0.media.1.comment', 'Скол на поверхности')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $response = ControlResponse::query()->sole();
     expect($response->responses[0][0]['media'][0]['comment'])->toBe('Следы пыли на полке')
@@ -2315,7 +2315,7 @@ it('keeps empty photo comments absent and preserves the overall control comment'
         ->call('finishPhotoUpload', 0, 0)
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $response = ControlResponse::query()->sole();
     expect($response->responses[0][0]['media'][0])->not->toHaveKey('comment')
@@ -2806,7 +2806,7 @@ it('resumes Focus at the next incomplete room and returns to review after editin
         ->assertSet('answers.1.0.custom', 'Плита чистая')
         ->call('submit')
         ->assertSet('stage', 'done')
-        ->assertSee('Открыть результат');
+        ->assertRedirect();
 
     expect(ControlResponse::query()->sole()->previous_cleaner)->toBe('Предыдущий сотрудник');
 });
@@ -2981,7 +2981,7 @@ it('restores and submits a large Classic draft across six rooms', function () {
         ->call('openReview')
         ->assertSet('reviewSheetOpen', true)
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     expect(DB::table('control_responses')->count())->toBe(1)
         ->and(DB::table('control_response_drafts')->count())->toBe(0)
@@ -3318,7 +3318,7 @@ it('produces the same result for identical Classic and Focus answers', function 
         ->call('setAnswer', 0, 0, 'no')
         ->call('openReview')
         ->call('confirmSubmit')
-        ->assertSet('successSheetOpen', true);
+        ->assertRedirect();
 
     $classic = DB::table('control_responses')->first();
 
@@ -3601,4 +3601,39 @@ it('uploads a recommendation photo in chunks and exposes it only after publicati
     expect($media->fresh()->published_at)->not->toBeNull();
     $this->deleteJson(route('control-recommendations.media.destroy', [$response->id, $media->id]))->assertStatus(409);
     $this->actingAs($cleaner)->get($viewUrl)->assertOk();
+});
+
+
+it('carries media uploaded in the control summary into the recommendation result without publishing a deferred draft', function (): void {
+    Queue::fake();
+    Storage::fake('local');
+    (require database_path('migrations/2026_12_13_233500_create_control_recommendation_drafts_table.php'))->up();
+    (require database_path('migrations/2026_12_14_230000_create_control_recommendation_media_table.php'))->up();
+    (require database_path('migrations/2026_12_14_235500_create_control_draft_recommendation_media_table.php'))->up();
+    [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
+    $payload = focusV2DraftSavePayload($control, $cleaner, $apartment);
+    $payload['setup']['comment'] = 'Instruction';
+    $this->postJson(route('page-checks.control.focus-v2.draft'), $payload)->assertOk();
+    $draft = ControlResponseDraft::query()->sole();
+    $file = UploadedFile::fake()->image('instruction.jpg');
+    $content = file_get_contents($file->getRealPath());
+    $url = route('control-draft-recommendations.media.chunk', [$draft->id, (string) Str::uuid(), 0]);
+    $headers = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/octet-stream',
+        'HTTP_X_UPLOAD_SIZE' => (string) strlen($content), 'HTTP_X_UPLOAD_NAME' => 'instruction.jpg'];
+    $this->actingAs($cleaner)->call('PUT', $url, [], [], [], $headers, $content)->assertForbidden();
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $headers, $content)
+        ->assertOk()->assertJsonPath('complete', true);
+    $this->getJson(route('control-draft-recommendations.media.index', $draft))->assertJsonCount(1, 'media')->assertJsonPath('partial', false);
+    $final = focusV2FinalPayload($draft) + ['recommendations_deferred' => true];
+    $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertOk();
+    $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertJsonPath('replayed', true);
+    $response = ControlResponse::query()->sole();
+    expect(\App\Models\ControlDraftRecommendationMedia::query()->count())->toBe(0);
+    $media = \App\Models\ControlRecommendationMedia::query()->sole();
+    expect($media->published_at)->toBeNull()->and($response->comment)->toBe('');
+    Storage::disk('local')->assertExists($media->path);
+    $view = route('control-recommendations.media.show', [$response->id, $media->id]);
+    $this->actingAs($cleaner)->get($view)->assertForbidden();
+    $this->actingAs($supervisor)->postJson(route('control-recommendations.save', $response), ['body' => 'Instruction', 'publish' => true])->assertOk();
+    $this->actingAs($cleaner)->get($view)->assertOk();
 });

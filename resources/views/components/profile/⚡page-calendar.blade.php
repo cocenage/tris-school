@@ -214,7 +214,7 @@ new class extends Component
             'completed_workday' => 'Рабочий день завершён по графику',
             'planned_work', 'today_workday' => 'Рабочий день по графику',
             'regular_day_off', 'future_day_off' => 'Регулярный выходной',
-            'approved_absence' => 'Одобрено отсутствие',
+            'approved_absence' => 'Отгул / отпуск',
             'not_employed' => 'До даты начала работы',
             default => 'График не зафиксирован',
         };
@@ -380,7 +380,7 @@ new class extends Component
                                 <p class="mt-1 whitespace-pre-wrap break-words">Причина: {{ $source['reason'] ?: 'Не указана' }}</p>
                                 @if ($source['actor_name'])<span class="mt-1 block text-black/45">{{ $source['actor_name'] }}</span>@endif
                             @else
-                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }}@if(($source['superseded'] ?? false) || $source['status'] !== 'approved') · <span class="text-[#A72B2B]">{{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</span>@endif</div>
+                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }}@if(($source['superseded'] ?? false) || $source['status'] !== 'approved') · <span class="{{ $source['status'] === 'pending' && ! ($source['superseded'] ?? false) ? 'text-[#2D6494]' : 'text-[#A72B2B]' }}">{{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</span>@endif</div>
                                 <p class="mt-1 whitespace-pre-wrap break-words">{{ $source['reason'] ?: 'Причина не указана' }}</p>
                                 @if (filled($source['admin_comment']))<p class="mt-1 whitespace-pre-wrap break-words">Комментарий: {{ $source['admin_comment'] }}</p>@endif
                                 @if ($source['reviewer_name'] || $source['reviewed_at'])<span class="mt-1 block text-black/45">{{ $source['reviewer_name'] }} @if($source['reviewed_at']) · {{ \Carbon\Carbon::parse($source['reviewed_at'])->timezone('Europe/Rome')->format('d.m.Y') }}@endif</span>@endif
