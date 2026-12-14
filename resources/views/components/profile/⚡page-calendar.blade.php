@@ -243,6 +243,11 @@ new class extends Component
 
 <main wire:poll.60s.visible class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
     <x-mobile.page-header :title="$employeeId === null ? 'Мой календарь' : $this->employee->name" class="mb-5" />
+    @if($employeeId !== null && auth()->user()->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive())
+        <a href="{{ route('page-users.show', ['employee' => $employeeId]) }}" wire:navigate class="mb-3 flex min-h-11 items-center gap-2 text-[14px] font-medium text-[#222]">
+            <x-heroicon-o-user class="size-5" /> Открыть профиль <x-heroicon-o-chevron-right class="ml-auto size-4 text-[#999]" />
+        </a>
+    @endif
     <section aria-label="Календарь сотрудника" class="py-2">
         <div class="mb-4 flex items-center justify-between gap-3">
             <button type="button" wire:click="previousMonth" aria-label="Предыдущий месяц" class="flex size-10 items-center justify-center rounded-full bg-white text-[#213259]">
@@ -302,9 +307,9 @@ new class extends Component
             <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E6E8EB]"></span>Пока не назначено</div>
         @endif
         <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#BCE8C7]"></span>Рабочий день завершён по графику</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#E3F0E5]"></span>Плановый рабочий день</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#F0F0F0] border border-black/10"></span>Регулярный выходной</div>
-        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#EBE2F3]"></span>Одобренное отсутствие</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full border border-black/10 bg-white"></span>Плановый рабочий день</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FCE8E8]"></span>Регулярный выходной</div>
+        <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#FFF2CC]"></span>Одобренное отсутствие</div>
         @if($this->calendar['days']->contains('actual_state', 'unknown_schedule'))
             <div class="flex items-center gap-2"><span class="size-3 rounded-full bg-[#B9BDC4]"></span>График не зафиксирован</div>
         @endif
@@ -359,15 +364,18 @@ new class extends Component
             @endif
 
             @if (! empty($this->selectedDay['sources']))
-                <ul class="mt-3 space-y-2 border-t border-black/5 pt-3 text-[13px] text-black/65">
+                <h3 class="mt-4 text-[15px] font-semibold">История дня</h3>
+                <ul class="mt-2 space-y-3 text-[13px] text-black/65">
                     @foreach ($this->selectedDay['sources'] as $source)
                         <li wire:key="calendar-source-{{ $source['type'] }}-{{ $source['id'] ?? $source['request_day_id'] ?? 'entry' }}">
                             @if ($source['type'] === 'manual_adjustment')
                                 {{ $source['reason'] }}
                                 @if ($source['actor_name'])<span class="text-black/45"> · {{ $source['actor_name'] }}</span>@endif
                             @else
-                                {{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }} — {{ $source['status'] }}
-                                @if ($source['reviewer_name'])<span class="text-black/45"> · {{ $source['reviewer_name'] }}</span>@endif
+                                <div class="font-medium text-[#222]">{{ $source['type'] === 'vacation' ? 'Отпуск' : 'Заявка на выходной' }} — {{ ($source['superseded'] ?? false) ? 'Изменено' : (['pending' => 'Ожидает решения', 'approved' => 'Одобрено', 'rejected' => 'Отклонено', 'cancelled' => 'Отменено', 'canceled' => 'Отменено'][$source['status']] ?? 'Статус неизвестен') }}</div>
+                                <p class="mt-1 whitespace-pre-wrap break-words">{{ $source['reason'] ?: 'Причина не указана' }}</p>
+                                @if (filled($source['admin_comment']))<p class="mt-1 whitespace-pre-wrap break-words">Комментарий: {{ $source['admin_comment'] }}</p>@endif
+                                @if ($source['reviewer_name'] || $source['reviewed_at'])<span class="mt-1 block text-black/45">{{ $source['reviewer_name'] }} @if($source['reviewed_at']) · {{ \Carbon\Carbon::parse($source['reviewed_at'])->timezone('Europe/Rome')->format('d.m.Y') }}@endif</span>@endif
                             @endif
                         </li>
                     @endforeach

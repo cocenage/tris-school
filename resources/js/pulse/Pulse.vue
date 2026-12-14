@@ -306,6 +306,9 @@ const calendarProjection = computed(()=>{
 });
 const selectedCalendar = computed(() => calendarProjection.value?.calendar ?? []);
 const selectedDay = computed(() => selectedCalendar.value.find(d=>d.date===selected.value));
+const requestHistory = computed(() => scope.value==='team' ? [] : currentPlanner.value?.request_history ?? []);
+const requestStatusLabels = {pending:'Ожидает решения',approved:'Одобрено',rejected:'Отклонено',cancelled:'Отменено',canceled:'Отменено'};
+function requestStatus(item){return item.superseded?'Изменено':requestStatusLabels[item.status]||'Статус неизвестен';}
 const plannerTasks = computed(() => currentPlanner.value?.tasks ?? []);
 const dateCells = computed(() => {
     const value=parseDay(selected.value);
@@ -948,8 +951,13 @@ const icons = {
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && monthOpen" class="tris-focus-planner-calendar">
             <div v-if="canViewTeam && scope!=='team'" class="tris-focus-calendar-field" data-no-page-swipe>
-                <FocusSearchSelect id="planner-calendar-person" :items="calendarOptions" :model-value="calendarSelection"
-                    label="Рабочий график" placeholder="Выбрать сотрудника" compact @select="pickCalendar" />
+                <div class="tris-focus-calendar-person-row">
+                    <FocusSearchSelect id="planner-calendar-person" :items="calendarOptions" :model-value="calendarSelection"
+                        label="Рабочий график" placeholder="Выбрать сотрудника" compact @select="pickCalendar" />
+                    <a v-if="scope==='employee' && calendarProjection?.profile_url" class="tris-focus-profile-link" :href="calendarProjection.profile_url" @click="go($event,calendarProjection.profile_url)" aria-label="Открыть профиль сотрудника" title="Открыть профиль">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>
+                    </a>
+                </div>
             </div>
             <Transition name="calendar-ready" mode="out-in">
             <div v-if="!calendarProjection" key="waiting" class="tris-focus-calendar-wait" role="status"><span>{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</span></div>
@@ -1017,6 +1025,18 @@ const icons = {
                         <span class="tris-focus-day-label">{{ calendarStateLabel(selectedDay) }}</span>
                         <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </component>
+                    <section v-if="requestHistory.length" class="tris-focus-request-history" aria-label="История заявок">
+                        <h3>История заявок</h3>
+                        <article v-for="item in requestHistory" :key="item.id" class="tris-focus-request-entry">
+                            <div class="tris-focus-request-heading">
+                                <strong>{{ item.type==='vacation'?'Отпуск':'Заявка на выходной' }}</strong>
+                                <span :class="'request-'+(item.superseded?'superseded':item.status)">{{ requestStatus(item) }}</span>
+                            </div>
+                            <p>{{ item.reason || 'Причина не указана' }}</p>
+                            <p v-if="item.admin_comment" class="tris-focus-request-comment">Комментарий: {{ item.admin_comment }}</p>
+                            <small v-if="item.reviewer_name || item.reviewed_at">{{ item.reviewer_name }}<template v-if="item.reviewer_name && item.reviewed_at"> · </template>{{ item.reviewed_at ? new Date(item.reviewed_at).toLocaleDateString('ru-RU',{timeZone:'Europe/Rome'}) : '' }}</small>
+                        </article>
+                    </section>
                     <template v-if="scope==='team'">
                         <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
                         <div v-for="event in currentPlanner.events??[]" :key="event.id" class="tris-focus-day-event" :class="'tone-'+eventTone(event)">
@@ -1571,4 +1591,19 @@ const icons = {
 .tris-focus-event-expanded{display:grid;gap:6px;padding:0 0 12px 35px;overflow-wrap:anywhere}
 .tris-focus-event-expanded small{color:#858585;font-size:11px}
 .tris-focus-event-expanded a{color:#183c61;font-size:13px;text-decoration:underline}
+ .tris-focus-calendar-person-row{display:flex;align-items:center;gap:8px}
+.tris-focus-calendar-person-row>:first-child{flex:1;min-width:0}
+.tris-focus-profile-link{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;color:#222;background:transparent;text-decoration:none}
+.tris-focus-profile-link svg{width:24px;height:24px}
+.tris-focus-request-history{padding:16px 0}
+.tris-focus-request-history h3{font-size:15px;font-weight:650;margin-bottom:4px}
+.tris-focus-request-entry{display:grid;gap:6px;padding:12px 0;border-bottom:1px dashed #DDD}
+.tris-focus-request-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.tris-focus-request-heading strong{font-weight:600}
+.tris-focus-request-heading span,.tris-focus-request-entry small{font-size:12px;color:#777}
+.tris-focus-request-heading .request-approved{color:#417850}
+.tris-focus-request-heading .request-rejected{color:#A72B2B}
+.tris-focus-request-heading .request-pending{color:#94701F}
+.tris-focus-request-entry p{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.tris-focus-request-entry .tris-focus-request-comment{color:#777;font-size:13px}
 </style>

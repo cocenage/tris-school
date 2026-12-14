@@ -310,7 +310,8 @@ final class FocusDayService
         if ($scope === 'mine') {
             $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
             $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
-            return $result + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
+            return $result + ['request_history' => $this->requestHistory($viewer, $viewer, $projection->get($viewer->id, collect())->get($date, []))]
+                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
         }
 
         abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
@@ -327,6 +328,9 @@ final class FocusDayService
                     'date' => $day['date'], 'state' => $day['state'], 'pending' => (bool) $day['pending'],
                 ])->all(), 'tasks' => [],
                 'calendar_url' => route('employees.calendar', ['employee' => $employee->id], false),
+                'profile_url' => $viewer->canViewAllStaffActivity() && ! app(\App\Services\RolePreviewContext::class)->isActive()
+                    ? route('page-users.show', ['employee' => $employee->id], false) : null,
+                'request_history' => $this->requestHistory($viewer, $employee, $projection->get($employee->id)->get($date, [])),
                 'change_day_url' => app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class)->canChangeOperationalDay($viewer, $employee)
                     ? route('focus.employee.day', ['employee' => $employee->id], false) : null]
                 + $this->calendarEvents($viewer, $selected, collect([$employee]), $projection);
@@ -387,6 +391,29 @@ final class FocusDayService
         }
         return ['scope' => 'team', 'date' => $date, 'calendar' => $days, 'staff_summary' => $byRole, 'tasks' => []]
             + $this->calendarEvents($viewer, $selected, $employees, $projection);
+    }
+
+    // Reasons and review details are returned only for the selected date, never
+    // in the month grid or to a viewer without absence-calendar access.
+    private function requestHistory(User $viewer, User $employee, array $day): array
+    {
+        if ((int) $viewer->id !== (int) $employee->id
+            && ! app(SupervisorPanelAccess::class)->canViewCalendarType($viewer, 'vacation')) {
+            return [];
+        }
+
+        return collect($day['sources'] ?? [])->filter(fn (array $source) =>
+            in_array($source['type'], ['day_off', 'vacation'], true))
+            ->map(fn (array $source) => [
+                'id' => $source['type'].'-'.$source['request_day_id'],
+                'type' => $source['type'],
+                'status' => $source['status'],
+                'reason' => $source['reason'],
+                'admin_comment' => $source['admin_comment'],
+                'reviewer_name' => $source['reviewer_name'],
+                'reviewed_at' => $source['reviewed_at'],
+                'superseded' => (bool) $source['superseded'],
+            ])->values()->all();
     }
 
     private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection): array
