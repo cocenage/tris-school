@@ -159,7 +159,9 @@ it('shows individual controls by zone and searches within the permitted lists', 
 
     $history = app(\App\Services\UnifiedChecksHistory::class);
     expect($history->paginate($this->supervisor, ['type' => 'control'])->total())->toBe(3)
-        ->and($history->paginate($this->supervisor, ['type' => 'control', 'zone' => 'yellow'])->total())->toBe(2)
+        ->and($history->paginate($this->supervisor, ['type' => 'control', 'zone' => 'yellow'])->total())->toBe(1)
+        ->and($history->paginate($this->cleaner, ['type' => 'control', 'zone' => 'yellow'])->total())->toBe(2)
+        ->and($history->paginate($this->cleaner, ['type' => 'control', 'zone' => 'red'])->total())->toBe(2)
         ->and($history->paginate($this->supervisor, ['type' => 'control', 'zone' => 'red'])->first()->id)->toBe($red)
         ->and($history->paginate($this->cleaner, ['search' => 'Alpini'])->first()->id)->toBe($green);
     $this->actingAs($this->cleaner)->get(route('page-profile.all-checks'))->assertForbidden();
