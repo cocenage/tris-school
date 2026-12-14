@@ -240,6 +240,7 @@ final class FocusDayService
                     'date' => $draft->response->inspection_date?->format('d.m.Y') ?? $draft->created_at->format('d.m.Y'),
                     'body' => (string) $draft->body,
                     'save_url' => route('control-recommendations.save', ['controlResponse' => $draft->control_response_id], false),
+                    'media_url' => route('control-recommendations.media.index', ['controlResponse' => $draft->control_response_id], false),
                     'result_url' => route('page-profile.checks.result', ['controlResponse' => $draft->control_response_id, 'from' => 'recommendations'], false),
                 ])->values()->all(),
                 'completion_url' => null,

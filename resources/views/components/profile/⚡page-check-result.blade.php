@@ -180,6 +180,7 @@ new class extends Component {
     $recommendationService = app(\App\Services\Controls\ControlRecommendations::class);
     $canEditRecommendations = \Illuminate\Support\Facades\Schema::hasTable('control_recommendation_drafts')
         && $recommendationService->canEdit(auth()->user(), $record);
+    $publishedRecommendationMedia = $recommendationService->media($record);
     $recommendationDraft = $canEditRecommendations ? $recommendationService->draft(auth()->user(), $record) : null;
     $canReviewEvidence = Auth::id() === $record->supervisor_id || Auth::user()?->role === 'admin';
     $hasV2Evidence = $canReviewEvidence
@@ -207,11 +208,25 @@ new class extends Component {
             </div>
         @endif
         </section>
-        @if($resume !== '' || $canEditRecommendations)
+        @if($resume !== '' || $canEditRecommendations || count($publishedRecommendationMedia))
             <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations" x-data="{ body: @js($canEditRecommendations ? ($recommendationDraft?->body ?? $resume) : ''), saving: false, error: '', async save(publish) { if (this.saving || (publish && !this.body.trim())) return; this.saving=true; this.error=''; try { const response=await fetch(@js($canEditRecommendations ? route('control-recommendations.save', $record) : ''), {method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify({body:this.body,publish})}); if(!response.ok){const data=await response.json().catch(()=>({}));this.error=Object.values(data.errors||{}).flat()[0]||'Не удалось сохранить рекомендации.';return;} this.$refs.recommendationEditor.close(); window.location.reload(); } catch(e){this.error='Не удалось сохранить. Попробуйте ещё раз.';} finally{this.saving=false;} } }">
                 <h2 class="text-lg font-semibold">Рекомендации</h2>
                 @if($resume !== '')
                     <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
+                @endif
+                @if(count($publishedRecommendationMedia))
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach($publishedRecommendationMedia as $media)
+                            <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                @if(str_starts_with($media['mime'], 'video/'))
+                                    <video controls playsinline preload="metadata" src="{{ $media['url'] }}" class="aspect-video w-full object-contain"></video>
+                                @else
+                                    <a href="{{ $media['url'] }}" target="_blank" rel="noopener"><img src="{{ $media['url'] }}" alt="{{ $media['name'] }}" loading="lazy" class="aspect-square w-full object-cover"></a>
+                                @endif
+                                <a href="{{ $media['url'] }}" target="_blank" rel="noopener" class="block truncate p-2 text-xs">{{ $media['name'] }}</a>
+                            </div>
+                        @endforeach
+                    </div>
                 @endif
                 @if($canEditRecommendations)
                     @if($recommendationDraft)

@@ -405,6 +405,14 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     })->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.save');
+    Route::get('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'index'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.index');
+    Route::post('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'store'])
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.media.store');
+    Route::get('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'show'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.show');
+    Route::delete('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'destroy'])
+        ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.destroy');
     Route::livewire('/profile/checks/{controlResponse}', 'profile.page-check-result')->middleware(SafeguardRolePreviewData::class)->name('page-profile.checks.result');
     Route::get('/profile/all-checks', function (\Illuminate\Http\Request $request) {
         abort_unless($request->user()->canViewAllStaffActivity(), 403);
