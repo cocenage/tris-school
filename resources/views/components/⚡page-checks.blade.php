@@ -34,6 +34,16 @@ new class extends Component
 
     public function updated(string $property): void
     {
+        if ($property === 'type') {
+            if (in_array($this->type, ['coaching', 'anti'], true)) {
+                $this->zone = 'all';
+            }
+            if ($this->type === 'anti') {
+                $this->checkerId = '';
+            } elseif (in_array($this->type, ['control', 'coaching'], true)) {
+                $this->fillerId = '';
+            }
+        }
         if ($property === 'apartmentId') {
             $this->apartment = '';
         }
@@ -56,11 +66,11 @@ new class extends Component
         return array_filter([
             'completed' => $this->completed === '1' ? '1' : '',
             'search' => $this->search, 'type' => $this->type !== 'all' ? $this->type : '',
-            'zone' => $this->zone !== 'all' ? $this->zone : '', 'dateFrom' => $this->dateFrom,
+            'zone' => in_array($this->type, ['coaching', 'anti'], true) ? '' : ($this->zone === 'red' && ! auth()->user()->canViewAllStaffActivity() ? 'yellow' : ($this->zone !== 'all' ? $this->zone : '')), 'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
             'apartmentId' => ctype_digit($this->apartmentId) ? $this->apartmentId : '',
-            'checkerId' => ctype_digit($this->checkerId) ? $this->checkerId : '',
-            'fillerId' => ctype_digit($this->fillerId) ? $this->fillerId : '',
+            'checkerId' => $this->type !== 'anti' && ctype_digit($this->checkerId) ? $this->checkerId : '',
+            'fillerId' => ! in_array($this->type, ['control', 'coaching'], true) && ctype_digit($this->fillerId) ? $this->fillerId : '',
             'employee' => auth()->user()->canViewAllStaffActivity() ? $this->employee : '',
             'employeeId' => auth()->user()->canViewAllStaffActivity() && ctype_digit($this->employeeId) ? $this->employeeId : '',
         ], fn ($value) => $value !== '');
@@ -182,6 +192,9 @@ new class extends Component
     <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
 
     <x-mobile.applied-filters :items="$applied" reset-action="resetFilters" class="-mt-3 mb-4" />
+    @if($profileBack && ($dateFrom !== '' || $dateTo !== ''))
+        <button type="button" wire:click="clearHistoryPeriod" class="tris-mobile-press mb-4 text-[14px] font-medium text-[#555555]">За всё время</button>
+    @endif
     <div wire:key="checks-tab-{{ $type }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($items as $item)
             @php
@@ -202,9 +215,7 @@ new class extends Component
             <x-controls.history-card wire:key="check-{{ $item->history_type }}-{{ $item->id }}" :record="$item" :list-state="$listState" />
         @empty
             <x-mobile.empty-state :title="$filters ? 'Ничего не найдено' : 'Пока нет контролей'" :description="$filters ? 'Попробуйте другой запрос или измените фильтры.' : 'Здесь появится история проверок.'">
-                @if($profileBack && ($dateFrom !== '' || $dateTo !== ''))
-                    <button type="button" wire:click="clearHistoryPeriod" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">За всё время</button>
-                @elseif($filters)
+                @if($filters)
                     <button type="button" wire:click="resetList" class="tris-mobile-press rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-[#2A1F1A]">Сбросить фильтры</button>
                 @endif
             </x-mobile.empty-state>
