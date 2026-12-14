@@ -443,84 +443,11 @@ new class extends Component {
                             </span>
                             @if($editablePerson)<span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]"><svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif
                         @if($editablePerson)</button>@else</div>@endif
-                        @if(!$readonly && !$editablePerson)
-                            <input type="text" wire:model="assignments.{{ $index }}.note" maxlength="300"
-                                aria-label="Комментарий к отсутствию: {{ $row['name'] }}"
-                                placeholder="Комментарий (необязательно)"
-                                class="mb-2 w-full rounded-[15px] border-0 bg-[#F5F5F5] px-3 py-2 text-[14px]">
-                        @endif
+
                     @empty
                         <p class="py-4 text-[14px] text-[#777777]">Нет сотрудников</p>
                     @endforelse
                 </div>
-            </section>
-
-            <section aria-label="Поручения на смену" class="mt-7 space-y-3">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 class="text-[20px] font-semibold tracking-[-0.035em]">Поручения</h2>
-                    @unless($readonly)
-                        <button type="button" wire:click="addWork" class="tris-mobile-press flex min-h-11 items-center gap-1 text-[14px] font-semibold text-[#317AB4]"><x-heroicon-o-plus class="size-5" /> Добавить</button>
-                    @endunless
-                </div>
-                @if($work === [])
-                    <p class="py-2 text-[14px] text-[#777]">Нет отдельных поручений на смену.</p>
-                @endif
-                @if($readonly)
-                    @foreach(\App\Services\Tasks\ShiftPlanWork::telegramLines($work) as $line)
-                        <p class="whitespace-pre-wrap border-b border-dashed border-[#D9D9D9] pb-3 text-[15px]">{{ $line }}</p>
-                    @endforeach
-                @else
-                    @foreach($work as $i => $item)
-                        <div wire:key="shift-work-{{ $item['key'] }}" class="space-y-3 border-b border-dashed border-[#D9D9D9] pb-5">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[13px] font-medium text-[#777]">Поручение {{ $i + 1 }}</span>
-                                <button type="button" wire:click="removeWork({{ $i }})" class="grid size-10 place-items-center text-[#777]" aria-label="Удалить поручение"><x-heroicon-o-x-mark class="size-5" /></button>
-                            </div>
-                            <label class="block text-[13px] text-[#777]">Что сделать
-                                <select wire:model.live="work.{{ $i }}.type" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
-                                    @foreach(\App\Models\Task::TYPES as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach
-                                </select>
-                            </label>
-                            <label class="block text-[13px] text-[#777]">Название ({{ $item['type'] === 'general' ? 'обязательно' : 'необязательно' }})
-                                <input wire:model="work.{{ $i }}.title" maxlength="160" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]" placeholder="Название поручения">
-                            </label>
-                            <div>
-                                <p class="mb-2 text-[13px] text-[#777]">Кто выполняет (можно выбрать напарников)</p>
-                                <div class="flex flex-wrap gap-1.5">
-                                    @foreach($this->workPeople as $person)
-                                        @php
-                                            $chosen = in_array((int) $person->id, array_map('intval', $item['assignees'] ?? []), true);
-                                        @endphp
-                                        <button type="button" wire:click="toggleWorkAssignee({{ $i }}, {{ $person->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}" class="flex min-h-10 items-center gap-1 rounded-[15px] px-3 py-2 text-[13px] {{ $chosen ? 'bg-[#E4E4E4] font-semibold' : 'bg-[#F5F5F5]' }}">{{ $person->name }}@if($chosen)<x-heroicon-o-check class="size-4" />@endif</button>
-                                    @endforeach
-                                </div>
-                                @if($this->workPeople->isEmpty())<p class="text-[13px] text-[#777]">Нет сотрудников с подтверждённым графиком на выбранную дату.</p>@endif
-                            </div>
-                            <label class="block text-[13px] text-[#777]">Квартира
-                                <select wire:model="work.{{ $i }}.apartment_id" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
-                                    <option value="">Не выбрана</option>
-                                    @foreach($this->workApartments as $apartment)<option value="{{ $apartment->id }}">{{ $apartment->name }}</option>@endforeach
-                                </select>
-                            </label>
-                            @if(in_array($item['type'], ['control','coaching'], true))
-                                <label class="block text-[13px] text-[#777]">{{ $item['type'] === 'control' ? 'Кого проверить' : 'Кого обучить' }}
-                                    <select wire:model="work.{{ $i }}.subject_employee_id" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]">
-                                        <option value="">Не выбран</option>
-                                        @foreach($this->workSubjects as $person)
-                                            @if($item['type'] !== 'coaching' || $person->role === 'cleaner')<option value="{{ $person->id }}">{{ $person->name }}</option>@endif
-                                        @endforeach
-                                    </select>
-                                </label>
-                            @endif
-                            <div class="grid grid-cols-2 gap-2">
-                                <label class="block min-w-0 text-[13px] text-[#777]">Начало<input type="time" wire:model="work.{{ $i }}.start" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]"></label>
-                                <label class="block min-w-0 text-[13px] text-[#777]">Срок<input type="time" wire:model="work.{{ $i }}.end" class="mt-1 min-h-12 w-full rounded-[16px] border-0 bg-[#F5F5F5] px-3 text-[15px] text-[#171717]"></label>
-                            </div>
-                            <textarea wire:model="work.{{ $i }}.note" maxlength="1000" rows="2" placeholder="Комментарий" aria-label="Комментарий к поручению" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[15px]"></textarea>
-                            @foreach(collect($errors->getMessages())->filter(fn ($messages,$key) => $key === 'work.'.$i || str_starts_with($key,'work.'.$i.'.'))->flatten() as $error)<p role="alert" class="text-[13px] text-[#C53B32]">{{ $error }}</p>@endforeach
-                        </div>
-                    @endforeach
-                @endif
             </section>
 
             @if($readonly)
@@ -589,13 +516,13 @@ new class extends Component {
                                 </section>
                             @endif
 
-                            <section data-shift-field="reason">
-                                @if(in_array('off', $activities, true))
+                            @if(in_array('off', $activities, true))
+                                <section data-shift-field="reason">
                                     <label class="block mb-2 text-[13px] font-medium text-[#555]">Причина выходного (обязательно)</label>
                                     @error('person')<p role="alert" class="mb-2 text-[13px] text-[#C53B32]">{{ $message }}</p>@enderror
-                                @endif
-                                <textarea aria-label="{{ in_array('off', $activities, true) ? 'Причина выходного' : 'Комментарий' }}" wire:model="assignments.{{ $activeIndex }}.note" maxlength="300" rows="2" placeholder="{{ in_array('off', $activities, true) ? 'Укажите причину выходного' : 'Комментарий (необязательно)' }}" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:ring-0" style="box-shadow:none"></textarea>
-                            </section>
+                                    <textarea aria-label="Причина выходного" wire:model="assignments.{{ $activeIndex }}.note" maxlength="300" rows="2" placeholder="Укажите причину выходного" class="block w-full resize-none rounded-[16px] border-0 bg-[#F5F5F5] px-3 py-3 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:ring-0" style="box-shadow:none"></textarea>
+                                </section>
+                            @endif
                         </div>
                     @endif
                     <x-slot:footer>

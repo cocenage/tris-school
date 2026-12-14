@@ -93,7 +93,7 @@ function measureScrollFade() {
 const restingTop = ref(null);
 let focusResizeObserver;
 function measureFocus() {
-    if (!props.focusMode || !frame.value || !pulseSection.value || !pulseContent.value) return;
+    if (!props.focusMode || !frame.value || !pulseSection.value || !pulseContent.value || expanded.value || dragTop.value!==null) return;
     const frameRect=frame.value.getBoundingClientRect();
     const dockRect=frame.value.closest('.tris-app-shell')?.querySelector('.tris-dock')?.getBoundingClientRect();
     const height=dockRect && dockRect.height>0 && dockRect.top>frameRect.top && dockRect.top<frameRect.bottom
@@ -343,7 +343,7 @@ const motionProgress = computed(() => dragTop.value !== null && frame.value?.cli
     : expanded.value ? 1 : 0);
 const panelTop = computed(() => dragTop.value !== null ? dragTop.value+'px' : expanded.value ? expandedTop : restingTop.value===null?'56%':restingTop.value+'px');
 watch([monthOpen,scope,selected],()=>{if(plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
-watch(expanded,open=>{if(!open && plannerScroll.value) plannerScroll.value.scrollTop=0;},{flush:'post'});
+watch(expanded,open=>{if(!open){if(plannerScroll.value) plannerScroll.value.scrollTop=0;measureFocus();}},{flush:'post'});
 function topLimit() { return 0; }
 function closePlanner() {
     expanded.value=false;
@@ -437,10 +437,16 @@ const taskSwipe = ref(null);
 // Touch uses non-passive touch events: Android may cancel Pointer Events
 // as soon as native vertical scrolling begins. Mouse uses Pointer Events.
 // Both feed one axis-locked gesture and the same commit/cancel path.
+function canSwipeDaily(task) {
+    return !!task?.skip_url && pendingTask.value===null && phase.value==='ready';
+}
+function canSwipeComplete(task) {
+    return !!task?.editable && !['shift_plan','shift_close','control_recommendations'].includes(task.kind) && pendingTask.value===null && phase.value==='ready';
+}
 function startPlannerGesture(id,x,y,target) {
     if (!frame.value || !panel.value || gesture) return;
     if (entrancePending || entranceActive.value || entranceAnimations.size) cancelEntrance();
-    if (target.closest('input,textarea,select,.tris-focus-month-swipe,.tris-focus-calendar-field')) return;
+    if (target.closest('input,textarea,select,.tris-focus-calendar-field')) return;
     const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
     const header=!!target.closest('.tris-focus-panel-header');
@@ -455,17 +461,17 @@ function updatePlannerGesture(id,x,y,canClaim) {
     if (!g.mode) {
         if (Math.max(Math.abs(dx),Math.abs(dy))<6) return false;
         if (Math.abs(dx)>Math.abs(dy)*1.25) {
-            if (g.task && ((g.task.editable && !['shift_plan','shift_close','control_recommendations'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready') || g.task.apartment_chat_url)) g.mode='task';
+            if (g.task && (canSwipeDaily(g.task) || canSwipeComplete(g.task) || g.task.apartment_chat_url)) g.mode='task';
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
-            if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || (g.atTop && !monthOpen.value)))) g.mode='panel';
+            if ((!g.open && dy<0) || (g.open && dy>0 && (g.header || g.atTop))) g.mode='panel';
             else {gesture=null;return false;}
         } else return false;
         if (!canClaim) {gesture=null;return false;}
     }
     if (!canClaim) {endPlannerGesture(id,x,y,true);return false;}
     if (g.mode==='task') {
-        const canComplete=g.task.editable && !['shift_plan','shift_close','control_recommendations'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready';
+        const canComplete=canSwipeDaily(g.task) || canSwipeComplete(g.task);
         const limit=frame.value.clientWidth;
         const offset=dx>0 ? (canComplete?Math.min(limit,dx):0) : (g.task.apartment_chat_url?Math.max(-limit,dx):0);
         taskSwipe.value={id:g.task.id,offset};
@@ -486,7 +492,8 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     }
     if (g.mode) skipClickUntil=performance.now()+350;
     if (!cancelled && g.mode==='task') {
-        if (dx>=72 && g.task.editable && !['shift_plan','shift_close','control_recommendations'].includes(g.task.kind) && pendingTask.value===null && phase.value==='ready') void mark(g.task);
+        if (dx>=72 && canSwipeDaily(g.task)) void skipDailyForm(g.task);
+        else if (dx>=72 && canSwipeComplete(g.task)) void mark(g.task);
         else if (dx<=-72 && /^https:\/\/t\.me\/c\/\d+\/\d+$/.test(g.task.apartment_chat_url || '')) {
             window.location.assign(g.task.apartment_chat_url);
         }
@@ -529,7 +536,7 @@ function plannerTouchEnd(event,cancelled=false) {
 }
 let wheelLockUntil=0;
 function plannerWheel(event) {
-    if (event.ctrlKey || Math.abs(event.deltaY)<=Math.abs(event.deltaX) || monthOpen.value || !event.cancelable) return;
+    if (event.ctrlKey || Math.abs(event.deltaY)<=Math.abs(event.deltaX) || !event.cancelable) return;
     if (performance.now()<wheelLockUntil) {event.preventDefault();return;}
     if (!expanded.value && event.deltaY>0) {
         event.preventDefault();expanded.value=true;wheelLockUntil=performance.now()+450;
@@ -1037,7 +1044,7 @@ const icons = {
                     <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Нет активных задач.':'На сегодня нет задач.' }}</p>
                     <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
                     <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
-                        <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.done ? 'Вернуть' : 'Готово' }}</span></div>
+                        <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.skip_url ? (task.daily_state==='skipped'?'Вернуть':'Пропустить') : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <a v-if="task.kind==='onboarding'" class="tris-focus-task tris-focus-onboarding-link" :href="task.url || '/home?guide=1'" :aria-label="task.title" data-tris-guide-launch>
                             <span class="tris-focus-task-mark"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+task.kind] || iconTemplates.request"></span></span>
                             <span class="tris-focus-task-copy"><span class="tris-focus-task-title">{{ task.type_label || 'Обучение' }}</span><span class="tris-focus-task-subtitle">{{ task.title }}</span></span>
@@ -1054,7 +1061,6 @@ const icons = {
                             <span class="tris-focus-task-title">{{ ['shift_plan','shift_close','control_recommendations'].includes(task.kind) ? task.title : (task.type_label || 'Задача') }}</span>
                             <span class="tris-focus-task-subtitle">{{ task.subtitle || (task.kind==='shift_plan' ? 'На завтра' : task.title) }}<template v-if="task.archived"> · {{ task.daily_state==='expired'?'Пропущено по сроку':'Пропущено' }}</template><template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
                         </component>
-                        <button v-if="task.skip_url" type="button" class="tris-focus-daily-skip" :disabled="pendingTask!==null || phase!=='ready'" @click.stop="skipDailyForm(task)">{{ task.daily_state==='skipped'?'Вернуть':'Пропустить' }}</button>
                         <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>
                         </div>
@@ -1475,11 +1481,11 @@ const icons = {
 .planner-row-enter-active,.planner-row-leave-active{transition:opacity 220ms ease,transform 260ms cubic-bezier(.22,.75,.22,1)}
 .planner-row-enter-from,.planner-row-leave-to{opacity:0;transform:translateY(7px)}
 .planner-row-leave-active{position:absolute;inset-inline:0;pointer-events:none}
-.tris-focus-task-swipe .tris-focus-task{transition:transform 180ms ease-out,min-height var(--focus-motion),border-color 240ms ease}
+.tris-focus-task-swipe .tris-focus-task{transition:transform 180ms ease-out,border-color 240ms ease}
 .tris-focus-task-swipe.is-swiping .tris-focus-task{transition:none}
-.tris-focus-task-copy{transition:min-height var(--focus-motion),padding var(--focus-motion),gap var(--focus-motion)}
+.tris-focus-task-copy{transition:none}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:grid;width:0;opacity:0;visibility:hidden;pointer-events:none}
-.tris-focus-task-details{transition:width var(--focus-motion),opacity 200ms ease,visibility 200ms}
+.tris-focus-task-details{transition:opacity 200ms ease,visibility 200ms}
 /* Keep the action in a stable dock-aligned position. Do not animate its height:
    the old grid reveal clipped the pill and resized the list during the gesture. */
 /* Float both dock levels above the actual list; keep room for the last row. */
@@ -1540,7 +1546,8 @@ const icons = {
 .tris-focus-dock-left{grid-column:1;grid-row:1;justify-self:start}
 .tris-focus-dock-right{grid-column:3;grid-row:1;justify-self:end}
 .tris-focus-dock-text{height:var(--tris-nav-height,50px);min-width:var(--tris-nav-cell,65px);box-sizing:border-box;padding:0 12px;border:0;border-radius:999px;background:transparent;color:#222;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;pointer-events:auto;white-space:nowrap;touch-action:manipulation}
-.tris-focus-dock-text[aria-pressed="true"],.tris-focus-dock-blue{background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
+.tris-focus-dock-text[aria-pressed="true"]{color:#111;font-weight:650;background:transparent}
+.tris-focus-dock-blue{background:radial-gradient(ellipse at 50% -22%,#78b3f5 0%,#b9dcfb 58%,#e6f4ff 100%);color:#183c61}
 .tris-focus-task-action-reveal:not(.is-visible) .tris-focus-dock-text{pointer-events:none}
 .tris-focus-scroll.has-task-action{--focus-action-reserve:var(--focus-dock-reserve)}
 .tris-focus-day-event{border-bottom:1px dashed #DDD}

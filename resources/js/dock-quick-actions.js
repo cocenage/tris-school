@@ -102,15 +102,23 @@ export function installDockQuickActions(root = document) {
         clearTimeout(timer);
         timer = null;
         suppressUntil = Infinity;
-        try { current.link.setPointerCapture(current.id); } catch (_) {}
+        if (!current.touch) { try { current.link.setPointerCapture(current.id); } catch (_) {} }
         return true;
     }
     function hit(x, y) {
+        if (!menu) return null;
         const item = document.elementFromPoint(x, y)?.closest('[role="menuitem"]');
-        return item && menu?.contains(item) ? item : null;
+        if (item && menu.contains(item)) return item;
+        // A captured finger can be reported over the blurred backdrop in WebView.
+        const bounds = menu.getBoundingClientRect();
+        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+        return Array.from(menu.querySelectorAll('[role="menuitem"]:not([hidden])')).find(candidate => {
+            const r = candidate.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        }) || null;
     }
     root.addEventListener('pointerdown', event => {
-        if (!event.isPrimary || event.button !== 0) return;
+        if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
         setInputMode(false);
         clearPress();
         suppressUntil = 0;
@@ -179,39 +187,70 @@ export function installDockQuickActions(root = document) {
         if (press.opened && (press.moved || press.scrolling)) close();
         clearPress();
     }, true);
+    // Touch owns its entire gesture; do not race the browser's Pointer Events.
+    // Cancel default scrolling on the original dock pill, then emulate only
+    // horizontal dock scrolling and a normal tap until the hold opens.
     root.addEventListener('touchstart', event => {
-        if (event.touches.length !== 1) { heldTouch = null; return; }
+        if (event.touches.length !== 1) { clearPress(); close(); return; }
         const link = event.target.closest?.(selector);
-        if (!link) return;
-        const touch = event.changedTouches[0];
-        heldTouch = { id: touch.identifier, link, x: touch.clientX, y: touch.clientY };
-    }, { capture: true, passive: true });
+        if (!link || (menu && menu.contains(event.target))) return;
+        if (!event.cancelable) return;
+        event.preventDefault();
+        setInputMode(false);
+        clearPress();
+        close();
+        suppressUntil = Infinity;
+        const t = event.changedTouches[0];
+        const scroller = link.closest('.tris-dock-scroll');
+        heldTouch = { id: t.identifier, link, x: t.clientX, y: t.clientY };
+        press = { ...heldTouch, id: 'touch:' + t.identifier, opened: false, moved: false,
+            scrolling: false, scroller, scrollLeft: scroller?.scrollLeft ?? 0, touch: true };
+        const current = press;
+        timer = setTimeout(() => openHeld(current), HOLD);
+    }, { capture: true, passive: false });
     root.addEventListener('touchmove', event => {
-        if (!heldTouch || !menu || anchor !== heldTouch.link) return;
-        const touch = [...event.touches].find(t => t.identifier === heldTouch.id);
-        if (!touch) return;
-        highlight(hit(touch.clientX, touch.clientY));
+        if (!heldTouch || !press?.touch) return;
+        const t = Array.from(event.touches).find(t => t.identifier === heldTouch.id);
+        if (!t) return;
+        const dx = t.clientX - press.x, dy = t.clientY - press.y;
+        const moved = Math.hypot(dx, dy) > MOVE;
+        if (press.opened) {
+            press.moved ||= moved;
+            highlight(hit(t.clientX, t.clientY));
+        } else if (press.scrolling || (moved && Math.abs(dx) > Math.abs(dy) && press.scroller
+            && press.scroller.scrollWidth > press.scroller.clientWidth + 2)) {
+            clearTimeout(timer); timer = null;
+            press.scrolling = true;
+            press.scroller.scrollLeft = press.scrollLeft - dx;
+        } else if (moved) {
+            clearTimeout(timer); timer = null;
+            press.moved = true;
+        }
         if (event.cancelable) event.preventDefault();
     }, { capture: true, passive: false });
     root.addEventListener('touchend', event => {
-        if (!heldTouch) return;
-        const touch = [...event.changedTouches].find(t => t.identifier === heldTouch.id);
-        if (!touch) return;
-        const original = heldTouch;
+        if (!heldTouch || !press?.touch) return;
+        const t = Array.from(event.changedTouches).find(t => t.identifier === heldTouch.id);
+        if (!t) return;
+        const current = press;
+        const item = current.opened ? hit(t.clientX, t.clientY) : null;
+        const moved = current.moved || Math.hypot(t.clientX - current.x, t.clientY - current.y) > MOVE;
         heldTouch = null;
-        if (!menu || anchor !== original.link) return;
-        // Handle release exactly once, whichever event family arrives first.
-        const item = hit(touch.clientX, touch.clientY);
+        clearPress();
         suppressUntil = performance.now() + 550;
         if (event.cancelable) event.preventDefault();
-        clearPress();
+        highlight(null);
+        trisHaptics.selectionEnd();
         if (item) { close(); navigate(item); }
-        else if (Math.hypot(touch.clientX - original.x, touch.clientY - original.y) > MOVE) close();
-        else { highlight(null); trisHaptics.selectionEnd(); }
+        else if (current.opened) { if (moved) close(); }
+        else if (!moved && !current.scrolling) { close(); navigate(current.link); }
     }, { capture: true, passive: false });
     root.addEventListener('touchcancel', () => {
+        if (!heldTouch) return;
         heldTouch = null;
-        if (menu) { highlight(null); suppressUntil = performance.now() + 550; }
+        clearPress();
+        highlight(null);
+        suppressUntil = performance.now() + 550;
     }, { capture: true, passive: true });
     root.addEventListener('click', event => {
         if (event.isTrusted && event.detail !== 0 && performance.now() <= suppressUntil &&
