@@ -322,6 +322,16 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::post('/checks/control/focus-v2/draft/reset', FocusV2ResetController::class)
         ->middleware([SafeguardRolePreviewData::class, 'throttle:20,1,focus-v2-draft-reset:'])
         ->name('page-checks.control.focus-v2.reset');
+    Route::get('/checks/control/focus-v2/drafts/{draft}/recommendation-media', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'index'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber('draft')->name('control-draft-recommendations.media.index');
+    Route::put('/checks/control/focus-v2/drafts/{draft}/recommendation-media/chunks/{upload}/{index}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'chunk'])
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,control-draft-recommendations-chunks:'])->whereNumber(['draft','index'])->whereUuid('upload')->name('control-draft-recommendations.media.chunk');
+    Route::delete('/checks/control/focus-v2/drafts/{draft}/recommendation-media/partial', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'discardPartial'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber('draft')->name('control-draft-recommendations.media.discard');
+    Route::get('/checks/control/focus-v2/drafts/{draft}/recommendation-media/{media}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'show'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['draft','media'])->name('control-draft-recommendations.media.show');
+    Route::delete('/checks/control/focus-v2/drafts/{draft}/recommendation-media/{media}', [\App\Http\Controllers\ControlDraftRecommendationMediaController::class, 'destroy'])
+        ->middleware(SafeguardRolePreviewData::class)->whereNumber(['draft','media'])->name('control-draft-recommendations.media.destroy');
     Route::post('/checks/control/focus-v2/submit', FocusV2SubmitController::class)
         ->middleware([SafeguardRolePreviewData::class, 'throttle:20,1,focus-v2-submit:'])
         ->name('page-checks.control.focus-v2.submit');

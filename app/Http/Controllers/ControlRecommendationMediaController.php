@@ -140,7 +140,7 @@ class ControlRecommendationMediaController extends Controller
                 && $controlResponse->status === ControlResponse::STATUS_SENT
                 && ((int) $actor->id === (int) $controlResponse->cleaner_id || $actor->canViewAllStaffActivity())), 403);
         $disk = Storage::disk('local');
-        abort_unless(str_starts_with($media->path, 'control-recommendations/'.$controlResponse->id.'/') && $disk->exists($media->path), 404);
+        abort_unless((str_starts_with($media->path, 'control-recommendations/'.$controlResponse->id.'/') || preg_match('~^control-recommendations/draft-[0-9]+/[a-f0-9-]{36}$~D', $media->path)) && $disk->exists($media->path), 404);
 
         return response()->file($disk->path($media->path), [
             'Content-Type' => $media->mime,
