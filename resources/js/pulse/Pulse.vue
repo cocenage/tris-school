@@ -401,6 +401,11 @@ const stateLabels = {
     planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Согласованное отсутствие',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
 };
+function calendarStateLabel(day) {
+    if (!day) return 'График неизвестен';
+    if (day.state === 'planned_work' && day.date > todayKey.value) return 'Запланирован рабочий день';
+    return stateLabels[day.state] ?? shiftLabels[day.level] ?? 'График неизвестен';
+}
 function go(event, url, kind = null) {
     // Training is a normal navigation; do not cancel the native link.
     if (kind === 'onboarding' || (url && new URL(url, location.href).searchParams.get('guide') === '1')) return;
@@ -958,7 +963,7 @@ const icons = {
             </div>
             <div v-for="week in weeks" :key="week.key" class="tris-focus-week">
                 <div class="tris-focus-date-grid is-month">
-                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+(stateLabels[cell.state]??shiftLabels[cell.level]??'')+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
+                    <button v-for="cell in week.days" :key="cell.date" type="button" :class="[cell.state,cell.level,{'selected':cell.date===selected,'outside':!cell.inMonth,'not-completed':cell.date>=todayKey}]" :aria-pressed="cell.date===selected" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+' '+calendarStateLabel(cell)+(cell.partial?' · график подтверждён не полностью':'')" @click="selectDate(cell.date)">{{ cell.day }}</button>
                 </div>
                 <template v-if="scope==='team'">
                     <div v-for="(lane,index) in week.lanes.slice(0,expandedWeeks[week.key]?week.lanes.length:3)" :key="index" class="tris-focus-track">
@@ -1007,10 +1012,11 @@ const icons = {
                         </div>
                     </div>
 
-                    <div v-if="scope!=='team' && selectedDay" class="tris-focus-day-status"><span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>{{ stateLabels[selectedDay.state] || 'График неизвестен' }}</div>
-                    <button v-if="canEditSelectedDay" type="button" class="tris-focus-all-calendars" style="width:100%;text-align:left" @click="editDay">
-                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span><span>Изменить день</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </button>
+                    <component v-if="scope!=='team' && selectedDay" :is="canEditSelectedDay?'button':'div'" :type="canEditSelectedDay?'button':undefined" class="tris-focus-day-status" :class="{'is-editable':canEditSelectedDay}" :aria-label="canEditSelectedDay?'Изменить день: '+calendarStateLabel(selectedDay):undefined" @click="canEditSelectedDay&&editDay()">
+                        <span class="tris-focus-shared-icon" v-html="iconTemplates.calendar" aria-hidden="true"></span>
+                        <span class="tris-focus-day-label">{{ calendarStateLabel(selectedDay) }}</span>
+                        <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </component>
                     <template v-if="scope==='team'">
                         <div class="tris-focus-events-heading"><span>События дня</span><small>{{ currentPlanner.events?.length??0 }}</small></div>
                         <div v-for="event in currentPlanner.events??[]" :key="event.id" class="tris-focus-day-event" :class="'tone-'+eventTone(event)">
@@ -1270,7 +1276,12 @@ const icons = {
 .tris-focus-date-grid button i{width:5px;height:5px;border-radius:50%;background:#BBB}
 .tris-focus-date-grid button i.planned_work{background:#86B692}.tris-focus-date-grid button i.regular_day_off{background:#E88D8D}.tris-focus-date-grid button i.approved_absence{background:#F2CD63}
 .tris-focus-day-status{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px dashed #E6E6E6;font-size:14px;color:#777}
-.tris-focus-day-status .tris-focus-shared-icon{width:22px;height:22px}
+.tris-focus-day-status .tris-focus-shared-icon{width:22px;height:22px;flex:none}
+.tris-focus-day-status{width:100%;min-height:44px;text-align:left;background:transparent;border:0;border-bottom:1px dashed #E6E6E6}
+.tris-focus-day-label{flex:1;min-width:0}
+.tris-focus-day-status.is-editable{cursor:pointer;color:#222;font-family:inherit;font-weight:500;touch-action:manipulation}
+.tris-focus-day-status.is-editable:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tris-focus-day-chevron{width:16px;height:16px;color:#999;flex:none}
 .tris-focus-person-search{width:100%;border:0;background:#F5F5F5;border-radius:999px;padding:12px 16px;margin:12px 0;font-size:14px}
 .tris-focus-person{width:100%;display:flex;align-items:center;gap:10px;min-height:58px;text-align:left;border-bottom:1px dashed #E6E6E6;background:none;font-size:15px}
 .tris-focus-person small{font-size:11px;color:#858585;max-width:42%;text-align:right}
@@ -1293,6 +1304,7 @@ const icons = {
 .tris-focus-week{display:grid;gap:3px;margin-bottom:8px}
 .tris-focus-date-grid.is-month button{min-height:39px;height:clamp(38px,10vw,44px);border-radius:8px;font-size:15px;color:#222;background:#F1F1F1}
 .tris-focus-date-grid.is-month button.good,.tris-focus-date-grid.is-month button.planned_work{background:#E3F0E5;color:#417850}
+.tris-focus-date-grid.is-month button.not-completed.planned_work,.tris-focus-date-grid.is-month button.not-completed.good{background:#F1F1F1;color:#222}
 .tris-focus-date-grid.is-month button.warning{background:#F8EDCF;color:#94701F}
 .tris-focus-date-grid.is-month button.critical{background:#F8DEDE;color:#A83C3C}
 .tris-focus-date-grid.is-month button.approved_absence{background:#EBE2F3;color:#796098}
