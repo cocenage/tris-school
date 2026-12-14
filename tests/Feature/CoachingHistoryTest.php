@@ -28,6 +28,10 @@ beforeEach(function () {
         Schema::create($tableName, function (Blueprint $table) {
             $table->id();
             $table->string('name')->nullable();
+            if ($tableName === 'apartments') {
+                $table->string('address')->nullable();
+                $table->string('code')->nullable();
+            }
         });
     }
     Schema::create('control_responses', function (Blueprint $table) {
@@ -83,15 +87,18 @@ it('merges control and coaching history with stable SQL pagination and type and 
         ->and($timeline->paginateForCleaner($this->cleaner->id, dateFrom: '2026-10-24', dateTo: '2026-10-24')->total())->toBe(2);
 });
 
-it('keeps the cleaner history scoped to the logged-in person and retains the conducted control tab', function () {
+it('keeps the cleaner history scoped to the logged-in person and preserves the conducted-control filter through legacy links', function () {
     $other = User::create(['name' => 'Other cleaner', 'role' => 'cleaner', 'status' => 'approved', 'is_active' => true]);
     historyFixture($this->cleaner->id, $this->supervisor->id, 'coaching', '2026-10-24', 'Visible coaching');
     historyFixture($other->id, $this->supervisor->id, 'coaching', '2026-10-24', 'Private coaching');
     historyFixture($this->cleaner->id, $this->supervisor->id, 'control', '2026-10-23', 'Visible control');
-    Livewire::actingAs($this->cleaner)->test('profile.page-checks')
-        ->assertSee('Visible coaching')->assertSee('Visible control')->assertDontSee('Private coaching')
-        ->set('activityType', 'coaching')->assertSee('Visible coaching')->assertDontSee('Visible control');
-    Livewire::actingAs($this->supervisor)->test('profile.page-checks')->set('tab', 'conducted')->assertSee('Visible control');
+    $history = app(\App\Services\UnifiedChecksHistory::class);
+    expect($history->paginate($this->cleaner)->total())->toBe(2)
+        ->and($history->paginate($this->cleaner, ['type' => 'coaching'])->total())->toBe(1)
+        ->and($history->paginate($this->supervisor, ['type' => 'control', 'checkerId' => (string) $this->supervisor->id])->total())->toBe(1);
+    $this->actingAs($this->cleaner)->get(route('page-profile.checks'))->assertRedirect(route('page-checks', ['fromProfile' => (string) $this->cleaner->id]));
+    $this->actingAs($this->supervisor)->get(route('page-profile.checks', ['tab' => 'conducted']))
+        ->assertRedirect(route('page-checks', ['fromProfile' => (string) $this->supervisor->id, 'type' => 'control', 'checkerId' => (string) $this->supervisor->id]));
 });
 
 it('allows administrators and supervisors to open an employee combined history', function () {
@@ -149,14 +156,14 @@ it('shows individual controls by zone and searches within the permitted lists', 
         ]);
     }
 
-    Livewire::actingAs($this->supervisor)->test('profile.page-all-checks')
-        ->assertSee('Зелёная зона')->assertSee('Жёлтая зона')->assertSee('Красная зона')
-        ->set('zone', 'yellow')->assertSee('Yellow control')->assertDontSee('Green control')
-        ->set('zone', 'all')->set('search', 'Alpini')->assertSee('Green control')->assertDontSee('Yellow control');
-
-    Livewire::actingAs($this->cleaner)->test('profile.page-all-checks')->assertForbidden();
-    Livewire::actingAs($this->cleaner)->test('profile.page-checks')
-        ->set('search', 'Alpini')->assertSee('Green control')->assertDontSee('Red control');
+    $history = app(\App\Services\UnifiedChecksHistory::class);
+    expect($history->paginate($this->supervisor, ['type' => 'control'])->total())->toBe(3)
+        ->and($history->paginate($this->supervisor, ['type' => 'control', 'zone' => 'yellow'])->total())->toBe(2)
+        ->and($history->paginate($this->supervisor, ['type' => 'control', 'zone' => 'red'])->first()->id)->toBe($red)
+        ->and($history->paginate($this->cleaner, ['search' => 'Alpini'])->first()->id)->toBe($green);
+    $this->actingAs($this->cleaner)->get(route('page-profile.all-checks'))->assertForbidden();
+    $this->actingAs($this->supervisor)->get(route('page-profile.all-checks', ['zone' => 'red']))
+        ->assertRedirect(route('page-checks', ['type' => 'control', 'fromProfile' => (string) $this->supervisor->id, 'zone' => 'red']));
 });
 
 

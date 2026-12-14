@@ -425,3 +425,35 @@ it('lets a designated planner set and reverse only its own supervisor day off wi
         \Carbon\CarbonImmutable::setTestNow();
     }
 });
+
+
+it('records a manual day off without rewriting a rejected request and protects active requests', function (): void {
+    $employee = User::findOrFail(21);
+    $actor = User::findOrFail(DB::table('users')->insertGetId([
+        'name' => 'Supervisor', 'role' => 'supervisor', 'status' => 'approved',
+        'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $preview = Mockery::mock(\App\Services\RolePreviewContext::class);
+    $preview->shouldReceive('isActive')->andReturnFalse();
+    app()->instance(\App\Services\RolePreviewContext::class, $preview);
+    $service = app(\App\Services\Calendar\EmployeeWorkCalendarManagementService::class);
+    $date = '2026-11-05';
+    $request = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21, 'status' => 'rejected', 'reason' => 'Original reason',
+    ]);
+    $row = DB::table('day_off_request_days')->insertGetId([
+        'day_off_request_id' => $request, 'user_id' => 21, 'date' => $date, 'status' => 'rejected',
+    ]);
+    $day = Carbon::parse($date, 'Europe/Rome');
+    $project = fn () => app(EmployeeWorkCalendarService::class)->forEmployee($employee, $day, $day)->first();
+    $adjustment = $service->changeOperationalDay($employee, $date, 'approved_absence', $actor, 'Manual approval');
+    expect($adjustment->category)->toBe('day_off')
+        ->and($adjustment->reason)->toBe('Manual approval')
+        ->and($project()['state'])->toBe('approved_absence')
+        ->and(DB::table('day_off_request_days')->where('id', $row)->value('status'))->toBe('rejected');
+    $service->changeOperationalDay($employee, $date, 'planned_work', $actor, 'Correction');
+    expect($project()['state'])->toBe('planned_work');
+    DB::table('day_off_request_days')->where('id', $row)->update(['status' => 'pending']);
+    expect(fn () => $service->changeOperationalDay($employee, $date, 'approved_absence', $actor, 'Blocked'))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+});
