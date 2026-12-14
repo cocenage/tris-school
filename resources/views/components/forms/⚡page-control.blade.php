@@ -1592,6 +1592,7 @@ protected function getDraftPayload(?array $media = null): array
 
                     return [
                         'score' => $score,
+                        'response_id' => $response->id,
                     ];
                 });
 
@@ -1622,8 +1623,7 @@ protected function getDraftPayload(?array $media = null): array
             $this->resetControlForm();
 
             $this->isSubmitting = false;
-            $this->successMessage = "Контроль отправлен. Оценка: {$score['total_points']} / {$score['max_points']} ({$score['score_percent']}%).";
-            $this->successSheetOpen = true;
+            $this->redirectRoute('page-profile.checks.result', ['controlResponse' => $responseData['response_id']], navigate: true);
         } finally {
             $mediaLock->release();
         }

@@ -1129,7 +1129,7 @@ new class extends Component
             $this->submittedResponseId = $response->id;
             $this->submitted = true;
             $this->stage = 'done';
-            $this->successMessage = "Оценка: {$response->total_points} / {$response->max_points} ({$response->score_percent}%).";
+            $this->redirectRoute('page-profile.checks.result', ['controlResponse' => $response->id], navigate: true);
         } catch (ValidationException $e) {
             $this->addError('submit', $e->errors()['draft'][0] ?? $e->errors()['submit'][0] ?? 'Черновик изменился. Перезагрузите контроль перед отправкой.');
         } catch (Throwable $e) {

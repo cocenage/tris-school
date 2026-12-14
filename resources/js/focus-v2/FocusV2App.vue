@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
+import RecommendationMediaPicker from './RecommendationMediaPicker.vue';
 import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
 import { backgroundMediaPlugin, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
@@ -477,6 +478,11 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     try {
         if (props.reviewStatusUrl) {
             finalResult.value = await fetchJson(props.reviewStatusUrl);
+            if(finalResult.value?.media?.state==='complete' && finalResult.value?.result_url){
+                stage.value='redirecting';
+                window.location.replace(finalResult.value.result_url);
+                return;
+            }
             stage.value = 'done';
             state.value = 'synced';
             return;
@@ -1407,9 +1413,98 @@ function resumeDeferredFiles(event) {
 
 
 const recommendationsDeferred = ref(false);
+const draftRecommendationMedia = ref([]);
+const recommendationMediaBusy = ref(false);
+const recommendationMediaPartial = ref(false);
+const recommendationMediaError = ref('');
+const recommendationMediaProgress = ref(null);
+const recommendationMediaLoaded = ref(false);
+function recommendationMediaBase(id=run.value?.draft_id) {
+    if (!id) return '';
+    const url = new URL(props.draftUrl,location.href);
+    url.pathname=url.pathname.replace(/\/draft\/?$/,'/drafts/'+encodeURIComponent(String(id))+'/recommendation-media');
+    url.search='';url.hash='';
+    return url.href;
+}
+async function loadDraftRecommendationMedia(){
+    const id=run.value?.draft_id;
+    if(testMode.value||!id||recommendationMediaBusy.value)return;
+    recommendationMediaBusy.value=true;recommendationMediaLoaded.value=false;
+    recommendationMediaError.value='';
+    try{
+        const data=await fetchJson(recommendationMediaBase(id));
+        if(run.value?.draft_id!==id)return;
+        draftRecommendationMedia.value=data.media??[];
+        recommendationMediaPartial.value=!!data.partial;
+        recommendationMediaLoaded.value=true;
+    }catch(error){recommendationMediaError.value=focusErrorMessage(error,'Не удалось загрузить материалы рекомендаций.');}
+    finally{recommendationMediaBusy.value=false;}
+}
+watch([stage,()=>run.value?.draft_id],([current,id],[previous,oldId])=>{
+    if(id!==oldId){
+        draftRecommendationMedia.value=[];recommendationMediaPartial.value=false;recommendationMediaLoaded.value=false;
+        recommendationMediaError.value='';
+    }
+    if(current==='review'&&!testMode.value&&!recommendationMediaBusy.value)void loadDraftRecommendationMedia();
+});
+async function uploadDraftRecommendationMedia(event){
+    const files=Array.from(event.target.files||[]);event.target.value='';
+    if(!files.length||testMode.value||recommendationMediaBusy.value||submitting.value||!canEdit.value)return;
+    recommendationMediaBusy.value=true;recommendationMediaError.value='';
+    try{
+        if(!await ensureSynced()||!run.value?.draft_id)throw new Error('Сначала сохраните контроль.');
+        const id=run.value.draft_id;
+        const base=recommendationMediaBase(id);
+        const existing=await fetchJson(base);
+        draftRecommendationMedia.value=existing.media??[];
+        recommendationMediaPartial.value=!!existing.partial;
+        recommendationMediaLoaded.value=true;
+        for(const file of files){
+            if(!file.size||file.size>32*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 32 МБ.');
+            if(draftRecommendationMedia.value.length>=10)throw new Error('Не более 10 материалов на контроль.');
+            const upload=newUploadId(), size=512*1024;
+            recommendationMediaProgress.value=0;
+            recommendationMediaPartial.value=true;
+            let data;
+            for(let offset=0,index=0;offset<file.size;offset+=size,index++){
+                const end=Math.min(offset+size,file.size);
+                data=await fetchJson(base+'/chunks/'+upload+'/'+index,{
+                    method:'PUT',
+                    headers:{Accept:'application/json','Content-Type':'application/octet-stream',
+                        'X-Upload-Size':String(file.size),'X-Upload-Name':encodeURIComponent(file.name)},
+                    body:file.slice(offset,end),
+                });
+                recommendationMediaProgress.value=Math.round(end/file.size*100);
+            }
+            if(!data?.complete)throw new Error('Сервер не подтвердил загрузку.');
+            draftRecommendationMedia.value=data.media??[];
+            recommendationMediaPartial.value=false;
+        }
+    }catch(error){recommendationMediaError.value=focusErrorMessage(error,'Не удалось загрузить материал. Выберите его повторно.');}
+    finally{recommendationMediaBusy.value=false;recommendationMediaProgress.value=null;}
+}
+async function removeDraftRecommendationMedia(item){
+    if(recommendationMediaBusy.value||submitting.value)return;
+    recommendationMediaBusy.value=true;
+    try{
+        const data=await fetchJson(item.delete_url,{method:'DELETE'});
+        draftRecommendationMedia.value=data.media??[];
+        recommendationMediaError.value='';
+    }catch(error){recommendationMediaError.value=focusErrorMessage(error,'Не удалось удалить материал.');}
+    finally{recommendationMediaBusy.value=false;}
+}
+async function discardPartialRecommendationMedia(){
+    if(recommendationMediaBusy.value||submitting.value)return;
+    recommendationMediaBusy.value=true;
+    try{
+        await fetchJson(recommendationMediaBase()+'/partial',{method:'DELETE'});
+        recommendationMediaPartial.value=false;recommendationMediaError.value='';
+    }catch(error){recommendationMediaError.value=focusErrorMessage(error,'Не удалось отменить загрузку.');}
+    finally{recommendationMediaBusy.value=false;}
+}
 
 async function submitControl() {
-    if (submitting.value || stage.value !== 'review' || !canEdit.value) return;
+    if (submitting.value || stage.value !== 'review' || !canEdit.value || recommendationMediaBusy.value || recommendationMediaPartial.value) return;
     const missing = firstMissing();
     if (missing) {
         goRoom(missing.roomIndex);
@@ -1454,7 +1549,7 @@ async function submitControl() {
         }
         finalResult.value = result;
         try { clearWorkPosition(window.localStorage, recoveryKey, run.value.id); } catch (_) {}
-        stage.value = 'done';
+        stage.value = testMode.value ? 'done' : 'redirecting';
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
         // All actual controls open the canonical result. Its evidence section
@@ -2653,9 +2748,22 @@ onBeforeUnmount(() => {
                         <section class="space-y-3 rounded-[24px] bg-white p-4">
                             <h2 class="text-[17px] font-semibold">Рекомендации</h2>
                             <div>
-                                <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
-                                <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
-                                    placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="focus-comment block w-full resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                <div v-if="draftRecommendationMedia.length" class="mb-3 grid grid-cols-3 gap-2">
+                                    <div v-for="item in draftRecommendationMedia" :key="item.id" class="relative overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                        <video v-if="item.mime.startsWith('video/')" :src="item.url" controls playsinline preload="metadata" class="aspect-square w-full object-contain"></video>
+                                        <a v-else :href="item.url" target="_blank" rel="noopener"><img :src="item.url" :alt="item.name" class="aspect-square w-full object-cover"></a>
+                                        <button type="button" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить вложение" :disabled="recommendationMediaBusy||submitting" @click="removeDraftRecommendationMedia(item)"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+                                    </div>
+                                </div>
+                                <div class="flex items-end gap-2">
+                                    <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
+                                    <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
+                                        placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="focus-comment block min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                    <RecommendationMediaPicker v-if="!testMode" :count="draftRecommendationMedia.length" :disabled="!canEdit||submitting||recommendationMediaBusy" @select="uploadDraftRecommendationMedia" />
+                                </div>
+                                <p v-if="recommendationMediaProgress!==null" role="status" class="mt-2 text-[12px] text-[#777]">Загружаем · {{ recommendationMediaProgress }}%</p>
+                                <p v-if="recommendationMediaError" role="alert" class="mt-2 text-[13px] text-[#A72B2B]">{{ recommendationMediaError }} <button v-if="!recommendationMediaLoaded&&!recommendationMediaBusy" type="button" class="underline" @click="loadDraftRecommendationMedia">Повторить</button></p>
+                                <p v-if="recommendationMediaPartial&&!recommendationMediaBusy" class="mt-2 text-[13px] text-[#A72B2B]">Незавершённая загрузка. Выберите файл повторно или <button type="button" class="underline" @click="discardPartialRecommendationMedia">отмените загрузку</button>.</p>
                                 <span class="mt-2 block text-[12px] text-[#777]">Необязательно</span>
                                 <label v-if="!testMode" class="mt-4 flex min-h-11 items-center justify-between gap-3 border-t border-[#EEE] pt-3 text-[15px]"><span>Дополнить позже</span><input v-model="recommendationsDeferred" type="checkbox" :disabled="!canEdit || submitting" class="size-5 rounded accent-[#285B86]"></label>
                             </div>
@@ -2673,11 +2781,14 @@ onBeforeUnmount(() => {
                                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{'animate-spin': resetting}"><path d="M4.5 6.5h15M9 6.5V4.8h6v1.7M6.5 6.5l.8 12.1a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12.1M10 10v6.5M14 10v6.5"/></svg>
                                 </button>
                                 <div class="tris-page-actions-content">
-                                    <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia" class="tris-action-primary focus-primary" @click="submitControl">{{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}</button>
+                                    <button type="button" :disabled="!canEdit || submitting || !canSubmitMedia || recommendationMediaBusy || recommendationMediaPartial" class="tris-action-primary focus-primary" @click="submitControl">{{ submitting ? 'Завершаем…' : testMode ? 'Завершить тест без статистики' : 'Отправить контроль' }}</button>
                                 </div>
                             </div>
                         </div>
                     </section>
+                </template>
+                <template v-else-if="stage === 'redirecting'">
+                    <div class="py-4 text-sm text-[#777]" role="status">Открываем контроль… <a v-if="finalResult?.result_url" :href="finalResult.result_url" class="underline">Открыть</a></div>
                 </template>
                 <template v-else-if="stage === 'done'">
                     <section class="space-y-5 bg-white" aria-live="polite">
