@@ -17,6 +17,7 @@ export function installDockQuickActions(root = document) {
     const HOLD = 420, MOVE = 18;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
     let suppressUntil = 0, backdrop = null, keyboardInput = false;
+    let heldTouch = null;
     function setInputMode(keyboard) {
         keyboardInput = keyboard;
         root.documentElement?.toggleAttribute('data-tris-dock-pointer', !keyboard);
@@ -56,6 +57,7 @@ export function installDockQuickActions(root = document) {
     }
     function close(restore = false) {
         const previous = anchor;
+        heldTouch = null;
         if (menu) trisHaptics.selectionEnd();
         highlight(null);
         if (menu) menu.hidden = true;
@@ -76,7 +78,9 @@ export function installDockQuickActions(root = document) {
     function open(link, keyboard = false, demo = false) {
         const target = root.getElementById(link.dataset.dockQuick);
         if (!link.isConnected || !target || !target.querySelector('[role="menuitem"]:not([hidden])') || root.querySelector('dialog[open]')) return false;
+        const originalTouch = heldTouch?.link === link ? heldTouch : null;
         close();
+        heldTouch = originalTouch;
         menu = target; anchor = link;
         backdrop = document.createElement('div');
         backdrop.className = 'tris-dock-quick-backdrop';
@@ -165,9 +169,50 @@ export function installDockQuickActions(root = document) {
         if (press.opened || press.scrolling || press.moved) suppressUntil = performance.now() + 550;
         // WebView can cancel a stationary touch after delivering contextmenu.
         // Leave an already-open menu available for a second tap; a real drag cancels.
+        if (press.opened && press.touch && heldTouch) {
+            // Android can cancel Pointer Events while the original finger is still down.
+            // Continue with the matching native Touch Events until release.
+            clearPress();
+            suppressUntil = Infinity;
+            return;
+        }
         if (press.opened && (press.moved || press.scrolling)) close();
         clearPress();
     }, true);
+    root.addEventListener('touchstart', event => {
+        if (event.touches.length !== 1) { heldTouch = null; return; }
+        const link = event.target.closest?.(selector);
+        if (!link) return;
+        const touch = event.changedTouches[0];
+        heldTouch = { id: touch.identifier, link, x: touch.clientX, y: touch.clientY };
+    }, { capture: true, passive: true });
+    root.addEventListener('touchmove', event => {
+        if (!heldTouch || !menu || anchor !== heldTouch.link) return;
+        const touch = [...event.touches].find(t => t.identifier === heldTouch.id);
+        if (!touch) return;
+        highlight(hit(touch.clientX, touch.clientY));
+        if (event.cancelable) event.preventDefault();
+    }, { capture: true, passive: false });
+    root.addEventListener('touchend', event => {
+        if (!heldTouch) return;
+        const touch = [...event.changedTouches].find(t => t.identifier === heldTouch.id);
+        if (!touch) return;
+        const original = heldTouch;
+        heldTouch = null;
+        if (!menu || anchor !== original.link) return;
+        // Handle release exactly once, whichever event family arrives first.
+        const item = hit(touch.clientX, touch.clientY);
+        suppressUntil = performance.now() + 550;
+        if (event.cancelable) event.preventDefault();
+        clearPress();
+        if (item) { close(); navigate(item); }
+        else if (Math.hypot(touch.clientX - original.x, touch.clientY - original.y) > MOVE) close();
+        else { highlight(null); trisHaptics.selectionEnd(); }
+    }, { capture: true, passive: false });
+    root.addEventListener('touchcancel', () => {
+        heldTouch = null;
+        if (menu) { highlight(null); suppressUntil = performance.now() + 550; }
+    }, { capture: true, passive: true });
     root.addEventListener('click', event => {
         if (event.isTrusted && event.detail !== 0 && performance.now() <= suppressUntil &&
             (event.target === backdrop || event.target.closest?.('[data-dock-quick], [data-dock-quick-menu]'))) {
