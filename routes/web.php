@@ -409,6 +409,9 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.index');
     Route::post('/controls/{controlResponse}/recommendations/media', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'store'])
         ->middleware([SafeguardRolePreviewData::class, 'throttle:30,1'])->name('control-recommendations.media.store');
+    Route::put('/controls/{controlResponse}/recommendations/media/chunks/{upload}/{index}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'chunk'])
+        ->whereUuid('upload')->whereNumber('index')
+        ->middleware([SafeguardRolePreviewData::class, 'throttle:600,1,control-recommendations-chunks:'])->name('control-recommendations.media.chunk');
     Route::get('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'show'])
         ->middleware(SafeguardRolePreviewData::class)->name('control-recommendations.media.show');
     Route::delete('/controls/{controlResponse}/recommendations/media/{media}', [\App\Http\Controllers\ControlRecommendationMediaController::class, 'destroy'])

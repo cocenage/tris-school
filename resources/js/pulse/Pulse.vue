@@ -403,7 +403,7 @@ function queueRecommendationSave(){
 }
 async function flushRecommendation(){
     clearTimeout(recommendationTimer);
-    if(recommendationInFlight)await recommendationInFlight;
+    while(recommendationInFlight)await recommendationInFlight;
     const item=editingRecommendation.value;
     if(!item||!recommendationDirty.value)return true;
     const body=recommendationBody.value.trim();
@@ -418,10 +418,16 @@ async function flushRecommendation(){
         }catch(error){recommendationError.value=error.message;return false;}
         finally{recommendationSaving.value=false;}
     })();
-    const result=await recommendationInFlight;
-    recommendationInFlight=null;
+    const request=recommendationInFlight;
+    const result=await request;
+    if(recommendationInFlight===request)recommendationInFlight=null;
     if(result&&recommendationDirty.value)queueRecommendationSave();
     return result;
+}
+async function openRecommendationResult(){
+    if(!recommendationUploading.value&&!recommendationPublishing.value&&await flushRecommendation()&&!recommendationDirty.value&&editingRecommendation.value){
+        window.location.assign(editingRecommendation.value.result_url);
+    }
 }
 async function backToRecommendations(){
     if(recommendationUploading.value||recommendationPublishing.value||recommendationMediaLoading.value)return;
@@ -982,6 +988,7 @@ onMounted(() => {
     window.addEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 onBeforeUnmount(() => {
+    clearTimeout(recommendationTimer);
     disposed = true;
     cancelEntrance();
     window.removeEventListener('tris:widget-open-home', onWidgetOpenHome);
@@ -1246,7 +1253,7 @@ const icons = {
                     <template v-if="editingRecommendation">
                         <h3 class="text-[16px] font-semibold">{{ editingRecommendation.employee }}</h3>
                         <p class="mb-3 text-[13px] text-[#777]">{{ editingRecommendation.apartment }} · {{ editingRecommendation.date }}</p>
-                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click.prevent="async()=>{if(!recommendationUploading&&!recommendationPublishing&&await flushRecommendation()&&!recommendationDirty)window.location.assign(editingRecommendation.result_url)}">Посмотреть контроль</a>
+                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click.prevent="openRecommendationResult">Посмотреть контроль</a>
                         <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
                         <p class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
                         <div class="mt-4 space-y-3">
