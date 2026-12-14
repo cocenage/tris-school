@@ -367,6 +367,7 @@ const recommendationSaving=ref(false);
 const recommendationMedia=ref([]);
 const recommendationMediaLoading=ref(false);
 const recommendationUploading=ref(false);
+const recommendationUploadProgress=ref(0);
 const recommendationPublishing=ref(false);
 const recommendationSavedBody=ref('');
 const recommendationDirty=computed(()=>!!editingRecommendation.value && recommendationBody.value.trim()!==recommendationSavedBody.value);
@@ -378,7 +379,7 @@ async function recommendationRequest(value,method='GET',body=null){
     if(!url||!token)throw new Error('Не удалось открыть рекомендации. Обновите страницу.');
     const headers={Accept:'application/json','X-CSRF-TOKEN':token};
     if(body!==null && !(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body);}
-    const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers,body});
+    const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers,body,keepalive:method==='POST'&&typeof body==='string'});
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(response.status===413?'Файл слишком большой для сервера. Выберите более короткое видео.':actionErrorMessage(response.status,'Не удалось сохранить рекомендации.',data.errors));
     return data;
@@ -397,6 +398,13 @@ async function chooseRecommendation(item){
     }catch(error){if(editingRecommendation.value?.id===item.id)recommendationError.value=error.message;}
     finally{recommendationMediaLoading.value=false;}
 }
+function rememberRecommendationEntries(){
+    const id=taskDetail.value?.id;
+    for(const scope of [snapshot.value?.focus,snapshot.value?.planner]){
+        const task=scope?.tasks?.find(entry=>entry.id===id);
+        if(task){task.recommendations=[...recommendationEntries.value];task.subtitle='Ожидают заполнения: '+recommendationEntries.value.length;}
+    }
+}
 function queueRecommendationSave(){
     clearTimeout(recommendationTimer);
     recommendationTimer=setTimeout(()=>void flushRecommendation(),900);
@@ -414,6 +422,7 @@ async function flushRecommendation(){
             await recommendationRequest(item.save_url,'POST',{body,publish:false});
             recommendationSavedBody.value=body;
             recommendationEntries.value=recommendationEntries.value.map(entry=>entry.id===item.id?{...entry,body}:entry);
+            rememberRecommendationEntries();
             return true;
         }catch(error){recommendationError.value=error.message;return false;}
         finally{recommendationSaving.value=false;}
@@ -437,7 +446,7 @@ async function backToRecommendations(){
 }
 function beforeRecommendationClose(event){
     if(taskDetail.value?.kind!=='control_recommendations'||!editingRecommendation.value)return;
-    if(recommendationUploading.value||recommendationPublishing.value){event.preventDefault();return;}
+    if(recommendationUploading.value||recommendationPublishing.value||recommendationMediaLoading.value){event.preventDefault();return;}
     if(recommendationDirty.value||recommendationSaving.value){
         event.preventDefault();
         void (async()=>{if(await flushRecommendation()&&!recommendationDirty.value)taskDetailSheet.value?.close();})();
@@ -452,10 +461,40 @@ async function saveRecommendation(publish){
         if(!await flushRecommendation()||recommendationDirty.value)return;
         await recommendationRequest(item.save_url,'POST',{body:recommendationBody.value.trim(),publish:true});
         recommendationEntries.value=recommendationEntries.value.filter(entry=>entry.id!==item.id);
+        rememberRecommendationEntries();
+        if(!recommendationEntries.value.length && snapshot.value){
+            const id=taskDetail.value?.id;
+            for(const scope of [snapshot.value.focus,snapshot.value.planner])if(scope?.tasks)scope.tasks=scope.tasks.filter(entry=>entry.id!==id);
+        }
         editingRecommendation.value=null;
         if(!recommendationEntries.value.length)taskDetailSheet.value?.close();
         if(controller){refreshPending=true;controller.abort();}else await refresh();
     }catch(error){recommendationError.value=error.message;}finally{recommendationPublishing.value=false;}
+}
+async function uploadRecommendationFile(item,file){
+    const base=recommendationUrl(item.media_url);
+    const token=document.querySelector('meta[name="csrf-token"]')?.content;
+    if(!base||!token)throw new Error('Не удалось начать загрузку.');
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+    const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    const id=hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+    const size=512*1024;
+    let data={};
+    for(let offset=0,index=0;offset<file.size;offset+=size,index++){
+        const end=Math.min(offset+size,file.size);
+        const response=await fetch(base+'/chunks/'+id+'/'+index,{
+            method:'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',
+            headers:{Accept:'application/json','Content-Type':'application/octet-stream','X-CSRF-TOKEN':token,
+                'X-Upload-Size':String(file.size),'X-Upload-Name':encodeURIComponent(file.name)},
+            body:file.slice(offset,end),
+        });
+        data=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(actionErrorMessage(response.status,'Не удалось загрузить файл. Выберите его повторно.',data.errors));
+        recommendationUploadProgress.value=Math.round(end/file.size*100);
+    }
+    if(!data.complete)throw new Error('Сервер не подтвердил загрузку.');
+    return data;
 }
 async function addRecommendationMedia(event){
     const files=Array.from(event.target.files||[]);event.target.value='';
@@ -465,9 +504,10 @@ async function addRecommendationMedia(event){
     try{
         if(!await flushRecommendation()||recommendationDirty.value)return;
         for(const file of files){
-            if(file.size>32*1024*1024)throw new Error('Размер файла не должен превышать 32 МБ.');
-            const form=new FormData();form.append('file',file);
-            const data=await recommendationRequest(item.media_url,'POST',form);
+            if(!file.size||file.size>32*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 32 МБ.');
+            if(recommendationMedia.value.length>=10)throw new Error('Не более 10 материалов на контроль.');
+            recommendationUploadProgress.value=0;
+            const data=await uploadRecommendationFile(item,file);
             recommendationMedia.value=data.media??[];
         }
     }catch(error){recommendationError.value=error.message;}finally{recommendationUploading.value=false;}
@@ -903,6 +943,7 @@ async function refresh() {
 
 function onVisibility() {
     if (document.hidden) {
+        if (recommendationDirty.value && !recommendationPublishing.value) void flushRecommendation();
         cancelEntrance();
         clearTimeout(timer);
         return;
@@ -1254,7 +1295,7 @@ const icons = {
                         <h3 class="text-[16px] font-semibold">{{ editingRecommendation.employee }}</h3>
                         <p class="mb-3 text-[13px] text-[#777]">{{ editingRecommendation.apartment }} · {{ editingRecommendation.date }}</p>
                         <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click.prevent="openRecommendationResult">Посмотреть контроль</a>
-                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
+                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" @blur="flushRecommendation" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
                         <p class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
                         <div class="mt-4 space-y-3">
                             <div class="flex items-center justify-between"><strong class="text-[14px]">Фото и видео</strong><small class="text-[#777]">{{ recommendationMedia.length }}/10</small></div>
@@ -1267,7 +1308,7 @@ const icons = {
                                 </div>
                             </div>
                             <label class="flex min-h-11 items-center gap-2 rounded-xl bg-[#F5F5F5] px-3 text-[14px] font-medium" :class="{'opacity-50':recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10}">
-                                <span aria-hidden="true">＋</span>{{ recommendationUploading?'Загружаем…':'Добавить фото или видео' }}
+                                <span aria-hidden="true">＋</span>{{ recommendationUploading?'Загружаем · '+recommendationUploadProgress+'%':'Добавить фото или видео' }}
                                 <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" multiple class="sr-only" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10" @change="addRecommendationMedia">
                             </label>
                         </div>

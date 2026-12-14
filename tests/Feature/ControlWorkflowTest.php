@@ -35,7 +35,7 @@ use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function () {
-    foreach (['control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 
@@ -180,7 +180,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    foreach (['control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
+    foreach (['control_recommendation_media', 'control_recommendation_drafts', 'focus_v2_media_uploads', 'control_completion_notifications', 'activity_log', 'control_responses', 'control_response_drafts', 'apartments', 'controls', 'users'] as $table) {
         Schema::dropIfExists($table);
     }
 });
@@ -3569,3 +3569,36 @@ it('keeps recommendations private until publication and derives one pending reco
     'empty deferred' => [true, ''],
     'text deferred' => [true, 'Приватный черновик'],
 ]);
+
+
+it('uploads a recommendation photo in chunks and exposes it only after publication', function (): void {
+    Queue::fake();
+    Storage::fake('local');
+    (require database_path('migrations/2026_12_13_233500_create_control_recommendation_drafts_table.php'))->up();
+    (require database_path('migrations/2026_12_14_230000_create_control_recommendation_media_table.php'))->up();
+    [$supervisor, $cleaner, $apartment, $control] = mountControlWorkflow();
+    $payload = focusV2DraftSavePayload($control, $cleaner, $apartment);
+    $this->postJson(route('page-checks.control.focus-v2.draft'), $payload)->assertOk();
+    $draft = ControlResponseDraft::query()->sole();
+    $this->postJson(route('page-checks.control.focus-v2.submit'), focusV2FinalPayload($draft) + ['recommendations_deferred' => true])->assertOk();
+    $response = ControlResponse::query()->sole();
+    $file = UploadedFile::fake()->image('instruction.jpg');
+    $content = file_get_contents($file->getRealPath());
+    $upload = (string) \Illuminate\Support\Str::uuid();
+    $url = route('control-recommendations.media.chunk', [$response->id, $upload, 0]);
+    $headers = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/octet-stream',
+        'HTTP_X_UPLOAD_SIZE' => (string) strlen($content), 'HTTP_X_UPLOAD_NAME' => 'instruction.jpg'];
+    $this->actingAs($cleaner)->call('PUT', $url, [], [], [], $headers, $content)->assertForbidden();
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $headers, $content)
+        ->assertOk()->assertJsonPath('complete', true)->assertJsonPath('media.0.published', false);
+    $media = \App\Models\ControlRecommendationMedia::query()->sole();
+    Storage::disk('local')->assertExists($media->path);
+    $viewUrl = route('control-recommendations.media.show', [$response->id, $media->id]);
+    $this->actingAs($cleaner)->get($viewUrl)->assertForbidden();
+    expect(app(\App\Services\Controls\ControlRecommendations::class)->media($response))->toBe([]);
+    $this->actingAs($supervisor)->get($viewUrl)->assertOk();
+    $this->postJson(route('control-recommendations.save', $response), ['body' => 'Instruction', 'publish' => true])->assertOk();
+    expect($media->fresh()->published_at)->not->toBeNull();
+    $this->deleteJson(route('control-recommendations.media.destroy', [$response->id, $media->id]))->assertStatus(409);
+    $this->actingAs($cleaner)->get($viewUrl)->assertOk();
+});

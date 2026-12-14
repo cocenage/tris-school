@@ -1457,9 +1457,9 @@ async function submitControl() {
         stage.value = 'done';
         state.value = 'synced';
         if (recoveryKey) void queueLocalWrite({ type: 'delete', scope: recoveryKey });
-        // The normal completed control already has a canonical result page.
-        // Keep the recovery screen only for historical incomplete media.
-        if (!testMode.value && result.result_url && (!result.media?.state || result.media.state === 'complete')) {
+        // All actual controls open the canonical result. Its evidence section
+        // links to the recovery screen if any files require attention.
+        if (!testMode.value && result.result_url) {
             window.location.replace(result.result_url);
         }
     } catch (error) {
@@ -2682,7 +2682,7 @@ onBeforeUnmount(() => {
                 <template v-else-if="stage === 'done'">
                     <section class="space-y-5 bg-white" aria-live="polite">
                         <div class="text-3xl" aria-hidden="true">✓</div>
-                        <h2 class="text-xl font-semibold text-emerald-800">{{ testMode ? 'Тест завершён' : 'Контроль завершён' }}</h2>
+                        <h2 class="text-xl font-semibold text-emerald-800">{{ testMode ? 'Тест завершён' : 'Материалы контроля' }}</h2>
                         <p v-if="testMode" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
                             Тест завершён на сервере. Фото и видео сохранены отдельно, без рабочего контроля, статистики, наград и уведомлений Telegram.
                         </p>
