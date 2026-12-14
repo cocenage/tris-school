@@ -51,15 +51,15 @@ new class extends Component
 
 <div data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
     <div class="mx-auto max-w-2xl space-y-4">
-        <x-controls.detail-header type="coaching" title="Коучинг"
+        <x-controls.detail-header type="coaching" title="Коучинг" :structured="true"
             :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
             :employee="$coaching->cleaner" :apartment="$coaching->apartment?->name" :author="$coaching->supervisor" />
 
-        <x-controls.detail-section title="Что разобрали">
+        <x-controls.detail-section :compact="true" title="Что разобрали">
             <p class="whitespace-pre-wrap break-words text-[16px] leading-6 text-[#2A1F1A]">{{ $coaching->description ?: 'Описание не сохранилось в исторической записи.' }}</p>
         </x-controls.detail-section>
         @if($linkedControls->isNotEmpty())
-            <x-controls.detail-section title="Исходный контроль">
+            <x-controls.detail-section :compact="true" title="Исходный контроль">
                 @foreach($linkedControls as $source)
                     @php
                         $sourceErrors = \App\Models\ControlResponse::analyzeAnswers($source->schema_snapshot ?? [], $source->responses ?? [])['errors'] ?? [];
@@ -91,7 +91,7 @@ new class extends Component
                 @endforeach
             </x-controls.detail-section>
         @elseif($coaching->control)
-            <x-controls.detail-section title="Шаблон контроля">
+            <x-controls.detail-section :compact="true" title="Шаблон контроля">
                 <p class="break-words text-[15px] leading-6 text-[#444444]">{{ $coaching->control->name ?: 'Контроль #'.$coaching->control->id }}</p>
             </x-controls.detail-section>
         @endif

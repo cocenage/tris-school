@@ -194,12 +194,12 @@ new class extends Component {
 
 <div x-data="controlMediaGallery" data-result-background="{{ $resultBackground }}" @class(['tris-check-result min-h-full px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6', 'bg-[#EAF7EF]' => $resultBackground === 'green', 'bg-[#FFF4E5]' => $resultBackground === 'yellow', 'bg-[#F5F5F5]' => $resultBackground === 'neutral'])>
     <div class="mx-auto max-w-2xl space-y-4">
-        <x-controls.detail-header type="control" title="Контроль"
+        <x-controls.detail-header type="control" title="Контроль" :structured="true"
             :date="($record->inspection_date ?? $record->cleaning_date ?? $record->created_at)?->format('d.m.Y')"
             :employee="$record->cleaner" :apartment="$apartmentName" :author="$record->supervisor" />
 
         <section class="space-y-3 rounded-[24px] bg-white p-4">
-            <h2 class="text-[26px] font-semibold leading-8 tracking-[-0.035em] {{ $resultColor }}">{{ $resultText }}</h2>
+            <h2 class="text-[17px] font-semibold leading-6 {{ $resultColor }}">{{ $resultText }}</h2>
 
         @if($manager)
             <div class="space-y-1 border-t border-[#EEEEEE] pt-3 text-[13px] leading-5 text-[#777777]">
@@ -210,7 +210,7 @@ new class extends Component {
         </section>
         @if($resume !== '' || $canEditRecommendations || count($publishedRecommendationMedia))
             <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations" x-data="{ body: @js($canEditRecommendations ? ($recommendationDraft?->body ?? $resume) : ''), saving: false, error: '', async save(publish) { if (this.saving || (publish && !this.body.trim())) return; this.saving=true; this.error=''; try { const response=await fetch(@js($canEditRecommendations ? route('control-recommendations.save', $record) : ''), {method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify({body:this.body,publish})}); if(!response.ok){const data=await response.json().catch(()=>({}));this.error=Object.values(data.errors||{}).flat()[0]||'Не удалось сохранить рекомендации.';return;} this.$refs.recommendationEditor.close(); window.location.reload(); } catch(e){this.error='Не удалось сохранить. Попробуйте ещё раз.';} finally{this.saving=false;} } }">
-                <h2 class="text-lg font-semibold">Рекомендации</h2>
+                <h2 class="text-[17px] font-semibold">Рекомендации</h2>
                 @if($resume !== '')
                     <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
                 @endif
@@ -247,11 +247,11 @@ new class extends Component {
 
 
         @if($highlights->isNotEmpty())
-            <section aria-label="Замечания и материалы" class="space-y-5">
+            <section aria-label="Обнаруженные ошибки и материалы" class="space-y-3">
                 @foreach($highlights as $roomEntries)
-                    <section class="space-y-3">
-                        <h3 class="text-[20px] font-semibold leading-6 tracking-[-0.02em]">{{ $roomEntries->first()['room_title'] }}</h3>
-                        <div class="divide-y divide-[#EEEEEE] rounded-[24px] bg-white px-3.5 py-1">
+                    <section class="space-y-2 rounded-[24px] bg-white p-4">
+                        <h3 class="text-[17px] font-semibold leading-6">{{ $roomEntries->first()['room_title'] }}</h3>
+                        <div class="divide-y divide-[#EEEEEE]">
                         @foreach($roomEntries as $entry)
                             @php
                                 $finding = $entry['finding'];
@@ -308,12 +308,10 @@ new class extends Component {
                 </span>
                 <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#777777]" />
             </a>
-        @elseif($hasV2Evidence)
-            <a href="{{ route('page-checks.control.focus-v2.review', $record) }}" class="flex items-center justify-between gap-3 rounded-[24px] bg-white p-4 text-[14px]">Фото и видео · всё сохранено <x-heroicon-o-chevron-right class="size-4 text-[#777777]" /></a>
         @endif
 
         @if($linkedCoachings->isNotEmpty() || $canCreateCoaching)
-            <x-controls.detail-section title="Коучинг" >
+            <x-controls.detail-section title="Коучинг" :compact="true">
                 @forelse($linkedCoachings as $linkedCoaching)
                     <a href="{{ route('page-coachings.show', ['coaching' => $linkedCoaching, 'from_control' => $record->id]) }}" wire:navigate class="tris-mobile-press flex items-start gap-3 py-2">
                         <span class="min-w-0 flex-1">
