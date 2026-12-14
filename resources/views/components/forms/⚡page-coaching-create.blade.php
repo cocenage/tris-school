@@ -190,7 +190,7 @@ new class extends Component
             $controls[] = ['id' => $source->id, 'name' => ($source->apartment?->name ?? 'Контроль').' · '.($source->inspection_date ?? $source->created_at)?->format('d.m.Y')];
         }
     @endphp
-    <form wire:submit="save" x-data="{ get ready() { return Boolean($wire.cleanerId && $wire.conductedDate && $wire.conductedDate <= @js(today()->toDateString()) && ($wire.description || '').trim()); } }" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
+    <form wire:submit="save" x-data="{ mediaBlocked: @js(Schema::hasTable('coaching_media')), get ready() { return Boolean(!this.mediaBlocked && $wire.cleanerId && $wire.conductedDate && $wire.conductedDate <= @js(today()->toDateString()) && ($wire.description || '').trim()); } }" x-on:tris-media-status="mediaBlocked = $event.detail.blocked" x-on:submit.capture="if (mediaBlocked) { $event.preventDefault(); $event.stopImmediatePropagation() }" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
         <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Коучинг</h1>
         <section class="rounded-[24px] bg-white p-1" aria-label="Данные коучинга">
             <div wire:key="coach-focus-cleaner" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectCleaner"
@@ -219,6 +219,13 @@ new class extends Component
                 <label for="coaching-description" class="block text-[12px] leading-5 text-[#777]">Комментарий</label>
                 <textarea id="coaching-description" wire:model="description" rows="5" maxlength="10000" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none" placeholder="Написать комментарий…"></textarea>
                 @error('description')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                @if(Schema::hasTable('coaching_media'))
+                    <div class="mt-2" wire:key="coaching-media-{{ $mediaBatch }}" x-data="trisFocusField" data-focus-field="media"
+                        data-focus-props="{{ json_encode(['baseUrl'=>route('coaching-media.draft.index', $mediaBatch, false)], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                        <div wire:ignore data-focus-field-mount></div>
+                    </div>
+                    @error('media')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                @endif
             </div>
         </section>
         <x-mobile.page-action-bar class="tris-shift-actions" :back="$fromControl && $source ? route('page-profile.checks.result', $source) : route('page-checks')">

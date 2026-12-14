@@ -1,6 +1,7 @@
 import { createApp, h, shallowReactive } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import FocusDateSelect from './FocusDateSelect.vue';
+import CoachingMediaField from './CoachingMediaField.vue';
 
 // The Livewire component owns the data and validation. Vue owns only the
 // ignored field subtree (including the teleported selector/calendar).
@@ -9,7 +10,7 @@ export function mountLivewireFocusField(host, wire) {
     if (!target) return () => {};
     const read = () => JSON.parse(host.dataset.focusProps || '{}');
     const props = shallowReactive(read());
-    const component = host.dataset.focusField === 'date' ? FocusDateSelect : FocusSearchSelect;
+    const component = host.dataset.focusField === 'media' ? CoachingMediaField : host.dataset.focusField === 'date' ? FocusDateSelect : FocusSearchSelect;
     let pending = false;
     const sync = () => {
         const next = read();
@@ -38,6 +39,7 @@ export function mountLivewireFocusField(host, wire) {
         render() {
             return h(component, {
                 ...props,
+                onStatus: detail => host.dispatchEvent(new CustomEvent('tris-media-status', {bubbles:true,detail})),
                 onSelect: change,
                 'onUpdate:modelValue': change,
             });

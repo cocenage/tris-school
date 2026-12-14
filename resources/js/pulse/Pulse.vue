@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import BirthdayConfetti from './BirthdayConfetti.vue';
 import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
 import RecommendationMediaPicker from '../focus-v2/RecommendationMediaPicker.vue';
+import RecommendationTextField from '../focus-v2/RecommendationTextField.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
@@ -1322,10 +1323,10 @@ const icons = {
                                     <button v-if="!media.published" type="button" :disabled="recommendationUploading||recommendationPublishing" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить вложение" @click="removeRecommendationMedia(media)"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                                 </div>
                             </div>
-                            <div class="flex items-end gap-2 border-b border-[#EEEEEE]">
-                                <textarea v-model="recommendationBody" maxlength="2000" rows="4" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" @blur="flushRecommendation" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" style="field-sizing:content;max-height:12rem;box-shadow:none"></textarea>
+                            <RecommendationTextField v-model="recommendationBody" :disabled="recommendationPublishing||recommendationUploading"
+                                placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" @change="queueRecommendationSave" @blur="flushRecommendation">
                                 <RecommendationMediaPicker :count="recommendationMedia.length" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading" @select="addRecommendationMedia" />
-                            </div>
+                            </RecommendationTextField>
                             <p v-if="recommendationUploading" class="mt-2 text-[12px] text-[#777]" role="status">Загружаем · {{ recommendationUploadProgress }}%</p>
                             <p v-else class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
                         </div>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FocusSearchSelect from './FocusSearchSelect.vue';
 import RecommendationMediaPicker from './RecommendationMediaPicker.vue';
+import RecommendationTextField from './RecommendationTextField.vue';
 import { readWorkPosition, saveWorkPosition, clearWorkPosition } from './work-position.js';
 import { backgroundMediaPlugin, cancelBackgroundMedia, discardCancelledBackgroundMedia } from './background-media.js';
 import { createDockTransferProgress } from './dock-transfer-progress.mjs';
@@ -2755,12 +2756,10 @@ onBeforeUnmount(() => {
                                         <button type="button" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить вложение" :disabled="recommendationMediaBusy||submitting" @click="removeDraftRecommendationMedia(item)"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                                     </div>
                                 </div>
-                                <div class="flex items-end gap-2">
-                                    <label for="focus-summary-comment" class="sr-only">Рекомендации</label>
-                                    <textarea id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit || submitting" rows="4" maxlength="2000"
-                                        placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="focus-comment block min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" @input="touch"></textarea>
+                                <RecommendationTextField id="focus-summary-comment" v-model="setup.comment" :disabled="!canEdit||submitting"
+                                    placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" @change="touch">
                                     <RecommendationMediaPicker v-if="!testMode" :count="draftRecommendationMedia.length" :disabled="!canEdit||submitting||recommendationMediaBusy" @select="uploadDraftRecommendationMedia" />
-                                </div>
+                                </RecommendationTextField>
                                 <p v-if="recommendationMediaProgress!==null" role="status" class="mt-2 text-[12px] text-[#777]">Загружаем · {{ recommendationMediaProgress }}%</p>
                                 <p v-if="recommendationMediaError" role="alert" class="mt-2 text-[13px] text-[#A72B2B]">{{ recommendationMediaError }} <button v-if="!recommendationMediaLoaded&&!recommendationMediaBusy" type="button" class="underline" @click="loadDraftRecommendationMedia">Повторить</button></p>
                                 <p v-if="recommendationMediaPartial&&!recommendationMediaBusy" class="mt-2 text-[13px] text-[#A72B2B]">Незавершённая загрузка. Выберите файл повторно или <button type="button" class="underline" @click="discardPartialRecommendationMedia">отмените загрузку</button>.</p>
