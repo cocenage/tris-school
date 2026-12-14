@@ -52,9 +52,15 @@ if (app()->environment('mobiledev')) {
     // Loopback DEV diagnostics only: no user data, credentials or filesystem paths.
     Route::get('/__dev-build', function () {
         $sha = env('TRIS_DEV_BUILD_SHA');
+        $sha = is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null;
+        $marker = storage_path('app/mobile-dev/web-build.json');
+        $webBuild = is_file($marker) ? json_decode((string) file_get_contents($marker), true) : null;
+        $webSha = $webBuild['web_commit'] ?? null;
         return response()->json([
             'environment' => 'mobiledev',
-            'commit' => is_string($sha) && preg_match('/^[a-f0-9]{40}$/D', $sha) ? $sha : null,
+            'commit' => $sha,
+            'web_commit' => $sha && ($webBuild['launch_commit'] ?? null) === $sha
+                && is_string($webSha) && preg_match('/^[a-f0-9]{40}$/D', $webSha) ? $webSha : $sha,
         ])->header('Cache-Control', 'no-store');
     });
     Route::get('/__dev-avatar/{user}', function (\App\Models\User $user) {
