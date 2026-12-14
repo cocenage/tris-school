@@ -236,6 +236,9 @@ final class FocusDayService
                     'id' => $draft->control_response_id,
                     'employee' => $draft->response->cleaner?->name ?? 'Сотрудник',
                     'avatar' => $draft->response->cleaner?->avatar_url,
+                    'profile_url' => \App\Services\EmployeeDossier::canView($user, $draft->response->cleaner)
+                        ? route('page-users.show', ['employee' => $draft->response->cleaner_id], false) : null,
+                    'error_count' => (int) $draft->response->errors_count,
                     'apartment' => $draft->response->apartment?->name ?? 'Квартира',
                     'date' => $draft->response->inspection_date?->format('d.m.Y') ?? $draft->created_at->format('d.m.Y'),
                     'body' => (string) $draft->body,

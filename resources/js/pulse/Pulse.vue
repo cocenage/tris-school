@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import BirthdayConfetti from './BirthdayConfetti.vue';
 import FocusSearchSelect from '../focus-v2/FocusSearchSelect.vue';
+import RecommendationMediaPicker from '../focus-v2/RecommendationMediaPicker.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
@@ -434,9 +435,10 @@ async function flushRecommendation(){
     if(result&&recommendationDirty.value)queueRecommendationSave();
     return result;
 }
-async function openRecommendationResult(){
-    if(!recommendationUploading.value&&!recommendationPublishing.value&&await flushRecommendation()&&!recommendationDirty.value&&editingRecommendation.value){
-        window.location.assign(editingRecommendation.value.result_url);
+async function openRecommendationLink(value){
+    const url=recommendationUrl(value);
+    if(url&&!recommendationUploading.value&&!recommendationPublishing.value&&await flushRecommendation()&&!recommendationDirty.value&&editingRecommendation.value){
+        window.location.assign(url);
     }
 }
 async function backToRecommendations(){
@@ -922,11 +924,17 @@ async function refresh() {
         phase.value = 'ready';
         if (props.focusMode && new URLSearchParams(location.search).get('recommendations') === '1') {
             const url = new URL(location.href);
+            const recommendationId=url.searchParams.get('recommendation');
             url.searchParams.delete('recommendations');
+            url.searchParams.delete('recommendation');
             history.replaceState(history.state, '', url.pathname + url.search + url.hash);
             openPlanner(false);
             const task = next.focus?.tasks?.find(item=>item.kind==='control_recommendations');
-            if(task) nextTick(()=>openTask({preventDefault(){}},task));
+            if(task) nextTick(()=>{
+                openTask({preventDefault(){}},task);
+                const item=task.recommendations?.find(entry=>String(entry.id)===recommendationId);
+                if(item) void chooseRecommendation(item);
+            });
         }
         const remaining = Date.parse(next.valid_until) - Date.now();
         schedule(Number.isFinite(remaining) ? Math.max(1000, Math.min(30000, remaining)) : 30000);
@@ -1293,25 +1301,33 @@ const icons = {
                 </div>
                 <div v-if="taskDetail?.kind==='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <template v-if="editingRecommendation">
-                        <h3 class="text-[16px] font-semibold">{{ editingRecommendation.employee }}</h3>
-                        <p class="mb-3 text-[13px] text-[#777]">{{ editingRecommendation.apartment }} · {{ editingRecommendation.date }}</p>
-                        <a :href="editingRecommendation.result_url" class="mb-3 inline-block text-[13px] text-[#417850]" @click.prevent="openRecommendationResult">Посмотреть контроль</a>
-                        <textarea v-model="recommendationBody" maxlength="2000" rows="5" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" @blur="flushRecommendation" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block w-full resize-none rounded-[18px] border-0 bg-[#F5F5F5] p-3 text-[16px]"></textarea>
-                        <p class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
-                        <div class="mt-4 space-y-3">
-                            <div class="flex items-center justify-between"><strong class="text-[14px]">Фото и видео</strong><small class="text-[#777]">{{ recommendationMedia.length }}/10</small></div>
+                        <div class="flex items-center gap-3 border-b border-[#EEEEEE] pb-3">
+                            <component :is="editingRecommendation.profile_url?'a':'span'" :href="editingRecommendation.profile_url||undefined" class="flex min-w-0 flex-1 items-center gap-3 text-left" @click.prevent="openRecommendationLink(editingRecommendation.profile_url)">
+                                <span class="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F5F5F5] text-[#777]"><img v-if="editingRecommendation.avatar" :src="editingRecommendation.avatar" alt="" class="size-full object-cover"><span v-else>{{ editingRecommendation.employee.slice(0,1) }}</span></span>
+                                <span class="min-w-0 flex-1"><strong class="block break-words text-[16px] font-semibold">{{ editingRecommendation.employee }}</strong><small class="block text-[13px] text-[#777]">{{ editingRecommendation.profile_url?'Профиль сотрудника':'Сотрудник' }}</small></span>
+                                <svg v-if="editingRecommendation.profile_url" class="size-4 shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                            </component>
+                        </div>
+                        <a :href="editingRecommendation.result_url" class="flex min-h-14 items-center gap-3 border-b border-[#EEEEEE] py-3 text-[#2A1F1A]" @click.prevent="openRecommendationLink(editingRecommendation.result_url)">
+                            <span class="tris-focus-shared-icon shrink-0" v-html="iconTemplates.task_control || iconTemplates.request" aria-hidden="true"></span>
+                            <span class="min-w-0 flex-1"><strong class="block break-words text-[15px] font-medium">{{ editingRecommendation.apartment }}</strong><small class="block text-[13px] text-[#777]">Контроль · {{ editingRecommendation.date }}<template v-if="editingRecommendation.error_count"> · Ошибок: {{ editingRecommendation.error_count }}</template></small></span>
+                            <svg class="size-4 shrink-0 text-[#999]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        </a>
+                        <div class="mt-4">
                             <div v-if="recommendationMediaLoading" class="text-[13px] text-[#777]">Загрузка материалов…</div>
-                            <div v-if="recommendationMedia.length" class="grid grid-cols-2 gap-2">
-                                <div v-for="media in recommendationMedia" :key="media.id" class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
-                                    <video v-if="media.mime.startsWith('video/')" :src="media.url" controls playsinline preload="metadata" class="aspect-video w-full object-contain"></video>
+                            <div v-if="recommendationMedia.length" class="mb-3 grid grid-cols-3 gap-2">
+                                <div v-for="media in recommendationMedia" :key="media.id" class="relative min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                                    <video v-if="media.mime.startsWith('video/')" :src="media.url" controls playsinline preload="metadata" class="aspect-square w-full object-contain"></video>
                                     <a v-else :href="media.url" target="_blank" rel="noopener"><img :src="media.url" :alt="media.name" class="aspect-square w-full object-cover"></a>
-                                    <div class="flex items-center gap-1 p-2 text-xs"><a :href="media.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate">{{ media.name }}</a><button v-if="!media.published" type="button" :disabled="recommendationUploading||recommendationPublishing" class="shrink-0 p-1 text-[#A72B2B]" aria-label="Удалить вложение" @click="removeRecommendationMedia(media)">×</button></div>
+                                    <button v-if="!media.published" type="button" :disabled="recommendationUploading||recommendationPublishing" class="absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-full bg-black/45 text-white" aria-label="Удалить вложение" @click="removeRecommendationMedia(media)"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                                 </div>
                             </div>
-                            <label class="flex min-h-11 items-center gap-2 rounded-xl bg-[#F5F5F5] px-3 text-[14px] font-medium" :class="{'opacity-50':recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10}">
-                                <span aria-hidden="true">＋</span>{{ recommendationUploading?'Загружаем · '+recommendationUploadProgress+'%':'Добавить фото или видео' }}
-                                <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" multiple class="sr-only" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading||recommendationMedia.length>=10" @change="addRecommendationMedia">
-                            </label>
+                            <div class="flex items-end gap-2 border-b border-[#EEEEEE]">
+                                <textarea v-model="recommendationBody" maxlength="2000" rows="4" :disabled="recommendationPublishing||recommendationUploading" @input="queueRecommendationSave" @blur="flushRecommendation" aria-label="Рекомендации" placeholder="Почему возникла ошибка, как правильно выполнить работу и избежать её повторения?" class="block min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" style="field-sizing:content;max-height:12rem;box-shadow:none"></textarea>
+                                <RecommendationMediaPicker :count="recommendationMedia.length" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading" @select="addRecommendationMedia" />
+                            </div>
+                            <p v-if="recommendationUploading" class="mt-2 text-[12px] text-[#777]" role="status">Загружаем · {{ recommendationUploadProgress }}%</p>
+                            <p v-else class="mt-2 text-[12px] text-[#777]" role="status">{{ recommendationSaving?'Сохраняем…':recommendationDirty?'Есть несохранённые изменения':'Черновик сохранён' }}</p>
                         </div>
                         <p v-if="recommendationError" role="alert" class="mt-2 text-[13px] text-[#C53B32]">{{ recommendationError }} <button v-if="recommendationDirty" type="button" class="underline" @click="flushRecommendation">Повторить</button></p>
                     </template>
@@ -1324,12 +1340,12 @@ const icons = {
                         <p v-if="!recommendationEntries.length" class="py-4 text-[14px] text-[#777]">Все рекомендации заполнены.</p>
                     </template>
                 </div>
-                <div v-if="taskDetail?.kind==='control_recommendations'" class="shrink-0 flex items-center justify-between gap-2 px-5 pt-2 pb-[max(16px,env(safe-area-inset-bottom))]">
+                <div v-if="taskDetail?.kind==='control_recommendations' && editingRecommendation" class="shrink-0 flex items-center justify-between gap-2 px-5 pt-2 pb-[max(16px,env(safe-area-inset-bottom))]">
                     <button v-if="editingRecommendation" type="button" aria-label="Назад" class="grid size-[50px] place-items-center rounded-full bg-[#F5F5F5]" :disabled="recommendationUploading||recommendationPublishing||recommendationMediaLoading" @click="backToRecommendations"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
-                    <button v-else type="button" aria-label="Назад" class="grid size-[50px] place-items-center rounded-full bg-[#F5F5F5]" data-sheet-close><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>
-                    <button v-if="editingRecommendation" type="button" :disabled="recommendationPublishing||recommendationUploading||recommendationMediaLoading||!recommendationBody.trim()" class="tris-action-primary" @click="saveRecommendation(true)">{{ recommendationPublishing?'Публикуем…':'Опубликовать' }}</button>
+
+                    <button v-if="editingRecommendation" type="button" :disabled="recommendationPublishing||recommendationUploading||recommendationMediaLoading||!recommendationBody.trim()" class="tris-action-primary" @click="saveRecommendation(true)">{{ recommendationPublishing?'Отправляем…':'Отправить' }}</button>
                 </div>
-                <div v-else-if="taskDetail" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+                <div v-if="taskDetail && taskDetail.kind!=='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ taskDetail.title }}</strong></div>
                     <p class="tris-task-detail-description">{{ taskDetail.description || 'Описание не добавлено.' }}</p>
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>

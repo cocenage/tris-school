@@ -121,7 +121,7 @@ new class extends Component {
 @php
     $canReturnToAll = request()->query('from') === 'all' && Auth::user()?->canViewAllStaffActivity();
     $fromChecks = request()->query('from') === 'checks';
-    $backUrl = request()->query('from') === 'recommendations' && Auth::user()?->canViewAllStaffActivity() ? route('page-home', ['recommendations' => 1]) : ($fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
+    $backUrl = request()->query('from') === 'recommendations' && Auth::user()?->canViewAllStaffActivity() ? route('page-home', ['recommendations' => 1, 'recommendation' => $controlResponse->id]) : ($fromChecks ? route('page-checks', array_filter(\Illuminate\Support\Arr::only((array) request()->query('list', []), ['search','type','zone','dateFrom','dateTo','apartment','author','employee','employeeId','apartmentId','checkerId','fillerId','completed','page','fromApartment','fromProfile']), 'is_string')) : ($canReturnToAll
         ? route('page-profile.all-checks')
         : route('page-profile.checks', $controlResponse->supervisor_id === Auth::id() ? ['tab' => 'conducted'] : [])));
 @endphp
@@ -238,7 +238,7 @@ new class extends Component {
                         <p x-show="error" x-text="error" role="alert" class="mt-2 text-sm text-[#B42318]"></p>
                         <div class="mt-3 flex flex-wrap gap-2">
                             <button type="button" :disabled="saving" @click="save(false)" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold">Сохранить черновик</button>
-                            <button type="button" :disabled="saving || !body.trim()" @click="save(true)" class="min-h-11 rounded-full bg-[#285B86] px-4 font-semibold text-white">Опубликовать</button>
+                            <button type="button" :disabled="saving || !body.trim()" @click="save(true)" class="min-h-11 rounded-full bg-[#285B86] px-4 font-semibold text-white">Отправить</button>
                         </div>
                     </x-mobile.bottom-sheet>
                 @endif
