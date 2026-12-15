@@ -190,27 +190,6 @@
         } catch { return null; }
     }
 
-    // Some Telegram/in-app browsers do not hand verified links to Android.
-    // Offer a user-initiated retry; never force a redirect away from the website.
-    function syncOpenInAcademy() {
-        document.getElementById('tris-open-in-academy')?.remove();
-        if (window.Capacitor?.isNativePlatform?.() || !/Android/i.test(navigator.userAgent)) return;
-        if (!/Telegram|; wv\)/i.test(navigator.userAgent) && !window.Telegram?.WebApp?.initData) return;
-        const packageName = document.querySelector('meta[name="tris-app-link-package"]')?.content;
-        if (!packageName || !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) return;
-        const target = pageTarget(location.href) ?? (location.pathname === '/login' || location.pathname === '/' ? pageTarget(document.querySelector('meta[name="tris-app-link-target"]')?.content) : null);
-        if (!target || !document.body) return;
-        const url = new URL(target);
-        const link = document.createElement('a');
-        link.id = 'tris-open-in-academy';
-        link.href = 'intent://' + url.host + url.pathname + '#Intent;scheme=https;package=' + packageName + ';S.browser_fallback_url=' + encodeURIComponent(target) + ';end';
-        link.textContent = 'Открыть в Академии';
-        link.style.cssText = 'display:block;width:max-content;max-width:calc(100% - 24px);margin:8px auto;padding:8px 14px;border-radius:20px;background:#213259;color:white;font:inherit;font-size:13px;text-decoration:none;text-align:center';
-        document.body.prepend(link);
-    }
-    syncOpenInAcademy();
-    document.addEventListener('livewire:navigated', syncOpenInAcademy);
-
     // Capacitor App handles verified HTTPS links delivered by Android.
     const cap = window.Capacitor;
     if (!cap?.isNativePlatform?.()) return;
