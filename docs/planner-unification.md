@@ -42,3 +42,19 @@ until their domain rules exist.
 Acceptance: new contract unit tests, existing FocusShiftPlanningTaskTest,
 FocusTaskCompletionTest, onboarding, recommendations, JS and full regression.
 No production deployment from this branch.
+
+## Phase 2a — planner action boundary
+
+`PlannerTaskQueries` now owns the existing personal assignment/day selection
+queries. `PlannerTaskActions` owns personal complete/reopen and daily-form
+hide/restore commands; PulseController calls it directly, while the old
+FocusDayService methods remain compatibility delegates. The HTTP shell,
+role, preview and request-validation checks are unchanged. Existing source,
+assignment and date checks and transaction boundaries are unchanged.
+The contract does not grant authorization. No new endpoints or migrations.
+
+This is deliberately not a replacement for global Task administration or
+source-driven publication. Task creation, reassignment, cancellation,
+rescheduling, shared completion and recommendation publication must retain
+separate domain-specific policies until their parity is verified. Existing
+integration tests exercise both direct commands and compatibility delegates.

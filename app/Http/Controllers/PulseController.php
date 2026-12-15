@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Pulse\PulseService;
 use App\Services\Pulse\FocusDayService;
+use App\Services\Tasks\PlannerTaskActions;
 use App\Services\Pulse\FocusBirthday;
 use Carbon\CarbonImmutable;
 use App\Services\RolePreviewContext;
@@ -81,7 +82,7 @@ final class PulseController extends Controller
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
 
-    public function skipDailyForm(Request $request, RolePreviewContext $preview, FocusDayService $day): JsonResponse
+    public function skipDailyForm(Request $request, RolePreviewContext $preview, PlannerTaskActions $actions): JsonResponse
     {
         abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
         $preview->assertWritable();
@@ -91,18 +92,18 @@ final class PulseController extends Controller
             'date' => ['required', 'date_format:Y-m-d'],
             'skip' => ['required', 'boolean'],
         ]);
-        $day->skipDailyForm($request->user(), $data['kind'], $data['date'], (bool) $data['skip'], CarbonImmutable::now('Europe/Rome'));
+        $actions->skipDailyForm($request->user(), $data['kind'], $data['date'], (bool) $data['skip'], CarbonImmutable::now('Europe/Rome'));
 
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
 
-    public function complete(Request $request, int $task, RolePreviewContext $preview, FocusDayService $day): JsonResponse
+    public function complete(Request $request, int $task, RolePreviewContext $preview, PlannerTaskActions $actions): JsonResponse
     {
         abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
         $preview->assertWritable();
         abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
         $data = $request->validate(['done' => ['required', 'boolean']]);
-        $day->setCompletion($request->user(), $task, (bool) $data['done'], CarbonImmutable::now('Europe/Rome'));
+        $actions->setCompletion($request->user(), $task, (bool) $data['done'], CarbonImmutable::now('Europe/Rome'));
 
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
