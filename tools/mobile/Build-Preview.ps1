@@ -15,7 +15,7 @@ $entry = if ($Staging) { "$origin/login" } else { "$origin/mobile-preview/login"
 $appId = if ($Staging) { 'eu.trisservice.academy.staging' } else { 'eu.trisservice.academy' }
 if ($InternalDebug -and $PlayBundle) { throw '-InternalDebug cannot be combined with -PlayBundle.' }
 if ($PlayBundle -and $VersionCode -lt 1) { throw 'Specify an unused Play Console -VersionCode (higher than all previous releases).' }
-if (!$PlayBundle -and $VersionCode -ne 0) { throw '-VersionCode is supported with -PlayBundle only.' }
+if ($InternalDebug -and $VersionCode -ne 0) { throw '-VersionCode is not supported with -InternalDebug.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if ([string]::IsNullOrWhiteSpace($MobileDependenciesRoot)) { $MobileDependenciesRoot = Join-Path $root 'mobile' }
 $MobileDependenciesRoot = [IO.Path]::GetFullPath($MobileDependenciesRoot)
@@ -88,12 +88,17 @@ try {
 
     Run { npx.cmd cap add android }
     $android = Join-Path $build 'android'
-    if ($PlayBundle) {
+    if ($PlayBundle -or $VersionCode -gt 0) {
         $gradleFile = Join-Path $android 'app\build.gradle'
         $gradleText = [IO.File]::ReadAllText($gradleFile)
         $versionPattern = [regex]'(?m)^([ \t]*versionCode[ \t]+)\d+([ \t]*\r?)$'
         if ($versionPattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionCode configuration.' }
         $gradleText = $versionPattern.Replace($gradleText, ('${1}' + [string]$VersionCode + '${2}'), 1)
+        if (!$PlayBundle) {
+            $namePattern = [regex]'(?m)^([ \t]*versionName[ \t]+)"[^"]+"([ \t]*\r?)$'
+            if ($namePattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionName configuration.' }
+            $gradleText = $namePattern.Replace($gradleText, '${1}"1.1.1"${2}', 1)
+        }
         [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
     }
     $java = Join-Path $android 'app\src\main\java\eu\trisservice\academy'
@@ -217,10 +222,11 @@ try {
         $badging = & $aapt dump badging $signed
         if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
         $packageLine = $badging | Where-Object { $_ -match '^package:' }
-        $expectedVersionCode = if ($PlayBundle) { $VersionCode } else { 1 }
+        $expectedVersionCode = if ($VersionCode -gt 0) { $VersionCode } else { 1 }
+        $expectedVersionName = if (!$PlayBundle -and $VersionCode -gt 0) { '1.1.1' } else { '1.0' }
         if (!$packageLine -or !$packageLine.StartsWith("package: name='$appId' ") -or
             $packageLine -notmatch "versionCode='$expectedVersionCode'" -or
-            $packageLine -notmatch "versionName='1\.0'") {
+            !$packageLine.Contains("versionName='$expectedVersionName'")) {
             throw 'Unexpected APK package ID, versionCode, or versionName.'
         }
         $debuggable = [bool]($badging | Where-Object { $_ -match '^application-debuggable' })
