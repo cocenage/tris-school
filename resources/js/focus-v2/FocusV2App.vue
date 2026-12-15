@@ -1461,7 +1461,7 @@ async function uploadDraftRecommendationMedia(event){
         recommendationMediaPartial.value=!!existing.partial;
         recommendationMediaLoaded.value=true;
         for(const file of files){
-            if(!file.size||file.size>32*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 32 МБ.');
+            if(!file.size||file.size>256*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 256 МБ.');
             if(draftRecommendationMedia.value.length>=10)throw new Error('Не более 10 материалов на контроль.');
             const upload=newUploadId(), size=512*1024;
             recommendationMediaProgress.value=0;
