@@ -3,6 +3,7 @@
 namespace App\Services\Pulse;
 
 use App\Models\Task;
+use App\Services\Tasks\PlannerItemContract;
 use App\Models\TelegramTopic;
 use App\Services\Apartments\ApartmentAccessService;
 use App\Services\Apartments\ApartmentAccessRequests;
@@ -270,7 +271,7 @@ final class FocusDayService
             }
         }
 
-        return ['tasks' => $items, 'calendar' => $days, 'shift_assignment' => $assignment,
+        return ['tasks' => array_map([PlannerItemContract::class, 'attach'], $items), 'calendar' => $days, 'shift_assignment' => $assignment,
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
     }
 
