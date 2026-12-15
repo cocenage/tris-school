@@ -29,6 +29,12 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/__version', function () {
+    return response()->json(['version' => \App\Support\AcademyWebVersion::current()])
+        ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+        ->header('Pragma', 'no-cache');
+})->name('academy.web-version');
+
 Route::get('/download', [\App\Http\Controllers\AndroidDownloadController::class, 'show'])->name('academy.download');
 Route::get('/download/android', [\App\Http\Controllers\AndroidDownloadController::class, 'download'])->name('academy.download.android');
 Route::get('/download/android/image/{index}', [\App\Http\Controllers\AndroidDownloadController::class, 'image'])
