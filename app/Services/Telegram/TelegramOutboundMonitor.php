@@ -166,6 +166,25 @@ class TelegramOutboundMonitor
             $isDelete = $operation->method === 'deleteMessage';
             $hasReceipt = $isEdit || $isDelete || is_numeric($messageId);
 
+            if (! $accepted) {
+                $description = (string) data_get($result, 'description', '');
+                // Telegram may echo URLs or message fragments. Keep only known API diagnostics.
+                $safeDescription = match (true) {
+                    str_contains(strtolower($description), 'message thread not found') => 'message thread not found',
+                    str_contains(strtolower($description), 'chat not found') => 'chat not found',
+                    str_contains(strtolower($description), "can\x27t parse entities") => "can\x27t parse entities",
+                    str_contains(strtolower($description), 'message is too long') => 'message is too long',
+                    str_contains(strtolower($description), 'not enough rights') => 'not enough rights',
+                    default => 'unclassified Telegram rejection',
+                };
+                Log::warning('Telegram API rejected request.', [
+                    'operation_id' => $operation->id,
+                    'method' => $operation->method,
+                    'http_status' => $event->response->status(),
+                    'description' => $safeDescription,
+                ]);
+            }
+
             $operation->update([
                 'status' => $accepted ? ($hasReceipt ? ($isDelete ? 'deleted' : ($isEdit ? 'edited' : 'sent')) : 'uncertain') : 'failed',
                 'finished_at' => now(),
