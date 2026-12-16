@@ -108,7 +108,16 @@ function measureFocus() {
     restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.56,needed)));
 }
 const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.56);
-const expanded = ref(false);
+const entryParams = new URLSearchParams(location.search);
+function validPlannerDay(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '2000-01-01' || value > '2100-12-31') return null;
+    const parsed = new Date(value + 'T12:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value ? value : null;
+}
+const shiftMotionDate = ref(props.focusMode && entryParams.get('planner') === '1' ? validPlannerDay(entryParams.get('from_shift')) : null);
+let shiftNavigationTimer, shiftRecoveryTimer;
+let calendarEntryPending = props.focusMode && ['mine','employee'].includes(entryParams.get('calendar'));
+const expanded = ref(props.focusMode && entryParams.get('planner') === '1');
 const dragTop = ref(null);
 const scope = ref('mine');
 const employee = ref(null);
@@ -193,6 +202,16 @@ function openCalendar(value='mine',id=null){
     if(value!=='mine'&&!canViewTeam.value)return;
     if(value==='employee'&&id===null)return;
     expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
+}
+function applyCalendarEntry(){
+    if (!calendarEntryPending || !snapshot.value) return;
+    calendarEntryPending = false;
+    const kind = entryParams.get('calendar');
+    const person = kind === 'employee' ? calendarPeople.value.find(p => String(p.id) === entryParams.get('employee')) : null;
+    if ((kind === 'mine' && !snapshot.value.focus?.calendar) || (kind === 'employee' && (!canViewTeam.value || !person))) return;
+    const targetDay = validPlannerDay(entryParams.get('day'));
+    if (targetDay) selectedDate.value = targetDay;
+    openCalendar(kind, person?.id ?? null);
 }
 function monthTap(){
     if(monthOpen.value)return;
@@ -618,6 +637,25 @@ function go(event, url, kind = null) {
         openPlanner(true);
         return;
     }
+    // Expand the existing Planner and roll its date before swapping to the shift form.
+    if(target.origin===location.origin && target.pathname.replace(/\/$/,'')==='/shift-plan' && window.Livewire?.navigate){
+        event.preventDefault();
+        if(shiftNavigationTimer) return;
+        const targetDay=validPlannerDay(target.searchParams.get('date'));
+        const moving=!expanded.value || (targetDay && targetDay!==selected.value);
+        cancelEntrance();
+        expanded.value=true;
+        if(targetDay) shiftMotionDate.value=targetDay;
+        const delay=moving && !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 440 : 0;
+        shiftNavigationTimer=setTimeout(()=>{
+            shiftNavigationTimer=null;
+            if(disposed)return;
+            window.Livewire.navigate(url);
+            clearTimeout(shiftRecoveryTimer);
+            shiftRecoveryTimer=setTimeout(()=>{if(!disposed)shiftMotionDate.value=null;},3000);
+        },delay);
+        return;
+    }
     // Focus V2 has its own boot document; do not load it as a Livewire fragment.
     if(target.origin===location.origin && target.pathname.startsWith('/checks/control/focus-v2')){
         event.preventDefault();
@@ -867,7 +905,7 @@ const date = computed(() => {
 const day = computed(() => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', timeZone: timezone }).format(date.value));
 const weekday = computed(() => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: timezone }).format(date.value));
 const month = computed(() => new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: timezone }).format(date.value));
-const headerDate = computed(() => expanded.value ? parseDay(selected.value) : date.value);
+const headerDate = computed(() => shiftMotionDate.value ? parseDay(shiftMotionDate.value) : expanded.value ? parseDay(selected.value) : date.value);
 const headerDigits = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'2-digit',timeZone:timezone}).format(headerDate.value).padStart(2,'0').split(''));
 const headerWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'long',timeZone:timezone}).format(headerDate.value));
 const headerMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:timezone}).format(headerDate.value));
@@ -942,6 +980,7 @@ async function refresh() {
         props.rememberSnapshot?.(next);
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
+        applyCalendarEntry();
         if (props.focusMode && new URLSearchParams(location.search).get('recommendations') === '1') {
             const url = new URL(location.href);
             const recommendationId=url.searchParams.get('recommendation');
@@ -1017,6 +1056,10 @@ async function onWidgetOpenHome(event) {
     widgetArrival = false;
 }
 onMounted(() => {
+    applyCalendarEntry();
+    if(shiftMotionDate.value){
+        nextTick(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!disposed)shiftMotionDate.value=null;})));
+    }
     // DEV launcher widget uses the existing planner state, not a second planner.
     if (props.focusMode && location.origin === 'http://127.0.0.1:8765' &&
         new URLSearchParams(location.search).get('widget') === 'planner') {
@@ -1058,6 +1101,8 @@ onMounted(() => {
     window.addEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 onBeforeUnmount(() => {
+    clearTimeout(shiftNavigationTimer);
+    clearTimeout(shiftRecoveryTimer);
     clearTimeout(recommendationTimer);
     disposed = true;
     cancelEntrance();
@@ -1100,7 +1145,7 @@ const icons = {
             <button type="button" class="tris-focus-month-name" aria-label="Открыть календарь" @click="monthTap">
                 <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
             </button>
-            <span>{{ headerWeekday }}</span>
+            <span class="tris-focus-weekday-motion"><Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition></span>
         </div>
     </header>
     <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop==null" aria-label="Пульс">
@@ -1427,6 +1472,7 @@ const icons = {
 .tris-focus-digit{display:inline-grid;position:relative;overflow:hidden;height:1.04em;width:.6em;line-height:1.02;place-items:center}
 .tris-focus-digit>span{display:block;grid-area:1/1}
 .focus-digit-enter-active,.focus-digit-leave-active{transition:transform 420ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,filter 260ms ease}
+.tris-focus-weekday-motion{display:block;overflow:hidden}.tris-focus-weekday-motion>span{display:block}
 .focus-digit-enter-from{transform:translateY(90%);opacity:0;filter:blur(2px)}
 .focus-digit-leave-to{transform:translateY(-90%);opacity:0;filter:blur(2px)}
 .backward .focus-digit-enter-from{transform:translateY(-90%)}
