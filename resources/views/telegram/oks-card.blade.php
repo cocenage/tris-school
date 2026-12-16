@@ -49,7 +49,7 @@
             <p id="oks-district-picker">Выбери район</p>
             <ul class="districts" aria-labelledby="oks-district-picker">
                 @foreach ($districts as $key => $name)
-                    <li><a href="{{ route('oks.card.show', [$card, $key]) }}">{{ $name }}</a></li>
+                    <li><a href="{{ route('oks.card.show', [$card, $key]) }}">{{ $name }}@if ($opening && array_key_exists($key, $card->sequence_context['opening_draft'] ?? [])) · {{ $card->sequence_context['opening_draft'][$key] ? 'Есть уборки' : 'Нет уборок' }} · Изменить@endif</a></li>
                 @endforeach
             </ul>
         @endif
@@ -88,7 +88,7 @@
                     @endif
                 </fieldset>
             @endforeach
-            <button type="submit">Сохранить</button>
+            <button type="submit">{{ $openingEditing ? 'Подтвердить изменение' : 'Сохранить' }}</button>
         </form>
         @if ($canChooseAnother)
             <a class="back" href="{{ route('oks.card.show', $card) }}">Выбрать другой район</a>
