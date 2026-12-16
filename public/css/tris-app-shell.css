@@ -611,6 +611,11 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-focus-prelude-avatar>span {position:absolute;inset:0;display:grid;place-items:center;font-size:.58em;}
 .tris-focus-prelude-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
 .tris-focus-prelude-panel {position:absolute;inset:56% 0 0;background:#fff;border-radius:34px 34px 0 0;}
+.tris-focus-prelude.is-planner-arrival {--focus-gutter:clamp(16px,4vw,20px);background:#fff;}
+.tris-focus-prelude.is-planner-arrival .tris-focus-prelude-panel {display:none;}
+.tris-focus-prelude.is-planner-arrival .tris-focus-prelude-copy {display:none;}
+.tris-focus-prelude.is-planner-arrival .tris-focus-prelude-meta {font-size:clamp(18px,4.8vw,24px);font-weight:500;line-height:1.35;color:#858585;}
+.tris-focus-prelude.is-planner-arrival .tris-focus-prelude-meta span:first-child {color:#444;}
 @media(prefers-reduced-motion:reduce){.tris-focus-island[data-focus-opening]:not(:has(.is-widget-arrival)){animation:none;}}
 
 
