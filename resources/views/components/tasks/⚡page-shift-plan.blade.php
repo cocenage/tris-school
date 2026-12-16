@@ -371,7 +371,7 @@ new class extends Component {
 
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{
+<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{
         openingPerson: false, shiftPersonTitle: '', personLoadError: '',
         async openShiftPerson(index, name) {
             const dialog = this.$refs.shiftPersonDialog;
@@ -398,7 +398,7 @@ new class extends Component {
         @php
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
-        <x-mobile.shift-date :date="$date" />
+        <x-mobile.shift-date :date="$date" :focus-aligned="\App\Services\MobilePreview::usesShell(request())" />
 
         @if($pageErrors)
             <div role="alert" class="mb-4 space-y-1 text-[14px] text-[#C53B32]">
@@ -439,9 +439,13 @@ new class extends Component {
                             $activities = ShiftPlanService::activitiesFor($row);
                             $zones = in_array('duty', $activities, true) ? array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []) : [];
                             $editablePerson = !$readonly && $status === 'work';
+                            $calendarHref = $status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars'))
+                                ? \App\Services\PlannerCalendarLink::forDay($person->id === auth()->id() ? null : $person->id, $date) : null;
                         @endphp
                         @if($editablePerson)
                             <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" data-shift-person-name="{{ $row['name'] }}" x-on:click="openShiftPerson({{ $index }}, $event.currentTarget.dataset.shiftPersonName)" aria-haspopup="dialog" class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
+                        @elseif($calendarHref)
+                            <a wire:key="shift-person-{{ $row['user_id'] }}" href="{{ $calendarHref }}" wire:navigate class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left text-[#111111] no-underline">
                         @else
                             <div wire:key="shift-person-{{ $row['user_id'] }}" class="tris-shift-person flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
                         @endif
@@ -453,16 +457,12 @@ new class extends Component {
                                 @endif
                             </span>
                             <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
-                                @if($status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars')))
-                                    <a class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25] text-inherit no-underline" href="{{ \App\Services\PlannerCalendarLink::forDay($person->id === auth()->id() ? null : $person->id, $date) }}" wire:navigate>{{ $row['name'] }}</a>
-                                @else
-                                    <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
-                                @endif
+                                <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25] text-[#111111] no-underline">{{ $row['name'] }}</span>
                                 <span class="block break-words text-[clamp(13px,3.2vw,15px)] font-normal leading-[1.35] text-[#777777]">{{ $status !== 'work' ? StaffDirectory::statusLabel($status) : ($activities ? ShiftPlanService::assignmentTitle($row) : 'Назначить') }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                 @if(filled($row['note'] ?? null))<span class="block whitespace-pre-wrap break-words text-[13px] leading-[1.35] text-[#777777]">{{ $row['note'] }}</span>@endif
                             </span>
-                            <span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]" aria-hidden="true">@if($editablePerson)<svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>@endif</span>
-                        @if($editablePerson)</button>@else</div>@endif
+                            <span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]" aria-hidden="true">@if($editablePerson || $calendarHref)<svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>@endif</span>
+                        @if($editablePerson)</button>@elseif($calendarHref)</a>@else</div>@endif
 
                     @empty
                         <p class="py-4 text-[14px] text-[#777777]">Нет сотрудников</p>

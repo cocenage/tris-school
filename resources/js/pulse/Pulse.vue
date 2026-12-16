@@ -1119,7 +1119,7 @@ const icons = {
             <button type="button" class="tris-focus-month-name" aria-label="Открыть календарь" @click="monthTap">
                 <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
             </button>
-            <Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition>
+            <span class="tris-focus-weekday-motion"><Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition></span>
         </div>
     </header>
     <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop==null" aria-label="Пульс">
@@ -1446,6 +1446,7 @@ const icons = {
 .tris-focus-digit{display:inline-grid;position:relative;overflow:hidden;height:1.04em;width:.6em;line-height:1.02;place-items:center}
 .tris-focus-digit>span{display:block;grid-area:1/1}
 .focus-digit-enter-active,.focus-digit-leave-active{transition:transform 420ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,filter 260ms ease}
+.tris-focus-weekday-motion{display:block;overflow:hidden}.tris-focus-weekday-motion>span{display:block}
 .focus-digit-enter-from{transform:translateY(90%);opacity:0;filter:blur(2px)}
 .focus-digit-leave-to{transform:translateY(-90%);opacity:0;filter:blur(2px)}
 .backward .focus-digit-enter-from{transform:translateY(-90%)}

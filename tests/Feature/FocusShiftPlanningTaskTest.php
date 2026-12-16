@@ -138,3 +138,16 @@ it('compiles the closing form and its shared date component', function (): void 
     $date = file_get_contents(resource_path('views/components/mobile/shift-date.blade.php'));
     expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($date), TOKEN_PARSE))->not->toBeEmpty();
 });
+
+it('uses the shared planner calendar and locally opens the shift assignment sheet with scoped chrome', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-plan.blade.php'));
+    expect($source)
+        ->toContain('PlannerCalendarLink::forDay(')
+        ->toContain('x-on:click="openShiftPerson(')
+        ->toContain(':show-close="false" :footer-border="false"')
+        ->toContain(':focus-aligned=')
+        ->not->toContain('font-semibold text-[#317AB4] underline');
+    $sheet = file_get_contents(resource_path('views/components/mobile/bottom-sheet.blade.php'));
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($sheet), TOKEN_PARSE))->not->toBeEmpty();
+    expect($sheet)->toContain("'showClose' => true, 'footerBorder' => true");
+});
