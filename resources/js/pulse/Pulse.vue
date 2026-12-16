@@ -206,8 +206,9 @@ function applyCalendarEntry(){
     if(entry.day) selectedDate.value=entry.day;
     skipClickUntil=0;
     openCalendar(entry.employee===null?'mine':'employee',entry.employee);
-}
-function monthTap(){
+    // Fetch the day projection even when the initial calendar state already matches.
+    nextTick(()=>{if(!disposed&&!controller&&!currentPlanner.value)refresh();});
+}function monthTap(){
     if(monthOpen.value)return;
     if(snapshot.value?.focus?.calendar)openCalendar('mine');
     else if(canViewTeam.value)openPersonalCalendar();
