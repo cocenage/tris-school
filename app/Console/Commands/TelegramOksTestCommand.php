@@ -116,7 +116,7 @@ class TelegramOksTestCommand extends Command
             'sequence_context' => [
                 ...$context,
                 TelegramOksRichCard::CONTEXT_KEY => true,
-                ...($type === 'oks_first_finish' ? [OksControlSchedule::SPLIT_FIRST_FINISH => true] : []),
+                OksControlSchedule::COPY_VERSION => OksControlSchedule::CURRENT_COPY_VERSION,
             ],
             'failure_reason' => 'oks_test_delivery_unconfirmed',
         ]);

@@ -542,3 +542,22 @@ it('schedules the celebration command at 06:05 after the 06:00 calendar digest i
         ->and($calendarEvent->timezone)->toBe('Europe/Rome')
         ->and($calendarEvent->expression)->toBe('0 6 * * *');
 });
+
+it('sends the work digest even when the birthday topic is unavailable', function () {
+    config(['services.telegram.chat_id_celebrations' => null]);
+    teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
+    Http::fake(['https://api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200)]);
+    expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
+    Http::assertSentCount(1);
+    expect(TelegramOutboundOperation::query()->sole())->toMatchArray([
+        'source_type' => 'TeamCelebrationNonBirthdayDigest', 'chat_id' => '-1002456236139', 'message_thread_id' => '28636', 'status' => 'sent',
+    ]);
+});
+
+it('does not send the calendar digest to the birthday topic when the work topic is missing', function () {
+    config(['services.telegram.thread_id_calendar' => null]);
+    teamCelebrationServiceReturning([]);
+    expect(Artisan::call('calendar:notify-celebrations'))->toBe(1)
+        ->and(TelegramOutboundOperation::query()->count())->toBe(0);
+    Http::assertNothingSent();
+});

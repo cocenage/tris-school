@@ -28,13 +28,18 @@ class TelegramOksRichCard
     }
 
     /** @param list<array{name: string, status: string, icon: string, notes?: list<string>}> $rows */
-    public function render(TelegramScheduledMessageDelivery $delivery, string $title, array $rows, string $button, array $sections): array
+    public function render(TelegramScheduledMessageDelivery $delivery, string $title, array $rows, string $button, array $sections, array $intro = []): array
     {
         $time = CarbonImmutable::parse($delivery->getRawOriginal('scheduled_for'), 'Europe/Rome')->format('H:i');
-        $title = ($delivery->isOksTest() ? 'ТЕСТ ОКС · ' : '').$time.' · '.$title;
+        $title = ($delivery->isOksTest() ? 'ТЕСТ ОКС · ' : '').(OksControlSchedule::usesV3($delivery) ? '⏰ ' : $time.' · ').$title;
         $html = ['<b>'.e($title).'</b>', ''];
         $compactHtml = $html;
         $rich = ['<h2>'.e($title).'</h2>'];
+        foreach ($intro as $line) {
+            $html[] = $line;
+            $compactHtml[] = $line;
+            $rich[] = '<p>'.str_replace("\n", '<br>', $line).'</p>';
+        }
         foreach ($rows as $row) {
             $line = $row['icon'].' <b>'.e($row['name']).'</b> · '.e($row['status']);
             $rawNotes = $row['notes'] ?? [];

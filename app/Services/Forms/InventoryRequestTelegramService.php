@@ -35,7 +35,7 @@ class InventoryRequestTelegramService
             default => 'ожидает обработки',
         };
         $lines = [
-            '📦 <b>Заявка на инвентарь #'.$request->id.'</b>',
+            '📦 <b>Заявка на инвентарь</b>',
             '👤 <b>Сотрудник:</b> '.e((string) ($request->user?->name ?: '—')),
             '<b>Статус:</b> '.$status,
             '',
@@ -126,7 +126,6 @@ class InventoryRequestTelegramService
         $message[] = '📦 <b>Новая заявка на инвентарь</b>';
         $message[] = '';
         $message[] = '👤 <b>Сотрудник:</b> '.e($request->user?->name ?? '—');
-        $message[] = '🆔 <b>Заявка:</b> #'.$request->id;
         $message[] = '';
         $message[] = '📋 <b>Позиции:</b>';
 
@@ -152,7 +151,6 @@ class InventoryRequestTelegramService
                 status: 'Ожидает обработки',
                 fields: [
                     'Сотрудник' => (string) ($request->user?->name ?? '—'),
-                    'Заявка' => '#'.$request->id,
                     'Позиции' => $request->lines->sortBy('id')->map(fn ($line) => $line->item_name.': '.$line->requested_qty)->implode('; '),
                 ],
                 body: $request->comment,

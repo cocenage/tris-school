@@ -86,3 +86,17 @@ it('preserves historical and multi-question headings in rich Telegram cards', fu
     $oldSplit->sequence_context = [OksControlSchedule::SPLIT_FIRST_FINISH => true];
     expect(OksControlSchedule::headingFor($oldSplit))->toBe('Повторный контроль первых уборок');
 });
+
+it('uses V3 wording and restores both eleven o clock questions without changing historical records', function (): void {
+    $delivery = new TelegramScheduledMessageDelivery();
+    $delivery->control_type = 'oks_start_eleven';
+    $delivery->sequence_context = [OksControlSchedule::COPY_VERSION => 3];
+    expect(array_keys(OksControlSchedule::questionsFor($delivery)))->toBe(['start', 'late'])
+        ->and(OksControlSchedule::headingFor($delivery))->toBe('ВСЕ УБОРКИ, ЗАПЛАНИРОВАННЫЕ ДО 11:00, НАЧАЛИСЬ?')
+        ->and(implode("\n", OksControlSchedule::introHtml($delivery)))->toContain('ГОСТИ С ПОЗДНИМ ВЫЕЗДОМ ОСВОБОДИЛИ КВАРТИРЫ?', 'EXTRA TIME');
+    $delivery->control_type = 'oks_first_progress';
+    expect(implode("\n", OksControlSchedule::introHtml($delivery)))->toContain('<b>Большие квартиры с продолжительностью уборки от 240 минут</b>', 'к 12:00');
+    $delivery->control_type = 'oks_first_finish';
+    expect(OksControlSchedule::headingFor($delivery))->toBe('ПОВТОРНЫЙ КОНТРОЛЬ ЗАВЕРШЕНИЯ ПЕРВЫХ УБОРОК');
+    expect(array_keys(OksControlSchedule::TIMES))->toBe(['09:30', '10:15', '11:00', '11:05', '12:00', '12:30', '14:00', '16:00', '17:30', '18:00']);
+});

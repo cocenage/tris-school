@@ -94,6 +94,7 @@ it('creates one salary card with one compact review button and a non-empty emplo
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/sendMessage')
         && str_contains($r['text'], 'Анна Иванова')
         && ! str_contains($r['text'], 'Категория:')
+        && ! str_contains($r['text'], ' · #'.$this->question->id)
         && str_contains($r['reply_markup']['inline_keyboard'][0][0]['url'], 'startapp=salary_'.$this->question->id.'_review&mode=compact')
         && $r['message_thread_id'] === 25
         && $r['reply_markup']['inline_keyboard'][0][0]['text'] === 'Рассмотреть заявку'
@@ -133,7 +134,8 @@ it('delivers a decision once and edits the original card without adding another 
     expect($decision->fresh()->delivery_status)->toBe('sent')
         ->and($decision->fresh()->card_sync_status)->toBe('synced');
     $dm = Http::recorded(fn ($r) => str_ends_with($r->url(), '/sendMessage') && (string) $r['chat_id'] === '12345');
-    expect($dm->count())->toBe(1);
+    expect($dm->count())->toBe(1)
+        ->and($dm->first()[0]['text'])->not->toContain(' · #'.$this->question->id);
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/editMessageText')
         && (string) $r['chat_id'] === '-100123456'
         && (int) $r['message_id'] === 700

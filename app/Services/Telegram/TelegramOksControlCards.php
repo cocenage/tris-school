@@ -40,7 +40,7 @@ class TelegramOksControlCards
                         $buttons[] = ['text' => $question['no'], 'url' => $noteUrl];
                     }
                     $actions[] = [
-                        'title' => $question['title'], 'details' => $question['details'], 'buttons' => $buttons,
+                        'title' => $question['title'], 'details' => OksControlSchedule::usesV3($delivery) ? '' : $question['details'], 'buttons' => $buttons,
                         'skip_button' => $question['skip'] === null ? null : ['text' => $question['skip'], 'callback_data' => $prefix.'skip'],
                     ];
                     $reply = $responses->get($key.'|'.$district);
@@ -68,21 +68,26 @@ class TelegramOksControlCards
                 $sections[] = ['name' => $name, 'questions' => $actions];
             }
 
-            return app(TelegramOksRichCard::class)->render($delivery, OksControlSchedule::headingFor($delivery), $rows, 'Открыть контроль', $sections);
+            return app(TelegramOksRichCard::class)->render($delivery, OksControlSchedule::headingFor($delivery), $rows, 'Открыть контроль', $sections, OksControlSchedule::introHtml($delivery));
         }
         $previous = $this->previousReasons($delivery);
         $lines = [];
         if ($delivery->isOksTest()) {
-            $lines[] = '<b>ТЕСТ ОКС · '.e($delivery->scheduled_for->format('H:i')).'</b>';
+            $lines[] = '<b>ТЕСТ ОКС'.(OksControlSchedule::usesV3($delivery) ? '' : ' · '.e($delivery->scheduled_for->format('H:i'))).'</b>';
             $lines[] = '';
         }
         $keyboard = [];
-        if (count($questions) > 1) {
+        if (OksControlSchedule::usesV3($delivery)) {
+            $lines[] = '<b>⏰ '.e(OksControlSchedule::headingFor($delivery)).'</b>';
+            $lines = [...$lines, ...OksControlSchedule::introHtml($delivery)];
+        } elseif (count($questions) > 1) {
             $lines[] = '<b>⏰ '.e(OksControlSchedule::LABELS[$delivery->control_type]).'</b>';
         }
         foreach ($questions as $key => $question) {
-            $lines[] = '<b>'.(count($questions) === 1 ? '⏰ ' : '').e($question['title']).'</b>';
-            if ($question['details'] !== '') {
+            if (! OksControlSchedule::usesV3($delivery) || count($questions) > 1) {
+                $lines[] = '<b>'.(count($questions) === 1 ? '⏰ ' : '').e($question['title']).'</b>';
+            }
+            if (! OksControlSchedule::usesV3($delivery) && $question['details'] !== '') {
                 $lines[] = e($question['details']);
             }
             foreach ($districts as $district => $label) {
