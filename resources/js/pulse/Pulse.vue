@@ -216,6 +216,9 @@ function applyCalendarEntry(){
     const targetDay = validPlannerDay(entryParams.get('day'));
     if (targetDay) selectedDate.value = targetDay;
     openCalendar(kind, person?.id ?? null);
+    // Initial own-calendar entry can already have matching reactive state.
+    // Fetch its day projection even if no watcher fires.
+    nextTick(() => { if (!disposed && !controller && !currentPlanner.value) refresh(); });
 }
 function monthTap(){
     if(monthOpen.value)return;
