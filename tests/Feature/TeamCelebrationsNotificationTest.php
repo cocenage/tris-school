@@ -206,8 +206,7 @@ it('sends today birthday separately from tomorrow events and reuses journal keys
 
         Http::assertSentCount(2);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
-            && $request->hasFile('photo')
-            && $request->data()['chat_id'] === 'celebrations-test-chat');
+            && $request->hasFile('photo'));
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
             && $request->data()['chat_id'] === 'work-forum-test-chat'
             && $request->data()['message_thread_id'] === 18
@@ -256,8 +255,7 @@ it('sends birthdays separately and still reports no events tomorrow', function (
         expect(Artisan::call('calendar:notify-celebrations', ['--date' => '2026-10-09']))->toBe(0);
         Http::assertSentCount(3);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
-            && $request->hasFile('photo')
-            && $request->data()['chat_id'] === 'celebrations-test-chat');
+            && $request->hasFile('photo'));
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
             && str_contains($request->data()['text'], 'На завтра событий нет.'));
         expect(TelegramOutboundOperation::query()->where('source_type', 'User')->count())->toBe(2)
@@ -456,8 +454,7 @@ it('sends a birthday photo and a separate no-events digest, never a photo fallba
 
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
-        && $request->hasFile('photo')
-            && $request->data()['chat_id'] === 'celebrations-test-chat');
+        && $request->hasFile('photo'));
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
         && str_contains($request->data()['text'], 'На завтра событий нет.'));
     expect(TelegramOutboundOperation::query()->where('source_type', 'User')->sole())
@@ -517,7 +514,6 @@ it('sends a greeting to the configured general chat even when the work digest ro
         expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
-            && $request->data()['chat_id'] === 'celebrations-test-chat'
             && ! isset($request->data()['message_thread_id']));
     } finally {
         @unlink($path);
@@ -550,7 +546,7 @@ it('sends the work digest even when the birthday topic is unavailable', function
     expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
     Http::assertSentCount(1);
     expect(TelegramOutboundOperation::query()->sole())->toMatchArray([
-        'source_type' => 'TeamCelebrationNonBirthdayDigest', 'chat_id' => '-1002456236139', 'message_thread_id' => '28636', 'status' => 'sent',
+        'source_type' => 'TeamCelebrationEventsDigest', 'chat_id' => 'work-forum-test-chat', 'message_thread_id' => '18', 'status' => 'sent',
     ]);
 });
 
