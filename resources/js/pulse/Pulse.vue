@@ -117,12 +117,12 @@ function validPlannerDay(value) {
 const shiftMotionDate = ref(props.focusMode && entryParams.get('planner') === '1' ? validPlannerDay(entryParams.get('from_shift')) : null);
 let shiftNavigationTimer, shiftRecoveryTimer;
 let calendarEntryPending = props.focusMode && ['mine','employee'].includes(entryParams.get('calendar'));
-const expanded = ref(props.focusMode && entryParams.get('planner') === '1');
+const expanded = ref(props.focusMode && (entryParams.get('planner') === '1' || calendarEntryPending));
 const dragTop = ref(null);
 const scope = ref('mine');
 const employee = ref(null);
-const selectedDate = ref('');
-const monthOpen = ref(false);
+const selectedDate = ref(calendarEntryPending ? validPlannerDay(entryParams.get('day')) || '' : '');
+const monthOpen = ref(calendarEntryPending);
 const showPeople = ref(false);
 const dayEditor = ref(null);
 const dayReason = ref('');
@@ -208,7 +208,11 @@ function applyCalendarEntry(){
     calendarEntryPending = false;
     const kind = entryParams.get('calendar');
     const person = kind === 'employee' ? calendarPeople.value.find(p => String(p.id) === entryParams.get('employee')) : null;
-    if ((kind === 'mine' && !snapshot.value.focus?.calendar) || (kind === 'employee' && (!canViewTeam.value || !person))) return;
+    if ((kind === 'mine' && !snapshot.value.focus?.calendar) || (kind === 'employee' && (!canViewTeam.value || !person))) {
+        selectedDate.value='';
+        monthOpen.value=false;
+        return;
+    }
     const targetDay = validPlannerDay(entryParams.get('day'));
     if (targetDay) selectedDate.value = targetDay;
     openCalendar(kind, person?.id ?? null);
@@ -939,7 +943,7 @@ async function refresh() {
     const timeout = setTimeout(() => request.abort(), 10000);
     try {
         const endpoint = new URL(props.endpoint, location.origin);
-        if (props.focusMode && expanded.value) {
+        if (props.focusMode && expanded.value && !calendarEntryPending) {
             endpoint.searchParams.set('planner_date',selected.value);
             endpoint.searchParams.set('scope',scope.value);
             if(scope.value==='employee' && employee.value!==null) endpoint.searchParams.set('employee',String(employee.value));

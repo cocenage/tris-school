@@ -371,11 +371,11 @@ new class extends Component {
 
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{
+<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{
         openingPerson: false, pendingPersonName: '', openingError: false,
         async openPerson(index, name) {
             if (this.openingPerson) return;
-            const sheet = this.$el.querySelector('[data-sheet-ref=shiftPerson]');
+            const sheet = document.getElementById('tris-sheet-shiftPerson');
             if (!sheet || sheet.open) return;
             this.openingPerson = true;
             this.pendingPersonName = name;
@@ -400,7 +400,7 @@ new class extends Component {
             $backUrl = $mobilePlanner ? route('page-home', ['planner' => 1, 'from_shift' => $date]) : route('page-home');
             $myCalendarUrl = $mobilePlanner ? route('page-home', ['calendar' => 'mine', 'day' => $date]) : route('page-profile.calendar', ['day' => $date, 'month' => substr($date, 0, 7)]);
         @endphp
-        <x-mobile.shift-date :date="$date" />
+        <x-mobile.shift-date :date="$date" :focus-aligned="$mobilePlanner" />
 
         @if($pageErrors)
             <div role="alert" class="mb-4 space-y-1 text-[14px] text-[#C53B32]">
