@@ -406,7 +406,12 @@
                 for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) main.removeEventListener(event, stop);
             }));
         } else if (pendingPage && from && currentPage && from.path !== currentPage.path) {
-            if (!revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
+            const fromFocus = from.path === '/home' && currentPage.path === '/shift-plan';
+            const toFocus = from.path === '/shift-plan' && currentPage.path === '/home';
+            const shiftContent = fromFocus && main.querySelector('[data-shift-plan-content]');
+            if (shiftContent && !reducedMotion() && typeof shiftContent.animate === 'function') {
+                pageReveal = shiftContent.animate([{opacity:.55, translate:'0 12px'},{opacity:1,translate:'0 0'}], {duration:240,easing:'cubic-bezier(.22,.75,.22,1)'});
+            } else if (!fromFocus && !toFocus && !revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
         }
         docSnapshot = null;
         previousPage = currentPage;

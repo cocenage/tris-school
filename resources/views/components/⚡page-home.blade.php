@@ -32,11 +32,16 @@ new class extends Component {
     @if($mobileFocus)
         @php
             $openingDate = \Carbon\CarbonImmutable::now('Europe/Rome')->locale('ru');
+            $plannerEntry = request()->query('planner') === '1' || in_array(request()->query('calendar'), ['mine', 'employee'], true);
+            $entryDay = request()->query(request()->query('planner') === '1' ? 'from_shift' : 'day');
+            $preludeDate = $plannerEntry && is_string($entryDay) && validator(['day' => $entryDay], ['day' => 'date_format:Y-m-d'])->passes() && $entryDay >= '2000-01-01' && $entryDay <= '2100-12-31'
+                ? \Carbon\CarbonImmutable::parse($entryDay, 'Europe/Rome')->locale('ru')
+                : $openingDate;
             $openingSegments = $preview ? [] : app(\App\Services\Pulse\PulseComposer::class)->greetingSegments(auth()->user()->greetingName(), $openingDate);
             $openingAvatar = $preview ? null : auth()->user()->avatar_url;
             $openingInitial = $preview ? '' : mb_strtoupper(mb_substr(auth()->user()->greetingName(), 0, 1));
         @endphp
-        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true" @unless(request()->query('widget')) data-focus-opening @endunless
+        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true" @if($plannerEntry) data-focus-planner-entry @elseif(!request()->query('widget')) data-focus-opening @endif
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
             @unless($preview) data-journal-endpoint="{{ route('focus.journal', [], false) }}" data-avatar="{{ $openingAvatar }}" data-focus-user="{{ auth()->id() }}:{{ auth()->user()->role }}" data-focus-greeting="{{ json_encode($openingSegments, JSON_INVALID_UTF8_SUBSTITUTE) }}" @endunless>
             <template data-focus-icon="task"><x-mobile.dock-icon name="approved" /></template>
@@ -59,10 +64,10 @@ new class extends Component {
             <template data-focus-icon="peak"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 16h4v5H3zm7-5h4v10h-4zm7-5h4v15h-4z" fill="#B5B5B5"/><path d="m3 12 6-5 4 2 7-6m-5 0h5v5" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
             <div class="tris-focus-prelude" data-focus-prelude aria-hidden="true">
                 <div class="tris-focus-prelude-date">
-                    <div class="tris-focus-prelude-digits">@foreach(str_split($openingDate->format('d')) as $digit)<span>{{ $digit }}</span>@endforeach</div>
-                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->translatedFormat('F') }}</span><span>{{ $openingDate->translatedFormat('l') }}</span></div>
+                    <div class="tris-focus-prelude-digits">@foreach(str_split($preludeDate->format('d')) as $digit)<span>{{ $digit }}</span>@endforeach</div>
+                    <div class="tris-focus-prelude-meta"><span>{{ $preludeDate->translatedFormat('F') }}</span><span>{{ $preludeDate->translatedFormat('l') }}</span></div>
                 </div>
-                <div class="tris-focus-prelude-copy">@foreach($openingSegments as $segment)<span @class(['tris-focus-prelude-name' => $segment['id'] === 'name'])>@if($segment['id'] === 'name')<span class="tris-focus-prelude-avatar"><span>{{ $openingInitial }}</span>@if($openingAvatar)<img src="{{ $openingAvatar }}" alt="">@endif</span>@endif{{ $segment['text'] }}</span>@endforeach</div>
+                @unless($plannerEntry)<div class="tris-focus-prelude-copy">@foreach($openingSegments as $segment)<span @class(['tris-focus-prelude-name' => $segment['id'] === 'name'])>@if($segment['id'] === 'name')<span class="tris-focus-prelude-avatar"><span>{{ $openingInitial }}</span>@if($openingAvatar)<img src="{{ $openingAvatar }}" alt="">@endif</span>@endif{{ $segment['text'] }}</span>@endforeach</div>@endunless
                 <div class="tris-focus-prelude-panel"></div>
             </div>
         </div>
