@@ -27,7 +27,7 @@ class ControlRecommendationMediaController extends Controller
     public function store(Request $request, ControlResponse $controlResponse, ControlRecommendations $service)
     {
         abort_unless($service->canEdit($request->user(), $controlResponse), 403);
-        $request->validate(['file' => ['required', 'file', 'max:32768',
+        $request->validate(['file' => ['required', 'file', 'max:262144',
             'mimetypes:image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm']]);
         $file = $request->file('file');
         $mime = $file->getMimeType();
@@ -68,7 +68,7 @@ class ControlRecommendationMediaController extends Controller
         abort_unless($service->canEdit($actor, $controlResponse), 403);
         $chunkSize = 512 * 1024;
         $total = filter_var($request->header('X-Upload-Size'), FILTER_VALIDATE_INT);
-        abort_unless($total !== false && $total >= 1 && $total <= 32 * 1024 * 1024
+        abort_unless($total !== false && $total >= 1 && $total <= 256 * 1024 * 1024
             && $index >= 0 && $index < (int) ceil($total / $chunkSize), 422);
         $expected = min($chunkSize, $total - $index * $chunkSize);
         abort_if((int) $request->header('Content-Length', 0) > $chunkSize, 413);

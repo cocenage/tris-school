@@ -538,7 +538,7 @@ async function addRecommendationMedia(event){
     try{
         if(!await flushRecommendation()||recommendationDirty.value)return;
         for(const file of files){
-            if(!file.size||file.size>32*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 32 МБ.');
+            if(!file.size||file.size>256*1024*1024)throw new Error('Размер файла должен быть от 1 байта до 256 МБ.');
             if(recommendationMedia.value.length>=10)throw new Error('Не более 10 материалов на контроль.');
             recommendationUploadProgress.value=0;
             const data=await uploadRecommendationFile(item,file);
