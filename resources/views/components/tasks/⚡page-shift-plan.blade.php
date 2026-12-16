@@ -371,14 +371,34 @@ new class extends Component {
 
 <x-slot:header><div class="hidden"></div></x-slot:header>
 
-<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{}"
+<div data-tris-shift-planner data-shift-layout="v2" class="tris-shift-planner min-h-full bg-white text-[#111111] [font-family:Manrope,Akt,sans-serif]" style="--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));padding:var(--focus-date-top) var(--focus-gutter) 20px;font-synthesis:none" x-data="{
+        openingPerson: false, shiftPersonTitle: '', personLoadError: '',
+        async openShiftPerson(index, name) {
+            const dialog = this.$refs.shiftPersonDialog;
+            if (this.openingPerson || !dialog || dialog.open) return;
+            this.openingPerson = true;
+            this.shiftPersonTitle = name;
+            this.personLoadError = '';
+            dialog.dispatchEvent(new Event('tris-sheet-open', { bubbles: true }));
+            if (!dialog.open) dialog.showModal();
+            try {
+                await this.$wire.goPerson(index);
+                if (this.$wire.stage !== 'questions' || this.$wire.activeIndex !== index) this.personLoadError = 'Не удалось загрузить назначения. Закройте окно и повторите.';
+            } catch (_) {
+                this.personLoadError = 'Не удалось загрузить назначения. Закройте окно и повторите.';
+            } finally {
+                this.openingPerson = false;
+                if (!dialog.open && this.$wire.stage === 'questions') await this.$wire.previousStep();
+            }
+        }
+    }"
     x-on:shift-scroll-top.window="$el.closest('main')?.scrollTo({top: 0, behavior: 'instant'})"
     x-on:shift-invalid.window="const field = $event.detail.field; $nextTick(() => $el.querySelector('[data-shift-field=' + field + ']')?.scrollIntoView({block:'center',behavior:'smooth'}))">
     <form wire:submit="publish" class="mx-auto max-w-2xl">
         @php
             $pageErrors = collect($errors->getMessages())->except('person')->flatten()->all();
         @endphp
-        <x-mobile.shift-date :date="$date" />
+        <x-mobile.shift-date :date="$date" :focus-aligned="\App\Services\MobilePreview::usesShell(request())" />
 
         @if($pageErrors)
             <div role="alert" class="mb-4 space-y-1 text-[14px] text-[#C53B32]">
@@ -388,7 +408,7 @@ new class extends Component {
 
         @if(!$this->ready)
             <p class="py-4 text-[14px] text-[#858585]">График дежурств пока недоступен.</p>
-            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])" />
         @else
             @php
                 $plan = $this->published;
@@ -403,11 +423,11 @@ new class extends Component {
                 $canPublish = ($rows->isNotEmpty() || (DailyTaskSettings::subjectIds(DailyTaskSettings::PLAN) !== null && count($work) > 0)) && $working->keys()->every(fn ($index) => $this->remainingFor($index) === 0);
             @endphp
 
-            <section aria-label="График дежурств">
+            <section data-shift-body aria-label="График дежурств">
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
                     <h1 class="tris-shift-title">График дежурств</h1>
                     @if(auth()->user()?->role === 'supervisor')
-                        <a href="{{ route('page-profile.calendar') }}" class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
+                        <a href="{{ \App\Services\PlannerCalendarLink::forDay(null, $date) }}" wire:navigate class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
                     @endif
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
@@ -419,11 +439,15 @@ new class extends Component {
                             $activities = ShiftPlanService::activitiesFor($row);
                             $zones = in_array('duty', $activities, true) ? array_map(fn ($key) => ScheduledControlTypes::DISTRICTS[$key] ?? $key, $row['districts'] ?? []) : [];
                             $editablePerson = !$readonly && $status === 'work';
+                            $calendarHref = $status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars'))
+                                ? \App\Services\PlannerCalendarLink::forDay($person->id === auth()->id() ? null : $person->id, $date) : null;
                         @endphp
                         @if($editablePerson)
-                            <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" wire:click="goPerson({{ $index }})" class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
+                            <button type="button" wire:key="shift-person-{{ $row['user_id'] }}" data-shift-person-name="{{ $row['name'] }}" x-on:click="openShiftPerson({{ $index }}, $event.currentTarget.dataset.shiftPersonName)" aria-haspopup="dialog" class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
+                        @elseif($calendarHref)
+                            <a wire:key="shift-person-{{ $row['user_id'] }}" href="{{ $calendarHref }}" wire:navigate class="tris-shift-person tris-mobile-press flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left text-[#111111] no-underline">
                         @else
-                            <div wire:key="shift-person-{{ $row['user_id'] }}" class="tris-shift-person flex min-h-[60px] items-center gap-[7px] border-b border-dashed border-[#D9D9D9]">
+                            <div wire:key="shift-person-{{ $row['user_id'] }}" class="tris-shift-person flex min-h-[60px] w-full items-center gap-[7px] border-b border-dashed border-[#D9D9D9] text-left">
                         @endif
                             <span class="tris-shift-avatar relative mr-1 grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E4E4E4] text-[12px] font-semibold text-[#777777]">
                                 @if($person && filled($person->avatar_url))
@@ -433,16 +457,12 @@ new class extends Component {
                                 @endif
                             </span>
                             <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
-                                @if($status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars')))
-                                    <a class="font-semibold text-[#317AB4] underline" href="{{ $person->id === auth()->id() ? route('page-profile.calendar', ['day' => $date, 'month' => substr($date, 0, 7)]) : route('employees.calendar', ['employee' => $person->id, 'day' => $date, 'month' => substr($date, 0, 7)]) }}">{{ $row['name'] }}</a>
-                                @else
-                                    <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
-                                @endif
+                                <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25] text-[#111111] no-underline">{{ $row['name'] }}</span>
                                 <span class="block break-words text-[clamp(13px,3.2vw,15px)] font-normal leading-[1.35] text-[#777777]">{{ $status !== 'work' ? StaffDirectory::statusLabel($status) : ($activities ? ShiftPlanService::assignmentTitle($row) : 'Назначить') }}@if($zones) · {{ count($zones) === count(ScheduledControlTypes::DISTRICTS) ? 'Все зоны' : implode(' · ', $zones) }}@endif</span>
                                 @if(filled($row['note'] ?? null))<span class="block whitespace-pre-wrap break-words text-[13px] leading-[1.35] text-[#777777]">{{ $row['note'] }}</span>@endif
                             </span>
-                            @if($editablePerson)<span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]"><svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>@endif
-                        @if($editablePerson)</button>@else</div>@endif
+                            <span class="grid h-11 w-[22px] shrink-0 place-items-center text-[#999999]" aria-hidden="true">@if($editablePerson || $calendarHref)<svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>@endif</span>
+                        @if($editablePerson)</button>@elseif($calendarHref)</a>@else</div>@endif
 
                     @empty
                         <p class="py-4 text-[14px] text-[#777777]">Нет сотрудников</p>
@@ -451,7 +471,7 @@ new class extends Component {
             </section>
 
             @if($readonly)
-                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])">
                     @if(in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true))
                         <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
                     @endif
@@ -460,23 +480,31 @@ new class extends Component {
                 @if($editing)
                     <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="mt-4 w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
-                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])">
                     <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на '.CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m').'?' }}">
                         <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать график' }}</span>
                         <span wire:loading wire:target="publish">Сохраняем…</span>
                     </button>
                 </x-mobile.page-action-bar>
-                <x-mobile.bottom-sheet :title="$stage === 'questions' && $activeIndex !== null && $working->has($activeIndex) ? $working->get($activeIndex)['name'] : 'Назначения'" ref="shiftPerson" compact-typography wire:ignore.self
-                    x-data="{}"
-                    x-on:shift-menu-open.window="$nextTick(() => { if (!$el.open) $el.showModal() })"
+                <x-mobile.bottom-sheet :title="$stage === 'questions' && $activeIndex !== null && $working->has($activeIndex) ? $working->get($activeIndex)['name'] : 'Назначения'" ref="shiftPerson" compact-typography :show-close="false" :footer-border="false" wire:ignore.self
+                    x-ref="shiftPersonDialog" x-bind:aria-label="shiftPersonTitle || 'Назначения'"
                     x-on:shift-menu-close.window="if ($el.open) $el.close()"
-                    x-on:close="if ($wire.stage === 'questions') $wire.previousStep()">
+                    x-on:close="if (!openingPerson && $wire.stage === 'questions') $wire.previousStep()">
+                    <x-slot:heading>
+                        <h2 class="font-semibold text-[24px] leading-[1.2] tracking-[-0.035em] text-[#2A1F1A]" x-text="shiftPersonTitle || 'Назначения'"></h2>
+                    </x-slot:heading>
+                    <div x-cloak x-show="openingPerson" role="status" aria-label="Загрузка назначений" class="min-h-[160px] space-y-3 py-3 motion-safe:animate-pulse">
+                        @foreach(range(1, 4) as $placeholder)
+                            <div class="h-10 rounded-[12px] bg-[#F5F5F5]"></div>
+                        @endforeach
+                    </div>
+                    <p x-cloak x-show="personLoadError" x-text="personLoadError" role="alert" class="py-4 text-[14px] text-[#C53B32]"></p>
                     @if($stage === 'questions' && $activeIndex !== null && $working->has($activeIndex))
                         @php
                             $row = $working->get($activeIndex);
                             $activities = $row['activities'];
                         @endphp
-                        <div wire:key="shift-editor-{{ $row['user_id'] }}" class="space-y-4">
+                        <div wire:key="shift-editor-{{ $row['user_id'] }}" class="space-y-4" x-show="!openingPerson && !personLoadError">
                             <section data-shift-field="activities">
                                 @if($errors->has('person') && !$activities)<p role="alert" class="mb-2 text-[13px] text-[#C53B32]">{{ $errors->first('person') }}</p>@endif
                                 <div>
@@ -526,7 +554,7 @@ new class extends Component {
                         </div>
                     @endif
                     <x-slot:footer>
-                        <button type="button" wire:click="nextPerson" wire:loading.attr="disabled" class="tris-action-primary w-full !min-h-[50px]">Готово</button>
+                        <button type="button" wire:click="nextPerson" wire:loading.attr="disabled" x-bind:disabled="openingPerson || !!personLoadError" class="tris-action-primary w-full !min-h-[50px]">Готово</button>
                     </x-slot:footer>
                 </x-mobile.bottom-sheet>
             @endif

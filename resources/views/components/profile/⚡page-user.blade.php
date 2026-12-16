@@ -127,7 +127,7 @@ new class extends Component
     <x-mobile.page-header title="Профиль" class="mb-5" />
     <x-mobile.profile-identity :employee="$employee" :status="$summary['status']" :dossier="$canViewDossier" />
     @if(in_array($employee->role, ['cleaner', 'supervisor'], true) && \Illuminate\Support\Facades\Gate::allows('view-employee-calendars'))
-        <a href="{{ route('employees.calendar', ['employee' => $employee->id]) }}" wire:navigate class="tris-mobile-press mt-3 flex min-h-14 items-center gap-3 rounded-[24px] bg-white px-4 py-3">
+        <a href="{{ \App\Services\PlannerCalendarLink::forDay($employee->id === auth()->id() ? null : $employee->id) }}" wire:navigate class="tris-mobile-press mt-3 flex min-h-14 items-center gap-3 rounded-[24px] bg-white px-4 py-3">
             <x-mobile.request-icon type="schedule" class="size-6 shrink-0" />
             <span class="min-w-0 flex-1 text-[14px] font-medium">Рабочий график</span>
             <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#999999]" />

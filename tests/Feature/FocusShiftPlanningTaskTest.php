@@ -71,10 +71,13 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
         $skipped = $service->snapshot($supervisor, $now)['tasks'][0];
         expect($skipped['daily_state'])->toBe('skipped')
+            ->and($skipped['planner']['state'])->toBe('active')
+            ->and($skipped['planner']['visibility'])->toBe('personally_hidden')
+            ->and($skipped['planner']['completion_scope'])->toBe('shared')
             ->and($skipped['archived'])->toBeTrue()
             ->and($skipped['done'])->toBeFalse()
             ->and(collect($service->snapshot($admin, $now)['tasks'])->last()['daily_state'])->toBe('active');
-        $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, false, $now);
+        app(\App\Services\Tasks\PlannerTaskActions::class)->skipDailyForm($supervisor, 'shift_plan', $tomorrow, false, $now);
         expect($service->snapshot($supervisor, $now)['tasks'][0]['daily_state'])->toBe('active');
         $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
 
@@ -134,4 +137,17 @@ it('compiles the closing form and its shared date component', function (): void 
     expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($parts[1]), TOKEN_PARSE))->not->toBeEmpty();
     $date = file_get_contents(resource_path('views/components/mobile/shift-date.blade.php'));
     expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($date), TOKEN_PARSE))->not->toBeEmpty();
+});
+
+it('uses the shared planner calendar and locally opens the shift assignment sheet with scoped chrome', function (): void {
+    $source = file_get_contents(resource_path('views/components/tasks/⚡page-shift-plan.blade.php'));
+    expect($source)
+        ->toContain('PlannerCalendarLink::forDay(')
+        ->toContain('x-on:click="openShiftPerson(')
+        ->toContain(':show-close="false" :footer-border="false"')
+        ->toContain(':focus-aligned=')
+        ->not->toContain('font-semibold text-[#317AB4] underline');
+    $sheet = file_get_contents(resource_path('views/components/mobile/bottom-sheet.blade.php'));
+    expect(token_get_all(\Illuminate\Support\Facades\Blade::compileString($sheet), TOKEN_PARSE))->not->toBeEmpty();
+    expect($sheet)->toContain("'showClose' => true, 'footerBorder' => true");
 });

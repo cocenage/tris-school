@@ -3600,6 +3600,10 @@ it('uploads a recommendation photo in chunks and exposes it only after publicati
     $headers = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/octet-stream',
         'HTTP_X_UPLOAD_SIZE' => (string) strlen($content), 'HTTP_X_UPLOAD_NAME' => 'instruction.jpg'];
     $this->actingAs($cleaner)->call('PUT', $url, [], [], [], $headers, $content)->assertForbidden();
+    $firstChunk = str_repeat('x', 512 * 1024);
+    $largeHeaders = array_replace($headers, ['HTTP_X_UPLOAD_NAME' => 'instruction.mp4', 'HTTP_X_UPLOAD_SIZE' => (string) (256 * 1024 * 1024)]);
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], array_replace($largeHeaders, ['HTTP_X_UPLOAD_SIZE' => (string) (256 * 1024 * 1024 + 1)]), $firstChunk)->assertStatus(422);
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $largeHeaders, $firstChunk)->assertOk()->assertJsonPath('complete', false);
     $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $headers, $content)
         ->assertOk()->assertJsonPath('complete', true)->assertJsonPath('media.0.published', false);
     $media = \App\Models\ControlRecommendationMedia::query()->sole();
@@ -3632,6 +3636,10 @@ it('carries media uploaded in the control summary into the recommendation result
     $headers = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/octet-stream',
         'HTTP_X_UPLOAD_SIZE' => (string) strlen($content), 'HTTP_X_UPLOAD_NAME' => 'instruction.jpg'];
     $this->actingAs($cleaner)->call('PUT', $url, [], [], [], $headers, $content)->assertForbidden();
+    $firstChunk = str_repeat('x', 512 * 1024);
+    $largeHeaders = array_replace($headers, ['HTTP_X_UPLOAD_NAME' => 'instruction.mp4', 'HTTP_X_UPLOAD_SIZE' => (string) (256 * 1024 * 1024)]);
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], array_replace($largeHeaders, ['HTTP_X_UPLOAD_SIZE' => (string) (256 * 1024 * 1024 + 1)]), $firstChunk)->assertStatus(422);
+    $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $largeHeaders, $firstChunk)->assertOk()->assertJsonPath('complete', false);
     $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $headers, $content)
         ->assertOk()->assertJsonPath('complete', true);
     $this->getJson(route('control-draft-recommendations.media.index', $draft))->assertJsonCount(1, 'media')->assertJsonPath('partial', false);

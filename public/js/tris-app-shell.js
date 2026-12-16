@@ -44,6 +44,39 @@
     // a short, light reveal below the header/search; the dock never moves.
     // Livewire owns the swap; animations never delay or block interaction.
     let pageReveal = null;
+    let shiftEntrance = null;
+    function captureShiftEntrance() {
+        const date=document.querySelector('[data-focus-date]');
+        const panel=document.querySelector('.tris-focus-panel');
+        if(!date || !panel || reducedMotion()) return null;
+        return {day:date.dataset.focusDate, panelTop:panel.getBoundingClientRect().top};
+    }
+    function revealShiftEntrance(main, source) {
+        const date=main.querySelector('[data-shift-date]');
+        const body=main.querySelector('[data-shift-body]');
+        if(!source || !date || !body || reducedMotion() || !body.animate) return false;
+        const options={duration:420,easing:'cubic-bezier(.22,.75,.22,1)'};
+        const rise=Math.max(0, source.panelTop-body.getBoundingClientRect().top);
+        body.animate([{transform:'translateY('+rise+'px)',opacity:.78},{transform:'translateY(0)',opacity:1}],options);
+        const oldDay=new Date(source.day+'T12:00:00Z');
+        if(!Number.isFinite(oldDay.getTime()) || source.day===date.dataset.shiftDate)return true;
+        const format=(field)=>new Intl.DateTimeFormat('ru-RU',{[field]:'long',timeZone:'Europe/Rome'}).format(oldDay);
+        const values=[...source.day.slice(-2),format('month'),format('weekday')];
+        const direction=source.day<date.dataset.shiftDate?1:-1;
+        date.querySelectorAll('[data-shift-date-part]').forEach((part,index)=>{
+            const child=part.firstElementChild, old=values[index];
+            if(!child || !old || child.textContent.trim().toLowerCase()===old.toLowerCase())return;
+            const copy=document.createElement('span');
+            copy.textContent=old;
+            copy.setAttribute('aria-hidden','true');
+            Object.assign(copy.style,{position:'absolute',inset:'0',textAlign:part.dataset.shiftDatePart==='digit'?'center':'right',pointerEvents:'none'});
+            part.append(copy);
+            const incoming=child.animate([{transform:'translateY('+90*direction+'%)',opacity:0,filter:'blur(2px)'},{transform:'none',opacity:1,filter:'none'}],options);
+            const outgoing=copy.animate([{transform:'none',opacity:1},{transform:'translateY('+(-90*direction)+'%)',opacity:0,filter:'blur(2px)'}],{...options,fill:'forwards'});
+            Promise.allSettled([incoming.finished,outgoing.finished]).then(()=>copy.remove());
+        });
+        return true;
+    }
     function clearPageReveal() {
         pageReveal?.cancel();
         pageReveal = null;
@@ -406,9 +439,10 @@
                 for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) main.removeEventListener(event, stop);
             }));
         } else if (pendingPage && from && currentPage && from.path !== currentPage.path) {
-            if (!revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
+            if (!revealShiftEntrance(main, shiftEntrance) && !revealDocuments(shell, main, docSnapshot)) revealPage(shell, main);
         }
         docSnapshot = null;
+        shiftEntrance = null;
         previousPage = currentPage;
         pendingPage = null;
         const controller = new AbortController();
@@ -569,6 +603,7 @@
     });
     document.addEventListener('livewire:navigate', event => {
         const target = positionKey(event.detail?.url || location.href);
+        shiftEntrance = target?.split('?')[0] === '/shift-plan' ? captureShiftEntrance() : null;
         const history = !!event.detail?.history;
         const live = pageState();
         // On popstate, the address bar may already point at the destination

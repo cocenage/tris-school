@@ -47,7 +47,7 @@ class ControlDraftRecommendationMediaController extends Controller
         abort_unless($this->canEdit($actor, $draft), 403);
         $chunkSize = 512 * 1024;
         $total = filter_var($request->header('X-Upload-Size'), FILTER_VALIDATE_INT);
-        abort_unless($total !== false && $total >= 1 && $total <= 32 * 1024 * 1024
+        abort_unless($total !== false && $total >= 1 && $total <= 256 * 1024 * 1024
             && $index >= 0 && $index < (int) ceil($total / $chunkSize), 422);
         $expected = min($chunkSize, $total - $index * $chunkSize);
         abort_if((int) $request->header('Content-Length', 0) > $chunkSize, 413);

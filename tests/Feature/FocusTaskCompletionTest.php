@@ -3,6 +3,7 @@
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Pulse\FocusDayService;
+use App\Services\Tasks\PlannerTaskActions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
         $service = app(FocusDayService::class);
 
         $service->setCompletion($first, 1, true, $now);
-        $service->setCompletion($first, 1, true, $now->addMinute());
+        app(PlannerTaskActions::class)->setCompletion($first, 1, true, $now->addMinute());
 
         expect(FocusDayService::outstanding($first)->count())->toBe(0)
             ->and(FocusDayService::outstanding($second)->count())->toBe(1)
@@ -46,7 +47,7 @@ it('keeps a Focus completion personal, idempotent and reversible', function () {
             ->and(DB::table('focus_task_completions')->value('completed_at'))->toBe($now->toDateTimeString())
             ->and(Task::findOrFail(1)->status)->toBe('new');
 
-        expect(fn () => $service->setCompletion($outsider, 1, true, $now))->toThrow(HttpException::class);
+        expect(fn () => app(PlannerTaskActions::class)->setCompletion($outsider, 1, true, $now))->toThrow(HttpException::class);
 
         $service->setCompletion($first, 1, false, $now);
         expect(FocusDayService::outstanding($first)->count())->toBe(1)
