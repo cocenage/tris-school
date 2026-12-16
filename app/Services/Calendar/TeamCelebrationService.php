@@ -38,6 +38,7 @@ class TeamCelebrationService
                     date: $date,
                     text: sprintf(self::BIRTHDAY_GREETING, $this->mention($user)),
                     photoPath: $this->birthdayCard($date),
+                    summaryText: e((string) $user->name),
                 ));
             }
 
@@ -96,15 +97,12 @@ class TeamCelebrationService
     /** @return array{text:string,photo_path:?string,over_limit:bool,character_count:int}|null */
     public function formatDigest(CarbonImmutable $date, Collection $events): ?array
     {
-        $events = $events
-            ->reject(fn (array $event): bool => ($event['kind'] ?? null) === 'birthday')
-            ->values();
-
         if ($events->isEmpty()) {
             return null;
         }
 
         $headings = [
+            'birthday' => '🎂 <b>Дни рождения</b>',
             'work_anniversary' => '🏆 <b>Годовщины работы</b>',
             'calendar_holiday' => '🎉 <b>Праздники</b>',
             CalendarEvent::TYPE_WORKFLOW => '🧭 <b>Рабочие процессы</b>',
@@ -117,7 +115,9 @@ class TeamCelebrationService
         foreach ($headings as $kind => $heading) {
             $items = $events
                 ->where('kind', $kind)
-                ->map(fn (array $event): string => '• '.(string) $event['text'])
+                ->map(fn (array $event): string => '• '.(string) ($kind === 'birthday'
+                    ? $event['summary_text']
+                    : $event['text']))
                 ->values();
 
             if ($items->isNotEmpty()) {
@@ -166,6 +166,7 @@ class TeamCelebrationService
         CarbonImmutable $date,
         string $text,
         ?string $photoPath = null,
+        ?string $summaryText = null,
     ): array {
         $route = implode('|', [
             (string) config('services.telegram.chat_id_celebrations', ''),
@@ -185,6 +186,7 @@ class TeamCelebrationService
             'source_id' => $sourceId,
             'text' => $text,
             'photo_path' => $photoPath,
+            'summary_text' => $summaryText,
         ];
     }
 
