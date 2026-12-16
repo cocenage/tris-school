@@ -242,7 +242,7 @@ it('includes recurring calendar events on their occurrence date', function () {
         ->and($events->first()['text'])->toContain('<b>Ежегодный день Академии</b>');
 });
 
-it('keeps birthdays out of the grouped digest and uses the short greeting', function () {
+it('lists birthdays by name in the grouped digest and uses the short greeting separately', function () {
     insertCelebrationUser(['name' => 'Анна & друзья', 'telegram_id' => '123456789', 'birthday' => '1992-11-02']);
     insertCelebrationUser(['name' => 'Мария', 'telegram_username' => 'maria_team', 'birthday' => '1990-11-02']);
 
@@ -256,7 +256,8 @@ it('keeps birthdays out of the grouped digest and uses the short greeting', func
             '🎂 С днём рождения, <a href="tg://user?id=123456789">Анна &amp; друзья</a>!',
             '🎂 С днём рождения, <a href="https://t.me/maria_team">Мария</a>!',
         )
-        ->and($digest)->toBeNull();
+        ->and($digest['text'])->toContain('🎂 <b>Дни рождения</b>', '• Анна &amp; друзья', '• Мария')
+        ->not->toContain('С днём рождения', 'tg://user', 'https://t.me');
 });
 
 it('groups birthdays, work anniversaries, and a holiday that share a date', function () {
@@ -271,7 +272,8 @@ it('groups birthdays, work anniversaries, and a holiday that share a date', func
 
     expect($events->where('kind', 'birthday'))->toHaveCount(1)
         ->and($digest['text'])->toContain('🏆 <b>Годовщины работы</b>', '🎉 <b>Праздники</b>', 'День Академии', '5 лет')
-        ->not->toContain('🎂 <b>Дни рождения</b>', 'Анна')
+        ->toContain('🎂 <b>Дни рождения</b>', '• Анна')
+        ->not->toContain('С днём рождения')
         ->and(strpos($digest['text'], '🏆 <b>Годовщины работы</b>'))->toBeLessThan(strpos($digest['text'], '🎉 <b>Праздники</b>'));
 });
 
@@ -348,7 +350,8 @@ it('returns no digest for an empty date and escapes calendar HTML', function () 
     $tagNames = array_unique(array_map('strtolower', $tags[1]));
 
     expect($digest['text'])->toContain('&lt;Встреча &amp; план&gt;', '&lt;script&gt;опасно&lt;/script&gt;')
-        ->not->toContain('<script>', '<Встреча', '<Академия>', 'Анна')
+        ->toContain('Анна &lt;Академия&gt;')
+        ->not->toContain('<script>', '<Встреча', '<Академия>')
         ->and($tagNames)->toEqualCanonicalizing(['b'])
         ->and(substr_count($digest['text'], '<b>'))->toBe(substr_count($digest['text'], '</b>'));
 });
@@ -386,15 +389,15 @@ it('selects the optional birthday card by the two-digit month', function () {
     }
 });
 
-it('keeps birthdays out of message limits and checks non-birthday digest length', function () {
+it('counts birthday reminders and checks the digest length', function () {
     $service = app(TeamCelebrationService::class);
     $date = CarbonImmutable::parse('2026-11-02', 'Europe/Rome');
     $photoPath = tempnam(sys_get_temp_dir(), 'tris-digest-card-');
     file_put_contents($photoPath, 'fixture-image');
 
     try {
-        $birthday = ['kind' => 'birthday', 'text' => '🎂 С днём рождения, Анна!', 'photo_path' => $photoPath];
-        expect($service->formatDigest($date, collect([$birthday])))->toBeNull();
+        $birthday = ['kind' => 'birthday', 'text' => '🎂 С днём рождения, Анна!', 'summary_text' => 'Анна', 'photo_path' => $photoPath];
+        expect($service->formatDigest($date, collect([$birthday]))['text'])->toContain('• Анна');
 
         $calendarEvent = ['kind' => 'workflow', 'text' => '', 'photo_path' => null];
         $textBase = $service->formatDigest($date, collect([$calendarEvent]))['character_count'];
