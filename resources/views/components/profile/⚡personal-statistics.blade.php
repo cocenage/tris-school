@@ -304,7 +304,7 @@ new class extends Component
                     <p class="mt-1 text-sm font-semibold">{{ $this->dayType($day)[0] }}</p>
                     @if($day['pending'] ?? false)<p class="mt-1 text-sm text-[#754607]">Есть заявка на согласовании</p>@endif
                     <a class="mt-1 inline-flex min-h-11 items-center text-sm text-[#24577C] underline"
-                        href="{{ route('page-profile.calendar', ['month' => $period->format('Y-m'), 'day' => $activeDate]) }}">Открыть мой календарь</a>
+                        href="{{ \App\Services\PlannerCalendarLink::forDay(null, $activeDate) }}">Открыть мой календарь</a>
                 @endif
             </div>
         @endif

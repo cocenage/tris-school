@@ -94,7 +94,7 @@ new class extends Component
     <ul class="divide-y divide-black/5 overflow-hidden rounded-[28px] bg-[#F8F7F5]">
         @forelse ($calendarPage as $employee)
             <li wire:key="employee-calendar-{{ $employee->id }}">
-                <a href="{{ route('employees.calendar', $employee) }}" class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-black/5 focus-visible:outline focus-visible:-outline-offset-2">
+                <a href="{{ \App\Services\PlannerCalendarLink::forDay($employee->id === auth()->id() ? null : $employee->id) }}" class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-black/5 focus-visible:outline focus-visible:-outline-offset-2">
                     <span class="min-w-0 break-words">
                         <span class="block font-medium">{{ $employee->name }}</span>
                         <span class="block text-sm text-black/60">{{ $employee->role === 'supervisor' ? 'Супервайзер' : 'Клинер' }}</span>

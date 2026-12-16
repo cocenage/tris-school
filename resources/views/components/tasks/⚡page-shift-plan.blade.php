@@ -408,7 +408,7 @@ new class extends Component {
 
         @if(!$this->ready)
             <p class="py-4 text-[14px] text-[#858585]">График дежурств пока недоступен.</p>
-            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')" />
+            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])" />
         @else
             @php
                 $plan = $this->published;
@@ -427,7 +427,7 @@ new class extends Component {
                 <div class="flex min-h-[44px] items-center justify-between gap-2">
                     <h1 class="tris-shift-title">График дежурств</h1>
                     @if(auth()->user()?->role === 'supervisor')
-                        <a href="{{ route('page-profile.calendar') }}" class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
+                        <a href="{{ \App\Services\PlannerCalendarLink::forDay(null, $date) }}" wire:navigate class="shrink-0 text-[12px] font-medium text-[#317AB4]">Календарь супервизора</a>
                     @endif
                     @if($readonly)<span class="text-[12px] text-[#417850]">Опубликовано</span>@endif
                 </div>
@@ -454,7 +454,7 @@ new class extends Component {
                             </span>
                             <span class="tris-shift-person-copy grid min-h-[60px] min-w-0 flex-1 content-center gap-1 py-3">
                                 @if($status === 'off' && $person?->role === 'supervisor' && ($person->id === auth()->id() || auth()->user()->can('view-employee-calendars')))
-                                    <a class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25] text-inherit no-underline" href="{{ $person->id === auth()->id() ? route('page-profile.calendar', ['day' => $date, 'month' => substr($date, 0, 7)]) : route('employees.calendar', ['employee' => $person->id, 'day' => $date, 'month' => substr($date, 0, 7)]) }}">{{ $row['name'] }}</a>
+                                    <a class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25] text-inherit no-underline" href="{{ \App\Services\PlannerCalendarLink::forDay($person->id === auth()->id() ? null : $person->id, $date) }}" wire:navigate>{{ $row['name'] }}</a>
                                 @else
                                     <span class="block break-words text-[clamp(14px,3.4vw,17px)] font-semibold leading-[1.25]">{{ $row['name'] }}</span>
                                 @endif
@@ -471,7 +471,7 @@ new class extends Component {
             </section>
 
             @if($readonly)
-                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])">
                     @if(in_array($date, ShiftPlanService::allowedDates(CarbonImmutable::now('Europe/Rome')), true))
                         <button type="button" wire:click="editPlan" class="tris-action-primary">Изменить график</button>
                     @endif
@@ -480,7 +480,7 @@ new class extends Component {
                 @if($editing)
                     <button type="button" wire:click="cancelEdit" wire:confirm="Отменить несохранённые изменения?" class="mt-4 w-full py-3 text-center text-[14px] text-[#777]">Отменить изменения</button>
                 @endif
-                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+                <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home', ['planner' => 'tasks', 'from_shift' => $date])">
                     <button type="submit" class="tris-action-primary" @disabled(!$canPublish) wire:loading.attr="disabled" wire:target="publish" wire:confirm="{{ $editing ? 'Сохранить изменения графика?' : 'Опубликовать график на '.CarbonImmutable::parse($date, 'Europe/Rome')->format('d.m').'?' }}">
                         <span wire:loading.remove wire:target="publish">{{ $editing ? 'Сохранить' : 'Опубликовать график' }}</span>
                         <span wire:loading wire:target="publish">Сохраняем…</span>

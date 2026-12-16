@@ -36,7 +36,7 @@ new class extends Component {
             $openingAvatar = $preview ? null : auth()->user()->avatar_url;
             $openingInitial = $preview ? '' : mb_strtoupper(mb_substr(auth()->user()->greetingName(), 0, 1));
         @endphp
-        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true" @unless(request()->query('widget')) data-focus-opening @endunless
+        <div class="tris-focus-island" wire:ignore data-tris-pulse data-focus="true" @unless(request()->query('widget') || request()->query('planner')) data-focus-opening @endunless
             data-endpoint="{{ route('focus.pulse', ['focus' => 1], false) }}"
             @unless($preview) data-journal-endpoint="{{ route('focus.journal', [], false) }}" data-avatar="{{ $openingAvatar }}" data-focus-user="{{ auth()->id() }}:{{ auth()->user()->role }}" data-focus-greeting="{{ json_encode($openingSegments, JSON_INVALID_UTF8_SUBSTITUTE) }}" @endunless>
             <template data-focus-icon="task"><x-mobile.dock-icon name="approved" /></template>

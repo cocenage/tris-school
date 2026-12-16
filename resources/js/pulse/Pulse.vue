@@ -8,9 +8,13 @@ import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
 import { activeTaskId, isTaskOverdue, latestStartedSlot, isTaskBehindSchedule } from './task-timing.js';
+import { readPlannerEntry, calendarEntryAllowed } from './planner-entry.mjs';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(props.initialSnapshot ?? null);
+const plannerEntry = props.focusMode ? readPlannerEntry(location.search) : null;
+let pendingCalendarEntry = plannerEntry?.mode === 'calendar' ? plannerEntry : null;
+const returningShiftDate = ref(plannerEntry?.mode === 'tasks' ? plannerEntry.fromShift : null);
 const phase = ref('loading');
 const changed = ref(new Set());
 const clock = ref(new Date());
@@ -45,7 +49,7 @@ function cancelEntrance() {
 }
 
 function beginEntrance() {
-    if (!props.focusMode || expanded.value || document.hidden
+    if (plannerEntry || !props.focusMode || expanded.value || document.hidden
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         || !frame.value?.animate) return;
     entrancePending = !snapshot.value;
@@ -108,7 +112,7 @@ function measureFocus() {
     restingTop.value=Math.round(Math.min(maxTop,Math.max(height*.56,needed)));
 }
 const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.56);
-const expanded = ref(false);
+const expanded = ref(plannerEntry?.mode === 'tasks');
 const dragTop = ref(null);
 const scope = ref('mine');
 const employee = ref(null);
@@ -193,6 +197,15 @@ function openCalendar(value='mine',id=null){
     if(value!=='mine'&&!canViewTeam.value)return;
     if(value==='employee'&&id===null)return;
     expanded.value=true;monthOpen.value=true;setScope(value,id);resetCalendarView();
+}
+function applyCalendarEntry(){
+    if(!pendingCalendarEntry || !snapshot.value?.focus)return;
+    const entry=pendingCalendarEntry;
+    pendingCalendarEntry=null;
+    if(!calendarEntryAllowed(entry,snapshot.value.focus))return;
+    if(entry.day) selectedDate.value=entry.day;
+    skipClickUntil=0;
+    openCalendar(entry.employee===null?'mine':'employee',entry.employee);
 }
 function monthTap(){
     if(monthOpen.value)return;
@@ -867,7 +880,7 @@ const date = computed(() => {
 const day = computed(() => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', timeZone: timezone }).format(date.value));
 const weekday = computed(() => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: timezone }).format(date.value));
 const month = computed(() => new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: timezone }).format(date.value));
-const headerDate = computed(() => expanded.value ? parseDay(selected.value) : date.value);
+const headerDate = computed(() => returningShiftDate.value ? parseDay(returningShiftDate.value) : expanded.value ? parseDay(selected.value) : date.value);
 const headerDigits = computed(() => new Intl.DateTimeFormat('ru-RU',{day:'2-digit',timeZone:timezone}).format(headerDate.value).padStart(2,'0').split(''));
 const headerWeekday = computed(() => new Intl.DateTimeFormat('ru-RU',{weekday:'long',timeZone:timezone}).format(headerDate.value));
 const headerMonth = computed(() => new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:timezone}).format(headerDate.value));
@@ -942,6 +955,7 @@ async function refresh() {
         props.rememberSnapshot?.(next);
         if (!expanded.value) { selectedDate.value=''; scope.value='mine'; employee.value=null; }
         phase.value = 'ready';
+        applyCalendarEntry();
         if (props.focusMode && new URLSearchParams(location.search).get('recommendations') === '1') {
             const url = new URL(location.href);
             const recommendationId=url.searchParams.get('recommendation');
@@ -1037,6 +1051,11 @@ onMounted(() => {
         cancelEntrance();
         if (!disposed && props.focusMode && !widgetArrival) trisHaptics.light();
     });
+    applyCalendarEntry();
+    if (returningShiftDate.value) {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) returningShiftDate.value=null;
+        else requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!disposed)returningShiftDate.value=null;}));
+    }
     beginEntrance();
     if (props.focusMode && typeof ResizeObserver !== 'undefined') {
         focusResizeObserver=new ResizeObserver(()=>{measureFocus();measureScrollFade();});
@@ -1087,7 +1106,7 @@ const icons = {
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
-    <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion">
+    <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(expanded?', вернуться к Пульсу':', открыть планер')" :aria-expanded="expanded" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
                 <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
@@ -1100,7 +1119,7 @@ const icons = {
             <button type="button" class="tris-focus-month-name" aria-label="Открыть календарь" @click="monthTap">
                 <Transition name="focus-digit" mode="out-in"><span :key="headerMonth">{{ headerMonth }}</span></Transition>
             </button>
-            <span>{{ headerWeekday }}</span>
+            <Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition>
         </div>
     </header>
     <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop==null" aria-label="Пульс">
