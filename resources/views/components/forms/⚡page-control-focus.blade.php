@@ -576,7 +576,6 @@ new class extends Component
         $this->draftState = 'dirty';
         $this->saveDraft(true);
     }
-
     public function start(?int $roomIndex = null): bool
     {
         $this->ensureAuthorized();
@@ -991,7 +990,6 @@ new class extends Component
 
         return $this->getErrorBag()->isEmpty() ? $rooms : false;
     }
-
     protected function focusFirstInvalidQuestion(): void
     {
         foreach ($this->questions as $item) {
@@ -1817,7 +1815,7 @@ new class extends Component
                     </details>
                 @endforeach
             </div>
-            <label class="mt-4 block text-sm font-semibold">Рекомендации <span class="font-normal text-[#596476]">· необязательно</span>
+            <label class="mt-4 block text-sm font-semibold">Общий комментарий <span class="font-normal text-[#596476]">· необязательно</span>
                 <textarea x-model="controlComment" x-on:input="scheduleAutosave(900)" maxlength="2000" rows="3"
                     class="mt-1.5 w-full rounded-[22px] border-0 bg-[#F8FAFC] px-4 py-3 text-base font-normal text-[#20262D] focus:ring-2 focus:ring-[#285B86]"></textarea>
             </label>

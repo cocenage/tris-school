@@ -302,7 +302,7 @@ class TelegramEveningIntelligenceBuilder
 
             if (in_array('positive_contribution', $item['types'] ?? [], true)
                 && ($source['role'] ?? null) === 'positive'
-                && (preg_match('/^я\s+/iu', $text) !== 1 || filled($line['author'] ?? null))) {
+                && (preg_match('/^я\s+/iu', $text) !== 1 || filled($source['author_name'] ?? null))) {
                 $sections['praise'][] = $line;
             }
 

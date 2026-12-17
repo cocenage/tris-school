@@ -54,6 +54,8 @@ return [
 
     'telegram' => [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'oks_shift_assignments_enabled' => env('TELEGRAM_OKS_SHIFT_ASSIGNMENTS_ENABLED', false),
+        'oks_shift_assignments_send_time' => env('TELEGRAM_OKS_SHIFT_ASSIGNMENTS_SEND_TIME', '06:15'),
         'scheduled_bot_token' => env('TELEGRAM_SCHEDULED_BOT_TOKEN'),
         'scheduled_webhook_secret' => env('TELEGRAM_SCHEDULED_WEBHOOK_SECRET'),
         'scheduled_webhook_allowed_chat_ids' => array_values(array_filter(array_map('trim', explode(',', env('TELEGRAM_SCHEDULED_WEBHOOK_ALLOWED_CHAT_IDS', ''))))),
@@ -62,6 +64,7 @@ return [
         'scheduled_summary_cutoff' => env('TELEGRAM_SCHEDULED_SUMMARY_CUTOFF', '22:00'),
         'scheduled_summary_enabled' => env('TELEGRAM_SCHEDULED_SUMMARY_ENABLED', false),
         'scheduled_summary_chat_id' => env('TELEGRAM_SCHEDULED_SUMMARY_CHAT_ID'),
+        'weekly_operational_report_enabled' => env('TELEGRAM_WEEKLY_OPERATIONAL_REPORT_ENABLED', false),
         'scheduled_summary_thread_id' => env('TELEGRAM_SCHEDULED_SUMMARY_THREAD_ID'),
         'scheduled_delivery_grace_minutes' => env('TELEGRAM_SCHEDULED_DELIVERY_GRACE_MINUTES', 5),
         'oks_shift_opening_time' => env('TELEGRAM_OKS_SHIFT_OPENING_TIME', '09:00'),
@@ -97,6 +100,10 @@ return [
 
         'chat_id_calendar' => env('TELEGRAM_TOMORROW_CHAT_ID', '-1002456236139'),
         'thread_id_calendar' => env('TELEGRAM_TOMORROW_THREAD_ID', '28636'),
+        'weekly_days_off_enabled' => (bool) env('TELEGRAM_WEEKLY_DAYS_OFF_ENABLED', false),
+        'weekly_days_off_time' => env('TELEGRAM_WEEKLY_DAYS_OFF_TIME', '08:00'),
+        'weekly_days_off_chat_id' => env('TELEGRAM_CHAT_ID_WEEKLY_DAYS_OFF'),
+        'weekly_days_off_thread_id' => env('TELEGRAM_THREAD_ID_WEEKLY_DAYS_OFF'),
         'chat_id_celebrations' => env('TELEGRAM_CHAT_ID_CELEBRATIONS'),
         'thread_id_celebrations' => env('TELEGRAM_THREAD_ID_CELEBRATIONS'),
 

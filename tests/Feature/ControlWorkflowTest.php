@@ -2910,6 +2910,98 @@ it('accepts larger files only at the signed Focus upload endpoint', function () 
     expect(FileUploadConfiguration::rules())->toContain('max:12288');
 });
 
+it('keeps the Focus upload rejection reason and allows retrying the same attachment', function () {
+    [$supervisor, $cleaner, $apartment] = mountControlWorkflow();
+    Storage::fake('local');
+    $url = URL::temporarySignedRoute('page-checks.control.focus-upload', now()->addMinutes(5), ['user' => $supervisor->id]);
+    $rejection = $this->postJson($url, ['files' => [UploadedFile::fake()->create('document.pdf', 1, 'application/pdf')]])
+        ->assertUnprocessable();
+    $reason = $rejection->json('errors')['files.0'][0];
+    expect($reason)->toContain('Поддерживаются фото');
+    $this->postJson($url, ['files' => [UploadedFile::fake()->image('at-limit.jpg')->size(10 * 1024)]])->assertOk();
+    $this->postJson($url, ['files' => [UploadedFile::fake()->image('over-limit.jpg')->size(10 * 1024 + 1)]])->assertUnprocessable();
+
+    $focus = Livewire::test('forms.page-control-focus')
+        ->set('cleaner_id', $cleaner->id)
+        ->set('apartment_id', $apartment)
+        ->call('start')
+        ->call('beginMediaUpload')
+        ->call('_uploadErrored', 'mediaUpload', $rejection->getContent(), false)
+        ->call('failMediaUpload')
+        ->assertReturned($reason)
+        ->assertSee($reason)
+        ->assertSet('pendingMediaCount', 0);
+
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $upload = $this->postJson($url, ['files' => [UploadedFile::fake()->image('retry.jpg')]])->assertOk();
+        $focus->call('beginMediaUpload')
+            ->call('_finishUpload', 'mediaUpload', $upload->json('paths'), false, false)
+            ->call('attachMedia', 0, 0, 'retried-attachment')
+            ->assertHasNoErrors()
+            ->assertCount('savedMedia.0.0', 1);
+    }
+
+    $video = new UploadedFile(base_path('tests/Fixtures/ControlMedia/green.mp4'), 'green.mp4', null, null, true);
+    $upload = $this->postJson($url, ['files' => [$video]])->assertOk();
+    $focus->call('beginMediaUpload')
+        ->call('_finishUpload', 'mediaUpload', $upload->json('paths'), false, false)
+        ->call('attachMedia', 0, 0, 'video-attachment')
+        ->assertHasNoErrors();
+
+    $reopened = Livewire::test('forms.page-control-focus')->assertCount('savedMedia.0.0', 2);
+    $media = $reopened->get('savedMedia')[0][0];
+    expect(Storage::disk('local')->get($media[1]['path']))->toBe(file_get_contents($video->getPathname()));
+});
+
+it('saves a Focus photo while a video upload remains pending', function () {
+    [, $cleaner, $apartment] = mountControlWorkflow();
+    Storage::fake('local');
+
+    Livewire::test('forms.page-control-focus')
+        ->set('cleaner_id', $cleaner->id)
+        ->set('apartment_id', $apartment)
+        ->call('start')
+        ->call('beginMediaUpload', 'videoUpload')
+        ->call('beginMediaUpload')
+        ->assertSet('pendingMediaCount', 2)
+        ->set('mediaUpload', UploadedFile::fake()->image('photo.jpg'))
+        ->call('attachMedia', 0, 0, 'photo')
+        ->assertReturned(true)
+        ->assertSet('pendingMediaCount', 1)
+        ->assertCount('savedMedia.0.0', 1)
+        ->call('beginMediaUpload')
+        ->set('mediaUpload', UploadedFile::fake()->image('retry.jpg'))
+        ->call('attachMedia', 0, 0, 'photo')
+        ->assertReturned(true)
+        ->assertSet('pendingMediaCount', 1)
+        ->call('cancelMediaUpload')
+        ->assertSet('pendingMediaCount', 1)
+        ->set('videoUpload', UploadedFile::fake()->create('video.mp4', 64, 'video/mp4'))
+        ->call('attachMedia', 0, 0, 'video', 'videoUpload')
+        ->assertReturned(true)
+        ->assertSet('pendingMediaCount', 0)
+        ->assertCount('savedMedia.0.0', 2);
+});
+
+it('saves Focus changes in the background and retains revision checks', function () {
+    [, $cleaner, $apartment] = mountControlWorkflow();
+    $first = Livewire::test('forms.page-control-focus')
+        ->set('cleaner_id', $cleaner->id)
+        ->set('apartment_id', $apartment)
+        ->call('start');
+    $stale = Livewire::test('forms.page-control-focus');
+
+    $first->set('answers.0.0.selected', 'yes')
+        ->call('saveDraftInBackground')
+        ->assertReturned(true);
+    $stale->set('answers.0.0.selected', 'no')
+        ->call('saveDraftInBackground')
+        ->assertReturned(false)
+        ->assertHasErrors('draft');
+
+    expect(ControlResponseDraft::query()->sole()->responses[0][0]['selected'])->toBe('yes');
+});
+
 it('blocks Focus submission while media is pending and rejects unsupported uploads', function () {
     [, $cleaner, $apartment] = mountControlWorkflow();
     Storage::fake('public');

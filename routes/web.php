@@ -22,8 +22,10 @@ use App\Http\Controllers\TelegramOksResponseController;
 use App\Http\Controllers\TelegramSalaryDecisionController;
 use App\Http\Controllers\TelegramWorkWebhookController;
 use App\Http\Controllers\TelegramWriteAccessController;
+use App\Http\Middleware\BlockRolePreviewWrites;
 use App\Http\Middleware\SafeguardRolePreviewData;
 use App\Models\Instruction;
+use App\Services\RolePreviewContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
@@ -258,9 +260,9 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::post('/oks/respond/{delivery}/{question}/{district}', [TelegramOksResponseController::class, 'store'])->name('oks.response.save');
 
     Route::post('/ui/role-preview', [RolePreviewController::class, 'store'])
-        ->name('role-preview.store');
+        ->middleware(BlockRolePreviewWrites::class)->name('role-preview.store');
     Route::post('/ui/role-preview/exit', [RolePreviewController::class, 'clear'])
-        ->name('role-preview.clear');
+        ->middleware(BlockRolePreviewWrites::class)->name('role-preview.clear');
 
     Route::get('/knowledge', [KnowledgeController::class, 'roadmap'])->name('knowledge.roadmap');
     Route::get('/knowledge/entities', [KnowledgeController::class, 'catalog'])->name('knowledge.entities');
@@ -289,7 +291,9 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
     Route::livewire('/checks', 'page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-checks');
     Route::get('/coachings', function () {
-        return redirect()->route(in_array(Auth::user()?->role, ['admin', 'supervisor'], true)
+        $uiRole = app(RolePreviewContext::class)->effectiveUiRole();
+
+        return redirect()->route(in_array($uiRole, ['admin', 'supervisor'], true)
             ? 'page-coachings.create'
             : 'page-coachings.history');
     })->name('page-coachings');

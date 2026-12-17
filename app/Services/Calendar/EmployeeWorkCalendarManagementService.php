@@ -141,7 +141,7 @@ class EmployeeWorkCalendarManagementService
         $this->authorizeEdit($actor);
         $reason = $this->requiredReason($reason);
         $operation = (string) ($change['operation'] ?? '');
-        $allowedOperations = ['set_state', 'cancel_request_day', 'move_request_day', 'reverse'];
+        $allowedOperations = ['set_state', 'cancel_request_day', 'move_request_day', 'move_regular_day_off', 'reverse'];
 
         if (! in_array($operation, $allowedOperations, true)) {
             throw ValidationException::withMessages(['operation' => 'Выберите поддерживаемый тип корректировки.']);
@@ -201,6 +201,71 @@ class EmployeeWorkCalendarManagementService
                     $category = $category ?: ($sourceType === 'vacation_request_day' ? 'vacation' : 'day_off');
                     $newState = ['state' => 'restored_schedule'];
                 }
+            } elseif ($operation === 'move_regular_day_off') {
+                if ($endsOn !== null) {
+                    throw ValidationException::withMessages(['ends_on' => 'Перенос выходного применяется только к одной исходной дате.']);
+                }
+
+                $replacementDate = $this->validateDate($change['replacement_date'] ?? null, 'replacement_date');
+
+                if ($replacementDate === $date) {
+                    throw ValidationException::withMessages(['replacement_date' => 'Выберите другую дату для переноса.']);
+                }
+
+                if (CarbonImmutable::parse($date)->diffInDays(CarbonImmutable::parse($replacementDate)) > 365) {
+                    throw ValidationException::withMessages(['replacement_date' => 'Перенос выходного не может превышать один год.']);
+                }
+
+                $periodStart = min($date, $replacementDate);
+                $periodEnd = max($date, $replacementDate);
+                $projection = app(EmployeeWorkCalendarService::class)->forEmployee(
+                    $employee,
+                    CarbonImmutable::parse($periodStart),
+                    CarbonImmutable::parse($periodEnd),
+                );
+                $sourceDay = $projection->get($date);
+                $replacementDay = $projection->get($replacementDate);
+
+                if (($sourceDay['state'] ?? null) !== 'regular_day_off') {
+                    throw ValidationException::withMessages(['date' => 'Исходная дата должна быть выходным по графику.']);
+                }
+
+                if (($sourceDay['pending'] ?? false) || ($replacementDay['pending'] ?? false)) {
+                    throw ValidationException::withMessages(['replacement_date' => 'Сначала разрешите ожидающую заявку на одной из дат.']);
+                }
+
+                $hasApprovedLeave = collect([$sourceDay, $replacementDay])
+                    ->flatMap(fn (array $day): array => $day['sources'] ?? [])
+                    ->contains(fn (array $source): bool => (
+                        in_array($source['type'] ?? null, ['day_off', 'vacation'], true)
+                        && ($source['status'] ?? null) === 'approved'
+                        && ! ($source['superseded'] ?? false)
+                    ) || (
+                        ($source['type'] ?? null) === 'manual_adjustment'
+                        && in_array($source['category'] ?? null, ['day_off', 'vacation', 'unpaid_leave'], true)
+                        && ! ($source['superseded'] ?? false)
+                        && ! ($source['is_reversal'] ?? false)
+                    ));
+
+                if ($hasApprovedLeave) {
+                    throw ValidationException::withMessages(['replacement_date' => 'Перенос невозможен: на одной из дат есть подтверждённый отпуск или отгул.']);
+                }
+
+                if (($replacementDay['state'] ?? null) !== 'planned_work') {
+                    throw ValidationException::withMessages(['replacement_date' => 'Новая дата должна быть рабочей по графику и не совпадать с отпуском или выходным.']);
+                }
+
+                $hasAttendance = DB::table('employee_calendar_attendances')
+                    ->where('user_id', $employee->id)
+                    ->whereIn('attendance_date', [$date, $replacementDate])
+                    ->exists();
+
+                if ($hasAttendance) {
+                    throw ValidationException::withMessages(['replacement_date' => 'Перенос невозможен: на одной из дат уже подтверждена явка.']);
+                }
+
+                $category = 'day_off';
+                $newState = ['state' => 'planned_work', 'replacement_state' => 'regular_day_off'];
             } elseif ($operation === 'set_state') {
                 $state = (string) ($change['state'] ?? '');
                 if (! in_array($state, ['planned_work', 'regular_day_off', 'approved_absence', 'unknown_schedule', 'not_employed'], true)) {
@@ -212,10 +277,19 @@ class EmployeeWorkCalendarManagementService
                 $newState = ['state' => $state];
             }
 
+            $previousDates = $operation === 'move_regular_day_off'
+                ? [$date, $replacementDate]
+                : null;
+            $previousRangeStart = $operation === 'move_regular_day_off'
+                ? min($date, $replacementDate)
+                : $date;
+            $previousRangeEnd = $operation === 'move_regular_day_off'
+                ? max($date, $replacementDate)
+                : ($endsOn ?? $date);
             $previousProjection = app(EmployeeWorkCalendarService::class)->forEmployee(
                 $employee,
-                CarbonImmutable::parse($date),
-                CarbonImmutable::parse($endsOn ?? $date),
+                CarbonImmutable::parse($previousRangeStart),
+                CarbonImmutable::parse($previousRangeEnd),
             );
             if ($operation === 'set_state' && $previousProjection->contains(fn (array $day) =>
                 collect($day['sources'])->contains(fn (array $item) =>
@@ -225,13 +299,21 @@ class EmployeeWorkCalendarManagementService
                 throw ValidationException::withMessages(['date' => 'Дата связана с действующей заявкой. Сначала рассмотрите её или используйте отмену/перенос дня заявки.']);
             }
 
-            $previousState = $previousProjection->count() === 1
+            $previousDates ??= $previousProjection->keys()->all();
+            $previousStates = collect($previousDates)->mapWithKeys(fn (string $previousDate): array => [
+                $previousDate => $previousProjection->get($previousDate, [
+                    'state' => 'unknown_schedule',
+                    'schedule_known' => false,
+                    'pending' => false,
+                ]),
+            ]);
+            $previousState = $previousDates === [$date]
                 ? [
-                    'state' => $previousProjection->first()['state'] ?? 'unknown_schedule',
-                    'schedule_known' => $previousProjection->first()['schedule_known'] ?? false,
-                    'pending' => $previousProjection->first()['pending'] ?? false,
+                    'state' => $previousStates->first()['state'] ?? 'unknown_schedule',
+                    'schedule_known' => $previousStates->first()['schedule_known'] ?? false,
+                    'pending' => $previousStates->first()['pending'] ?? false,
                 ]
-                : ['states' => $previousProjection->map(fn (array $day) => [
+                : ['states' => $previousStates->map(fn (array $day) => [
                     'state' => $day['state'],
                     'schedule_known' => $day['schedule_known'],
                     'pending' => $day['pending'],

@@ -212,7 +212,12 @@ function restoreLocalVersion(resumeMedia = true) {
 }
 const busyUploads = computed(() => uploads.value.some(item => ['queued', 'uploading', 'attaching', 'error'].includes(item.status)));
 let activeTransfers = 0;
-let attachInFlight = false;
+let mediaCooldownUntil = 0;
+let mediaCooldownTimer = null;
+const photoRetryTimers = new Map();
+const photoRetryDelays = [4_000, 15_000, 45_000];
+let recoveringDraftMedia = false;
+let attachInFlight = null;
 let attachQueue = Promise.resolve();
 
 let changeSerial = 0;
@@ -444,6 +449,16 @@ function restoreWorkPosition() {
     void nextTick(() => {
         if (run.value?.id === runId && stage.value === 'questions') focusQuestion(position.room, position.question);
     });
+}
+
+function retrySaveLater(delay) {
+    clearServerWait();
+    serverWaiting.value = true;
+    const requestedRun = run.value?.id;
+    serverRetryTimer = setTimeout(() => {
+        clearServerWait();
+        if (run.value?.id === requestedRun && canEdit.value) void flush().finally(pumpTransfers);
+    }, delay);
 }
 
 async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
@@ -1559,16 +1574,25 @@ async function submitControl() {
             window.location.replace(result.result_url);
         }
     } catch (error) {
-        submitError.value = focusErrorMessage(error, 'Не удалось завершить контроль. Повторите отправку.');
-        const field = Object.keys(error.fields ?? {}).find(key => /^answers\.\d+\.\d+$/.test(key));
-        if (field && error.status === 422) {
-            const [, room, question] = field.split('.').map(Number);
-            if (rooms.value[room]?.items?.[question]) {
-                goRoom(room);
-                highlightedReviewQuestion.value = question;
-                syncError.value = submitError.value;
-                await nextTick();
-                document.getElementById('focus-question-' + room + '-' + question)?.scrollIntoView({ block: 'center' });
+        if (error.status === 429 || serverWaiting.value) {
+            submitError.value = '';
+            if (error.status === 429) {
+                clearServerWait();
+                serverWaiting.value = true;
+                retrySaveLater(Math.max(1000, error.retryDelay ?? 60_000));
+            }
+        } else {
+            submitError.value = focusErrorMessage(error, 'Не удалось завершить контроль. Повторите отправку.');
+            const field = Object.keys(error.fields ?? {}).find(key => /^answers\.\d+\.\d+$/.test(key));
+            if (field && error.status === 422) {
+                const [, room, question] = field.split('.').map(Number);
+                if (rooms.value[room]?.items?.[question]) {
+                    goRoom(room);
+                    highlightedReviewQuestion.value = question;
+                    syncError.value = submitError.value;
+                    await nextTick();
+                    document.getElementById('focus-question-' + room + '-' + question)?.scrollIntoView({ block: 'center' });
+                }
             }
         }
         if (error.status === 409 && error.code !== 'submission_in_progress') {
@@ -1825,9 +1849,18 @@ async function queueSelectedFiles(selected, room, question, options = {}) {
 }
 
 function pumpTransfers() {
-    if (!connectionOnline.value || resetting.value) return;
-    while (activeTransfers < 2 && (canEdit.value || stage.value === 'done')) {
-        const next = uploads.value.find(item => item.status === 'queued' && !item.nativeStaging);
+    if (serverWaiting.value || resetting.value) return;
+    if (Date.now() < mediaCooldownUntil) {
+        clearTimeout(mediaCooldownTimer);
+        mediaCooldownTimer = setTimeout(pumpTransfers, mediaCooldownUntil - Date.now());
+        return;
+    }
+    if (!connectionOnline.value) {
+        if (outstandingMedia.value > 0) scheduleReachabilityCheck();
+        return;
+    }
+    while (activeTransfers < 1 && (canEdit.value || stage.value === 'done')) {
+        const next = uploads.value.find(item => item.status === 'queued' && !item.cancelling && !item.nativeStaging);
         if (!next) break;
         next.status = 'uploading';
         activeTransfers++;
@@ -1969,26 +2002,75 @@ async function sendOne(item) {
         item.status = 'error';
         item.retryable = isTransientFocusUploadError(error);
         item.error = focusErrorMessage(error, 'Не удалось загрузить файл.');
-        if (item.retryable && connectionOnline.value && (item.autoRetries || 0) < 3) {
-            item.autoRetries = (item.autoRetries || 0) + 1;
-            const retryDelay = 1000 * (2 ** item.autoRetries);
-            item.retryTimer = setTimeout(() => {
-                if (uploads.value.includes(item) && item.status === 'error' && item.retryable && connectionOnline.value) retryFile(item);
-            }, retryDelay);
+        if (item.retryable) {
+            const cooldown = error.status === 429 ? Math.max(1000, error.retryDelay ?? 60_000) : 5000;
+            item.retryDelay = cooldown;
+            mediaCooldownUntil = Math.max(mediaCooldownUntil, Date.now() + cooldown);
+            // Console metadata identifies the failing operation without
+            // personal data, filenames, paths, tokens or payloads.
+            console.warn('Focus media transport', { stage: error.uploadStage ?? 'draft or attachment', status: error.status ?? null, type: error.name });
         }
+        schedulePhotoRetry(item);
         if (error.status === 409 && item.progress === 100) {
             syncError.value = 'Не удалось прикрепить файл из-за изменения черновика. Проверьте ответы перед повтором.';
         }
     }
 }
 
-function retryFile(item) {
+function clearPhotoRetry(id) {
+    clearTimeout(photoRetryTimers.get(id));
+    photoRetryTimers.delete(id);
+}
+
+function schedulePhotoRetry(item) {
+    const backoff = photoRetryDelays[item.autoRetries ?? 0];
+    const delay = Math.max(backoff ?? 0, item.retryDelay ?? 0);
+    item.retryHint = '';
+    if (backoff === undefined || !item.file
+        || item.status !== 'error' || !item.retryable || item.cancelling
+        || photoRetryTimers.has(item.id)
+        || !canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
+    item.retryHint = connectionOnline.value ? 'Повторим загрузку автоматически' : 'Продолжим, когда вернётся связь';
+    if (!connectionOnline.value) return;
+
+    photoRetryTimers.set(item.id, setTimeout(() => {
+        photoRetryTimers.delete(item.id);
+        if (!uploads.value.some(current => current.id === item.id)
+            || item.status !== 'error' || !item.retryable || item.cancelling) return;
+        if (!connectionOnline.value) { schedulePhotoRetry(item); return; }
+        item.autoRetries = (item.autoRetries ?? 0) + 1;
+        retryFile(item, true);
+    }, delay));
+}
+
+async function finishUploadedItem(item) {
+    clearPhotoRetry(item.id);
+    interruptedUploads.value = interruptedUploads.value.filter(other => other.upload_id !== item.id);
+    if (item.cached && recoveryKey) {
+        try { await forgetCachedFocusPhoto(recoveryKey, item.id); } catch (_) { /* Bootstrap will clear the confirmed copy. */ }
+    }
+    if (item.preview_url) URL.revokeObjectURL(item.preview_url);
+    uploads.value = uploads.value.filter(other => other.id !== item.id);
+}
+
+function retryFile(item, automatic = false) {
+    if (!item || item.cancelling) return;
+    clearPhotoRetry(item.id);
+    if (!automatic) item.autoRetries = 0;
+    if (pendingMediaReplay?.uploadId === item.id) {
+        void flush().then(ok => {
+            if (!ok) schedulePhotoRetry(item);
+            pumpTransfers();
+        });
+        return;
+    }
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
     clearTimeout(item.retryTimer);
     item.status = 'queued';
     item.error = '';
     item.retryHint = '';
     item.retryable = false;
+    item.retryDelay = 0;
     pumpTransfers();
 }
 
@@ -2282,6 +2364,9 @@ onBeforeUnmount(() => {
     clearLiveControl();
     rememberWorkPosition();
     clearInterval(backgroundPollTimer);
+    clearServerWait();
+    clearTimeout(mediaCooldownTimer);
+    cancelReachabilityCheck();
     closePhotoCapture();
     closeBatchPreview();
     closeLightbox();

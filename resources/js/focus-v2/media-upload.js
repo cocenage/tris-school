@@ -43,6 +43,14 @@ export function allowedFocusFile(file) {
     return '';
 }
 
+// Keep the response status, even if a proxy serves a non-JSON error page.
+function setRetryAfter(error, response) {
+    const value = response.headers?.get('Retry-After');
+    if (!value) return;
+    const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+    if (Number.isFinite(seconds)) error.retryDelay = Math.max(0, seconds * 1000);
+}
+
 export async function focusMediaRequest(url, method, body, csrf, signal) {
     // The start/status/complete/attach requests must also time out: otherwise
     // a suspended WebView can retain an occupied upload slot indefinitely.
@@ -69,7 +77,9 @@ export async function focusMediaRequest(url, method, body, csrf, signal) {
             return {};
         });
         if (!response.ok) {
-            throw focusResponseError(response.status, result, 'Загрузка не удалась. Повторите попытку.');
+            const error = focusResponseError(response.status, result, 'Загрузка не удалась. Повторите попытку.');
+            setRetryAfter(error, response);
+            throw error;
         }
         return result;
     } catch (error) {
@@ -111,7 +121,9 @@ async function sendChunk(url, bytes, csrf, signal) {
         }, csrf);
         if (!response.ok) {
             const data = await response.json().catch(() => ({}));
-            throw focusResponseError(response.status, data, 'Часть файла не загрузилась.');
+            const error = focusResponseError(response.status, data, 'Часть файла не загрузилась.');
+            setRetryAfter(error, response);
+            throw error;
         }
     } catch (error) {
         if (timedOut && !signal?.aborted) {
@@ -145,10 +157,15 @@ async function retryFocusUpload(operation, signal, onRetry, label) {
         try {
             return await operation();
         } catch (error) {
+            // Identify the exact failed stage without exposing file names,
+            // URLs, tokens or request bodies to the UI or diagnostics.
+            error.uploadStage = label;
             if (signal?.aborted || attempt === 3 || !isTransientFocusUploadError(error)) throw error;
+            // Long cooldowns are handled by the outer queue, not while
+            // holding an attachment revision lock.
+            if (error.status === 429) throw error;
             onRetry?.({ label, attempt, maxAttempts: 3 });
-            // 250ms and 750ms prevent repeated request storms on a shared host.
-            await new Promise(resolve => setTimeout(resolve, attempt === 1 ? 250 : 750));
+            await new Promise(resolve => setTimeout(resolve, attempt === 1 ? 1000 : 3000));
         }
     }
 }

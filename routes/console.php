@@ -13,6 +13,18 @@ Schedule::command('calendar:notify-tomorrow')
     ->dailyAt('6:00')
     ->timezone('Europe/Rome');
 
+Schedule::command('calendar:summaries-reconcile')
+    ->everyFiveMinutes()
+    ->timezone('Europe/Rome')
+    ->withoutOverlapping();
+
+if ((bool) config('services.telegram.weekly_days_off_enabled', false)) {
+    Schedule::command('telegram:weekly-days-off-send')
+        ->weeklyOn(0, (string) config('services.telegram.weekly_days_off_time', '08:00'))
+        ->timezone('Europe/Rome')
+        ->withoutOverlapping();
+}
+
 Schedule::command('calendar:notify-celebrations')
     ->dailyAt('06:05')
     ->timezone('Europe/Rome')
@@ -77,6 +89,13 @@ if ((bool) config('services.telegram.work_polling_enabled', false)
     Schedule::command('telegram:work-poll --listen-seconds=50')
         ->everyTwoMinutes()
         ->runInBackground()
+        ->withoutOverlapping();
+}
+
+if ((bool) config('services.telegram.oks_shift_assignments_enabled', false)) {
+    Schedule::command('telegram:oks-shift-open')
+        ->dailyAt((string) config('services.telegram.oks_shift_assignments_send_time', '06:15'))
+        ->timezone('Europe/Rome')
         ->withoutOverlapping();
 }
 

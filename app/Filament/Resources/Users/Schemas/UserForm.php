@@ -117,6 +117,16 @@ class UserForm
                             ->required()
                             ->maxLength(255),
 
+                        Select::make('residence_zone')
+                            ->label('Зона проживания')
+                            ->options(array_combine(range(1, 6), range(1, 6)))
+                            ->placeholder('Не указана')
+                            ->nullable()
+                            ->native(false)
+                            ->helperText('Не путать с рабочим районом. Оставьте пустым, если зона неизвестна.')
+                            ->visible(fn (): bool => auth()->user()?->isAdmin() ?? false)
+                            ->dehydrated(fn (): bool => auth()->user()?->isAdmin() ?? false),
+
                         TextInput::make('email')
                             ->label('Email')
                             ->email()

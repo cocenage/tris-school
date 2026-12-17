@@ -64,6 +64,7 @@ beforeEach(function () {
         '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
         '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_11_04_160002_create_user_calendar_permissions_table.php',
+        '2026_11_08_160003_create_employee_calendar_attendances_table.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }
@@ -116,6 +117,7 @@ afterEach(function () {
         'vacation_requests',
         'day_off_request_days',
         'day_off_requests',
+        'employee_calendar_attendances',
         'user_calendar_permissions',
         'employee_calendar_adjustments',
         'employee_work_schedule_versions',
@@ -358,4 +360,78 @@ it('captures each prior state in a ranged correction and rejects unrecognized ca
 
     expect($adjustment->previous_state['states']['2026-11-06']['state'])->toBe('planned_work')
         ->and($adjustment->previous_state['states']['2026-11-07']['state'])->toBe('planned_work');
+});
+
+it('moves a regular day off and preserves both dates, required reason, author and timestamp', function () {
+    $employee = User::findOrFail(21);
+    $admin = User::findOrFail(99);
+    $service = app(EmployeeWorkCalendarManagementService::class);
+    $change = ['operation' => 'move_regular_day_off', 'date' => '2026-11-08', 'replacement_date' => '2026-11-09'];
+
+    expect(fn () => $service->adjust($employee, $change, $admin, '   '))
+        ->toThrow(ValidationException::class);
+
+    $adjustment = $service->adjust($employee, $change, $admin, 'Перенос по согласованию с сотрудником');
+    $projection = app(EmployeeWorkCalendarService::class)->forEmployee(
+        $employee,
+        Carbon::parse('2026-11-08'),
+        Carbon::parse('2026-11-09'),
+    );
+
+    expect($adjustment->starts_on->toDateString())->toBe('2026-11-08')
+        ->and($adjustment->replacement_date->toDateString())->toBe('2026-11-09')
+        ->and($adjustment->previous_state['states']['2026-11-08']['state'])->toBe('regular_day_off')
+        ->and($adjustment->previous_state['states']['2026-11-09']['state'])->toBe('planned_work')
+        ->and($adjustment->new_state)->toBe(['state' => 'planned_work', 'replacement_state' => 'regular_day_off'])
+        ->and($adjustment->reason)->toBe('Перенос по согласованию с сотрудником')
+        ->and($adjustment->actor_name_snapshot)->toBe('Администратор')
+        ->and($adjustment->created_at)->not->toBeNull()
+        ->and($projection->get('2026-11-08')['state'])->toBe('planned_work')
+        ->and($projection->get('2026-11-09')['state'])->toBe('regular_day_off');
+});
+
+it('rejects moving a regular day off onto approved vacation', function () {
+    $employee = User::findOrFail(21);
+    $requestId = DB::table('vacation_requests')->insertGetId([
+        'user_id' => $employee->id,
+        'status' => 'approved',
+        'reason' => 'vacation reason',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('vacation_request_days')->insert([
+        'vacation_request_id' => $requestId,
+        'user_id' => $employee->id,
+        'date' => '2026-11-09',
+        'status' => 'approved',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect(fn () => app(EmployeeWorkCalendarManagementService::class)->adjust(
+        $employee,
+        ['operation' => 'move_regular_day_off', 'date' => '2026-11-08', 'replacement_date' => '2026-11-09'],
+        User::findOrFail(99),
+        'Перенос выходного',
+    ))->toThrow(ValidationException::class);
+});
+
+it('rejects moving a regular day off onto a date with confirmed attendance', function () {
+    $employee = User::findOrFail(21);
+    DB::table('employee_calendar_attendances')->insert([
+        'user_id' => $employee->id,
+        'attendance_date' => '2026-11-09',
+        'marked_at' => '2026-11-09 09:00:00',
+        'marked_by' => $employee->id,
+        'marked_by_name_snapshot' => $employee->name,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect(fn () => app(EmployeeWorkCalendarManagementService::class)->adjust(
+        $employee,
+        ['operation' => 'move_regular_day_off', 'date' => '2026-11-08', 'replacement_date' => '2026-11-09'],
+        User::findOrFail(99),
+        'Перенос выходного',
+    ))->toThrow(ValidationException::class);
 });

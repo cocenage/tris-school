@@ -577,7 +577,7 @@ new class extends Component
 
     <x-mobile.pagination :paginator="$requestPage" class="mt-5" />
 
-    @if(app()->environment('mobiledev'))
+    @if(auth()->user()?->isApproved() && auth()->user()->is_active && in_array(auth()->user()->role, ['cleaner', 'supervisor', 'admin'], true) && !app(\App\Services\RolePreviewContext::class)->isActive())
         <x-mobile.page-action-bar class="tris-request-actions">
             <button type="button" class="tris-action-primary" data-sheet-open="tris-sheet-requestCreate"
                 aria-controls="tris-sheet-requestCreate" aria-expanded="false" aria-haspopup="dialog">

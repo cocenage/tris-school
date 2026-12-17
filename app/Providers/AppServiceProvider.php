@@ -9,9 +9,12 @@ use App\Models\Control;
 use App\Models\ControlResponse;
 use App\Models\DayOffRequest;
 use App\Models\DayOffRequestDay;
-use App\Models\User;
+use App\Models\EmployeeCalendarAdjustment;
+use App\Models\EmployeeWorkScheduleVersion;
 use App\Models\VacationRequest;
 use App\Models\VacationRequestDay;
+use App\Observers\CalendarSummarySourceObserver;
+use App\Models\User;
 use App\Observers\UserObserver;
 use App\Policies\ApartmentPolicy;
 use App\Policies\QualityControlPolicy;
@@ -84,5 +87,12 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
         User::observe(UserObserver::class);
+        User::observe(CalendarSummarySourceObserver::class);
+        DayOffRequest::observe(CalendarSummarySourceObserver::class);
+        DayOffRequestDay::observe(CalendarSummarySourceObserver::class);
+        VacationRequest::observe(CalendarSummarySourceObserver::class);
+        VacationRequestDay::observe(CalendarSummarySourceObserver::class);
+        EmployeeWorkScheduleVersion::observe(CalendarSummarySourceObserver::class);
+        EmployeeCalendarAdjustment::observe(CalendarSummarySourceObserver::class);
     }
 }

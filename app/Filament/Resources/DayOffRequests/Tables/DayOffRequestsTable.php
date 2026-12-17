@@ -192,16 +192,22 @@ class DayOffRequestsTable
                         ->action(function (DayOffRequest $record, array $data): void {
                             abort_unless($record->fresh()?->telegram_review_version === null, 409, 'Используйте общую форму рассмотрения.');
                             Gate::authorize('review', $record);
-                            $record->update([
-                                'status' => 'rejected',
-                                'admin_comment' => filled($data['admin_comment'] ?? null)
+                            \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data): void {
+                                $record = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
+                                abort_unless($record->telegram_review_version === null, 409);
+                                $adminComment = filled($data['admin_comment'] ?? null)
                                     ? trim((string) $data['admin_comment'])
-                                    : $record->admin_comment,
-                            ]);
-
-                            $record->days()->update([
-                                'status' => 'rejected',
-                            ]);
+                                    : $record->admin_comment;
+                                $record->days()->lockForUpdate()->update([
+                                    'status' => 'rejected',
+                                    'admin_comment' => $adminComment,
+                                    'reviewed_at' => now(),
+                                    'reviewed_by' => auth()->id(),
+                                ]);
+                                $record->update(['status' => 'rejected', 'admin_comment' => $adminComment]);
+                                $record->resetNotification();
+                                $record->syncStatusAndNotify();
+                            });
                         }),
 
                     Action::make('set_admin_comment')

@@ -142,11 +142,13 @@ class EmployeeWorkCalendarService
                             ? ($adjustment->new_state['replacement_state'] ?? $adjustment->new_state['state'] ?? null)
                             : ($adjustment->new_state['state'] ?? null),
                         'reason' => $adjustment->reason,
+                        'new_state' => $adjustment->new_state,
                         'actor_id' => $adjustment->actor_id,
                         'actor_name' => $adjustment->actor_name_snapshot,
                         'starts_on' => $adjustment->starts_on?->toDateString(),
                         'ends_on' => $adjustment->ends_on?->toDateString(),
                         'replacement_date' => $adjustment->replacement_date?->toDateString(),
+                        'created_at' => $adjustment->created_at?->toIso8601String(),
                         'supersedes_request_type' => $adjustment->supersedes_request_type,
                         'supersedes_request_day_id' => $adjustment->supersedes_request_day_id,
                         'superseded' => in_array((int) $adjustment->id, $supersededAdjustmentIds, true),

@@ -48,6 +48,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    Schema::dropIfExists('employee_calendar_attendances');
     Schema::dropIfExists('user_calendar_permissions');
     Schema::dropIfExists('employee_calendar_adjustments');
     Schema::dropIfExists('employee_work_schedule_versions');
@@ -60,6 +61,7 @@ it('creates an additive calendar schema and snapshots only known current schedul
         '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
         '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_11_04_160002_create_user_calendar_permissions_table.php',
+        '2026_11_08_160003_create_employee_calendar_attendances_table.php',
     ] as $migration) {
         $path = database_path('migrations/'.$migration);
 
@@ -71,6 +73,7 @@ it('creates an additive calendar schema and snapshots only known current schedul
     expect(Schema::hasTable('employee_work_schedule_versions'))->toBeTrue()
         ->and(Schema::hasTable('employee_calendar_adjustments'))->toBeTrue()
         ->and(Schema::hasTable('user_calendar_permissions'))->toBeTrue()
+        ->and(Schema::hasTable('employee_calendar_attendances'))->toBeTrue()
         ->and(Schema::hasColumns('employee_work_schedule_versions', [
             'user_id',
             'effective_from',
@@ -98,6 +101,13 @@ it('creates an additive calendar schema and snapshots only known current schedul
             'can_view_all_calendars',
             'can_edit',
             'can_export',
+        ]))->toBeTrue()
+        ->and(Schema::hasColumns('employee_calendar_attendances', [
+            'user_id',
+            'attendance_date',
+            'marked_at',
+            'marked_by',
+            'marked_by_name_snapshot',
         ]))->toBeTrue();
 
     $version = EmployeeWorkScheduleVersion::query()->where('user_id', 10)->first();

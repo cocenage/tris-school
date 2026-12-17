@@ -66,6 +66,7 @@ class User extends Authenticatable implements FilamentUser
         'quality_phone',
         'quality_telegram',
         'quality_sort',
+        'residence_zone',
     ];
 
     protected $hidden = [
@@ -92,6 +93,7 @@ class User extends Authenticatable implements FilamentUser
             'weekend_days' => 'array',
             'quality_visible' => 'boolean',
             'quality_sort' => 'integer',
+            'residence_zone' => 'integer',
         ];
     }
 
@@ -143,6 +145,11 @@ class User extends Authenticatable implements FilamentUser
     public function calendarAdjustments(): HasMany
     {
         return $this->hasMany(EmployeeCalendarAdjustment::class);
+    }
+
+    public function calendarAttendances(): HasMany
+    {
+        return $this->hasMany(EmployeeCalendarAttendance::class);
     }
 
     public function calendarPermission(): HasOne

@@ -14,6 +14,7 @@ use App\Services\Telegram\HtmlBubbles\TelegramWidgetQueryHandler;
 use App\Services\Telegram\ScheduledControlTypes;
 use App\Services\Telegram\TelegramAssistantService;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Telegram\TelegramOksShiftAssignmentService;
 use App\Services\Telegram\TelegramDistrictRouteRegistry;
 use App\Services\Telegram\TelegramOksControlCards;
 use App\Services\Telegram\TelegramOperationalEventObserver;
@@ -165,6 +166,11 @@ class TelegramWorkWebhookController extends Controller
             }
         }
 
+        $shiftReply = app(TelegramOksShiftAssignmentService::class)->handleTextReply($message);
+        if ($shiftReply !== null) {
+            return response()->json(['ok' => true, 'shift_assignment_status' => $shiftReply]);
+        }
+
         $chatId = (string) data_get($message, 'chat.id');
 
         $allowedChatIds = config('services.telegram.work_allowed_chat_ids', []);
@@ -291,6 +297,22 @@ class TelegramWorkWebhookController extends Controller
                 $this->answerCallback($callbackQuery, app(TelegramShiftOpening::class)->answer($callbackQuery, app(TelegramBotService::class)));
 
                 return response()->json(['ok' => true]);
+            }
+            if (str_starts_with($data, 'oks1:')) {
+                $result = app(TelegramOksShiftAssignmentService::class)->handleCallback($callbackQuery);
+                $this->answerCallback($callbackQuery, match ($result) {
+                    'assigned', 'updated' => 'Сохранено.',
+                    'picker' => 'Выберите сотрудника.',
+                    'unchanged' => 'Назначение уже актуально.',
+                    'duplicate' => 'Это нажатие уже обработано.',
+                    'stale' => 'Кнопка устарела. Сообщение обновлено.',
+                    'forbidden' => 'Назначать может только администратор.',
+                    'disabled' => 'Назначения ОКС пока отключены.',
+                    'invalid_candidate' => 'Сотрудник больше недоступен для назначения.',
+                    default => 'Действие не выполнено.',
+                });
+
+                return response()->json(['ok' => true, 'shift_assignment_status' => $result]);
             }
 
             if (str_starts_with($data, 'sc:') || str_starts_with($data, 'scf:')) {

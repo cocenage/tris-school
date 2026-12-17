@@ -46,6 +46,7 @@ beforeEach(function () {
         '2026_11_04_160000_create_employee_work_schedule_versions_table.php',
         '2026_11_04_160001_create_employee_calendar_adjustments_table.php',
         '2026_11_04_160002_create_user_calendar_permissions_table.php',
+        '2026_11_08_160003_create_employee_calendar_attendances_table.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }
@@ -123,6 +124,7 @@ afterEach(function () {
         'user_panel_accesses',
         'day_off_request_days',
         'day_off_requests',
+        'employee_calendar_attendances',
         'user_calendar_permissions',
         'employee_calendar_adjustments',
         'employee_work_schedule_versions',
@@ -134,7 +136,7 @@ afterEach(function () {
     Carbon::setTestNow();
 });
 
-it('shows only the authenticated employee calendar and keeps it read-only', function () {
+it('shows the employee calendar, distinguishes unconfirmed attendance and displays the monthly report', function () {
     $employee = User::findOrFail(21);
     $this->actingAs($employee)
         ->get(route('page-profile.calendar', ['employee' => 999]))
@@ -146,7 +148,11 @@ it('shows only the authenticated employee calendar and keeps it read-only', func
         ->assertDontSee('График не зафиксирован')
         ->call('selectDate', '2026-11-05')
         ->assertSee('5 ноября 2026')
-        ->assertSee('Рабочий день по графику');
+        ->assertSee('Плановый рабочий день')
+        ->assertSee('Явка не подтверждена; это не прогул')
+        ->assertSee('Плановые рабочие дни')
+        ->assertSee('Подтверждённая явка')
+        ->assertSee('Выходные');
 
     expect(method_exists($component->instance(), 'save'))->toBeFalse()
         ->and(method_exists($component->instance(), 'updateSchedule'))->toBeFalse();
@@ -184,11 +190,149 @@ it('keeps today pale green throughout the day and future workdays white', functi
         ->and($tomorrow->getAttribute('class'))->toContain('bg-white');
 });
 
-it('denies users outside the employee roles and rejects dates outside the visible month', function () {
-    $employee = User::findOrFail(21);
-    $component = Livewire::actingAs($employee)->test('profile.page-calendar');
+it('reports every monthly category once and gives actual attendance priority over absence requests', function () {
+    DB::table('employee_work_schedule_versions')->insert([
+        'user_id' => 21,
+        'effective_from' => '2026-11-01',
+        'version_type' => 'schedule_change',
+        'employment_start_date' => '2020-04-15',
+        'weekend_days' => json_encode([7]),
+        'new_values' => json_encode(['employment_start_date' => '2020-04-15', 'weekend_days' => [7]]),
+        'reason' => 'Test schedule',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
 
-    $component->call('selectDate', '2026-12-15')->assertForbidden();
+    $requestId = DB::table('vacation_requests')->insertGetId([
+        'user_id' => 21,
+        'start_date' => '2026-11-05',
+        'end_date' => '2026-11-06',
+        'days_count' => 2,
+        'status' => 'approved',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    DB::table('vacation_request_days')->insert([
+        [
+            'vacation_request_id' => $requestId,
+            'user_id' => 21,
+            'date' => '2026-11-05',
+            'status' => 'approved',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+        [
+            'vacation_request_id' => $requestId,
+            'user_id' => 21,
+            'date' => '2026-11-06',
+            'status' => 'approved',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+    ]);
+
+    $dayOffRequestId = DB::table('day_off_requests')->insertGetId([
+        'user_id' => 21,
+        'status' => 'approved',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('day_off_request_days')->insert(array_map(fn (string $date): array => [
+        'day_off_request_id' => $dayOffRequestId,
+        'user_id' => 21,
+        'date' => $date,
+        'status' => 'approved',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], ['2026-11-02', '2026-11-06', '2026-11-10']));
+
+    DB::table('employee_calendar_adjustments')->insert([
+        [
+            'user_id' => 21,
+            'starts_on' => '2026-11-08',
+            'operation' => 'move_regular_day_off',
+            'category' => 'day_off',
+            'previous_state' => json_encode(['states' => []]),
+            'new_state' => json_encode(['state' => 'planned_work', 'replacement_state' => 'regular_day_off']),
+            'replacement_date' => '2026-11-09',
+            'reason' => 'Move scheduled day off for test',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+        [
+            'user_id' => 21,
+            'starts_on' => '2026-11-05',
+            'operation' => 'set_state',
+            'replacement_date' => null,
+            'category' => 'unpaid_leave',
+            'previous_state' => json_encode(['state' => 'planned_work']),
+            'new_state' => json_encode(['state' => 'approved_absence']),
+            'reason' => 'Unpaid leave for test',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+        [
+            'user_id' => 21,
+            'starts_on' => '2026-11-07',
+            'operation' => 'set_state',
+            'replacement_date' => null,
+            'category' => 'unpaid_leave',
+            'previous_state' => json_encode(['state' => 'planned_work']),
+            'new_state' => json_encode(['state' => 'approved_absence']),
+            'reason' => 'Unpaid leave for test',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+    ]);
+
+    DB::table('employee_calendar_attendances')->insert([
+        [
+            'user_id' => 21,
+            'attendance_date' => '2026-11-02',
+            'marked_at' => '2026-11-02 09:00:00',
+            'marked_by_name_snapshot' => 'Test employee',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+        [
+            'user_id' => 21,
+            'attendance_date' => '2026-11-04',
+            'marked_at' => '2026-11-04 09:00:00',
+            'marked_by_name_snapshot' => 'Test employee',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ],
+    ]);
+
+    $component = Livewire::actingAs(User::findOrFail(21))
+        ->test('profile.page-calendar')
+        ->assertSee('Выходные по графику')
+        ->assertSee('Дополнительные выходные')
+        ->assertSee('Оплачиваемые отпуска')
+        ->assertSee('Неоплачиваемые отгулы')
+        ->assertSee('Плановые рабочие дни')
+        ->assertSee('Подтверждённая явка')
+        ->assertSee('Дни без подтверждения явки');
+    $report = $component->instance()->getMonthlyReportProperty();
+
+    expect($report)->toMatchArray([
+        'regular_schedule_off_days' => 4,
+        'additional_day_off_days' => 2,
+        'paid_vacation_days' => 1,
+        'unpaid_leave_days' => 2,
+        'planned_workdays' => 21,
+        'confirmed_attendance_days' => 2,
+        'unmarked_workdays' => 19,
+    ]);
+});
+
+it('allows administrators and permitted supervisors to view another employee calendar', function () {
+    $employee = User::findOrFail(21);
+    Livewire::actingAs($employee)
+        ->test('profile.page-calendar')
+        ->call('selectDate', '2026-12-15')
+        ->assertForbidden();
 
     $adminId = DB::table('users')->insertGetId([
         'name' => 'Администратор',
@@ -199,9 +343,113 @@ it('denies users outside the employee roles and rejects dates outside the visibl
         'updated_at' => now(),
     ]);
 
-    $this->actingAs(User::findOrFail($adminId))
+    Livewire::actingAs(User::findOrFail($adminId))
+        ->test('profile.page-calendar')
+        ->set('employeeId', '21')
+        ->assertSet('employeeId', '21')
+        ->assertSee('Клинер календаря');
+
+    $supervisorId = DB::table('users')->insertGetId([
+        'name' => 'Супервайзер календаря',
+        'role' => 'supervisor',
+        'status' => 'approved',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('user_calendar_permissions')->insert([
+        'user_id' => $supervisorId,
+        'can_view_all_calendars' => true,
+        'can_edit' => false,
+        'can_export' => false,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    Livewire::actingAs(User::findOrFail($supervisorId))
+        ->test('profile.page-calendar')
+        ->set('employeeId', '21')
+        ->call('selectDate', '2026-11-08')
+        ->assertSet('employeeId', '21')
+        ->assertSee('Клинер календаря')
+        ->assertDontSee('Перенести выходной');
+});
+
+it('denies unpermitted calendar access and rejects dates outside the visible month', function () {
+    $unpermittedSupervisorId = DB::table('users')->insertGetId([
+        'name' => 'Супервайзер без прав календаря',
+        'role' => 'supervisor',
+        'status' => 'approved',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    Livewire::actingAs(User::findOrFail($unpermittedSupervisorId))
+        ->test('profile.page-calendar')
+        ->set('employeeId', '21')
+        ->assertForbidden();
+
+    $financeId = DB::table('users')->insertGetId([
+        'name' => 'Финансист',
+        'role' => 'finance',
+        'status' => 'approved',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $this->actingAs(User::findOrFail($financeId))
         ->get(route('page-profile.calendar'))
         ->assertForbidden();
+});
+
+it('records today arrival once for the authenticated employee', function () {
+    $employee = User::findOrFail(21);
+
+    Livewire::actingAs($employee)
+        ->test('profile.page-calendar')
+        ->assertSee('Отметить приход')
+        ->call('markArrival')
+        ->assertHasNoErrors()
+        ->assertSee('Явка подтверждена')
+        ->assertSee('bg-[#E7F6EC]')
+        ->call('markArrival')
+        ->assertHasNoErrors();
+
+    $arrival = DB::table('employee_calendar_attendances')->where('user_id', $employee->id)->first();
+
+    expect($arrival)->not->toBeNull()
+        ->and($arrival->attendance_date)->toBe('2026-11-04')
+        ->and($arrival->marked_at)->toBe('2026-11-04 12:00:00')
+        ->and($arrival->marked_by)->toBe($employee->id)
+        ->and($arrival->marked_by_name_snapshot)->toBe($employee->name)
+        ->and(DB::table('employee_calendar_attendances')->where('user_id', $employee->id)->count())->toBe(1);
+});
+
+it('lets an administrator move a day off with a reason and view its audit history', function () {
+    $adminId = DB::table('users')->insertGetId([
+        'name' => 'Администратор',
+        'role' => 'admin',
+        'status' => 'approved',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    Livewire::actingAs(User::findOrFail($adminId))
+        ->test('profile.page-calendar')
+        ->set('employeeId', '21')
+        ->call('selectDate', '2026-11-08')
+        ->assertSee('Перенести выходной')
+        ->set('replacementDate', '2026-11-09')
+        ->set('adjustmentReason', 'Перенос по просьбе сотрудника')
+        ->call('moveRegularDayOff')
+        ->assertHasNoErrors()
+        ->assertSee('История изменений')
+        ->assertSee('Выходной: 2026-11-08 → 2026-11-09')
+        ->assertSee('Изменил Администратор')
+        ->assertSee('04.11.2026 12:00');
 });
 
 it('requires an approved authenticated employee', function () {

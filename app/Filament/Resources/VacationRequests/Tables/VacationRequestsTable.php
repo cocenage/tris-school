@@ -140,15 +140,6 @@ class VacationRequestsTable
                         ->action(function (VacationRequest $record): void {
                             abort_unless($record->fresh()?->telegram_review_version === null, 409, 'Используйте общую форму рассмотрения.');
                             Gate::authorize('review', $record);
-                            foreach ($record->days as $day) {
-                                $day->update([
-                                    'status' => 'approved',
-                                    'admin_comment' => null,
-                                    'reviewed_at' => now(),
-                                    'reviewed_by' => auth()->id(),
-                                ]);
-                            }
-
                             \Illuminate\Support\Facades\DB::transaction(function () use ($record): void {
                                 $employee = \App\Models\User::query()->whereKey($record->user_id)->lockForUpdate()->firstOrFail();
                                 $days = $record->days()->reorder('id')->lockForUpdate()->get();
@@ -197,25 +188,22 @@ class VacationRequestsTable
                         ->action(function (VacationRequest $record, array $data): void {
                             abort_unless($record->fresh()?->telegram_review_version === null, 409, 'Используйте общую форму рассмотрения.');
                             Gate::authorize('review', $record);
-                            $adminComment = filled($data['admin_comment'] ?? null)
-                                ? trim((string) $data['admin_comment'])
-                                : $record->admin_comment;
-
-                            foreach ($record->days as $day) {
-                                $day->update([
+                            \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data): void {
+                                $record = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
+                                abort_unless($record->telegram_review_version === null, 409);
+                                $adminComment = filled($data['admin_comment'] ?? null)
+                                    ? trim((string) $data['admin_comment'])
+                                    : $record->admin_comment;
+                                $record->days()->lockForUpdate()->update([
                                     'status' => 'rejected',
                                     'admin_comment' => $adminComment,
                                     'reviewed_at' => now(),
                                     'reviewed_by' => auth()->id(),
                                 ]);
-                            }
-
-                            $record->update([
-                                'admin_comment' => $adminComment,
-                            ]);
-
-                            $record->resetNotification();
-                            $record->syncStatusAndNotify();
+                                $record->update(['status' => 'rejected', 'admin_comment' => $adminComment]);
+                                $record->resetNotification();
+                                $record->syncStatusAndNotify();
+                            });
                         }),
 
                     Action::make('set_admin_comment')
