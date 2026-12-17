@@ -99,6 +99,8 @@ return [
         'thread_id_calendar' => env('TELEGRAM_TOMORROW_THREAD_ID', '28636'),
         'chat_id_celebrations' => env('TELEGRAM_CHAT_ID_CELEBRATIONS'),
         'thread_id_celebrations' => env('TELEGRAM_THREAD_ID_CELEBRATIONS'),
+        'birthday_chat_id' => env('TELEGRAM_BIRTHDAY_CHAT_ID'),
+        'birthday_thread_id' => env('TELEGRAM_BIRTHDAY_THREAD_ID'),
 
         'work_webhook_secret' => env('TELEGRAM_WORK_WEBHOOK_SECRET'),
         'work_polling_enabled' => env('TELEGRAM_WORK_POLLING_ENABLED', false),
