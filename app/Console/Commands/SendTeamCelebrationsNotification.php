@@ -15,7 +15,7 @@ use Throwable;
 
 class SendTeamCelebrationsNotification extends Command
 {
-    protected $signature = 'calendar:notify-celebrations {--date=} {--dry-run} {--days=1}';
+    protected $signature = 'calendar:notify-celebrations {--date=} {--dry-run} {--days=1} {--only=both : both, digest or birthdays}';
 
     protected $description = 'Send same-day birthdays and next-day celebration digests';
 
@@ -24,6 +24,15 @@ class SendTeamCelebrationsNotification extends Command
         TelegramBotService $telegramBotService,
         TelegramOutboundMonitor $monitor,
     ): int {
+        $only = (string) $this->option('only');
+        if (! in_array($only, ['both', 'digest', 'birthdays'], true)) {
+            $this->error('Параметр --only должен быть both, digest или birthdays.');
+
+            return self::FAILURE;
+        }
+        $includeBirthdays = $only !== 'digest';
+        $includeDigest = $only !== 'birthdays';
+
         $date = $this->requestedDate();
 
         if (! $date) {
@@ -57,21 +66,23 @@ class SendTeamCelebrationsNotification extends Command
         for ($offset = 0; $offset < $days; $offset++) {
             $previewDate = $date->addDays($offset)->startOfDay();
             $birthdayDate = $previewDate->subDay()->startOfDay();
-            $birthdaySourceEvents = $celebrationService->eventsForDate($birthdayDate)
-                ->where('kind', 'birthday')
-                ->values();
+            $birthdaySourceEvents = $includeBirthdays
+                ? $celebrationService->eventsForDate($birthdayDate)->where('kind', 'birthday')->values()
+                : collect();
             $birthdays = $this->withoutAlreadyDeliveredLegacyEvents($birthdaySourceEvents);
-            $summarySourceEvents = $celebrationService->eventsForDate($previewDate)->values();
+            $summarySourceEvents = $includeDigest
+                ? $celebrationService->eventsForDate($previewDate)->values()
+                : collect();
             // Birthday reminders are informational; greeting delivery must not hide them.
             $events = $summarySourceEvents->where('kind', 'birthday')
                 ->concat($this->withoutAlreadyDeliveredLegacyEvents(
                     $summarySourceEvents->reject(fn (array $event): bool => ($event['kind'] ?? null) === 'birthday')->values(),
                 ))->values();
-            $digest = $celebrationService->formatDigest($previewDate, $events);
+            $digest = $includeDigest ? $celebrationService->formatDigest($previewDate, $events) : null;
             // The calendar topic receives an explicit daily status, even when
             // tomorrow has no events. Do not claim "no events" when there were
             // events already delivered through the legacy route.
-            if ($digest === null && $summarySourceEvents->isEmpty()) {
+            if ($includeDigest && $digest === null && $summarySourceEvents->isEmpty()) {
                 $digest = $this->emptyDayDigest($previewDate);
             }
             $previews[] = [
@@ -100,29 +111,33 @@ class SendTeamCelebrationsNotification extends Command
                     $this->line('— Поздравления на '.$preview['birthday_date']->format('d.m.Y').', события на '.$preview['date']->format('d.m.Y').' —');
                 }
 
-                $this->line('🎂 Поздравления:');
-                foreach ($preview['birthdays'] as $birthday) {
-                    $this->line($birthday['text']);
-                    $this->line('Фото: '.(filled($birthday['photo_path']) ? 'да' : 'нет'));
-                }
-                if ($preview['birthdays']->isEmpty()) {
-                    $this->line($preview['birthday_source_event_count'] > 0
-                        ? 'Поздравления на эту дату уже учтены.'
-                        : 'Дней рождения нет.');
-                }
-
-                $this->line('📅 События:');
-                if ($digest !== null) {
-                    if ($digest['over_limit']) {
-                        $this->warn('Предпросмотр превышает лимит Telegram (4096 символов); отправка не выполняется.');
+                if ($includeBirthdays) {
+                    $this->line('🎂 Поздравления:');
+                    foreach ($preview['birthdays'] as $birthday) {
+                        $this->line($birthday['text']);
+                        $this->line('Фото: '.(filled($birthday['photo_path']) ? 'да' : 'нет'));
                     }
+                    if ($preview['birthdays']->isEmpty()) {
+                        $this->line($preview['birthday_source_event_count'] > 0
+                            ? 'Поздравления на эту дату уже учтены.'
+                            : 'Дней рождения нет.');
+                    }
+                }
 
-                    $this->line($digest['text']);
-                    $this->line('Фото: '.(filled($digest['photo_path']) ? 'да' : 'нет'));
-                } else {
-                    $this->line($preview['summary_source_event_count'] > 0
-                        ? 'События на эту дату уже учтены.'
-                        : 'Событий на эту дату нет.');
+                if ($includeDigest) {
+                    $this->line('📅 События:');
+                    if ($digest !== null) {
+                        if ($digest['over_limit']) {
+                            $this->warn('Предпросмотр превышает лимит Telegram (4096 символов); отправка не выполняется.');
+                        }
+
+                        $this->line($digest['text']);
+                        $this->line('Фото: '.(filled($digest['photo_path']) ? 'да' : 'нет'));
+                    } else {
+                        $this->line($preview['summary_source_event_count'] > 0
+                            ? 'События на эту дату уже учтены.'
+                            : 'Событий на эту дату нет.');
+                    }
                 }
             }
 
@@ -147,14 +162,14 @@ class SendTeamCelebrationsNotification extends Command
             ]);
         }
 
-        $birthdayChatId = config('services.telegram.chat_id_celebrations');
-        $birthdayThreadRaw = config('services.telegram.thread_id_celebrations');
-        $birthdayThreadId = filled($birthdayThreadRaw) ? $this->validatedTopic($birthdayThreadRaw) : null;
+        $birthdayChatId = config('services.telegram.birthday_chat_id');
+        $birthdayThreadRaw = config('services.telegram.birthday_thread_id');
+        $birthdayThreadId = filled($birthdayThreadRaw) ? $this->positiveThreadId($birthdayThreadRaw) : null;
         $birthdayRouteValid = filled($birthdayChatId)
             && (! filled($birthdayThreadRaw) || $birthdayThreadId !== null);
 
-        $chatId = config('services.telegram.chat_id_calendar');
-        $threadId = $this->validatedTopic(config('services.telegram.thread_id_calendar'));
+        $chatId = config('services.telegram.chat_id_celebrations');
+        $threadId = $this->positiveThreadId(config('services.telegram.thread_id_celebrations'));
         $digestRouteValid = filled($chatId) && $threadId !== null;
 
         if (! Schema::hasTable('telegram_outbound_operations')) {
@@ -168,16 +183,12 @@ class SendTeamCelebrationsNotification extends Command
         $birthdaySent = false;
         $birthdayDeliveryFailed = false;
         if ($birthdays->isNotEmpty()) {
-            if (! $birthdayRouteValid || ($digestRouteValid && (string) $birthdayChatId === (string) $chatId && $birthdayThreadId === $threadId)) {
+            if (! $birthdayRouteValid || (filled($chatId) && (string) $birthdayChatId === (string) $chatId)) {
                 $birthdayDeliveryFailed = true;
                 $birthdays = collect();
                 $this->error('Не настроен отдельный общий чат для поздравлений.');
             } else {
-                $legacyDigestIncludesBirthday = $this->legacyDigestMayContainBirthday(
-                    $previews[0]['birthday_date'],
-                    (string) $birthdayChatId,
-                    $birthdayThreadId,
-                );
+                $legacyDigestIncludesBirthday = $this->legacyDigestMayContainBirthday($previews[0]['birthday_date']);
                 if ($legacyDigestIncludesBirthday === null) {
                     $birthdayDeliveryFailed = true;
                     $birthdays = collect();
@@ -227,8 +238,7 @@ class SendTeamCelebrationsNotification extends Command
         }
 
         if (! $digestRouteValid) {
-            Log::warning('Calendar digest delivery skipped: work calendar forum topic is missing.');
-            $this->error('Не настроен отдельный форумный топик services.telegram.chat_id_calendar/thread_id_calendar.');
+            $this->error('Не настроен отдельный форумный топик services.telegram.chat_id_celebrations/thread_id_celebrations.');
 
             return self::FAILURE;
         }
@@ -319,17 +329,6 @@ class SendTeamCelebrationsNotification extends Command
         return self::SUCCESS;
     }
 
-    private function validatedTopic(mixed $threadId): ?string
-    {
-        $value = is_scalar($threadId) ? (string) $threadId : '';
-        $digits = ctype_digit($value) ? (ltrim($value, '0') ?: '0') : '';
-        $validated = $digits !== ''
-            ? filter_var($digits, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
-            : false;
-
-        return $validated === false ? null : (string) $validated;
-    }
-
     /** @return array{text: string, photo_path: null, over_limit: false, character_count: int} */
     private function emptyDayDigest(CarbonImmutable $date): array
     {
@@ -368,7 +367,7 @@ class SendTeamCelebrationsNotification extends Command
             'message_thread_id' => filled($threadId) ? (string) $threadId : null,
             'source_type' => (string) $event['source_type'],
             'source_id' => (string) $event['source_id'],
-            'scheduled_for' => $date->setTime(6, 5),
+            'scheduled_for' => $date->setTime(9, 0),
         ];
 
         if (! $this->reserveBirthdayOperation($context, $monitor)) {
@@ -438,14 +437,11 @@ class SendTeamCelebrationsNotification extends Command
         return $reopened === 1 && $monitor->reserveExpected($context);
     }
 
-    private function legacyDigestMayContainBirthday(CarbonImmutable $date, string $chatId, ?string $threadId): ?bool
+    private function legacyDigestMayContainBirthday(CarbonImmutable $date): ?bool
     {
-        $route = implode('|', [$chatId, (string) $threadId]);
-        $operationKey = 'calendar:celebrations:'.$date->toDateString().':'.substr(hash('sha256', $route), 0, 20);
-
         try {
             return TelegramOutboundOperation::query()
-                ->where('operation_key', $operationKey)
+                ->where('operation_key', 'like', 'calendar:celebrations:'.$date->toDateString().':%')
                 ->where('notification_type', 'calendar')
                 ->where('source_type', 'TeamCelebrationDigest')
                 ->whereIn('status', ['expected', 'pending', 'sent', 'edited', 'uncertain'])

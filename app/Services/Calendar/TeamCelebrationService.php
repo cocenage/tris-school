@@ -14,7 +14,7 @@ class TeamCelebrationService
 
     public function __construct(private readonly CalendarEventsService $calendarEventsService) {}
 
-    /** @return Collection<int, array{kind:string,operation_key:string,source_type:string,source_id:string,text:string,photo_path:?string}> */
+    /** @return Collection<int, array{kind:string,operation_key:string,source_type:string,source_id:string,text:string,photo_path:?string,summary_text:?string}> */
     public function eventsForDate(CarbonImmutable $date): Collection
     {
         $date = $date->startOfDay();
@@ -168,10 +168,15 @@ class TeamCelebrationService
         ?string $photoPath = null,
         ?string $summaryText = null,
     ): array {
-        $route = implode('|', [
-            (string) config('services.telegram.chat_id_celebrations', ''),
-            (string) config('services.telegram.thread_id_celebrations', ''),
-        ]);
+        $route = $kind === 'birthday'
+            ? implode('|', [
+                (string) config('services.telegram.birthday_chat_id', ''),
+                (string) config('services.telegram.birthday_thread_id', ''),
+            ])
+            : implode('|', [
+                (string) config('services.telegram.chat_id_celebrations', ''),
+                (string) config('services.telegram.thread_id_celebrations', ''),
+            ]);
 
         return [
             'kind' => $kind,

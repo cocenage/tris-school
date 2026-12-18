@@ -17,10 +17,10 @@ beforeEach(function () {
     Carbon::setTestNow(Carbon::parse('2026-10-08 08:45:00', 'Europe/Rome'));
     config([
         'services.telegram.bot_token' => 'work-test-token',
-        'services.telegram.chat_id_celebrations' => 'celebrations-test-chat',
-        'services.telegram.thread_id_celebrations' => '7',
-        'services.telegram.chat_id_calendar' => 'work-forum-test-chat',
-        'services.telegram.thread_id_calendar' => '18',
+        'services.telegram.birthday_chat_id' => 'celebrations-test-chat',
+        'services.telegram.birthday_thread_id' => '7',
+        'services.telegram.chat_id_celebrations' => 'work-forum-test-chat',
+        'services.telegram.thread_id_celebrations' => '18',
     ]);
     Schema::dropIfExists('telegram_outbound_operations');
     (require database_path('migrations/2026_10_21_000000_create_telegram_outbound_operations_table.php'))->up();
@@ -137,7 +137,7 @@ it('sends one dated no-events notification in the dedicated topic and deduplicat
 });
 
 it('still sends the work digest when the birthday destination is missing', function () {
-    config(['services.telegram.chat_id_celebrations' => null]);
+    config(['services.telegram.birthday_chat_id' => null]);
     teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
     Http::fake(['https://api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200)]);
 
@@ -160,7 +160,7 @@ it('reports a missing birthday card but still sends the independent no-events di
 });
 
 it('requires a positive forum topic id instead of falling back to the forum root', function () {
-    config(['services.telegram.thread_id_calendar' => '0']);
+    config(['services.telegram.thread_id_celebrations' => '0']);
     teamCelebrationServiceReturning([]);
     $bot = Mockery::mock(TelegramBotService::class);
     $bot->shouldNotReceive('sendMessage');
@@ -177,7 +177,12 @@ it('sends today birthday separately from tomorrow events and reuses journal keys
     $path = tempnam(sys_get_temp_dir(), 'tris-card-');
     file_put_contents($path, 'fixture-image-bytes');
     $messageId = 70;
-    Http::fake(function (Request $request) use (&$messageId) {
+    $photoBodies = [];
+    Http::fake(function (Request $request) use (&$messageId, &$photoBodies) {
+        if (str_ends_with($request->url(), '/sendPhoto')) {
+            $photoBodies[] = $request->body();
+        }
+
         return Http::response(['ok' => true, 'result' => ['message_id' => ++$messageId]], 200);
     });
     teamCelebrationServiceReturning([
@@ -207,6 +212,10 @@ it('sends today birthday separately from tomorrow events and reuses journal keys
         Http::assertSentCount(2);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
             && $request->hasFile('photo'));
+        expect($photoBodies)->toHaveCount(1);
+        foreach ($photoBodies as $body) {
+            expect($body)->toContain('celebrations-test-chat');
+        }
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
             && $request->data()['chat_id'] === 'work-forum-test-chat'
             && $request->data()['message_thread_id'] === 18
@@ -238,7 +247,12 @@ it('sends birthdays separately and still reports no events tomorrow', function (
     $path = tempnam(sys_get_temp_dir(), 'tris-card-');
     file_put_contents($path, 'fixture-image-bytes');
     $messageId = 73;
-    Http::fake(function (Request $request) use (&$messageId) {
+    $photoBodies = [];
+    Http::fake(function (Request $request) use (&$messageId, &$photoBodies) {
+        if (str_ends_with($request->url(), '/sendPhoto')) {
+            $photoBodies[] = $request->body();
+        }
+
         return Http::response(['ok' => true, 'result' => ['message_id' => ++$messageId]], 200);
     });
     teamCelebrationServiceReturning([
@@ -256,6 +270,10 @@ it('sends birthdays separately and still reports no events tomorrow', function (
         Http::assertSentCount(3);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
             && $request->hasFile('photo'));
+        expect($photoBodies)->toHaveCount(2);
+        foreach ($photoBodies as $body) {
+            expect($body)->toContain('celebrations-test-chat');
+        }
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
             && str_contains($request->data()['text'], 'На завтра событий нет.'));
         expect(TelegramOutboundOperation::query()->where('source_type', 'User')->count())->toBe(2)
@@ -284,9 +302,9 @@ it('does not resend an uncertain Telegram result on a repeated command', functio
     }
 });
 
-it('suppresses a legacy personal event already handled before digest cutover', function (string $status) {
+it('suppresses a legacy personal event already handled before digest cutover or route change', function (string $status) {
     TelegramOutboundOperation::query()->create([
-        'operation_key' => 'team_celebration:birthday:42:2026-10-08:routehash',
+        'operation_key' => 'team_celebration:birthday:42:2026-10-08:old-routehash',
         'notification_type' => 'team_celebration',
         'method' => 'sendMessage',
         'bot' => 'work',
@@ -438,10 +456,15 @@ it('refuses an oversized non-birthday digest before reserving or sending it', fu
 });
 
 it('sends a birthday photo and a separate no-events digest, never a photo fallback', function () {
-    Http::fake([
-        'https://api.telegram.org/*/sendPhoto' => Http::response(['ok' => true, 'result' => ['message_id' => 72]], 200),
-        'https://api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 73]], 200),
-    ]);
+    $photoBodies = [];
+    Http::fake(function (Request $request) use (&$photoBodies) {
+        $isPhoto = str_ends_with($request->url(), '/sendPhoto');
+        if ($isPhoto) {
+            $photoBodies[] = $request->body();
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => $isPhoto ? 72 : 73]], 200);
+    });
     $path = tempnam(sys_get_temp_dir(), 'tris-card-');
     file_put_contents($path, 'fixture-image-bytes');
     teamCelebrationServiceReturning([teamCelebrationTestEvent(['photo_path' => $path])]);
@@ -455,6 +478,10 @@ it('sends a birthday photo and a separate no-events digest, never a photo fallba
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
         && $request->hasFile('photo'));
+    expect($photoBodies)->toHaveCount(1);
+    foreach ($photoBodies as $body) {
+        expect($body)->toContain('celebrations-test-chat');
+    }
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
         && str_contains($request->data()['text'], 'На завтра событий нет.'));
     expect(TelegramOutboundOperation::query()->where('source_type', 'User')->sole())
@@ -502,31 +529,41 @@ it('refuses to send events outside tomorrow Rome date', function () {
 
 it('sends a greeting to the configured general chat even when the work digest route is missing', function () {
     config([
-        'services.telegram.thread_id_celebrations' => null,
-        'services.telegram.chat_id_calendar' => null,
+        'services.telegram.birthday_thread_id' => null,
+        'services.telegram.chat_id_celebrations' => null,
     ]);
     $path = tempnam(sys_get_temp_dir(), 'tris-card-');
     file_put_contents($path, 'fixture-image-bytes');
     teamCelebrationServiceReturning([teamCelebrationTestEvent(['photo_path' => $path])]);
-    Http::fake(['https://api.telegram.org/*/sendPhoto' => Http::response(['ok' => true, 'result' => ['message_id' => 72]], 200)]);
+    $photoBodies = [];
+    Http::fake(function (Request $request) use (&$photoBodies) {
+        $photoBodies[] = $request->body();
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => 72]], 200);
+    });
 
     try {
         expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
         Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto')
-            && ! isset($request->data()['message_thread_id']));
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto'));
+        expect($photoBodies)->toHaveCount(1);
+        foreach ($photoBodies as $body) {
+            expect($body)->toContain('celebrations-test-chat')->not->toContain('name="message_thread_id"');
+        }
     } finally {
         @unlink($path);
     }
 });
 
-it('schedules the celebration command at 06:05 after the 06:00 calendar digest in Europe Rome', function () {
+it('schedules staffing at 06:00, events at 06:05 and birthday cards at 09:00 in Europe Rome', function () {
     expect(base_path())->toBe(getcwd());
     expect(app(Kernel::class)->all())
         ->toHaveKey('calendar:notify-celebrations');
 
     $event = collect(Schedule::events())
-        ->first(fn ($event) => str_contains($event->command ?? '', 'calendar:notify-celebrations'));
+        ->first(fn ($event) => str_contains($event->command ?? '', 'calendar:notify-celebrations') && str_contains($event->command ?? '', '--only=digest'));
+    $birthdayEvent = collect(Schedule::events())
+        ->first(fn ($event) => str_contains($event->command ?? '', 'calendar:notify-celebrations') && str_contains($event->command ?? '', '--only=birthdays'));
     $calendarEvent = collect(Schedule::events())
         ->first(fn ($event) => str_contains($event->command ?? '', 'calendar:notify-tomorrow'));
 
@@ -534,13 +571,84 @@ it('schedules the celebration command at 06:05 after the 06:00 calendar digest i
         ->and($event->timezone)->toBe('Europe/Rome')
         ->and($event->expression)->toBe('5 6 * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($birthdayEvent)->not->toBeNull()
+        ->and($birthdayEvent->timezone)->toBe('Europe/Rome')
+        ->and($birthdayEvent->expression)->toBe('0 9 * * *')
+        ->and($birthdayEvent->withoutOverlapping)->toBeTrue()
         ->and($calendarEvent)->not->toBeNull()
         ->and($calendarEvent->timezone)->toBe('Europe/Rome')
         ->and($calendarEvent->expression)->toBe('0 6 * * *');
 });
 
+it('runs the text reminder and greeting independently at their respective scheduled times', function () {
+    config([
+        'services.telegram.birthday_chat_id' => '-1001234567890',
+        'services.telegram.birthday_thread_id' => null,
+    ]);
+    $path = tempnam(sys_get_temp_dir(), 'tris-card-');
+    file_put_contents($path, 'fixture-image-bytes');
+    $messageId = 80;
+    $photoBodies = [];
+    Http::fake(function (Request $request) use (&$messageId, &$photoBodies) {
+        if (str_ends_with($request->url(), '/sendPhoto')) {
+            $photoBodies[] = $request->body();
+        }
+
+        return Http::response(['ok' => true, 'result' => ['message_id' => ++$messageId]], 200);
+    });
+
+    $tomorrowBirthday = teamCelebrationTestEvent([
+        'operation_key' => 'team_celebration:birthday:44:2026-10-09:routehash',
+        'source_id' => '44',
+        'summary_text' => 'Завтрашний именинник',
+        'photo_path' => $path,
+    ]);
+    $todayBirthday = teamCelebrationTestEvent(['photo_path' => $path]);
+
+    $service = Mockery::mock(TeamCelebrationService::class);
+    $service->shouldReceive('eventsForDate')->once()
+        ->with(Mockery::on(fn ($date) => $date->toDateString() === '2026-10-09'))
+        ->andReturn(collect([$tomorrowBirthday]));
+    $service->shouldReceive('formatDigest')->once()
+        ->with(Mockery::any(), Mockery::on(fn ($events) => $events->count() === 1 && $events->first()['kind'] === 'birthday'))
+        ->andReturn([
+            'text' => 'Дни рождения: Завтрашний именинник',
+            'photo_path' => null,
+            'over_limit' => false,
+            'character_count' => 33,
+        ]);
+    $service->shouldReceive('eventsForDate')->twice()
+        ->with(Mockery::on(fn ($date) => $date->toDateString() === '2026-10-08'))
+        ->andReturn(collect([$todayBirthday]));
+    app()->instance(TeamCelebrationService::class, $service);
+
+    try {
+        Carbon::setTestNow(Carbon::parse('2026-10-08 06:05:00', 'Europe/Rome'));
+        expect(Artisan::call('calendar:notify-celebrations', ['--only' => 'digest']))->toBe(0);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendMessage')
+            && $request->data()['chat_id'] === 'work-forum-test-chat'
+            && str_contains($request->data()['text'], 'Завтрашний именинник'));
+        expect(TelegramOutboundOperation::query()->where('notification_type', 'team_celebration')->count())->toBe(0);
+
+        Carbon::setTestNow(Carbon::parse('2026-10-08 09:00:00', 'Europe/Rome'));
+        expect(Artisan::call('calendar:notify-celebrations', ['--only' => 'birthdays']))->toBe(0)
+            ->and(Artisan::call('calendar:notify-celebrations', ['--only' => 'birthdays']))->toBe(0);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/sendPhoto'));
+        expect($photoBodies)->toHaveCount(1);
+        foreach ($photoBodies as $body) {
+            expect($body)->toContain('-1001234567890')->not->toContain('name="message_thread_id"');
+        }
+        expect(TelegramOutboundOperation::query()->where('notification_type', 'team_celebration')->sole())
+            ->toMatchArray(['chat_id' => '-1001234567890', 'message_thread_id' => null, 'status' => 'sent']);
+    } finally {
+        @unlink($path);
+    }
+});
+
 it('sends the work digest even when the birthday topic is unavailable', function () {
-    config(['services.telegram.chat_id_celebrations' => null]);
+    config(['services.telegram.birthday_chat_id' => null]);
     teamCelebrationServiceReturning([teamCelebrationTestEvent()]);
     Http::fake(['https://api.telegram.org/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200)]);
     expect(Artisan::call('calendar:notify-celebrations'))->toBe(1);
@@ -551,7 +659,7 @@ it('sends the work digest even when the birthday topic is unavailable', function
 });
 
 it('does not send the calendar digest to the birthday topic when the work topic is missing', function () {
-    config(['services.telegram.thread_id_calendar' => null]);
+    config(['services.telegram.thread_id_celebrations' => null]);
     teamCelebrationServiceReturning([]);
     expect(Artisan::call('calendar:notify-celebrations'))->toBe(1)
         ->and(TelegramOutboundOperation::query()->count())->toBe(0);

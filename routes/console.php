@@ -25,8 +25,13 @@ if ((bool) config('services.telegram.weekly_days_off_enabled', false)) {
         ->withoutOverlapping();
 }
 
-Schedule::command('calendar:notify-celebrations')
+Schedule::command('calendar:notify-celebrations --only=digest')
     ->dailyAt('06:05')
+    ->timezone('Europe/Rome')
+    ->withoutOverlapping();
+
+Schedule::command('calendar:notify-celebrations --only=birthdays')
+    ->dailyAt('09:00')
     ->timezone('Europe/Rome')
     ->withoutOverlapping();
 

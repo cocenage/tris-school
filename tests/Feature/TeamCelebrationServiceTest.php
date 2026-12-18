@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\Schema;
 
 beforeEach(function () {
     config([
-        'services.telegram.chat_id_celebrations' => 'celebrations-test-chat',
-        'services.telegram.thread_id_celebrations' => '7',
+        'services.telegram.chat_id_celebrations' => 'work-forum-test-chat',
+        'services.telegram.thread_id_celebrations' => '18',
+        'services.telegram.birthday_chat_id' => 'celebrations-test-chat',
+        'services.telegram.birthday_thread_id' => '7',
     ]);
 
     Schema::create('users', function (Blueprint $table) {
@@ -195,7 +197,7 @@ it('includes the configured route in the stable event key', function () {
     $service = app(TeamCelebrationService::class);
     $firstKey = $service->eventsForDate($date)->first()['operation_key'];
 
-    config(['services.telegram.thread_id_celebrations' => '8']);
+    config(['services.telegram.birthday_thread_id' => '8']);
     $secondKey = $service->eventsForDate($date)->first()['operation_key'];
 
     expect($secondKey)->not->toBe($firstKey);
