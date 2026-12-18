@@ -13,8 +13,13 @@ Schedule::command('calendar:notify-tomorrow')
     ->dailyAt('6:00')
     ->timezone('Europe/Rome');
 
-Schedule::command('calendar:notify-celebrations')
+Schedule::command('calendar:notify-celebrations --only=digest')
     ->dailyAt('06:05')
+    ->timezone('Europe/Rome')
+    ->withoutOverlapping();
+
+Schedule::command('calendar:notify-celebrations --only=birthdays')
+    ->dailyAt('09:00')
     ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
