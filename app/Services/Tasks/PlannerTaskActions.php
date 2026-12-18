@@ -20,14 +20,32 @@ final class PlannerTaskActions
     public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
     {
         DB::transaction(function () use ($user, $taskId, $done, $now): void {
-            $task = PlannerTaskQueries::assigned($user)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
-            abort_unless($task && PlannerTaskQueries::forDay($user, $now)->whereKey($taskId)->exists(), 404);
-            abort_if($task->is_academy_onboarding, 403);
+            $task = $this->editableTask($user, $taskId, $now);
             $key = ['task_id' => $task->id, 'user_id' => $user->id];
             if ($done) {
                 DB::table('focus_task_completions')->insertOrIgnore($key + ['completed_at' => $now]);
             } else {
                 DB::table('focus_task_completions')->where($key)->delete();
+            }
+        });
+    }
+
+    private function editableTask(User $user, int $taskId, CarbonImmutable $now): \App\Models\Task
+    {
+        $task = PlannerTaskQueries::forDay($user, $now)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
+        abort_unless($task, 404);
+        abort_if($task->is_academy_onboarding, 403);
+
+        return $task;
+    }
+
+    public function setSubtaskCompletion(User $user, int $taskId, int $itemId, bool $done, CarbonImmutable $now): void
+    {
+        DB::transaction(function () use ($user, $taskId, $itemId, $done, $now): void {
+            $task = $this->editableTask($user, $taskId, $now);
+            $item = $task->checklistItems()->lockForUpdate()->findOrFail($itemId);
+            if ($item->is_done !== $done) {
+                $item->toggleDone($user->id);
             }
         });
     }
