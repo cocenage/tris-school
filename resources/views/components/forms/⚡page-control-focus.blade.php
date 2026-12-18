@@ -102,7 +102,12 @@ new class extends Component
     #[Locked]
     public int $pendingMediaCount = 0;
 
+    #[Locked]
+    public array $pendingMediaSlots = [];
+
     public $mediaUpload = null;
+
+    public $videoUpload = null;
 
     public function mount(): void
     {
@@ -299,7 +304,7 @@ new class extends Component
 
     public function updated(string $name): void
     {
-        if ($name === 'mediaUpload' || $this->submitted) {
+        if (in_array($name, ['mediaUpload', 'videoUpload'], true) || $this->submitted) {
             return;
         }
 
@@ -709,7 +714,7 @@ new class extends Component
     public function _startUpload($name, $fileInfo, $isMultiple)
     {
         $this->ensureAuthorized();
-        abort_unless($name === 'mediaUpload' && ! $isMultiple, 422);
+        abort_unless(in_array($name, ['mediaUpload', 'videoUpload'], true) && ! $isMultiple, 422);
 
         if (FileUploadConfiguration::isUsingS3() || FileUploadConfiguration::isUsingGCS()) {
             $this->startDefaultUpload($name, $fileInfo, $isMultiple);
@@ -724,47 +729,64 @@ new class extends Component
         ))->self();
     }
 
-    public function beginMediaUpload(): void
+    protected function ensureMediaSlot(string $slot): void
     {
-        $this->ensureAuthorized();
-        $this->pendingMediaCount = 1;
+        abort_unless(in_array($slot, ['mediaUpload', 'videoUpload'], true), 422);
     }
 
-    public function failMediaUpload(): string
+    #[Renderless]
+    public function beginMediaUpload(string $slot = 'mediaUpload'): void
     {
-        $reason = $this->getErrorBag()->first('mediaUpload');
+        $this->ensureAuthorized();
+        $this->ensureMediaSlot($slot);
+        $this->resetErrorBag($slot);
+        $this->pendingMediaSlots[$slot] = true;
+        $this->pendingMediaCount = count($this->pendingMediaSlots);
+    }
+
+    protected function clearMediaSlot(string $slot): void
+    {
+        $this->{$slot} = null;
+        unset($this->pendingMediaSlots[$slot]);
+        $this->pendingMediaCount = count($this->pendingMediaSlots);
+    }
+
+    public function failMediaUpload(string $slot = 'mediaUpload'): string
+    {
+        $this->ensureAuthorized();
+        $this->ensureMediaSlot($slot);
+        $reason = $this->getErrorBag()->first($slot);
         $reason = is_string($reason) && trim($reason) !== ''
             ? $reason
             : 'Файл не загружен. Попробуйте ещё раз.';
 
-        $this->pendingMediaCount = max(0, $this->pendingMediaCount - 1);
-        $this->mediaUpload = null;
+        $this->clearMediaSlot($slot);
         $this->draftError = $reason;
         $this->addError('mediaUpload', $reason);
 
         return $reason;
     }
 
-    public function cancelMediaUpload(): void
+    public function cancelMediaUpload(string $slot = 'mediaUpload'): void
     {
         $this->ensureAuthorized();
-        $this->pendingMediaCount = max(0, $this->pendingMediaCount - 1);
-        $this->mediaUpload = null;
-        $this->resetErrorBag('mediaUpload');
+        $this->ensureMediaSlot($slot);
+        $this->clearMediaSlot($slot);
+        $this->resetErrorBag($slot);
     }
 
-    public function attachMedia(int $roomIndex, int $questionIndex, ?string $uploadId = null): bool
+    public function attachMedia(int $roomIndex, int $questionIndex, ?string $uploadId = null, string $slot = 'mediaUpload'): bool
     {
         $this->ensureAuthorized();
-        $this->resetErrorBag('mediaUpload');
+        $this->ensureMediaSlot($slot);
+        $this->resetErrorBag($slot);
         if ($uploadId !== null && (strlen($uploadId) > 100 || preg_match('/\A[A-Za-z0-9._-]+\z/', $uploadId) !== 1)) {
             abort(422);
         }
 
         $question = $this->rooms[$roomIndex]['items'][$questionIndex] ?? null;
-        $file = $this->mediaUpload;
-        $this->mediaUpload = null;
-        $this->pendingMediaCount = max(0, $this->pendingMediaCount - 1);
+        $file = $this->{$slot};
+        $this->clearMediaSlot($slot);
 
         if (! is_array($question) || ! $file instanceof TemporaryUploadedFile) {
             $this->addError('mediaUpload', 'Файл не загружен. Попробуйте ещё раз.');
@@ -802,8 +824,6 @@ new class extends Component
 
                         $this->draftId = $existingDraft->id;
                         $this->draftRevision = (int) $existingDraft->revision;
-                        $this->pendingMediaCount = 0;
-                        $this->mediaUpload = null;
                         $this->draftState = 'saved';
                         $this->draftError = '';
                         $this->draftSavedAt = $existingDraft->updated_at?->format('H:i');
@@ -992,7 +1012,7 @@ new class extends Component
             }
         }
 
-        if ($this->pendingMediaCount > 0 || $this->mediaUpload instanceof TemporaryUploadedFile) {
+        if ($this->pendingMediaCount > 0 || $this->mediaUpload instanceof TemporaryUploadedFile || $this->videoUpload instanceof TemporaryUploadedFile) {
             $this->addError('mediaUpload', 'Дождитесь завершения загрузки файлов.');
         }
 
@@ -1184,7 +1204,7 @@ new class extends Component
         failedComments: {},
         pendingComments: 0,
         transportBytes: @js(FocusMediaLimits::transportBytes()),
-        uploads: [], queue: Promise.resolve(), nextId: 0, attachmentTarget: null,
+        uploads: [], queues: { image: Promise.resolve(), video: Promise.resolve() }, nextId: 0, attachmentTarget: null,
         destroy() {
             window.clearTimeout(this.saveTimer);
         },
@@ -1427,19 +1447,21 @@ new class extends Component
                 this.uploads.push(item);
                 if (!item.permanentError) {
                     const queuedItem = this.uploads[this.uploads.length - 1];
-                    this.queue = this.queue.then(() => this.send(queuedItem));
+                    this.queues[queuedItem.kind] = this.queues[queuedItem.kind].then(() => this.send(queuedItem));
                 }
             }
             event.target.value = '';
         },
+        uploadSlot(item) { return item.kind === 'video' ? 'videoUpload' : 'mediaUpload'; },
         async send(item) {
+            const slot = this.uploadSlot(item);
             if (item.cancelled) return;
             const revision = this.saveRevision;
             item.status = 'загрузка';
             item.progress = 0;
             let serverPending = false;
             try {
-                await this.enqueueMutation(() => this.$wire.beginMediaUpload());
+                await this.enqueueMutation(() => this.$wire.beginMediaUpload(slot));
                 serverPending = true;
                 if (item.cancelled) throw new Error('cancelled');
                 await new Promise((resolve, reject) => {
@@ -1452,17 +1474,17 @@ new class extends Component
                     };
                     item.timeout = window.setTimeout(() => {
                         item.timedOut = true;
-                        this.$wire.cancelUpload('mediaUpload');
+                        this.$wire.cancelUpload(this.uploadSlot(item));
                         finish(reject, new Error('timeout'));
                     }, 780000);
-                    this.$wire.upload('mediaUpload', item.file,
+                    this.$wire.upload(slot, item.file,
                         () => finish(resolve),
                         () => finish(reject, new Error('upload')),
                         event => { item.progress = event.detail?.progress ?? 0; },
                         () => finish(reject, new Error('cancelled')));
                 });
                 item.status = 'загружено';
-                const saved = await this.enqueueMutation(() => this.$wire.attachMedia(item.room, item.question, item.uploadId));
+                const saved = await this.enqueueMutation(() => this.$wire.attachMedia(item.room, item.question, item.uploadId, slot));
                 serverPending = false;
                 this.syncDraftState(saved === true, revision);
                 if (!saved) throw new Error('save');
@@ -1473,14 +1495,14 @@ new class extends Component
                 window.clearTimeout(item.timeout);
                 if (item.cancelled) {
                     if (serverPending) {
-                        try { await this.enqueueMutation(() => this.$wire.cancelMediaUpload()); } catch (ignored) {}
+                        try { await this.enqueueMutation(() => this.$wire.cancelMediaUpload(slot)); } catch (ignored) {}
                     }
                     item.status = 'отменено';
                     return;
                 }
                 if (item.status !== 'загружено' && serverPending) {
                     try {
-                        await this.enqueueMutation(() => this.$wire.failMediaUpload());
+                        await this.enqueueMutation(() => this.$wire.failMediaUpload(slot));
                         this.syncDraftState(false);
                     } catch (ignored) {}
                     serverPending = false;
@@ -1494,12 +1516,12 @@ new class extends Component
             item.timedOut = false;
             item.error = '';
             item.status = 'ожидание';
-            this.queue = this.queue.then(() => this.send(item));
+            this.queues[item.kind] = this.queues[item.kind].then(() => this.send(item));
         },
         cancel(item) {
             if (!['ожидание', 'загрузка'].includes(item.status)) return;
             item.cancelled = true;
-            if (item.status === 'загрузка') this.$wire.cancelUpload('mediaUpload');
+            if (item.status === 'загрузка') this.$wire.cancelUpload(this.uploadSlot(item));
             else item.status = 'отменено';
         },
         dismiss(item) {

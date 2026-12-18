@@ -98,10 +98,11 @@ test('opening from a finding shows only its evidence and restores focus to that 
     const focus = [];
     const trigger = { dataset: { findingMedia: '1-0' }, focus: () => focus.push('finding') };
     gallery.$el = { querySelectorAll: () => [first, second] };
-    gallery.$refs = { viewer: { showModal() {}, querySelector: () => ({ focus: () => focus.push('viewer') }) } };
+    gallery.$refs = { viewer: { dataset: { state: 'closing' }, showModal() {}, querySelector: () => ({ focus: () => focus.push('viewer') }) } };
     gallery.$nextTick = callback => callback();
 
     gallery.openFinding(trigger);
+    assert.equal(gallery.$refs.viewer.dataset.state, undefined);
     assert.equal(gallery.current.url, '/photo');
     assert.equal(gallery.title, 'Проверить поверхность');
     gallery.step(1);
