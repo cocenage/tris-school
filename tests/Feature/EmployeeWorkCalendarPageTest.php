@@ -29,6 +29,13 @@ beforeEach(function () {
         $table->timestamps();
     });
 
+    Schema::create('controls', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->boolean('is_active')->default(true);
+        $table->timestamps();
+    });
+
     (require database_path('migrations/2026_04_27_033156_create_instruction_categories_table.php'))->up();
     (require database_path('migrations/2026_11_29_180000_add_parent_id_to_instruction_categories_table.php'))->up();
 
@@ -123,7 +130,8 @@ afterEach(function () {
         'vacation_request_days',
         'vacation_requests',
         'calendar_events',
-        'user_calendar_type_accesses',
+        'controls',
+        'instruction_categories',
         'user_panel_accesses',
         'day_off_request_days',
         'day_off_requests',
@@ -492,14 +500,21 @@ it('opens an active employee calendar from the client profile and lets the admin
         ->assertOk()
         ->assertSee('Качество работы');
 
+    config(['mobile_preview.shell_enabled' => true]);
     $this->get(route('page-profile.employee-calendars'))
         ->assertOk()
         ->assertSee('Клинер календаря')
         ->assertSee($supervisor->name)
-        ->assertSee(route('employees.calendar', ['employee' => 21]))
+        ->assertSee(route('page-home', ['planner' => 'calendar', 'employee' => 21]))
+        ->assertDontSee(route('employees.calendar', ['employee' => 21]))
         ->assertDontSee($inactive->name)
         ->assertDontSee($pending->name)
         ->assertDontSee(route('employees.calendar', $admin));
+
+    config(['mobile_preview.shell_enabled' => false]);
+    $this->get(route('page-profile.employee-calendars'))
+        ->assertOk()
+        ->assertSee(route('employees.calendar', ['employee' => 21]));
 
     $this->get(route('employees.calendar', ['employee' => 21]))
         ->assertOk()
@@ -683,20 +698,16 @@ it('shows personal activity, applications and learning while keeping the retired
     $other = createCalendarPageUser('cleaner', 'Чужой профиль');
     $supervisor = createCalendarPageUser('supervisor', 'Автор контроля');
 
-    foreach (['controls', 'apartments'] as $name) {
-        Schema::create($name, function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-        });
-    }
+    Schema::create('apartments', function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+    });
     $apartment = DB::table('apartments')->insertGetId(['name' => 'Orti 12']);
     $otherApartment = DB::table('apartments')->insertGetId(['name' => 'Чужая квартира']);
     foreach ([
         '2026_04_20_185550_create_control_responses_table.php',
         '2026_06_09_215456_add_control_score_details_to_control_responses_table.php',
         '2026_10_24_000000_create_coachings_table.php',
-        '2026_04_27_033156_create_instruction_categories_table.php',
-        '2026_11_29_180000_add_parent_id_to_instruction_categories_table.php',
         '2026_04_27_033240_create_instructions_table.php',
         '2026_11_15_000100_create_learning_lesson_progress_table.php',
         '2026_06_12_210833_create_tris_mare_snapshots_table.php',

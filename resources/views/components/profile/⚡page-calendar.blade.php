@@ -56,6 +56,10 @@ new class extends Component
 
         $this->employeeSpecificRoute = $employee !== null;
 
+        if ($this->employeeSpecificRoute) {
+            abort_unless($actor->can('view-employee-calendars'), 403);
+        }
+
         if ($actor->role === 'cleaner') {
             $this->employeeId = (string) $actor->id;
 
@@ -243,7 +247,7 @@ new class extends Component
         abort_unless($actor, 403);
         $id = (int) $this->employeeId;
 
-        if ($id === (int) $actor->id) {
+        if (! $this->employeeSpecificRoute && $id === (int) $actor->id) {
             abort_unless(
                 in_array($actor->role, ['cleaner', 'supervisor'], true) && $actor->status === 'approved',
                 403,
@@ -253,6 +257,10 @@ new class extends Component
         }
 
         abort_unless($actor->can('view-employee-calendars'), 403);
+
+        if (! $this->employeeSpecificRoute && ! $actor->isAdmin()) {
+            abort_unless($actor->calendarPermission?->can_view_all_calendars, 403);
+        }
 
         return User::query()
             ->whereKey($id)
@@ -298,6 +306,7 @@ new class extends Component
                 'day' => (int) $cursor->day,
                 'in_month' => $cursor->month === $month->month,
                 'today' => $date === $today,
+                'past' => $date < $today,
                 'state' => $state,
                 'display_state' => $displayState,
                 'pending' => (bool) ($record['pending'] ?? false),
@@ -440,7 +449,7 @@ new class extends Component
 
 <x-slot:header>
     <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
-        <a href="{{ $employeeId === null ? route('page-profile') : route('page-users.show', ['employee' => $employeeId]) }}" aria-label="Назад" class="p-2">
+        <a href="{{ ! $employeeSpecificRoute ? route('page-profile') : route('page-users.show', ['employee' => $employeeId]) }}" aria-label="Назад" class="p-2">
             <x-heroicon-o-arrow-left class="size-5" />
         </a>
         <span class="text-[18px] leading-none">{{ $this->canViewAll ? 'Календарь сотрудника' : 'Мой календарь' }}</span>
@@ -448,7 +457,9 @@ new class extends Component
 </x-slot:header>
 
 <main class="min-h-[calc(100dvh-70px)] bg-white px-4 pb-8 pt-3">
-    @if ($this->canViewAll)
+    @if ($this->employeeSpecificRoute || $this->employeeId !== (string) auth()->id() && ! $this->canViewAll)
+        <p class="mb-4 font-medium">{{ $this->employee->name }}</p>
+    @elseif ($this->canViewAll)
         <label for="calendar-employee" class="mb-3 block text-[12px] font-medium text-black/55">Сотрудник</label>
         <select id="calendar-employee" wire:model.live="employeeId" class="mb-4 min-h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-[14px] text-[#213259] sm:max-w-sm">
             @foreach ($this->availableEmployees as $availableEmployee)
@@ -458,7 +469,7 @@ new class extends Component
     @endif
 
     <p class="mb-4 text-[13px] leading-[1.45] text-black/60">
-        Белый день означает, что явка пока не подтверждена. Он сам по себе не означает прогул.
+        Рабочий день по графику без отметки о явке не считается прогулом.
     </p>
 
     <section aria-label="Календарь сотрудника" class="mx-auto max-w-lg rounded-2xl bg-[#F8F7F5] p-3 sm:p-4">
@@ -487,6 +498,9 @@ new class extends Component
                     @foreach ($week as $day)
                         @php
                             $stateClass = $this->stateClass($day['display_state']);
+                            if ($day['display_state'] === 'attendance_unconfirmed' && ($day['today'] || $day['past'])) {
+                                $stateClass = $day['today'] ? 'bg-[#EDF6EF] text-[#26344D]' : 'bg-[#E3F0E5] text-[#26344D]';
+                            }
                             $selected = $this->selectedDate === $day['date'];
                         @endphp
                         <button
@@ -494,6 +508,7 @@ new class extends Component
                             wire:key="calendar-day-{{ $day['date'] }}"
                             wire:click="selectDate('{{ $day['date'] }}')"
                             aria-label="{{ $day['date'] }} — {{ $this->stateLabel($day['display_state']) }}{{ $day['pending'] ? ', заявка ожидает решения' : '' }}"
+                            @if ($day['today']) aria-current="date" @endif
                             aria-pressed="{{ $selected ? 'true' : 'false' }}"
                             class="relative flex aspect-square min-w-0 items-center justify-center rounded-xl text-[13px] font-medium {{ $stateClass }} {{ $day['in_month'] ? '' : 'opacity-35' }} {{ $selected ? 'ring-2 ring-[#213259] ring-offset-1' : '' }} {{ $day['today'] ? 'font-bold after:absolute after:right-1 after:top-1 after:size-1 after:rounded-full after:bg-[#213259]' : '' }}"
                         >
