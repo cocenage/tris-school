@@ -230,6 +230,9 @@ Route::post('/focus/employees/{employee}/day', [\App\Http\Controllers\PulseContr
     ->whereNumber('employee')->middleware(['auth', 'throttle:60,1'])->name('focus.employee.day');
 Route::post('/focus/daily-form/skip', [\App\Http\Controllers\PulseController::class, 'skipDailyForm'])
     ->middleware(['auth', 'throttle:60,1'])->name('focus.daily-form.skip');
+Route::post('/focus/tasks/{task}/subtasks/{item}', [\App\Http\Controllers\PulseController::class, 'subtask'])
+    ->whereNumber(['task', 'item'])->middleware(['auth', 'throttle:60,1'])->name('focus.task.subtask');
+
 Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
     ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 
