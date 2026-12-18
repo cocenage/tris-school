@@ -209,6 +209,25 @@ public ?string $description = '';
         $this->refreshTask();
     }
 
+    public function renameChecklistItem(int $itemId, string $title): void
+    {
+        abort_unless($this->canManageTask(), 403);
+        $title = trim($title);
+        validator(['subtask' => $title], ['subtask' => ['required', 'string', 'max:255']], [
+            'subtask.required' => 'Укажи название подзадачи.',
+        ])->validate();
+        $this->task->checklistItems()->findOrFail($itemId)->update(['title' => $title]);
+        $this->refreshTask();
+    }
+
+    public function moveChecklistItem(int $itemId, int $direction): void
+    {
+        abort_unless($this->canManageTask(), 403);
+        abort_unless(in_array($direction, [-1, 1], true), 422);
+        $this->task->checklistItems()->findOrFail($itemId)->moveBy($direction);
+        $this->refreshTask();
+    }
+
     public function deleteChecklistItem(int $itemId): void
     {
         abort_unless($this->canManageTask(), 403);
@@ -253,19 +272,6 @@ public ?string $description = '';
         $this->task->markAsDone();
 
         $this->refreshTask();
-    }
-
-    public function checklistPercent(): int
-    {
-        $total = $this->task->checklistItems->count();
-
-        if ($total === 0) {
-            return 0;
-        }
-
-        $done = $this->task->checklistItems->where('is_done', true)->count();
-
-        return (int) round(($done / $total) * 100);
     }
 
     public function pageColor(): string
@@ -441,65 +447,39 @@ public ?string $description = '';
         </div>
 
         <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]">
-            <div class="mb-[12px] flex items-center justify-between">
-                <div>
-                    <p class="text-[21px] font-semibold leading-none">Чеклист</p>
-                    <p class="mt-[5px] text-[13px] text-black/40">
-                        {{ $task->checklistProgress() }}
-                    </p>
-                </div>
-
-                @if ($task->checklistItems->count() > 0)
-                    <span class="rounded-full bg-white px-[10px] py-[6px] text-[12px] leading-none">
-                        {{ $this->checklistPercent() }}%
-                    </span>
-                @endif
-            </div>
-
-            <div class="space-y-[6px]">
-                @foreach ($task->checklistItems as $item)
-                    <div class="flex items-center gap-[8px] rounded-[20px] bg-white p-[10px]">
-                        <button
-                            type="button"
-                            wire:click="toggleChecklistItem({{ $item->id }})"
-                            class="flex h-[28px] min-w-[28px] items-center justify-center rounded-full {{ $item->is_done ? 'bg-[#111111] text-white' : 'bg-[#EFEFEF]' }}"
-                        >
-                            @if ($item->is_done)
-                                ✓
-                            @endif
-                        </button>
-
-                        <p class="flex-1 text-[14px] leading-[1.2] {{ $item->is_done ? 'text-black/35 line-through' : '' }}">
-                            {{ $item->title }}
-                        </p>
-
-                        <button
-                            type="button"
-                            wire:click="deleteChecklistItem({{ $item->id }})"
-                            class="text-[12px] text-black/30"
-                        >
-                            удалить
-                        </button>
+            @php($manageable = $this->canManageTask())
+            <p class="mb-3 text-[21px] font-semibold leading-none">Подзадачи</p>
+            @foreach ($task->checklistItems as $item)
+                <div wire:key="subtask-{{ $item->id }}" class="mb-2 rounded-[20px] bg-white px-3 py-1">
+                    <div class="flex items-center gap-3">
+                        <input type="checkbox" class="size-5 shrink-0" aria-label="{{ $item->title }}" @checked($item->is_done)
+                            @disabled(!$manageable) wire:click="toggleChecklistItem({{ $item->id }})" wire:loading.attr="disabled">
+                        @if ($manageable)
+                            <input type="text" value="{{ $item->title }}" maxlength="255" aria-label="Название подзадачи"
+                                class="min-h-11 min-w-0 flex-1 border-0 p-0 text-[16px] {{ $item->is_done ? 'line-through text-black/50' : '' }}"
+                                @keydown.enter.prevent="$el.blur()" @change="$wire.renameChecklistItem({{ $item->id }}, $el.value)">
+                        @else
+                            <span class="break-words">{{ $item->title }}</span>
+                        @endif
                     </div>
-                @endforeach
-            </div>
-
-            <div class="mt-[10px] flex gap-[8px]">
-                <input
-                    type="text"
-                    wire:model="newChecklistItem"
-                    placeholder="Добавить пункт"
-                    class="h-[44px] min-w-0 flex-1 rounded-full bg-white px-[14px] text-[14px]"
-                >
-
-                <button
-                    type="button"
-                    wire:click="addChecklistItem"
-                    class="flex h-[44px] min-w-[44px] items-center justify-center rounded-full bg-[#111111] text-white"
-                >
-                    +
-                </button>
-            </div>
+                    @if ($manageable)
+                        <div class="flex gap-4 pl-8 text-[13px]">
+                            @unless ($loop->first)<button type="button" class="min-h-10" wire:click="moveChecklistItem({{ $item->id }}, -1)">Выше</button>@endunless
+                            @unless ($loop->last)<button type="button" class="min-h-10" wire:click="moveChecklistItem({{ $item->id }}, 1)">Ниже</button>@endunless
+                            <button type="button" class="ml-auto min-h-10 text-[#C53B32]" wire:click="deleteChecklistItem({{ $item->id }})">Удалить</button>
+                        </div>
+                    @endif
+                </div>
+            @endforeach
+            @error('subtask')<p class="text-sm text-[#C53B32]" role="alert">{{ $message }}</p>@enderror
+            @if ($manageable)
+                <div class="flex items-center gap-2">
+                    <input type="text" wire:model="newChecklistItem" maxlength="255" wire:keydown.enter.prevent="addChecklistItem"
+                        placeholder="Новая подзадача" class="h-11 min-w-0 flex-1 rounded-full border-0 bg-white px-3 text-[16px]">
+                    <button type="button" class="min-h-11 text-sm" wire:click="addChecklistItem">Добавить</button>
+                </div>
+                @error('newChecklistItem')<p role="alert" class="text-sm text-[#C53B32]">{{ $message }}</p>@enderror
+            @endif
         </section>
 
         <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]">

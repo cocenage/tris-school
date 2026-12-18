@@ -373,6 +373,17 @@ function closePlanner() {
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
+const openSubtasks = ref(null);
+watch([expanded, selected, scope, monthOpen], () => { openSubtasks.value = null; });
+watch(visibleTasks, rows => {
+    if (!rows.some(row => row.id === openSubtasks.value && row.subtasks?.length)) openSubtasks.value = null;
+});
+function openTaskRow(event, task) {
+    if (!task.subtasks?.length) return openTask(event, task);
+    event.preventDefault();
+    openSubtasks.value = openSubtasks.value === task.id ? null : task.id;
+    nextTick(measureScrollFade);
+}
 const taskDetailSheet=ref(null);
 const taskDetail=ref(null);
 const recommendationEntries=ref([]);
@@ -656,7 +667,7 @@ function canSwipeComplete(task) {
 function startPlannerGesture(id,x,y,target) {
     if (!frame.value || !panel.value || gesture) return;
     if (entrancePending || entranceActive.value || entranceAnimations.size) cancelEntrance();
-    if (target.closest('input,textarea,select,.tris-focus-calendar-field')) return;
+    if (target.closest('input,textarea,select,.tris-focus-calendar-field,.tris-subtasks')) return;
     const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
     const header=!!target.closest('.tris-focus-panel-header');
@@ -827,14 +838,14 @@ async function skipDailyForm(task) {
         if(!disposed)taskError.value=networkActionError(navigator.onLine,'Не удалось изменить задачу.');
     } finally {pendingTask.value=null;}
 }
-async function mark(task) {
+async function mark(task, subtask = null) {
     if (pendingTask.value!==null || phase.value!=='ready' || !task.editable) return;
     pendingTask.value=task.id;
-    const done=!task.done;
+    const done=!(subtask ?? task).done;
     const taskDate=todayKey.value;
     taskError.value='';
     try {
-        const url = destination({action:{type:'navigate',url:task.completion_url}});
+        const url = destination({action:{type:'navigate',url:subtask?.url ?? task.completion_url}});
         if (!url) throw new Error('Invalid task URL');
         const token = document.querySelector('meta[name="csrf-token"]')?.content;
         if (!token) { taskError.value=actionErrorMessage(419,'Не удалось сохранить отметку.'); return; }
@@ -849,7 +860,11 @@ async function mark(task) {
         // both representations immediately, then reconcile with a fresh GET.
         const data=snapshot.value;
         if(data?.date===taskDate){
-            const update=items=>items?.map(item=>item.id===task.id?{...item,done,overdue:done?false:item.overdue}:item)??[];
+            const update = items => items?.map(item => {
+                if (item.id !== task.id) return item;
+                if (!subtask) return {...item, done, overdue:done ? false : item.overdue};
+                return {...item, subtasks:item.subtasks?.map(row => row.id === subtask.id ? {...row, done} : row)};
+            }) ?? [];
             if(data.focus)data.focus={...data.focus,tasks:update(data.focus.tasks)};
             if(data.planner?.scope==='mine'&&data.planner.date===taskDate){
                 data.planner={...data.planner,tasks:update(data.planner.tasks)};
@@ -1303,12 +1318,25 @@ const icons = {
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </button>
-                        <component :is="opensTaskDetails(task) ? 'button' : task.url ? 'a' : 'div'" class="tris-focus-task-copy tris-focus-task-link" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url || undefined" @click="openTask($event,task)">
+                        <component :is="task.subtasks?.length || opensTaskDetails(task) ? 'button' : task.url ? 'a' : 'div'"
+                            class="tris-focus-task-copy tris-focus-task-link"
+                            :type="task.subtasks?.length || opensTaskDetails(task) ? 'button' : undefined"
+                            :href="task.subtasks?.length || opensTaskDetails(task) ? undefined : task.url || undefined"
+                            :aria-expanded="task.subtasks?.length ? openSubtasks === task.id : undefined"
+                            @click="openTaskRow($event, task)">
                             <span class="tris-focus-task-title">{{ ['shift_plan','shift_close','control_recommendations'].includes(task.kind) ? task.title : (task.type_label || 'Задача') }}</span>
                             <span class="tris-focus-task-subtitle">{{ task.subtitle || (task.kind==='shift_plan' ? 'На завтра' : task.title) }}<template v-if="task.archived"> · {{ task.daily_state==='expired'?'Пропущено по сроку':'Пропущено' }}</template><template v-if="task.partners?.length"> · с {{ task.partners.join(', ') }}</template></span>
                         </component>
                         <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>
+                        </div>
+                        <div v-if="openSubtasks === task.id && task.subtasks?.length" class="tris-subtasks">
+                            <label v-for="row in task.subtasks" :key="row.id" class="flex min-h-11 items-center gap-3 text-[15px]">
+                                <input type="checkbox" class="size-5 shrink-0" :checked="row.done"
+                                    :disabled="!task.editable || pendingTask !== null || phase !== 'ready'"
+                                    @click.prevent="mark(task, row)">
+                                <span class="break-words min-w-0" :class="{'line-through opacity-50':row.done}">{{ row.title }}</span>
+                            </label>
                         </div>
                     </div>
                     </TransitionGroup>
@@ -1377,6 +1405,8 @@ const icons = {
                 </div>
                 <div v-if="taskDetail && taskDetail.kind!=='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ taskDetail.title }}</strong></div>
+                    <a v-if="taskDetail.editable && taskDetail.detail_sheet && taskDetail.url" class="block py-3 text-[15px] text-blue-600"
+                        :href="taskDetail.url" @click="go($event, taskDetail.url)">Изменить подзадачи</a>
                     <p class="tris-task-detail-description">{{ taskDetail.description || 'Описание не добавлено.' }}</p>
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>
@@ -1740,6 +1770,7 @@ const icons = {
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}
+.tris-subtasks{padding:0 var(--focus-gutter) 8px calc(var(--focus-gutter) + 44px)}
 .tris-focus-task-swipe{position:relative;overflow:hidden;touch-action:pan-y}
 .tris-focus-task-swipe .tris-focus-task{position:relative;background:#fff;transition:transform 180ms ease-out}
 .tris-focus-task-swipe.is-swiping .tris-focus-task{transition:none}

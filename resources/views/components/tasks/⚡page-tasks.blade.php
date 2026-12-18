@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Tasks\DefaultTaskBoardService;
 use App\Services\Tasks\TaskTelegramNotificationService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -53,6 +54,7 @@ new class extends Component {
     public array $assigneeIds = [];
 
     public ?string $title = '';
+    public array $subtasks = [];
     public ?string $description = '';
     public string $type = 'general';
     public ?int $apartmentId = null;
@@ -339,6 +341,7 @@ public function getMembersProperty()
 
         $this->title = '';
         $this->description = '';
+        $this->subtasks = [];
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
@@ -361,6 +364,8 @@ public function getMembersProperty()
             'assigneeIds' => ['array'],
             'assigneeIds.*' => ['exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
+            'subtasks' => ['array', 'list'],
+            'subtasks.*' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
@@ -368,6 +373,8 @@ public function getMembersProperty()
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
+            'subtasks.*.required' => 'Заполни или удали пустую подзадачу.',
+            'subtasks.*.max' => 'В подзадаче допустимо до 255 символов.',
             'title.required' => 'Напиши название задачи.',
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
@@ -417,28 +424,36 @@ public function getMembersProperty()
             ]);
         }
 
-        $task = Task::create([
-            'task_room_id' => $board->task_room_id,
-            'task_board_id' => $board->id,
-            'task_board_column_id' => $column->id,
-            'created_by' => Auth::id(),
-            'assigned_to' => $this->assigneeIds[0] ?? null,
-            'title' => trim((string) $this->title),
-            'description' => trim((string) $this->description) !== ''
-                ? trim((string) $this->description)
-                : null,
-            'status' => $column->slug ?: 'new',
-            'type' => $this->type,
-            'apartment_id' => $this->apartmentId,
-            'subject_employee_id' => $subject,
-            'priority' => $this->priority,
-            'deadline_at' => $this->deadlineAt ?: null,
-            'sort_order' => Task::query()
-                ->where('task_board_column_id', $column->id)
-                ->max('sort_order') + 10,
-        ]);
+        $task = DB::transaction(function () use ($board, $column, $subject) {
+            $task = Task::create([
+                'task_room_id' => $board->task_room_id,
+                'task_board_id' => $board->id,
+                'task_board_column_id' => $column->id,
+                'created_by' => Auth::id(),
+                'assigned_to' => $this->assigneeIds[0] ?? null,
+                'title' => trim((string) $this->title),
+                'description' => trim((string) $this->description) !== ''
+                    ? trim((string) $this->description)
+                    : null,
+                'status' => $column->slug ?: 'new',
+                'type' => $this->type,
+                'apartment_id' => $this->apartmentId,
+                'subject_employee_id' => $subject,
+                'priority' => $this->priority,
+                'deadline_at' => $this->deadlineAt ?: null,
+                'sort_order' => Task::query()
+                    ->where('task_board_column_id', $column->id)
+                    ->max('sort_order') + 10,
+            ]);
 
-        $task->assignees()->sync($this->assigneeIds);
+            $task->assignees()->sync($this->assigneeIds);
+
+            foreach ($this->subtasks as $position => $title) {
+                $task->checklistItems()->create(['title' => trim($title), 'sort_order' => ($position + 1) * 10]);
+            }
+
+            return $task;
+        });
 
         $telegram->notifyTaskAssignees(
             $task->load(['assignees', 'assignee', 'room', 'board', 'column'])
@@ -446,6 +461,7 @@ public function getMembersProperty()
 
         $this->title = '';
         $this->description = '';
+        $this->subtasks = [];
         $this->deadlineAt = '';
         $this->priority = 'normal';
         $this->type = 'general';
@@ -729,6 +745,26 @@ public function getMembersProperty()
                 <div class="rounded-[18px] px-3 py-3">
                     <label for="task-description" class="block text-[12px] leading-5 text-[#777]">Комментарий</label>
                     <textarea id="task-description" wire:model="description" rows="4" maxlength="2000" placeholder="Написать комментарий…" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none"></textarea>
+                </div>
+                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
+                <div class="px-3 py-2" x-data="{ rows: $wire.entangle('subtasks'), move(i, by) {
+                    const copy = [...this.rows]
+                    copy.splice(i + by, 0, copy.splice(i, 1)[0])
+                    this.rows = copy
+                } }">
+                    <template x-for="(row, i) in rows" :key="i">
+                        <div class="flex items-center gap-2">
+                            <input type="text" x-model="rows[i]" maxlength="255" aria-label="Подзадача" placeholder="Подзадача"
+                                class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] focus:ring-0" @keydown.enter.prevent>
+                            <button type="button" class="min-h-11 text-xs" :disabled="i === 0" :class="{'opacity-30': i === 0}" @click="move(i, -1)">Выше</button>
+                            <button type="button" class="min-h-11 text-xs" :disabled="i === rows.length - 1" :class="{'opacity-30': i === rows.length - 1}" @click="move(i, 1)">Ниже</button>
+                            <button type="button" class="min-h-11 text-xs text-[#C53B32]" @click="rows.splice(i, 1)">Удалить</button>
+                        </div>
+                    </template>
+                    <button type="button" class="min-h-10 text-[15px] font-medium"
+                        @click="rows.push(''); $nextTick(() => $root.querySelectorAll('input')[rows.length - 1]?.focus())">Добавить подзадачу</button>
+                    @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                    @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
                 </div>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
                 <label class="relative flex min-h-12 items-center gap-3 px-3 text-[15px]">

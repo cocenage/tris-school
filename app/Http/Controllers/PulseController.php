@@ -97,6 +97,17 @@ final class PulseController extends Controller
         return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
     }
 
+    public function subtask(Request $request, int $task, int $item, RolePreviewContext $preview, PlannerTaskActions $actions): JsonResponse
+    {
+        abort_unless(\App\Services\MobilePreview::usesShell($request), 403);
+        $preview->assertWritable();
+        abort_unless(in_array($request->user()->role, ['cleaner', 'supervisor', 'admin'], true), 403);
+        $data = $request->validate(['done' => ['required', 'boolean']]);
+        $actions->setSubtaskCompletion($request->user(), $task, $item, (bool) $data['done'], CarbonImmutable::now('Europe/Rome'));
+
+        return response()->json(['ok' => true])->header('Cache-Control', 'private, no-store');
+    }
+
     public function complete(Request $request, int $task, RolePreviewContext $preview, PlannerTaskActions $actions): JsonResponse
     {
         abort_unless(\App\Services\MobilePreview::usesShell($request), 403);

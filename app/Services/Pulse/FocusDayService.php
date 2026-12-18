@@ -39,7 +39,9 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = PlannerTaskQueries::forDay($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
+        $tasks = PlannerTaskQueries::forDay($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])
+            ->when(Schema::hasTable('task_checklist_items'), fn ($query) => $query->with('checklistItems:id,task_id,title,is_done,sort_order'))
+            ->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
@@ -130,6 +132,13 @@ final class FocusDayService
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
                 'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
                 'url' => $url,
+                'subtasks' => ! $task->is_academy_onboarding && $task->relationLoaded('checklistItems')
+                    ? $task->checklistItems->map(fn ($item) => [
+                        'id' => $item->id,
+                        'title' => $item->title,
+                        'done' => $item->is_done,
+                        'url' => route('focus.task.subtask', ['task' => $task->id, 'item' => $item->id], false),
+                    ])->values()->all() : [],
                 'completion_url' => $task->is_academy_onboarding ? null : route('focus.task.completion', ['task' => $task->id], false),
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();
