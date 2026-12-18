@@ -730,11 +730,19 @@ new class extends Component
         $this->pendingMediaCount = 1;
     }
 
-    public function failMediaUpload(): void
+    public function failMediaUpload(): string
     {
+        $reason = $this->getErrorBag()->first('mediaUpload');
+        $reason = is_string($reason) && trim($reason) !== ''
+            ? $reason
+            : 'Файл не загружен. Попробуйте ещё раз.';
+
         $this->pendingMediaCount = max(0, $this->pendingMediaCount - 1);
         $this->mediaUpload = null;
-        $this->addError('mediaUpload', 'Файл не загружен. Попробуйте ещё раз.');
+        $this->draftError = $reason;
+        $this->addError('mediaUpload', $reason);
+
+        return $reason;
     }
 
     public function cancelMediaUpload(): void

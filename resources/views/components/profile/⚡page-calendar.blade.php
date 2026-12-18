@@ -7,6 +7,7 @@ use App\Services\Calendar\EmployeeWorkCalendarManagementService;
 use App\Services\Calendar\EmployeeWorkCalendarService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 new class extends Component
@@ -22,6 +23,9 @@ new class extends Component
     public string $dayReason = '';
 
     public string $employeeId = '';
+
+    #[Locked]
+    public bool $employeeSpecificRoute = false;
 
     public string $replacementDate = '';
 
@@ -50,7 +54,9 @@ new class extends Component
             $this->selectedDate = $requestedDay;
         }
 
-        if (in_array($actor->role, ['cleaner', 'supervisor'], true)) {
+        $this->employeeSpecificRoute = $employee !== null;
+
+        if ($actor->role === 'cleaner') {
             $this->employeeId = (string) $actor->id;
 
             return;
@@ -59,9 +65,16 @@ new class extends Component
         $requestedEmployee = $employee ?? request()->query('employee');
         $this->employeeId = is_numeric($requestedEmployee)
             ? (string) $requestedEmployee
-            : (string) ($this->availableEmployees->first()?->id ?? '');
+            : (string) ($actor->role === 'supervisor' ? $actor->id : ($this->availableEmployees->first()?->id ?? ''));
         $this->employee;
         abort_if($this->employeeId === '', 404);
+    }
+
+    public function updatingEmployeeId(): void
+    {
+        if ($this->employeeSpecificRoute) {
+            throw new \Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException('employeeId');
+        }
     }
 
     public function updatedEmployeeId(): void
@@ -239,7 +252,7 @@ new class extends Component
             return $actor;
         }
 
-        abort_unless($actor->canViewAllEmployeeCalendars(), 403);
+        abort_unless($actor->can('view-employee-calendars'), 403);
 
         return User::query()
             ->whereKey($id)

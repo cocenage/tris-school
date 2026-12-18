@@ -51,6 +51,7 @@ it('builds a Rome Monday-to-Sunday summary and counts linked repeat problems onc
     $builder = Mockery::mock(TelegramScheduledControlSummaryBuilder::class);
     $builder->shouldReceive('day')->once()->with('2026-11-10')->andReturn(CarbonImmutable::parse('2026-11-10', 'Europe/Rome'));
     $builder->shouldReceive('build')->once()->with('2026-11-09', null, null, null, '2026-11-15')->andReturn($source);
+    $builder->shouldReceive('build')->once()->with('2026-11-02', null, null, null, '2026-11-08')->andReturn($source);
     app()->instance(TelegramScheduledControlSummaryBuilder::class, $builder);
 
     $summary = app(TelegramWeeklyOperationalReportBuilder::class)->build('2026-11-10');
@@ -71,7 +72,7 @@ it('renders a read-only week preview without sending Telegram requests', functio
     $source = weeklyOperationalSummaryFixture();
     $builder = Mockery::mock(TelegramScheduledControlSummaryBuilder::class);
     $builder->shouldReceive('day')->once()->with('2026-11-10')->andReturn(CarbonImmutable::parse('2026-11-10', 'Europe/Rome'));
-    $builder->shouldReceive('build')->once()->andReturn($source);
+    $builder->shouldReceive('build')->twice()->andReturn($source);
     app()->instance(TelegramScheduledControlSummaryBuilder::class, $builder);
     Http::fake();
 

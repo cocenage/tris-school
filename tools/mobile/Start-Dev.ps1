@@ -24,6 +24,17 @@ function Assert-DevPortFree {
         $listener.Stop()
     }
 }
+function Test-DevAdbDevice {
+    $previousErrorPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $adbLines = @(& adb devices 2>&1 | ForEach-Object { [string] $_ })
+        $adbExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorPreference
+    }
+    return $adbExit -eq 0 -and [bool]($adbLines | Where-Object { $_ -match '^\S+\s+device$' })
+}
 Assert-DevPortFree
 $devCommit = [string] (git rev-parse HEAD)
 if ($LASTEXITCODE -ne 0 -or $devCommit -notmatch '^[a-f0-9]{40}$') { throw 'Cannot identify the DEV checkout.' }
@@ -45,7 +56,7 @@ Get-ChildItem Env: | Where-Object {
     $_.Name -match '^(TRIS_NATIVE_TELEGRAM_|TRIS_PUSH_|APP_|DB_|SESSION_|CACHE_|QUEUE_|TELEGRAM_|STAFF_FORMS_|MOBILITY_|TRIS_MARE_|WEATHERAPI_|AWS_|REDIS_|MAIL_|BROADCAST_|FILESYSTEM_)'
 } | ForEach-Object { Remove-Item ("Env:" + $_.Name) }
 
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_HOME = Join-Path $env:USERPROFILE 'AppData\Local\Android\Sdk'
 if (!$ServerOnly) {
     if (!(Test-Path "$env:ANDROID_HOME\platforms\android-36")) { throw 'Android SDK 36 is missing.' }
     $jdk = Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -213,16 +224,24 @@ if (!$ServerOnly) {
         Set-Location (Join-Path $mobile 'android')
         Run { .\gradlew.bat assembleDebug }
         Assert-DevPortFree
-        Run { adb reverse tcp:8765 tcp:8765 }
-        Run { adb install -r .\app\build\outputs\apk\debug\app-debug.apk }
-        Run { adb shell am force-stop eu.trisservice.academy.dev }
+        if (Test-DevAdbDevice) {
+            Run { adb reverse tcp:8765 tcp:8765 }
+            Run { adb install -r .\app\build\outputs\apk\debug\app-debug.apk }
+            Run { adb shell am force-stop eu.trisservice.academy.dev }
+        } else {
+            Write-Warning 'No authorized ADB device. DEV APK was built and server will still start.'
+        }
     } finally {
         [IO.File]::WriteAllBytes($configFile, $original)
         Set-Location $root
     }
 } else {
     Assert-DevPortFree
-    Run { adb reverse tcp:8765 tcp:8765 }
+    if (Test-DevAdbDevice) {
+        Run { adb reverse tcp:8765 tcp:8765 }
+    } else {
+        Write-Warning 'No authorized ADB device. Server is starting without port forwarding.'
+    }
     Write-Host 'Server-only mode: existing DEV APK is unchanged. Native changes require a separate rebuild.'
 }
 Remove-Item (Join-Path $directory 'web-build.json') -ErrorAction SilentlyContinue

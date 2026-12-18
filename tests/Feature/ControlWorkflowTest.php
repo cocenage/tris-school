@@ -2992,10 +2992,10 @@ it('saves Focus changes in the background and retains revision checks', function
     $stale = Livewire::test('forms.page-control-focus');
 
     $first->set('answers.0.0.selected', 'yes')
-        ->call('saveDraftInBackground')
+        ->call('saveDraft', true)
         ->assertReturned(true);
     $stale->set('answers.0.0.selected', 'no')
-        ->call('saveDraftInBackground')
+        ->call('saveDraft', true)
         ->assertReturned(false)
         ->assertHasErrors('draft');
 

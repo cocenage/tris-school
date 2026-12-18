@@ -16,6 +16,10 @@ class SafeguardRolePreviewData
             return $next($request);
         }
 
+        if ($request->routeIs('page-profile.employee-calendars', 'employees.calendar')) {
+            abort(403, 'Календарь сотрудника недоступен в режиме предпросмотра роли.');
+        }
+
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Forbidden'], 403)
                 ->header('Cache-Control', 'no-store, private');

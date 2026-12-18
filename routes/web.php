@@ -520,10 +520,11 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->middleware(SafeguardRolePreviewData::class)
         ->name('page-tasks.show');
 
-    Route::livewire('/profile/calendar', 'profile.page-calendar')->name('page-profile.calendar');
-    Route::livewire('/profile/employee-calendars', 'profile.page-employee-calendars')->name('page-profile.employee-calendars');
+    Route::livewire('/profile/calendar', 'profile.page-calendar')->middleware(SafeguardRolePreviewData::class)->name('page-profile.calendar');
+    Route::livewire('/profile/employee-calendars', 'profile.page-employee-calendars')->middleware(SafeguardRolePreviewData::class)->name('page-profile.employee-calendars');
     Route::livewire('/profile/employees/{employee}/calendar', 'profile.page-calendar')
         ->whereNumber('employee')
+        ->middleware(SafeguardRolePreviewData::class)
         ->name('employees.calendar');
 });
 
