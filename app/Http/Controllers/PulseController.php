@@ -44,9 +44,15 @@ final class PulseController extends Controller
                     'planner_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
                     'scope' => ['nullable', 'in:mine,team,employee'],
                     'employee' => ['nullable', 'integer', 'min:1'],
+                    'stats_period' => ['nullable', 'in:month,quarter,year'],
                 ]);
                 $selected = CarbonImmutable::parse($data['planner_date'], 'Europe/Rome');
-                $snapshot['planner'] = $day->planner($request->user(), $now, $selected, $data['scope'] ?? 'mine', isset($data['employee']) ? (int) $data['employee'] : null);
+                $scope = $data['scope'] ?? 'mine';
+                $employeeId = isset($data['employee']) ? (int) $data['employee'] : null;
+                $snapshot['planner'] = $day->planner($request->user(), $now, $selected, $scope, $employeeId);
+                $snapshot['planner']['calendar_statistics'] = $day->calendarStatistics(
+                    $request->user(), $selected, $scope, $employeeId, $data['stats_period'] ?? 'month'
+                );
             }
         }
 

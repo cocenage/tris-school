@@ -383,6 +383,75 @@ final class FocusDayService
             + $this->calendarEvents($viewer, $selected, $employees, $projection, includeTasks: false);
     }
 
+    public function calendarStatistics(User $viewer, CarbonImmutable $selected, string $scope, ?int $employeeId, string $period): ?array
+    {
+        if ($scope === 'team') {
+            return null;
+        }
+
+        $employee = $viewer;
+        if ($scope === 'employee') {
+            abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
+            Gate::forUser($viewer)->authorize('view-employee-calendars');
+            $employee = User::query()->activeStaff()->whereIn('role', ['cleaner', 'supervisor'])->findOrFail($employeeId);
+        }
+
+        [$start, $end] = match ($period) {
+            'quarter' => [$selected->startOfQuarter(), $selected->endOfQuarter()],
+            'year' => [$selected->startOfYear(), $selected->endOfYear()],
+            default => [$selected->startOfMonth(), $selected->endOfMonth()],
+        };
+
+        $counts = ['work_days' => 0, 'regular_days_off' => 0, 'additional_days_off' => 0,
+            'vacation_days' => 0, 'unpaid_leave_days' => 0, 'rejected_requests' => 0];
+        $labels = ['work_days' => 'Рабочий день', 'regular_days_off' => 'Выходной по графику',
+            'additional_days_off' => 'Дополнительный выходной', 'vacation_days' => 'Отпуск', 'unpaid_leave_days' => 'Отгул'];
+        $history = [];
+        $rejected = [];
+
+        foreach ($this->calendar->forEmployee($employee, $start, $end) as $day) {
+            $sources = collect($day['sources'] ?? [])->reject(fn (array $source): bool => ($source['superseded'] ?? false) || ($source['is_reversal'] ?? false));
+            $manualCategory = $sources->last(fn (array $source): bool => ($source['type'] ?? null) === 'manual_adjustment')['category'] ?? null;
+            $manualDayOff = $sources->contains(fn (array $source): bool => ($source['type'] ?? null) === 'manual_adjustment'
+                && ((($source['new_state']['replacement_state'] ?? null) === 'regular_day_off' && ($source['replacement_date'] ?? null) === $day['date'])
+                    || (($source['new_state']['state'] ?? null) === 'regular_day_off' && ($source['starts_on'] ?? null) === $day['date'])));
+            $metric = match ($day['state']) {
+                'planned_work' => 'work_days',
+                'regular_day_off' => $manualDayOff || $manualCategory === 'day_off' ? 'additional_days_off' : 'regular_days_off',
+                'approved_absence' => $manualCategory === 'vacation'
+                    || $sources->contains(fn (array $source): bool => ($source['type'] ?? null) === 'vacation' && ($source['status'] ?? null) === 'approved')
+                        ? 'vacation_days'
+                        : ($manualCategory === 'unpaid_leave' ? 'unpaid_leave_days' : 'additional_days_off'),
+                default => null,
+            };
+
+            if ($metric !== null) {
+                $counts[$metric]++;
+                $history[] = ['key' => $metric, 'date' => $day['date'], 'title' => $labels[$metric]];
+            }
+
+            foreach ($sources as $source) {
+                if (! in_array($source['type'] ?? null, ['day_off', 'vacation'], true)
+                    || ($source['status'] ?? null) !== 'rejected') {
+                    continue;
+                }
+                $requestKey = (string) ($source['request_id'] ?? $source['request_day_id'] ?? '');
+                if ($requestKey === '' || isset($rejected[$requestKey])) {
+                    continue;
+                }
+                $rejected[$requestKey] = true;
+                $history[] = ['key' => 'rejected_requests', 'date' => $day['date'],
+                    'title' => ($source['type'] === 'vacation' ? 'Отпуск' : 'Выходной').' — отказано'];
+            }
+        }
+
+        $counts['rejected_requests'] = count($rejected);
+        usort($history, fn (array $left, array $right): int => $right['date'] <=> $left['date']);
+
+        return ['period' => $period, 'from' => $start->toDateString(), 'through' => $end->toDateString(),
+            'counts' => $counts, 'history' => $history];
+    }
+
     // Reasons and review details are returned only for the selected date, never
     // in the month grid or to a viewer without absence-calendar access.
     private function requestHistory(User $viewer, User $employee, array $day): array

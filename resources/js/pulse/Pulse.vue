@@ -118,6 +118,8 @@ const scope = ref('mine');
 const employee = ref(null);
 const selectedDate = ref('');
 const monthOpen = ref(false);
+const statsPeriod = ref('month');
+const statsFilter = ref(null);
 const showPeople = ref(false);
 const dayEditor = ref(null);
 const dayReason = ref('');
@@ -190,7 +192,7 @@ const weeks = computed(()=>{
     }
     return result;
 });
-function resetCalendarView(){expandedWeeks.value={};openDayEvents.value={};showPeople.value=false;showRegular.value=false;}
+function resetCalendarView(){expandedWeeks.value={};openDayEvents.value={};showPeople.value=false;showRegular.value=false;statsFilter.value=null;}
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value==='mine'&&!snapshot.value?.focus?.calendar)return;
@@ -279,6 +281,24 @@ const currentPlanner = computed(() => {
     if (plan?.date===selected.value && plan.scope===scope.value && (scope.value!=='employee'||plan.employee?.id===employee.value)) return plan;
     return null;
 });
+const calendarStatistics = computed(() => currentPlanner.value?.calendar_statistics ?? null);
+const calendarStatItems = computed(() => {
+    const counts = calendarStatistics.value?.counts ?? {};
+    return [
+        {key:'work_days',label:'Рабочие дни'},
+        {key:'regular_days_off',label:'Выходные по графику'},
+        {key:'additional_days_off',label:'Дополнительные выходные'},
+        {key:'vacation_days',label:'Отпуск'},
+        {key:'unpaid_leave_days',label:'Отгулы'},
+        {key:'rejected_requests',label:'Отклонённые заявки'},
+    ].map(item=>({...item,value:counts[item.key] ?? 0}));
+});
+const calendarStatsHistory = computed(() => (calendarStatistics.value?.history ?? [])
+    .filter(item=>item.key===statsFilter.value));
+function setStatsPeriod(period){
+    if(!['month','quarter','year'].includes(period)||statsPeriod.value===period)return;
+    statsPeriod.value=period;statsFilter.value=null;
+}
 const birthdayKey = computed(() => {
     const romeDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(clock.value);
     return props.focusMode && snapshot.value?.date === romeDate
@@ -349,7 +369,7 @@ function stepDate(direction) {
 function setScope(value,id=null) {
     scope.value=value;employee.value=id;
 }
-watch([expanded,selectedDate,scope,employee,monthOpen],()=>{
+watch([expanded,selectedDate,scope,employee,monthOpen,statsPeriod],()=>{
     if (!props.focusMode || disposed) return;
     if (controller) {refreshPending=true;controller.abort();} else refresh();
 },{flush:'post'});
@@ -933,6 +953,7 @@ async function refresh() {
         if (props.focusMode && expanded.value) {
             endpoint.searchParams.set('planner_date',selected.value);
             endpoint.searchParams.set('scope',scope.value);
+            endpoint.searchParams.set('stats_period',statsPeriod.value);
             if(scope.value==='employee' && employee.value!==null) endpoint.searchParams.set('employee',String(employee.value));
         }
         const response = await fetch(endpoint, {
@@ -1220,6 +1241,32 @@ const icons = {
             </div>
             </div>
             </div></Transition>
+            <section v-if="scope!=='team' && calendarStatistics" class="tris-focus-calendar-stats" aria-label="Статистика личного календаря">
+                <div class="tris-focus-calendar-stats-heading">
+                    <strong>Статистика</strong>
+                    <div class="tris-focus-calendar-stats-period" role="group" aria-label="Период статистики">
+                        <button v-for="period in [{key:'month',label:'Месяц'},{key:'quarter',label:'Квартал'},{key:'year',label:'Год'}]" :key="period.key"
+                            type="button" :aria-pressed="statsPeriod===period.key" :class="{selected:statsPeriod===period.key}" @click="setStatsPeriod(period.key)">{{ period.label }}</button>
+                    </div>
+                </div>
+                <div class="tris-focus-calendar-stat-grid">
+                    <button v-for="item in calendarStatItems" :key="item.key" type="button" :aria-pressed="statsFilter===item.key"
+                        :class="{selected:statsFilter===item.key}" @click="statsFilter=statsFilter===item.key?null:item.key">
+                        <strong>{{ item.value }}</strong><span>{{ item.label }}</span>
+                    </button>
+                </div>
+                <div v-if="statsFilter" class="tris-focus-calendar-stat-history" aria-live="polite">
+                    <div class="tris-focus-calendar-stats-heading">
+                        <strong>{{ calendarStatItems.find(item=>item.key===statsFilter)?.label }}</strong>
+                        <button type="button" @click="statsFilter=null">Сбросить</button>
+                    </div>
+                    <p v-if="!calendarStatsHistory.length" class="tris-focus-empty">Записей за этот период нет.</p>
+                    <div v-for="entry in calendarStatsHistory" :key="entry.key+':'+entry.date+':'+entry.title" class="tris-focus-calendar-stat-entry">
+                        <time>{{ new Date(entry.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Rome'}) }}</time>
+                        <span>{{ entry.title }}</span>
+                    </div>
+                </div>
+            </section>
         </div>
         <div ref="plannerContent" class="tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
@@ -1846,6 +1893,23 @@ const icons = {
 .tris-focus-planner-calendar>.tris-focus-all-calendars{margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){.calendar-ready-enter-active,.calendar-ready-leave-active{transition:none}}
 .tris-focus-calendar-field{margin:0 0 12px;border-radius:20px;background:#fff}
+.tris-focus-calendar-stats{margin:8px 0 2px;padding:12px 0 0;border-top:1px solid #E7E5E2;color:#2A1F1A}
+.tris-focus-calendar-stats-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.tris-focus-calendar-stats-heading>strong{font-weight:650}
+.tris-focus-calendar-stats-period{display:flex;align-items:center;gap:12px}
+.tris-focus-calendar-stats-period button,.tris-focus-calendar-stats-heading>button{min-height:32px;padding:0 2px;background:none;color:#858585;font-size:11px}
+.tris-focus-calendar-stats-period button.selected{color:#315B9A;text-decoration:underline;text-underline-offset:4px;font-weight:650}
+.tris-focus-calendar-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin-top:8px}
+.tris-focus-calendar-stat-grid button{display:flex;min-width:0;min-height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:2px 0 5px;border-bottom:1px solid #ECEAE7;background:none;text-align:left;color:#858585}
+.tris-focus-calendar-stat-grid button strong{font-size:21px;line-height:1;font-weight:650;color:#2A1F1A}
+.tris-focus-calendar-stat-grid button span{font-size:10px;line-height:1.2}
+.tris-focus-calendar-stat-grid button.selected{border-bottom-color:#315B9A;color:#315B9A}
+.tris-focus-calendar-stat-grid button.selected strong{color:#315B9A}
+.tris-focus-calendar-stat-history{max-height:180px;overflow:auto;margin-top:10px;border-top:1px solid #ECEAE7}
+.tris-focus-calendar-stat-history>.tris-focus-calendar-stats-heading{position:sticky;top:0;padding:7px 0;background:#F8F7F5}
+.tris-focus-calendar-stat-entry{display:flex;align-items:center;gap:12px;min-height:32px;border-bottom:1px solid #ECEAE7;font-size:11px}
+.tris-focus-calendar-stat-entry time{width:72px;flex:none;color:#858585}
+.tris-focus-calendar-stat-entry span{color:#2A1F1A}
 .tris-focus-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:640px;max-height:85dvh;border:0;border-radius:28px 28px 0 0;background:white;color:#222;padding:0;overflow:auto;overscroll-behavior:contain}
 .tris-focus-sheet::backdrop{background:#0005}
 .tris-focus-sheet-content{padding:20px 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
