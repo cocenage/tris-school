@@ -39,9 +39,35 @@ final class EmployeeDossier
         return $actor;
     }
 
+    public static function restrictDates($query, User $actor, string $employeeColumn, string $date)
+    {
+        if (!$actor->isAdmin() && \Illuminate\Support\Facades\Schema::hasTable('private_staff_periods')) {
+            $query->whereNotExists(fn($q)=>$q->selectRaw('1')->from('private_staff_periods as periods')
+                ->whereColumn('periods.employee_id',$employeeColumn)
+                ->whereRaw("CAST(periods.starts AS TEXT) <= substr(CAST($date AS TEXT),1,10)")
+                ->whereRaw("(periods.ends IS NULL OR CAST(periods.ends AS TEXT) >= substr(CAST($date AS TEXT),1,10))"));
+        }
+        return $query;
+    }
+
+    public function visibleRecords(User $employee)
+    {
+        $actor = $this->authorize($employee);
+        $query = DB::table('employee_dossier_records as records')->where('records.employee_id',$employee->id);
+        if (!$actor->isAdmin() && \Illuminate\Support\Facades\Schema::hasColumn('employee_dossier_records','private_role')) {
+            $query->where(function ($q) use ($actor) {
+                $q->where('records.private_role',false)->orWhere(function ($legacy) use ($actor) {
+                    $legacy->whereNull('records.private_role');
+                    self::restrictDates($legacy,$actor,'records.employee_id','records.created_at');
+                });
+            });
+        }
+        return $query;
+    }
+
     private function records(User $employee)
     {
-        return DB::table('employee_dossier_records as records')
+        return $this->visibleRecords($employee)
             ->leftJoin('users as authors', 'authors.id', '=', 'records.author_id')
             ->where('records.employee_id', $employee->id)
             ->select('records.*', 'authors.name as author_name');
@@ -73,6 +99,8 @@ final class EmployeeDossier
             DB::transaction(function () use ($employee, $actor, $kind, $body, $paths): void {
                 $id = DB::table('employee_dossier_records')->insertGetId([
                     'employee_id' => $employee->id,
+                    ...(\Illuminate\Support\Facades\Schema::hasColumn('employee_dossier_records','private_role')
+                        ? ['private_role'=>$employee->role !== 'cleaner'] : []),
                     'author_id' => $actor->id,
                     'kind' => $kind,
                     'body' => $body,
@@ -93,7 +121,7 @@ final class EmployeeDossier
     {
         $actor = $this->authorize($employee);
         $updated = DB::table('employee_dossier_records')->where('employee_id', $employee->id)
-            ->where('id', $record)->where('kind', 'attention')->whereNull('closed_at')
+            ->whereIn('id',$this->visibleRecords($employee)->select('records.id'))->where('id', $record)->where('kind', 'attention')->whereNull('closed_at')
             ->update(['closed_at' => now(), 'closed_by' => $actor->id, 'updated_at' => now()]);
         abort_unless($updated === 1, 404);
     }
@@ -130,7 +158,16 @@ final class EmployeeDossier
         if (in_array($filter, ['all', 'quality'], true)) {
             // A promotion must not hide inspections received while the employee was a cleaner.
             // Checks authored by a supervisor are not assessments of that supervisor.
-            $controls = ControlResponse::query()->with(['apartment', 'supervisor'])
+            if (\Illuminate\Support\Facades\Schema::hasTable('tea_meetings')) {
+                $meetings = self::restrictDates(\App\Models\TeaMeeting::query(),auth()->user(),'tea_meetings.employee_id','tea_meetings.held_on')
+                    ->with('supervisor')->where('employee_id',$employee->id)->whereNotNull('submitted_at')
+                    ->latest('held_on')->latest('id')->limit($limit)->get();
+                foreach ($meetings as $meeting) {
+                    $items->push($this->event('tea-'.$meeting->id,'Чаепитие',$meeting->category,$meeting->held_on,
+                        $meeting->supervisor?->name,'tea',route('tea.show',$meeting)));
+                }
+            }
+            $controls = self::restrictDates(ControlResponse::query(),auth()->user(),'control_responses.cleaner_id','COALESCE(inspection_date,cleaning_date,sent_at,created_at)')->with(['apartment', 'supervisor'])
                 ->where('cleaner_id', $employee->id)->where('status', ControlResponse::STATUS_SENT)
                 ->orderByRaw("COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), NULLIF(CAST(cleaning_date AS TEXT), ''), NULLIF(CAST(sent_at AS TEXT), ''), CAST(created_at AS TEXT)) DESC")
                 ->orderByDesc('id')->limit($limit)->get();
@@ -141,7 +178,7 @@ final class EmployeeDossier
                     $record->supervisor?->name, 'control', route('page-profile.checks.result', $record), $record->result_zone));
             }
 
-            $coachings = Coaching::query()->with(['apartment', 'supervisor'])
+            $coachings = self::restrictDates(Coaching::query(),auth()->user(),'coachings.user_id','COALESCE(inspection_date,created_at)')->with(['apartment', 'supervisor'])
                 ->where('user_id', $employee->id)->where('status', 'sent')
                 ->orderByRaw("COALESCE(NULLIF(CAST(inspection_date AS TEXT), ''), CAST(created_at AS TEXT)) DESC")
                 ->orderByDesc('id')->limit($limit)->get();

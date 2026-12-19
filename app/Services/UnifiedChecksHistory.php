@@ -22,19 +22,27 @@ class UnifiedChecksHistory
         $queries = [];
         $type = $filters['type'] ?? 'all';
         foreach ([
+            'tea' => ['tea_meetings','employee_id','host_id','category','Чаепитие','CAST(r.held_on AS TEXT)'],
             'control' => ['control_responses', 'cleaner_id', 'supervisor_id', 'comment', 'Контроль', "COALESCE(NULLIF(CAST(r.inspection_date AS TEXT), ''), NULLIF(CAST(r.cleaning_date AS TEXT), ''), NULLIF(CAST(r.sent_at AS TEXT), ''), CAST(r.created_at AS TEXT))"],
             'coaching' => ['coachings', 'user_id', 'supervisor_id', 'reason', 'Коучинг', "COALESCE(NULLIF(CAST(r.inspection_date AS TEXT), ''), CAST(r.created_at AS TEXT))"],
             'anti' => ['antigoccia_reports', 'user_id', 'user_id', 'cleaner_name', 'Антикапля', "COALESCE(NULLIF(CAST(r.cleaning_date AS TEXT), ''), CAST(r.created_at AS TEXT))"],
         ] as $kind => [$table, $subject, $author, $comment, $label, $date]) {
-            if ((in_array($type, ['control', 'coaching', 'anti'], true) && $type !== $kind)
+            if ((in_array($type, ['control', 'coaching', 'anti','tea'], true) && $type !== $kind)
                 || ! Schema::hasTable($table)) {
                 continue;
             }
             $q = DB::table($table.' as r')
-                ->leftJoin('apartments as a', 'a.id', '=', 'r.apartment_id')
+                ->leftJoin('apartments as a', 'a.id', '=', $kind === 'tea' ? DB::raw('NULL') : 'r.apartment_id')
                 ->leftJoin('users as s', 's.id', '=', 'r.'.$subject)
                 ->leftJoin('users as u', 'u.id', '=', 'r.'.$author)
                 ->selectRaw('CAST(? AS TEXT) as item_type, r.id, '.$date.' as sort_date', [$kind]);
+            if ($kind === 'tea') {
+                if (!\App\Models\TeaMeeting::manager($actor) || !empty($filters['apartmentId'])) continue;
+                $q->whereNotNull('r.submitted_at')->where('s.id','<>',$actor->id)
+                    ->where('s.status','approved')->where('s.is_active',true)
+                    ->whereIn('s.role',$actor->isAdmin() ? ['cleaner','supervisor'] : ['cleaner']);
+                EmployeeDossier::restrictDates($q,$actor,'r.employee_id','r.held_on');
+            }
             if (! $actor->canViewAllStaffActivity()) {
                 $q->where('r.'.$subject, $actor->id);
             } elseif (ctype_digit((string) ($filters['employeeId'] ?? ''))) {
@@ -52,7 +60,7 @@ class UnifiedChecksHistory
                 }
             }
 
-            if (($filters['completed'] ?? '') === '1' && $kind !== 'anti') {
+            if (($filters['completed'] ?? '') === '1' && !in_array($kind,['anti','tea'],true)) {
                 $q->where('r.status', 'sent');
             }
 
@@ -114,6 +122,7 @@ class UnifiedChecksHistory
         $page = $query->orderByDesc('sort_date')->orderBy('item_type')->orderByDesc('id')->paginate(max(1, min($perPage, 100)), ['*'], $pageName, $pageNumber);
         $models = [];
         foreach ([
+            'tea' => [\App\Models\TeaMeeting::class, ['cleaner','supervisor']],
             'control' => [ControlResponse::class, ['apartment', 'cleaner', 'supervisor']],
             'coaching' => [Coaching::class, ['apartment', 'cleaner', 'supervisor']],
             'anti' => [AntigocciaReport::class, ['apartment', 'user']],

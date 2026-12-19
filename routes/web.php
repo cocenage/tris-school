@@ -293,6 +293,12 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->name('page-home.instructions.single');
 
     Route::livewire('/checks', 'page-checks')->middleware(SafeguardRolePreviewData::class)->name('page-checks');
+    Route::middleware(SafeguardRolePreviewData::class)->group(function () {
+        Route::livewire('/tea/plan', 'forms.page-tea')->name('tea.plan');
+        Route::livewire('/tea/create', 'forms.page-tea')->name('tea.create');
+        Route::livewire('/tea/{meeting}', 'forms.page-tea')->whereNumber('meeting')->name('tea.show');
+        Route::post('/tea/{meeting}/done', \App\Http\Controllers\TeaAttendanceController::class)->whereNumber('meeting')->name('tea.done');
+    });
     Route::get('/coachings', function () {
         $uiRole = app(RolePreviewContext::class)->effectiveUiRole();
 

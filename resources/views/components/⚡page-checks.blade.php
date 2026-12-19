@@ -35,12 +35,12 @@ new class extends Component
     public function updated(string $property): void
     {
         if ($property === 'type') {
-            if (in_array($this->type, ['coaching', 'anti'], true)) {
+            if (in_array($this->type, ['coaching', 'anti', 'tea'], true)) {
                 $this->zone = 'all';
             }
             if ($this->type === 'anti') {
                 $this->checkerId = '';
-            } elseif (in_array($this->type, ['control', 'coaching'], true)) {
+            } elseif (in_array($this->type, ['control', 'coaching', 'tea'], true)) {
                 $this->fillerId = '';
             }
         }
@@ -66,11 +66,11 @@ new class extends Component
         return array_filter([
             'completed' => $this->completed === '1' ? '1' : '',
             'search' => $this->search, 'type' => $this->type !== 'all' ? $this->type : '',
-            'zone' => in_array($this->type, ['coaching', 'anti'], true) ? '' : ($this->zone === 'red' && ! auth()->user()->canViewAllStaffActivity() ? 'yellow' : ($this->zone !== 'all' ? $this->zone : '')), 'dateFrom' => $this->dateFrom,
+            'zone' => in_array($this->type, ['coaching', 'anti', 'tea'], true) ? '' : ($this->zone === 'red' && ! auth()->user()->canViewAllStaffActivity() ? 'yellow' : ($this->zone !== 'all' ? $this->zone : '')), 'dateFrom' => $this->dateFrom,
             'dateTo' => $this->dateTo, 'apartment' => $this->apartment, 'author' => $this->author,
             'apartmentId' => ctype_digit($this->apartmentId) ? $this->apartmentId : '',
             'checkerId' => $this->type !== 'anti' && ctype_digit($this->checkerId) ? $this->checkerId : '',
-            'fillerId' => ! in_array($this->type, ['control', 'coaching'], true) && ctype_digit($this->fillerId) ? $this->fillerId : '',
+            'fillerId' => ! in_array($this->type, ['control', 'coaching', 'tea'], true) && ctype_digit($this->fillerId) ? $this->fillerId : '',
             'employee' => auth()->user()->canViewAllStaffActivity() ? $this->employee : '',
             'employeeId' => auth()->user()->canViewAllStaffActivity() && ctype_digit($this->employeeId) ? $this->employeeId : '',
         ], fn ($value) => $value !== '');
@@ -184,12 +184,12 @@ new class extends Component
             default => 'записей',
         };
     @endphp
-    <x-mobile.page-header :title="match($type) { 'coaching' => 'Коучинги', 'anti' => 'Антикапля', default => 'Контроли' }" :subtitle="$totalLabel" class="mb-5" />
+    <x-mobile.page-header :title="match($type) { 'tea' => 'Чаепития', 'coaching' => 'Коучинги', 'anti' => 'Антикапля', default => 'Контроли' }" :subtitle="$totalLabel" class="mb-5" />
     <div class="flex items-center gap-2.5">
         <x-mobile.search-bar wire:model.live.debounce.250ms="search" placeholder="Поиск контролей" maxlength="160" />
         <x-mobile.filter-button data-sheet-open="tris-sheet-checkFilters" onclick="document.getElementById('tris-sheet-checkFilters').showModal(); this.setAttribute('aria-expanded', 'true')" aria-expanded="false" aria-controls="tris-sheet-checkFilters" aria-haspopup="dialog" :count="$filterCount" label="Фильтры контролей" />
     </div>
-    <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля']" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
+    <x-mobile.segmented-tabs :options="['all' => 'Все', 'control' => 'Контроли', 'coaching' => 'Коучинги', 'anti' => 'Антикапля'] + ($manager ? ['tea'=>'Чаепития'] : [])" :selected="$type" model="type" label="Тип проверки" class="mt-[15px] mb-[26px]" />
 
     <x-mobile.applied-filters :items="$applied" reset-action="resetFilters" class="-mt-3 mb-4" />
     @if($profileBack && ($dateFrom !== '' || $dateTo !== ''))
@@ -238,7 +238,7 @@ new class extends Component
     @if($manager)
         <x-mobile.bottom-sheet title="Новый контроль" ref="checkCreate" wire:ignore.self>
             <div class="divide-y divide-[#EAEAEA]">
-                @foreach([['control', $controlRoute, 'Контроль'], ['coaching', 'page-coachings.create', 'Коучинг'], ['anti', 'antigoccia.index', 'Антикапля']] as [$kind, $route, $label])
+                @foreach([['control', $controlRoute, 'Контроль'], ['coaching', 'page-coachings.create', 'Коучинг'], ['tea', 'tea.create', 'Чаепитие'], ['anti', 'antigoccia.index', 'Антикапля']] as [$kind, $route, $label])
                     <a href="{{ route($route) }}" class="tris-mobile-press flex min-h-16 items-center gap-3 py-3 text-[#2A1F1A]">
                         <x-controls.history-icon :type="$kind" />
                         <span class="flex-1 text-[15px] font-medium">{{ $label }}</span>

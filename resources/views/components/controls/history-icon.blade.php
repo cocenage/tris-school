@@ -1,6 +1,10 @@
 @props(['type'])
 <svg {{ $attributes->class(['size-6 shrink-0']) }} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     @switch($type)
+        @case('tea')
+            <path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z" fill="#b5b5b5"/>
+            <path d="M17 10h1a3 3 0 0 1 0 6h-1M8 3v3m5-3v3M4 21h14" stroke="#222" stroke-width="2" stroke-linecap="round"/>
+            @break
         @case('control')
             <rect x="4" y="4" width="16" height="18" rx="3" fill="#B5B5B5"/>
             <rect x="8" y="2" width="8" height="5" rx="2" fill="#222"/>

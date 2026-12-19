@@ -834,6 +834,11 @@ public function getMembersProperty()
 </form>
         <x-mobile.bottom-sheet title="Тип задачи" ref="task-type" compact-typography wire:ignore.self data-sheet-native-scroll>
             <div class="divide-y divide-[#EEEEEE]">
+                @if(\App\Models\TeaMeeting::manager(auth()->user()))
+                    <a href="{{ route('tea.plan',['date'=>substr((string)$deadlineAt,0,10)]) }}" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 text-left text-[15px] font-medium">
+                        <x-controls.history-icon type="tea"/>Чаепитие
+                    </a>
+                @endif
                 @foreach(Task::TYPES as $key => $label)
                     <button type="button" wire:key="task-type-{{ $key }}" x-on:click="$wire.$set('type', @js($key)); $el.closest('dialog').close()" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 text-left text-[15px] font-medium">
                         <x-mobile.task-icon :type="$key" class="size-6 shrink-0" /><span class="flex-1">{{ $label }}</span>

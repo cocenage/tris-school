@@ -16,6 +16,7 @@ final class PlannerItemContract
             DailyTaskSettings::PLAN => ['shift_plan', 'shared', 'source'],
             DailyTaskSettings::CLOSE => ['shift_close', 'individual', 'source'],
             'control_recommendations' => ['control_recommendations', 'individual', 'all_pending'],
+            'tea' => ['tea', 'individual', empty($item['completion_url']) ? 'source' : 'manual'],
             'onboarding' => ['task', 'individual', 'source'],
             default => ['task', 'individual', 'manual'],
         };

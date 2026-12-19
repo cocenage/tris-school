@@ -891,6 +891,7 @@ async function mark(task, subtask = null) {
         if(data?.date===taskDate){
             const update = items => items?.map(item => {
                 if (item.id !== task.id) return item;
+                if (item.kind==='tea') return {...item,done,editable:false};
                 if (!subtask) return {...item, done, overdue:done ? false : item.overdue};
                 return {...item, subtasks:item.subtasks?.map(row => row.id === subtask.id ? {...row, done} : row)};
             }) ?? [];
@@ -1464,6 +1465,7 @@ const icons = {
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ taskDetail.title }}</strong></div>
                     <a v-if="taskDetail.editable && taskDetail.detail_sheet && taskDetail.url" class="block py-3 text-[15px] text-blue-600"
                         :href="taskDetail.url" @click="go($event, taskDetail.url)">Изменить подзадачи</a>
+                    <a v-if="taskDetail.kind==='tea' && taskDetail.map_url" class="block py-3 text-[15px] text-blue-600" :href="taskDetail.map_url" target="_blank" rel="noopener noreferrer">Открыть на карте</a>
                     <p class="tris-task-detail-description">{{ taskDetail.description || 'Описание не добавлено.' }}</p>
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>

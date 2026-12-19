@@ -100,7 +100,7 @@
                         <div wire:key="dossier-{{ $item['key'] }}" class="relative flex items-start gap-3 pb-5 last:pb-0">
                             @unless($loop->last)<span aria-hidden="true" class="absolute bottom-1 left-[12px] top-8 w-px bg-[#EAEAEA]"></span>@endunless
                             <div class="relative grid size-6 shrink-0 place-items-center {{ $tone }}">
-                                @if(in_array($item['type'], ['control', 'coaching'], true))
+                                @if(in_array($item['type'], ['control', 'coaching', 'tea'], true))
                                     <x-controls.history-icon :type="$item['type']" class="size-6"/>
                                 @elseif($item['type'] === 'event')
                                     <x-heroicon-o-briefcase class="size-5"/>

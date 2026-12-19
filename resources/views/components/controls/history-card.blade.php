@@ -10,12 +10,13 @@
         default => 'bg-white',
     } : 'bg-white';
     $href = match ($kind) {
+        'tea' => route('tea.show',$record),
         'control' => route('page-profile.checks.result', [$record, 'from' => 'checks', 'list' => $listState]),
         'coaching' => route('page-coachings.show', [$record, 'from' => 'checks', 'list' => $listState]),
         'anti' => route('antigoccia.show', [$record, 'list' => $listState]),
     };
     $author = $isAnti ? ($record->user?->name ?? $record->cleaner_name) : $record->supervisor?->name;
-    $apartment = $record->apartment?->name ?? 'Квартира не указана';
+    $apartment = $kind === 'tea' ? 'Чаепитие · '.$record->category : ($record->apartment?->name ?? 'Квартира не указана');
     $employee = $isAnti ? $author : $record->cleaner?->name;
     $title = $manager ? ($employee ?: 'Сотрудник не указан') : $apartment;
     $subtitle = $manager ? $apartment : ($isAnti ? 'Антикапля' : ($author ?: 'Супервайзер не указан'));

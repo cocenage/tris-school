@@ -154,6 +154,10 @@ final class FocusDayService
         $yesterday = $local->subDay()->toDateString();
         $tomorrow = $local->addDay()->toDateString();
         $selectedDate = $selected->toDateString();
+        if (Schema::hasTable('tea_meetings') && !app(\App\Services\RolePreviewContext::class)->isActive()) {
+            $items = collect(array_merge($items,\App\Models\TeaMeeting::tasks($user,$selectedDate,$now)))
+                ->sortBy(fn($item)=>$item['sort_at'] ?? PHP_INT_MAX)->values()->all();
+        }
         $window = \App\Services\Tasks\DailyFormTaskWindow::class;
         $settings = \App\Services\Tasks\DailyTaskSettings::class;
         $planKind = $settings::PLAN;
