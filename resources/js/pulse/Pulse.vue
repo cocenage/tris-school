@@ -267,6 +267,14 @@ function dateRange(event){
 }
 const todayKey = computed(() => snapshot.value?.date || new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(clock.value));
 const selected = computed(() => selectedDate.value || todayKey.value);
+const taskCreateUrl = computed(() => {
+    const base = snapshot.value?.focus?.task_create_url;
+    if (!base) return null;
+    const url = new URL(base, location.href);
+    url.searchParams.set('planner', '1');
+    url.searchParams.set('date', selected.value);
+    return url.pathname + url.search;
+});
 const parseDay = value => new Date(value+'T12:00:00Z');
 const dateKey = value => value.toISOString().slice(0,10);
 function shiftDay(value, count) {
@@ -1383,7 +1391,8 @@ const icons = {
                                 <input type="checkbox" class="size-5 shrink-0" :checked="row.done"
                                     :disabled="!task.editable || pendingTask !== null || phase !== 'ready'"
                                     @click.prevent="mark(task, row)">
-                                <span class="break-words min-w-0" :class="{'line-through opacity-50':row.done}">{{ row.title }}</span>
+                                <span class="min-w-0 flex-1 break-words" :class="{'line-through opacity-50':row.done}">{{ row.title }}</span>
+                                <time v-if="row.time" class="shrink-0 text-[12px] tabular-nums text-[#858585]">{{ row.time }}</time>
                             </label>
                         </div>
                     </div>
@@ -1397,7 +1406,7 @@ const icons = {
         <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null">
             <div class="tris-page-actions-inner tris-focus-task-actions" :class="{'is-cleaner':!canViewTeam && !snapshot.focus.task_create_url}" aria-label="Действия планера">
                 <button v-if="canViewTeam || snapshot.focus.task_create_url" type="button" class="tris-focus-dock-text tris-focus-dock-left" :aria-pressed="monthOpen && scope!=='team'" @click="monthOpen && scope!=='team' ? openPlanner(false) : openPersonalCalendar()">Календарь</button>
-                <a v-if="snapshot.focus.task_create_url && !monthOpen" class="tris-action-primary tris-focus-create-task" :href="snapshot.focus.task_create_url" aria-label="Создать задачу" title="Создать задачу" @click="go($event,snapshot.focus.task_create_url)">
+                <a v-if="taskCreateUrl && !monthOpen" class="tris-action-primary tris-focus-create-task" :href="taskCreateUrl" aria-label="Создать задачу" title="Создать задачу" @click="go($event,taskCreateUrl)">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </a>
                 <button v-else-if="monthOpen && (canViewTeam || snapshot.focus.task_create_url)" type="button" class="tris-focus-dock-text tris-focus-dock-center" @click="openPlanner(false)">Задачи</button>
@@ -1893,21 +1902,21 @@ const icons = {
 .tris-focus-planner-calendar>.tris-focus-all-calendars{margin-bottom:12px}
 @media(prefers-reduced-motion:reduce){.calendar-ready-enter-active,.calendar-ready-leave-active{transition:none}}
 .tris-focus-calendar-field{margin:0 0 12px;border-radius:20px;background:#fff}
-.tris-focus-calendar-stats{margin:8px 0 2px;padding:12px 0 0;border-top:1px solid #E7E5E2;color:#2A1F1A}
-.tris-focus-calendar-stats-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.tris-focus-calendar-stats{margin:12px 0 4px;padding:13px;border-radius:22px;background:#F6F6F6;color:#2A1F1A}
+.tris-focus-calendar-stats-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
 .tris-focus-calendar-stats-heading>strong{font-weight:650}
-.tris-focus-calendar-stats-period{display:flex;align-items:center;gap:12px}
-.tris-focus-calendar-stats-period button,.tris-focus-calendar-stats-heading>button{min-height:32px;padding:0 2px;background:none;color:#858585;font-size:11px}
-.tris-focus-calendar-stats-period button.selected{color:#315B9A;text-decoration:underline;text-underline-offset:4px;font-weight:650}
-.tris-focus-calendar-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin-top:8px}
-.tris-focus-calendar-stat-grid button{display:flex;min-width:0;min-height:52px;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:2px 0 5px;border-bottom:1px solid #ECEAE7;background:none;text-align:left;color:#858585}
-.tris-focus-calendar-stat-grid button strong{font-size:21px;line-height:1;font-weight:650;color:#2A1F1A}
-.tris-focus-calendar-stat-grid button span{font-size:10px;line-height:1.2}
-.tris-focus-calendar-stat-grid button.selected{border-bottom-color:#315B9A;color:#315B9A}
+.tris-focus-calendar-stats-period{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:#fff}
+.tris-focus-calendar-stats-period button,.tris-focus-calendar-stats-heading>button{min-height:29px;padding:0 9px;border-radius:999px;background:transparent;color:#777;font-size:12px}
+.tris-focus-calendar-stats-period button.selected{background:#E4F0FF;color:#315B9A;font-weight:650}
+.tris-focus-calendar-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+.tris-focus-calendar-stat-grid button{display:flex;min-width:0;min-height:50px;align-items:center;gap:9px;padding:7px 10px;border-radius:15px;background:#fff;text-align:left;color:#777}
+.tris-focus-calendar-stat-grid button strong{flex:none;font-size:21px;line-height:1;font-weight:650;color:#2A1F1A}
+.tris-focus-calendar-stat-grid button span{font-size:12px;line-height:1.2}
+.tris-focus-calendar-stat-grid button.selected{background:#E4F0FF;color:#315B9A}
 .tris-focus-calendar-stat-grid button.selected strong{color:#315B9A}
-.tris-focus-calendar-stat-history{max-height:180px;overflow:auto;margin-top:10px;border-top:1px solid #ECEAE7}
-.tris-focus-calendar-stat-history>.tris-focus-calendar-stats-heading{position:sticky;top:0;padding:7px 0;background:#F8F7F5}
-.tris-focus-calendar-stat-entry{display:flex;align-items:center;gap:12px;min-height:32px;border-bottom:1px solid #ECEAE7;font-size:11px}
+.tris-focus-calendar-stat-history{max-height:180px;overflow:auto;margin-top:9px;padding:0 10px;border-radius:15px;background:#fff}
+.tris-focus-calendar-stat-history>.tris-focus-calendar-stats-heading{position:sticky;top:0;padding:8px 0;background:#fff}
+.tris-focus-calendar-stat-entry{display:flex;align-items:center;gap:12px;min-height:36px;border-bottom:1px solid #ECEAE7;font-size:12px}
 .tris-focus-calendar-stat-entry time{width:72px;flex:none;color:#858585}
 .tris-focus-calendar-stat-entry span{color:#2A1F1A}
 .tris-focus-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:640px;max-height:85dvh;border:0;border-radius:28px 28px 0 0;background:white;color:#222;padding:0;overflow:auto;overscroll-behavior:contain}

@@ -39,8 +39,11 @@ final class FocusDayService
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
+        $hasSubtaskDeadlines = Schema::hasTable('task_checklist_items') && Schema::hasColumn('task_checklist_items', 'deadline_at');
         $tasks = PlannerTaskQueries::forDay($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])
-            ->when(Schema::hasTable('task_checklist_items'), fn ($query) => $query->with('checklistItems:id,task_id,title,is_done,sort_order'))
+            ->when(Schema::hasTable('task_checklist_items'), fn ($query) => $query->with($hasSubtaskDeadlines
+                ? 'checklistItems:id,task_id,title,deadline_at,is_done,sort_order'
+                : 'checklistItems:id,task_id,title,is_done,sort_order'))
             ->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
@@ -82,7 +85,7 @@ final class FocusDayService
         $activityTasks = collect(\App\Services\Tasks\ShiftPlanWork::rows($shiftPlan, \App\Services\Tasks\ShiftPlanWork::ACTIVITY_SOURCE))
             ->filter(fn (array $row) => in_array((int) $user->id, array_map('intval', $row['assignees'] ?? []), true))
             ->keyBy('task_id');
-        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments, $activityTasks): array {
+        $items = $tasks->map(function (Task $task) use ($user, $marks, $now, $isToday, $chatUrls, $allowedIds, $visibleApartments, $requestableApartments, $activityTasks, $hasSubtaskDeadlines): array {
             $activity = $activityTasks->get($task->id);
             $marked = $marks->get($task->id);
             $time = $task->starts_at ?? $task->deadline_at;
@@ -138,7 +141,10 @@ final class FocusDayService
                         'title' => $item->title,
                         'done' => $item->is_done,
                         'url' => route('focus.task.subtask', ['task' => $task->id, 'item' => $item->id], false),
-                    ])->values()->all() : [],
+                    ] + ($hasSubtaskDeadlines ? [
+                        'time' => $item->deadline_at?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                        'deadline_at' => $item->deadline_at?->toIso8601String(),
+                    ] : []))->values()->all() : [],
                 'completion_url' => $task->is_academy_onboarding ? null : route('focus.task.completion', ['task' => $task->id], false),
             ];
         })->sortBy(fn (array $item) => $item['sort_at'] ?? PHP_INT_MAX)->values()->all();

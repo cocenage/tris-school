@@ -7,6 +7,7 @@ use App\Models\TaskBoardColumn;
 use App\Models\User;
 use App\Services\Tasks\DefaultTaskBoardService;
 use App\Services\Tasks\TaskTelegramNotificationService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -286,6 +287,15 @@ public function getMembersProperty()
             $this->columnId = $column->id;
         }
 
+        if (request()->boolean('planner')) {
+            $date = request()->validate([
+                'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
+            ])['date'];
+
+            $this->deadlineAt = CarbonImmutable::parse($date, 'Europe/Rome')->setTime(18, 0)->format('Y-m-d\\TH:i');
+            $this->assigneeIds = [Auth::id()];
+        }
+
         $this->createTaskOpen = true;
     }
 
@@ -365,7 +375,8 @@ public function getMembersProperty()
             'assigneeIds.*' => ['exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
             'subtasks' => ['array', 'list'],
-            'subtasks.*' => ['required', 'string', 'max:255'],
+            'subtasks.*.title' => ['required', 'string', 'max:255'],
+            'subtasks.*.deadline_at' => ['nullable', 'date'],
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
@@ -373,8 +384,8 @@ public function getMembersProperty()
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineAt' => ['nullable', 'date'],
         ], [
-            'subtasks.*.required' => 'Заполни или удали пустую подзадачу.',
-            'subtasks.*.max' => 'В подзадаче допустимо до 255 символов.',
+            'subtasks.*.title.required' => 'Заполни или удали пустую подзадачу.',
+            'subtasks.*.title.max' => 'В подзадаче допустимо до 255 символов.',
             'title.required' => 'Напиши название задачи.',
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
@@ -448,8 +459,12 @@ public function getMembersProperty()
 
             $task->assignees()->sync($this->assigneeIds);
 
-            foreach ($this->subtasks as $position => $title) {
-                $task->checklistItems()->create(['title' => trim($title), 'sort_order' => ($position + 1) * 10]);
+            foreach ($this->subtasks as $position => $subtask) {
+                $task->checklistItems()->create([
+                    'title' => trim((string) $subtask['title']),
+                    'deadline_at' => filled($subtask['deadline_at'] ?? null) ? $subtask['deadline_at'] : null,
+                    'sort_order' => ($position + 1) * 10,
+                ]);
             }
 
             return $task;
@@ -692,7 +707,7 @@ public function getMembersProperty()
             array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-[15px] pb-8 pt-[18px]">
+        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-[15px] pb-8 pt-[32px]">
     @if($errors->any())
         <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
@@ -718,20 +733,31 @@ public function getMembersProperty()
 
     <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]" aria-label="Подзадачи">
         <p class="mb-3 text-[21px] font-semibold leading-none">Подзадачи</p>
-        <div x-data="{ rows: $wire.entangle('subtasks') }">
+        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: {} }">
             <template x-for="(row, i) in rows" :key="i">
-                <div class="mb-2 flex min-h-11 items-center gap-2 rounded-[20px] bg-white px-3">
-                    <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
-                    <input type="text" x-model="rows[i]" maxlength="255" aria-label="Подзадача" placeholder="Подзадача"
-                        class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
-                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585]"
-                        :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1)">
-                        <x-heroicon-o-x-mark class="size-4" />
-                    </button>
+                <div class="mb-2 rounded-[20px] bg-white px-3">
+                    <div class="flex min-h-11 items-center gap-2">
+                        <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
+                        <input type="text" x-model="row.title" maxlength="255" aria-label="Подзадача" placeholder="Подзадача" data-subtask-title
+                            class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
+                        <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585]"
+                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1)">
+                            <x-heroicon-o-x-mark class="size-4" />
+                        </button>
+                    </div>
+                    <template x-if="timeOpen[i] || row.deadline_at">
+                        <label class="flex min-h-10 items-center justify-between gap-3 border-t border-[#F0F0F0] text-[12px]">
+                            <span class="text-[#777]">Срок подзадачи</span>
+                            <input type="datetime-local" x-model="row.deadline_at" :aria-label="'Срок подзадачи '+(i+1)"
+                                class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
+                        </label>
+                    </template>
+                    <button x-show="!timeOpen[i] && !row.deadline_at" type="button" class="min-h-9 text-[12px] text-[#777]"
+                        @click="timeOpen[i]=true">Указать своё время</button>
                 </div>
             </template>
             <button type="button" class="flex min-h-11 items-center gap-2 text-[14px] font-medium text-[#2A1F1A]"
-                @click="rows.push(''); $nextTick(() => $root.querySelectorAll('input')[rows.length - 1]?.focus())">
+                @click="rows.push({ title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
                 <x-heroicon-o-plus class="size-4" /> Добавить подзадачу
             </button>
             @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
@@ -739,7 +765,7 @@ public function getMembersProperty()
         </div>
     </section>
 
-    <details class="mt-[14px] rounded-[30px] bg-[#F6F6F6] px-[15px] py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
+    <details wire:ignore.self class="mt-[14px] rounded-[30px] bg-[#F6F6F6] px-[15px] py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
         <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium text-[#2A1F1A]">
             <span>Детали задачи <span class="font-normal text-black/40">по желанию</span></span>
             <x-heroicon-o-chevron-down class="size-4 text-[#999]" />

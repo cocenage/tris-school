@@ -10,6 +10,7 @@ class TaskChecklistItem extends Model
     protected $fillable = [
         'task_id',
         'title',
+        'deadline_at',
         'is_done',
         'done_by',
         'done_at',
@@ -18,6 +19,7 @@ class TaskChecklistItem extends Model
 
     protected $casts = [
         'is_done' => 'boolean',
+        'deadline_at' => 'datetime',
         'done_at' => 'datetime',
     ];
 

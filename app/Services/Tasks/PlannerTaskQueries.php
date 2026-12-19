@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 
 /** Existing personal planner selection rules, shared by reads and commands. */
 final class PlannerTaskQueries
@@ -28,11 +29,18 @@ final class PlannerTaskQueries
     {
         $start = $now->startOfDay();
         $end = $start->addDay();
+        $hasSubtaskDeadlines = Schema::hasTable('task_checklist_items') && Schema::hasColumn('task_checklist_items', 'deadline_at');
 
         return self::assigned($user)->where('status', '!=', 'cancelled')
-            ->where(function (Builder $q) use ($start, $end, $user, $carry): void {
+            ->where(function (Builder $q) use ($start, $end, $user, $carry, $hasSubtaskDeadlines): void {
                 $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
                     ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end))
+                    ->when($hasSubtaskDeadlines, fn (Builder $q) => $q->orWhereExists(function ($q) use ($start, $end): void {
+                        $q->selectRaw('1')->from('task_checklist_items')
+                            ->whereColumn('task_checklist_items.task_id', 'tasks.id')
+                            ->where('task_checklist_items.deadline_at', '>=', $start)
+                            ->where('task_checklist_items.deadline_at', '<', $end);
+                    }))
                     ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
                         ->whereNotExists(function ($mark) use ($user): void {
                             $mark->selectRaw('1')->from('focus_task_completions')

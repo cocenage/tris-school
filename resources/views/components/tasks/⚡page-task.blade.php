@@ -220,6 +220,18 @@ public ?string $description = '';
         $this->refreshTask();
     }
 
+    public function updateChecklistItemDeadline(int $itemId, ?string $deadlineAt): void
+    {
+        abort_unless($this->canManageTask(), 403);
+        validator(['deadlineAt' => $deadlineAt], ['deadlineAt' => ['nullable', 'date']])->validate();
+
+        $this->task->checklistItems()->findOrFail($itemId)->update([
+            'deadline_at' => filled($deadlineAt) ? $deadlineAt : null,
+        ]);
+
+        $this->refreshTask();
+    }
+
     public function moveChecklistItem(int $itemId, int $direction): void
     {
         abort_unless($this->canManageTask(), 403);
@@ -463,11 +475,20 @@ public ?string $description = '';
                         @endif
                     </div>
                     @if ($manageable)
+                        <label class="flex min-h-9 items-center justify-between gap-3 border-t border-[#F0F0F0] pl-8 text-[12px]">
+                            <span class="text-[#777]">Срок подзадачи</span>
+                            <input type="datetime-local" aria-label="Срок подзадачи: {{ $item->title }}"
+                                value="{{ $item->deadline_at?->copy()->setTimezone('Europe/Rome')->format('Y-m-d\\TH:i') }}"
+                                wire:change="updateChecklistItemDeadline({{ $item->id }}, $event.target.value)"
+                                class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
+                        </label>
                         <div class="flex gap-4 pl-8 text-[13px]">
                             @unless ($loop->first)<button type="button" class="min-h-10" wire:click="moveChecklistItem({{ $item->id }}, -1)">Выше</button>@endunless
                             @unless ($loop->last)<button type="button" class="min-h-10" wire:click="moveChecklistItem({{ $item->id }}, 1)">Ниже</button>@endunless
                             <button type="button" class="ml-auto min-h-10 text-[#C53B32]" wire:click="deleteChecklistItem({{ $item->id }})">Удалить</button>
                         </div>
+                    @elseif ($item->deadline_at)
+                        <time class="block pb-2 pl-8 text-[12px] text-[#777]">{{ $item->deadline_at->copy()->setTimezone('Europe/Rome')->format('d.m · H:i') }}</time>
                     @endif
                 </div>
             @endforeach

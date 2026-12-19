@@ -3,6 +3,7 @@
 namespace App\Services\Calendar;
 
 use App\Models\Task;
+use App\Models\TaskChecklistItem;
 use App\Models\ShiftPlan;
 use App\Services\Tasks\ShiftPlanWork;
 use Illuminate\Support\Facades\Schema;
@@ -20,7 +21,7 @@ class TaskCalendarEventService
                 ->filter()->unique()->values()->all()
             : [];
 
-        return Task::query()
+        $tasks = Task::query()
             ->when($shiftTaskIds !== [], fn ($query) => $query->whereIntegerNotInRaw('id', $shiftTaskIds))
             ->with(['room', 'board', 'column', 'assignees', 'assignee'])
             ->visibleFor($user)
@@ -32,6 +33,60 @@ class TaskCalendarEventService
             ->where('status', '!=', 'cancelled')
             ->get()
             ->map(fn (Task $task) => $this->mapTask($task));
+
+        if (! Schema::hasTable('task_checklist_items') || ! Schema::hasColumn('task_checklist_items', 'deadline_at')) {
+            return $tasks;
+        }
+
+        $subtasks = TaskChecklistItem::query()
+            ->with(['task.room', 'task.board', 'task.column', 'task.assignees', 'task.assignee'])
+            ->whereNotNull('deadline_at')
+            ->whereBetween('deadline_at', [
+                $rangeStart->copy()->startOfDay(),
+                $rangeEnd->copy()->endOfDay(),
+            ])
+            ->whereHas('task', fn ($query) => $query
+                ->visibleFor($user)
+                ->where('status', '!=', 'cancelled')
+                ->when($shiftTaskIds !== [], fn ($query) => $query->whereIntegerNotInRaw('tasks.id', $shiftTaskIds)))
+            ->get()
+            ->map(fn (TaskChecklistItem $item) => $this->mapSubtask($item));
+
+        return $tasks->concat($subtasks)->values();
+    }
+
+    protected function mapSubtask(TaskChecklistItem $item): array
+    {
+        $task = $item->task;
+        $deadline = $item->deadline_at->copy();
+
+        return [
+            'id' => 'task_subtask_' . $item->id,
+            'title' => '↳ ' . $item->title,
+            'description' => collect([$task->title, $task->assigneeNames(), $deadline->format('H:i')])->filter()->join(' · '),
+            'short' => mb_strimwidth('↳ ' . $item->title, 0, 18, '...'),
+            'type' => 'tasks',
+            'priority' => $item->is_done ? 40 : $this->calendarPriority($task),
+            'start' => $deadline->copy()->startOfDay(),
+            'end' => $deadline->copy()->startOfDay(),
+            'style' => $item->is_done ? 'background:#E5F7EB;color:#111111;' : $this->taskStyle($task),
+            'source' => 'task',
+            'source_id' => $task->id,
+            'url' => route('page-tasks.show', $task),
+            'meta' => [
+                'room' => $task->room?->title,
+                'board' => $task->board?->title,
+                'column' => $task->column?->title,
+                'assignees' => $task->assigneeNames(),
+                'status' => $item->is_done ? 'done' : $task->status,
+                'status_label' => $item->is_done ? 'Выполнена' : $task->displayStatus(),
+                'priority' => $task->priority,
+                'priority_label' => $task->displayPriority(),
+                'deadline_time' => $deadline->format('H:i'),
+                'subtask_id' => $item->id,
+                'parent_title' => $task->title,
+            ],
+        ];
     }
 
     protected function mapTask(Task $task): array
