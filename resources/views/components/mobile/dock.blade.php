@@ -3,7 +3,7 @@
     $notificationPreview = app(\App\Services\RolePreviewContext::class)->displayRole() !== null;
     $badge = $showBadge && !$notificationPreview ? app(\App\Services\UserApplicationBadgeService::class)->label(auth()->id()) : null;
     $base = request()->routeIs('page-home.instructions*', 'knowledge.*');
-    $checks = request()->routeIs('page-checks*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
+    $checks = request()->routeIs('page-checks*', 'tea.*', 'antigoccia.*', 'page-coachings*', 'page-profile.checks*', 'page-profile.all-checks', 'page-profile.staff-history', 'page-profile.employee-history');
     $requests = request()->routeIs('page-applications*', 'page-profile.applications');
     $home = request()->routeIs('page-home', 'page-shift-plan') || (request()->routeIs('page-tasks') && request()->boolean('create'));
     $menu = ! ($base || $checks || $requests || $home);
@@ -105,6 +105,7 @@
                 $quickControlItems = $quickUser->canViewAllStaffActivity() ? [
                     ['control', config('focus-v2.enabled') ? 'page-checks.control.focus-v2' : 'page-checks.control.focus', 'Контроль'],
                     ['coaching', 'page-coachings.create', 'Коучинг'],
+                    ['tea', 'tea.create', 'Чаепитие'],
                 ] : [];
                 $quickControlItems[] = ['anti', 'antigoccia.index', 'Антикапля'];
             @endphp
