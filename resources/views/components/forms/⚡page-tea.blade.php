@@ -50,6 +50,28 @@ new class extends Component {
         return $row;
     }
 
+    public function selectEmployee(int $id): void
+    {
+        abort_if($this->meetingId, 403);
+        $this->employeeId = $id;
+        $this->updatedEmployeeId();
+    }
+
+    public function selectHost(int $id): void
+    {
+        abort_unless($this->planning, 403);
+        $this->hostId = $id;
+    }
+
+    public function selectCategory(int $id): void
+    {
+        abort_if($this->planning || $this->record()?->submitted_at, 403);
+        if ($this->categoryId !== $id) {
+            $this->categoryId = $id;
+            $this->updatedCategoryId();
+        }
+    }
+
     public function updatedEmployeeId(): void
     {
         if ($this->planning && $this->employeeId) {
@@ -131,25 +153,30 @@ new class extends Component {
 <div class="tris-request-form min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
     <form wire:submit="save" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
         <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Чаепитие</h1>
-        <section class="rounded-[24px] bg-white p-1">
-            @foreach(['employeeId'=>['Сотрудник',$employees,$row?->cleaner?->name], 'hostId'=>['Ведущий',$hosts,$row?->supervisor?->name ?? auth()->user()->name]] as $field=>[$label,$choices,$text])
-                <label class="mx-3 flex min-h-14 items-center justify-between gap-3 border-b border-[#EEEEEE] text-[15px] font-medium">
-                    <span class="text-[#777]">{{ $label }}</span>
-                    @if($row || (!$planning && $field==='hostId'))
-                        {{ $text }}
-                    @else
-                        <select required wire:model.live="{{ $field }}" class="min-w-0 flex-1 border-0 bg-transparent text-right">
-                            <option value="">Выбрать</option>
-                            @foreach($choices as $person)<option value="{{ $person->id }}">{{ $person->name }}</option>@endforeach
-                        </select>
-                    @endif
-                </label>
+        @php
+            $sent = (bool) $row?->submitted_at;
+            $people = fn ($list) => $list->map(fn ($person) => [
+                'id'=>$person->id, 'name'=>$person->name, 'thumbnail'=>$person->avatar_url,
+            ])->values()->all();
+            $fields = [
+                'employeeId'=>['Сотрудник','selectEmployee',$people($row ? collect([$row->cleaner]) : $employees),$employeeId,(bool)$row],
+                'hostId'=>['Ведущий','selectHost',$people($planning ? $hosts : collect([$row?->supervisor ?? auth()->user()])),$hostId,!$planning],
+            ];
+            $categoryOptions = $sent ? [['id'=>1,'name'=>$row->category]] : $categories->map->only(['id','name'])->values()->all();
+        @endphp
+        <section class="rounded-[24px] bg-white p-1" aria-label="Данные чаепития">
+            @foreach($fields as $field=>[$label,$action,$items,$value,$locked])
+                <div wire:key="tea-{{ $field }}" x-data="trisFocusField" data-focus-field="search" data-focus-action="{{ $action }}"
+                    data-focus-props="{{ json_encode(['id'=>'tea-'.$field,'label'=>$label,'placeholder'=>'Поиск по имени','kind'=>'person','items'=>$items,'modelValue'=>$value,'disabled'=>$locked,'error'=>$errors->first($field)], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                    <div wire:ignore data-focus-field-mount></div>
+                </div>
+                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             @endforeach
-            <label class="mx-3 flex min-h-14 items-center justify-between border-b border-[#EEEEEE] text-[15px] font-medium">
-                <span class="text-[#777]">Дата</span>
-                @if($row){{ implode('.',array_reverse(explode('-',$row->held_on))) }}
-                @else<input type="date" required wire:model="date" @unless($planning) max="{{ now('Europe/Rome')->toDateString() }}" @endunless class="border-0 bg-transparent">@endif
-            </label>
+            <div wire:key="tea-date" x-data="trisFocusField" data-focus-field="date" data-focus-action="date"
+                data-focus-props="{{ json_encode(['id'=>'tea-date','label'=>'Дата чаепития','modelValue'=>$date,'disabled'=>(bool)$row,'maxDate'=>$planning ? '' : now('Europe/Rome')->toDateString(),'error'=>$errors->first('date')]) }}">
+                <div wire:ignore data-focus-field-mount></div>
+            </div>
+            <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             @if($planning)
                 <label class="mx-3 flex min-h-14 items-center justify-between border-b border-[#EEEEEE] text-[15px] font-medium">
                     <span class="text-[#777]">Время</span><input type="time" required wire:model="time" class="border-0 bg-transparent">
@@ -160,34 +187,38 @@ new class extends Component {
                 <label class="block px-3 py-3 text-[12px] text-[#777]">Место проведения
                     <input type="url" wire:model="map" placeholder="Ссылка на карту" class="block w-full border-0 bg-transparent p-0 pt-1 text-[16px] text-[#2A1F1A]">
                 </label>
+            @elseif($categoryOptions)
+                <div wire:key="tea-category" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectCategory"
+                    data-focus-props="{{ json_encode(['id'=>'tea-category','label'=>'Категория','placeholder'=>'Выбрать категорию','kind'=>'control','items'=>$categoryOptions,'modelValue'=>$sent ? 1 : $categoryId,'disabled'=>$sent,'error'=>$errors->first('categoryId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                    <div wire:ignore data-focus-field-mount></div>
+                </div>
             @else
-                <label class="mx-3 flex min-h-14 items-center justify-between gap-3 text-[15px] font-medium">
-                    <span class="text-[#777]">Категория</span>
-                    @if($row?->submitted_at){{ $row->category }}
-                    @else
-                        <select required wire:model.live="categoryId" class="min-w-0 flex-1 border-0 bg-transparent text-right">
-                            <option value="">{{ $categories->isEmpty() ? 'Нет категорий' : 'Выбрать' }}</option>
-                            @foreach($categories as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach
-                        </select>
-                    @endif
-                </label>
-                @foreach($row?->answers ?? $questions as $i=>$question)
-                    <div wire:key="tea-{{ $categoryId }}-{{ $i }}" class="mx-3 h-px bg-[#EEEEEE]"></div>
-                    <div wire:key="answer-{{ $categoryId }}-{{ $i }}" class="rounded-[18px] px-3 py-3">
-                        <label class="block text-[12px] leading-5 text-[#777]">{{ $row?->submitted_at ? $question['question'] : $question }}
-                            @if($row?->submitted_at)
-                                <span class="block whitespace-pre-wrap break-words pt-1 text-[16px] text-[#2A1F1A]">{{ $question['answer'] }}</span>
-                            @else
-                                <textarea required wire:model="answers.{{ $i }}" rows="3" maxlength="10000" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:ring-0" placeholder="Написать ответ…"></textarea>
-                            @endif
-                        </label>
-                    </div>
-                @endforeach
+                <p class="px-3 py-4 text-[14px] text-[#777]">Категорий пока нет. Их можно добавить в админке в разделе «Чаепития».</p>
             @endif
         </section>
-        @if($errors->any())<p role="alert" class="mt-3 text-sm text-[#C53B32]">{{ $errors->first() }}</p>@endif
-        @unless($row?->submitted_at)
-            <div class="mt-5"><button type="submit" class="tris-action-primary" wire:loading.attr="disabled">{{ $planning ? 'Создать задачу' : 'Отправить' }}</button></div>
+        @unless($planning)
+            <div class="mt-4 space-y-4">
+                @foreach($row?->answers ?? $questions as $i=>$question)
+                    <article wire:key="tea-answer-{{ $categoryId }}-{{ $i }}" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3 @error('answers.'.$i) ring-1 ring-[#F0CACA] @enderror">
+                        <h3 id="tea-label-{{ $i }}" class="px-1 text-[16px] font-semibold leading-[1.4] tracking-[-0.02em]">{{ $sent ? $question['question'] : $question }}</h3>
+                        @if($sent)
+                            <p class="whitespace-pre-wrap break-words px-1 pt-3 text-[16px] leading-5">{{ $question['answer'] }}</p>
+                        @else
+                            <textarea wire:model="answers.{{ $i }}" aria-labelledby="tea-label-{{ $i }}" required rows="1" maxlength="10000" placeholder="Написать ответ…"
+                                class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing:content;max-height:12rem;box-shadow:none"></textarea>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
         @endunless
+        @if($errors->any())<p role="alert" class="mt-3 text-sm text-[#C53B32]">{{ $errors->first() }}</p>@endif
+        <x-mobile.page-action-bar class="tris-shift-actions" :back="$planning || ($row && !$sent) ? route('page-home',['planner'=>1]) : route('page-checks')">
+            @unless($sent)
+                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" @disabled(!$planning && !$questions)>
+                    <span wire:loading.remove wire:target="save">{{ $planning ? 'Создать задачу' : 'Отправить' }}</span>
+                    <span wire:loading wire:target="save">Отправляем…</span>
+                </button>
+            @endunless
+        </x-mobile.page-action-bar>
     </form>
 </div>
