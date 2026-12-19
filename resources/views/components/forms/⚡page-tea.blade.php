@@ -150,9 +150,11 @@ new class extends Component {
     }
 };
 ?>
+<x-slot:header><div class="hidden"></div></x-slot:header>
+
 <div class="tris-request-form min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
     <form wire:submit="save" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
-        <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Чаепитие</h1>
+        <x-mobile.page-header :title="$planning ? 'Чаепитие' : 'TRIS TEA TIME'" class="mb-4" />
         @php
             $sent = (bool) $row?->submitted_at;
             $people = fn ($list) => $list->map(fn ($person) => [
@@ -160,9 +162,11 @@ new class extends Component {
             ])->values()->all();
             $fields = [
                 'employeeId'=>['Сотрудник','selectEmployee',$people($row ? collect([$row->cleaner]) : $employees),$employeeId,(bool)$row],
-                'hostId'=>['Ведущий','selectHost',$people($planning ? $hosts : collect([$row?->supervisor ?? auth()->user()])),$hostId,!$planning],
             ];
-            $categoryOptions = $sent ? [['id'=>1,'name'=>$row->category]] : $categories->map->only(['id','name'])->values()->all();
+            if ($planning) {
+                $fields['hostId'] = ['Ведущий','selectHost',$people($hosts),$hostId,false];
+            }
+            $categoryOptions = $categories->map->only(['id','name'])->values()->all();
         @endphp
         <section class="rounded-[24px] bg-white p-1" aria-label="Данные чаепития">
             @foreach($fields as $field=>[$label,$action,$items,$value,$locked])
@@ -172,10 +176,18 @@ new class extends Component {
                 </div>
                 <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             @endforeach
-            <div wire:key="tea-date" x-data="trisFocusField" data-focus-field="date" data-focus-action="date"
-                data-focus-props="{{ json_encode(['id'=>'tea-date','label'=>'Дата чаепития','modelValue'=>$date,'disabled'=>(bool)$row,'maxDate'=>$planning ? '' : now('Europe/Rome')->toDateString(),'error'=>$errors->first('date')]) }}">
-                <div wire:ignore data-focus-field-mount></div>
-            </div>
+            <label class="relative mx-3 flex min-h-14 items-center justify-between gap-3 text-[15px] font-medium">
+                <span class="text-[#777]">Дата</span>
+                <span class="flex items-center gap-2 tabular-nums">
+                    {{ implode('.', array_reverse(explode('-', $date))) }}
+                    @unless($row)<x-heroicon-o-chevron-right class="size-4 text-[#999]" />@endunless
+                </span>
+                @unless($row)
+                    <input type="date" aria-label="Дата чаепития" wire:model.live="date" required
+                        @unless($planning) max="{{ now('Europe/Rome')->toDateString() }}" @endunless
+                        class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="try { this.showPicker?.() } catch (_) {}">
+                @endunless
+            </label>
             <div class="mx-3 h-px bg-[#EEEEEE]"></div>
             @if($planning)
                 <label class="mx-3 flex min-h-14 items-center justify-between border-b border-[#EEEEEE] text-[15px] font-medium">
@@ -187,11 +199,21 @@ new class extends Component {
                 <label class="block px-3 py-3 text-[12px] text-[#777]">Место проведения
                     <input type="url" wire:model="map" placeholder="Ссылка на карту" class="block w-full border-0 bg-transparent p-0 pt-1 text-[16px] text-[#2A1F1A]">
                 </label>
+            @elseif($sent)
+                <p class="px-3 py-4 text-[15px] font-medium">{{ $row->category }}</p>
             @elseif($categoryOptions)
-                <div wire:key="tea-category" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectCategory"
-                    data-focus-props="{{ json_encode(['id'=>'tea-category','label'=>'Категория','placeholder'=>'Выбрать категорию','kind'=>'control','items'=>$categoryOptions,'modelValue'=>$sent ? 1 : $categoryId,'disabled'=>$sent,'error'=>$errors->first('categoryId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                    <div wire:ignore data-focus-field-mount></div>
-                </div>
+                <fieldset class="p-3">
+                    <legend class="sr-only">Категория чаепития</legend>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach($categoryOptions as $option)
+                            <button type="button" wire:key="tea-option-{{ $option['id'] }}" wire:click="selectCategory({{ $option['id'] }})"
+                                aria-pressed="{{ $categoryId === $option['id'] ? 'true' : 'false' }}"
+                                @class(['tris-mobile-press min-h-11 rounded-full px-4 py-2 text-[14px] font-medium',
+                                    'bg-[#2A1F1A] text-white'=>$categoryId === $option['id'],
+                                    'bg-[#F2F2F2] text-[#555555]'=>$categoryId !== $option['id']])>{{ $option['name'] }}</button>
+                        @endforeach
+                    </div>
+                </fieldset>
             @else
                 <p class="px-3 py-4 text-[14px] text-[#777]">Категорий пока нет. Их можно добавить в админке в разделе «Чаепития».</p>
             @endif

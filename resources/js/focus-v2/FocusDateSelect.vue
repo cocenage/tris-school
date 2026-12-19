@@ -5,6 +5,7 @@ const props = defineProps({
     label: { type: String, required: true },
     modelValue: { type: String, default: '' },
     error: { type: String, default: '' },
+    nativePicker: Boolean,
     maxDate: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
 });
@@ -41,6 +42,9 @@ function open() {
     dialog.value?.showModal();
 }
 function close() { dialog.value?.close(); }
+function showNative(event) {
+    try { event.currentTarget.showPicker?.(); } catch { /* Native tap remains available. */ }
+}
 function choose(value) {
     if (props.maxDate && value > props.maxDate) return;
     emit('update:modelValue', value);
@@ -52,7 +56,17 @@ function restore() { void nextTick(() => trigger.value?.focus({preventScroll:tru
 </script>
 
 <template>
-    <div class="min-w-0">
+    <label v-if="nativePicker" class="relative flex min-h-[72px] min-w-0 flex-col justify-center gap-1 rounded-[16px] px-3 py-3" :class="error ? 'focus-date-invalid' : ''">
+        <span class="text-[12px] leading-5 text-[#777]">{{ label }}</span>
+        <span class="flex items-center justify-between gap-1 text-[15px] font-medium tabular-nums" :class="error ? 'text-[#C53B32]' : ''">
+            {{ display }}
+            <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </span>
+        <input :id="id" type="date" :value="modelValue" :max="maxDate || undefined" :disabled="disabled"
+            :aria-label="label" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined"
+            class="absolute inset-0 h-full w-full cursor-pointer opacity-0" @click="showNative" @change="choose($event.target.value)">
+    </label>
+    <div v-else class="min-w-0">
         <button :id="id" ref="trigger" type="button" :disabled="disabled" :aria-invalid="Boolean(error)" :data-focus-setup-error="error ? '' : undefined" :aria-label="'Дата ' + (label === 'Уборка' ? 'уборки' : 'проверки')" aria-haspopup="dialog"
             class="focus-date-trigger flex min-h-[72px] w-full min-w-0 flex-col items-start justify-center gap-1 rounded-[16px] px-3 py-3 text-left disabled:opacity-50" :class="error ? 'focus-date-invalid' : ''" @click="open">
             <span class="text-[12px] leading-5" :class="error ? 'text-[#C53B32]' : 'text-[#777]'">{{ error ? (modelValue ? (maxDate ? 'Проверьте дату' : 'Раньше уборки') : 'Укажите дату') : label }}</span>

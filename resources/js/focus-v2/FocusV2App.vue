@@ -2591,8 +2591,8 @@ onBeforeUnmount(() => {
                             label="Сотрудник" placeholder="Выбрать сотрудника" :error="setupAttempted ? setupProblems.cleaner : ''" :disabled="!canEdit || setupSwitching" @select="selectSetupPerson" />
                         <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                         <div class="grid grid-cols-2 divide-x divide-[#EEEEEE]">
-                            <FocusDateSelect id="focus-cleaning-date" v-model="setup.cleaning_date" label="Уборка" :error="setupAttempted ? setupProblems.cleaning : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
-                            <FocusDateSelect id="focus-inspection-date" v-model="setup.inspection_date" label="Проверка" :error="setupAttempted ? setupProblems.inspection : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
+                            <FocusDateSelect native-picker id="focus-cleaning-date" v-model="setup.cleaning_date" label="Уборка" :error="setupAttempted ? setupProblems.cleaning : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
+                            <FocusDateSelect native-picker id="focus-inspection-date" v-model="setup.inspection_date" label="Проверка" :error="setupAttempted ? setupProblems.inspection : ''" :disabled="!canEdit || setupSwitching" @change="touch" />
                         </div>
                         <div class="mx-3 h-px bg-[#EEEEEE]" aria-hidden="true"></div>
                         <div>
