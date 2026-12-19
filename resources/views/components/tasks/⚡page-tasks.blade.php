@@ -641,7 +641,12 @@ public function getMembersProperty()
 
 <x-slot:header>
     @if($createTaskOpen && $this->canCreateTasks)
-        <span class="hidden" aria-hidden="true"></span>
+        <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
+            <button type="button" wire:click="closeCreateTask" aria-label="Назад" class="grid size-10 place-items-center rounded-full bg-[#F3F4F6] text-[#213259]">
+                <x-heroicon-o-arrow-left class="size-5" />
+            </button>
+            <span class="text-[18px] font-medium leading-none">Новая задача</span>
+        </div>
     @else
     <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
    <button
@@ -692,110 +697,129 @@ public function getMembersProperty()
             array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
-            <h1 class="mb-4 text-[32px] font-semibold leading-tight tracking-[-0.045em]">Новая задача</h1>
-            @if($errors->any())
-                <div role="alert" class="mb-3 space-y-1 rounded-[20px] bg-[#FFF1F0] p-3 text-[13px] text-[#C53B32]">
-                    @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
+        <form wire:submit="createTask" class="mx-auto max-w-2xl px-4 pb-8 pt-3 sm:px-6">
+    @if($errors->any())
+        <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
+            @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
+        </div>
+    @endif
+
+    <section class="overflow-hidden rounded-[24px] bg-white" aria-label="Текст задачи">
+        <div class="px-4 pt-4 pb-3 @error('title') bg-[#FFF1F0] @enderror">
+            <label for="task-title" class="sr-only">Название задачи</label>
+            <input id="task-title" type="text" wire:model="title" maxlength="255" autofocus
+                placeholder="Что нужно сделать?" aria-label="Название задачи"
+                class="block min-h-11 w-full border-0 bg-transparent p-0 text-[23px] font-semibold leading-tight tracking-[-0.035em] text-[#2A1F1A] outline-none placeholder:font-normal placeholder:text-[#AAA] focus:ring-0">
+            @error('title')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        </div>
+        <div class="mx-4 h-px bg-[#EEEEEE]"></div>
+        <div class="px-4 py-3">
+            <label for="task-description" class="sr-only">Описание</label>
+            <textarea id="task-description" wire:model="description" rows="3" maxlength="2000"
+                placeholder="Заметка или подробности" aria-label="Описание задачи"
+                class="block min-h-16 w-full resize-y border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#AAA] focus:ring-0"></textarea>
+            @error('description')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        </div>
+        <div class="mx-4 h-px bg-[#EEEEEE]"></div>
+        <div class="px-4 py-2.5" x-data="{ rows: $wire.entangle('subtasks'), move(i, by) {
+            const copy = [...this.rows]
+            copy.splice(i + by, 0, copy.splice(i, 1)[0])
+            this.rows = copy
+        } }">
+            <template x-for="(row, i) in rows" :key="i">
+                <div class="flex min-h-11 items-center gap-1">
+                    <input type="text" x-model="rows[i]" maxlength="255" aria-label="Подзадача" placeholder="Подзадача"
+                        class="min-h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-[#2A1F1A] outline-none placeholder:text-[#AAA] focus:ring-0" @keydown.enter.prevent>
+                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585] disabled:opacity-30"
+                        :disabled="i===0" :aria-label="'Поднять подзадачу '+(i+1)" @click="move(i,-1)">
+                        <x-heroicon-o-chevron-up class="size-4" />
+                    </button>
+                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585] disabled:opacity-30"
+                        :disabled="i===rows.length-1" :aria-label="'Опустить подзадачу '+(i+1)" @click="move(i,1)">
+                        <x-heroicon-o-chevron-down class="size-4" />
+                    </button>
+                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585]"
+                        :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1)">
+                        <x-heroicon-o-x-mark class="size-4" />
+                    </button>
+                </div>
+            </template>
+            <button type="button" class="flex min-h-10 items-center gap-2 text-[14px] font-medium text-[#315B9A]"
+                @click="rows.push(''); $nextTick(() => $root.querySelectorAll('input')[rows.length - 1]?.focus())">
+                <x-heroicon-o-plus class="size-4" /> Добавить подзадачу
+            </button>
+            @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+            @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        </div>
+    </section>
+
+    <details class="mt-3 rounded-[22px] bg-white px-4 py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium text-[#596476]">
+            <span>Детали задачи <span class="font-normal text-black/40">по желанию</span></span>
+            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
+        </summary>
+        <div class="divide-y divide-[#EEEEEE] pb-2">
+            <button type="button" data-sheet-open="tris-sheet-task-type" aria-controls="tris-sheet-task-type" aria-haspopup="dialog"
+                class="flex min-h-12 w-full items-center gap-3 text-left text-[14px]">
+                <span class="min-w-0 flex-1 text-[#777]">Тип</span>
+                <span class="font-medium text-[#2A1F1A]">{{ Task::TYPES[$type] ?? 'Обычная задача' }}</span>
+                <x-heroicon-o-chevron-right class="size-4 text-[#999]" />
+            </button>
+            <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
+                data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнитель','placeholder'=>'Выбрать исполнителя','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                <div wire:ignore data-focus-field-mount></div>
+            </div>
+            @if(in_array($type, ['control', 'coaching'], true))
+                <div wire:key="task-focus-subject-{{ $type }}" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskSubject"
+                    data-focus-props="{{ json_encode(['id'=>'task-subject','label'=>$type === 'coaching' ? 'Сотрудник для коучинга' : 'Кого проверить','placeholder'=>'Выбрать сотрудника','kind'=>'person','items'=>$subjectOptions,'modelValue'=>$subjectEmployeeId ?? '','error'=>$errors->first('subjectEmployeeId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                    <div wire:ignore data-focus-field-mount></div>
                 </div>
             @endif
-            <section class="rounded-[24px] bg-white p-1" aria-label="Данные задачи">
-                <button type="button" data-sheet-open="tris-sheet-task-type" aria-controls="tris-sheet-task-type" aria-haspopup="dialog" class="tris-mobile-press flex min-h-[80px] w-full items-center gap-3 rounded-[18px] px-3 py-3 text-left">
-                    <span class="grid size-12 shrink-0 place-items-center rounded-full bg-[#F5F5F5]"><x-mobile.task-icon :type="$type" class="size-6" /></span>
-                    <span class="min-w-0 flex-1"><span class="block text-[12px] leading-5 text-[#777]">Тип задачи</span><span class="block text-[15px] font-medium">{{ Task::TYPES[$type] ?? 'Выбрать тип' }}</span></span>
-                    <x-heroicon-o-chevron-right class="size-[18px] shrink-0 text-[#999]" />
-                </button>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
-                    data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнители','placeholder'=>'Выбрать сотрудников','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                    <div wire:ignore data-focus-field-mount></div>
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                @if(in_array($type, ['control', 'coaching'], true))
-                    <div wire:key="task-focus-subject-{{ $type }}" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskSubject"
-                        data-focus-props="{{ json_encode(['id'=>'task-subject','label'=>$type === 'coaching' ? 'Кого обучить' : 'Кого проверить','placeholder'=>'Выбрать сотрудника','kind'=>'person','items'=>$subjectOptions,'modelValue'=>$subjectEmployeeId ?? '','error'=>$errors->first('subjectEmployeeId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                        <div wire:ignore data-focus-field-mount></div>
-                    </div>
-                    <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                @endif
-                <div wire:key="task-focus-apartment" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskApartment"
-                    data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                    <div wire:ignore data-focus-field-mount></div>
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div class="px-3 py-2.5">
-                    <label for="task-deadline" class="relative flex min-h-11 items-center justify-between gap-3 text-[15px] font-medium">
-                        <span class="text-[#777]">Срок</span>
-                        <span class="flex items-center gap-2 tabular-nums">{{ $deadlineLabel }}<x-heroicon-o-chevron-right class="size-4 text-[#999]" /></span>
-                        <input id="task-deadline" type="datetime-local" wire:model.live="deadlineAt" aria-label="Срок выполнения" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
-                    </label>
-                    <div class="flex flex-wrap gap-1.5 pb-1">
-                        <button type="button" wire:click="setDeadlineToday" class="min-h-9 rounded-full bg-[#F5F5F5] px-3 text-[13px]">Сегодня</button>
-                        <button type="button" wire:click="setDeadlineTomorrow" class="min-h-9 rounded-full bg-[#F5F5F5] px-3 text-[13px]">Завтра</button>
-                        @if(filled($deadlineAt))<button type="button" wire:click="clearDeadline" class="min-h-9 rounded-full bg-[#F5F5F5] px-3 text-[13px]">Без срока</button>@endif
-                    </div>
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div class="rounded-[18px] px-3 py-3 @error('title') bg-[#FFF1F0] ring-2 ring-inset ring-[#C53B32] @enderror">
-                    <label for="task-title" class="block text-[12px] leading-5 text-[#777]">Название</label>
-                    <input id="task-title" type="text" wire:model="title" maxlength="255" placeholder="Что нужно сделать?" class="block min-h-10 w-full rounded-none border-0 bg-transparent p-0 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none">
-                    @error('title')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div class="rounded-[18px] px-3 py-3">
-                    <label for="task-description" class="block text-[12px] leading-5 text-[#777]">Комментарий</label>
-                    <textarea id="task-description" wire:model="description" rows="4" maxlength="2000" placeholder="Написать комментарий…" class="block w-full resize-none rounded-none border-0 bg-transparent p-0 pt-1 text-[16px] leading-5 outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="box-shadow:none"></textarea>
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <div class="px-3 py-2" x-data="{ rows: $wire.entangle('subtasks'), move(i, by) {
-                    const copy = [...this.rows]
-                    copy.splice(i + by, 0, copy.splice(i, 1)[0])
-                    this.rows = copy
-                } }">
-                    <template x-for="(row, i) in rows" :key="i">
-                        <div class="flex items-center gap-2">
-                            <input type="text" x-model="rows[i]" maxlength="255" aria-label="Подзадача" placeholder="Подзадача"
-                                class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] focus:ring-0" @keydown.enter.prevent>
-                            <button type="button" class="min-h-11 text-xs" :disabled="i === 0" :class="{'opacity-30': i === 0}" @click="move(i, -1)">Выше</button>
-                            <button type="button" class="min-h-11 text-xs" :disabled="i === rows.length - 1" :class="{'opacity-30': i === rows.length - 1}" @click="move(i, 1)">Ниже</button>
-                            <button type="button" class="min-h-11 text-xs text-[#C53B32]" @click="rows.splice(i, 1)">Удалить</button>
-                        </div>
-                    </template>
-                    <button type="button" class="min-h-10 text-[15px] font-medium"
-                        @click="rows.push(''); $nextTick(() => $root.querySelectorAll('input')[rows.length - 1]?.focus())">Добавить подзадачу</button>
-                    @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-                    @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-                </div>
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <label class="relative flex min-h-12 items-center gap-3 px-3 text-[15px]">
-                    <span class="shrink-0 text-[#777]">Группа</span>
-                    <select wire:model.live="boardId" aria-label="Группа задачи" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">Разовые поручения</option>@foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} · {{ $board->room?->title }}</option>@endforeach</select>
+            <div wire:key="task-focus-apartment" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskApartment"
+                data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+                <div wire:ignore data-focus-field-mount></div>
+            </div>
+            <div class="py-2">
+                <label for="task-deadline" class="relative flex min-h-11 items-center justify-between gap-3 text-[14px] font-medium">
+                    <span class="text-[#777]">Срок</span>
+                    <span class="flex items-center gap-2 tabular-nums text-[#2A1F1A]">{{ $deadlineLabel }}<x-heroicon-o-chevron-right class="size-4 text-[#999]" /></span>
+                    <input id="task-deadline" type="datetime-local" wire:model.live="deadlineAt" aria-label="Срок выполнения"
+                        class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
                 </label>
-                @error('boardId')<p role="alert" class="px-3 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-                <div class="mx-3 h-px bg-[#EEEEEE]"></div>
-                <details class="tris-task-options px-3 py-2.5" @if($errors->has('priority') || $errors->has('boardId') || $errors->has('columnId')) open @endif>
-                    <summary class="tris-mobile-press cursor-pointer rounded-[18px] text-[15px] font-medium">
-                        <span>Дополнительно</span>
-                        <x-heroicon-o-chevron-right class="tris-task-options-chevron size-4 shrink-0 text-[#999]" />
-                    </summary>
-                    <div class="divide-y divide-[#EEEEEE]">
-                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
-                            <span class="shrink-0 text-[#777]">Приоритет</span>
-                            <select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option></select>
-                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
-                        </label>
-                        <label class="relative flex min-h-12 items-center gap-3 text-[15px]">
-                            <span class="shrink-0 text-[#777]">Колонка</span>
-                            <select wire:model="columnId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[15px] font-medium focus:ring-0"><option value="">По умолчанию</option>@foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach</select>
-                            <x-heroicon-o-chevron-right class="pointer-events-none absolute right-0 size-4 text-[#999]" />
-                        </label>
-                    </div>
-                </details>
-            </section>
-            <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
-                <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать</span><span wire:loading wire:target="createTask">Создаём…</span></button>
-            </x-mobile.page-action-bar>
-        </form>
+                <div class="flex flex-wrap gap-1.5 pb-1">
+                    <button type="button" wire:click="setDeadlineToday" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Сегодня</button>
+                    <button type="button" wire:click="setDeadlineTomorrow" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Завтра</button>
+                    @if(filled($deadlineAt))<button type="button" wire:click="clearDeadline" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Без срока</button>@endif
+                </div>
+            </div>
+            <label class="flex min-h-12 items-center gap-3 text-[14px]">
+                <span class="shrink-0 text-[#777]">Группа</span>
+                <select wire:model.live="boardId" aria-label="Группа задачи" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
+                    <option value="">Разовые поручения</option>
+                    @foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} @if($board->room) · {{ $board->room->title }} @endif</option>@endforeach
+                </select>
+            </label>
+            @error('boardId')<p role="alert" class="py-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+            <label class="flex min-h-12 items-center gap-3 text-[14px]">
+                <span class="shrink-0 text-[#777]">Приоритет</span>
+                <select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
+                    <option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option>
+                </select>
+            </label>
+            <label class="flex min-h-12 items-center gap-3 text-[14px]">
+                <span class="shrink-0 text-[#777]">Колонка</span>
+                <select wire:model="columnId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
+                    <option value="">По умолчанию</option>
+                    @foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach
+                </select>
+            </label>
+        </div>
+    </details>
+
+    <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+        <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>
+    </x-mobile.page-action-bar>
+</form>
         <x-mobile.bottom-sheet title="Тип задачи" ref="task-type" compact-typography wire:ignore.self data-sheet-native-scroll>
             <div class="divide-y divide-[#EEEEEE]">
                 @foreach(Task::TYPES as $key => $label)
