@@ -641,12 +641,7 @@ public function getMembersProperty()
 
 <x-slot:header>
     @if($createTaskOpen && $this->canCreateTasks)
-        <div class="flex h-[70px] items-center gap-3 px-4 text-[#213259]">
-            <button type="button" wire:click="closeCreateTask" aria-label="Назад" class="grid size-10 place-items-center rounded-full bg-[#F3F4F6] text-[#213259]">
-                <x-heroicon-o-arrow-left class="size-5" />
-            </button>
-            <span class="text-[18px] font-medium leading-none">Новая задача</span>
-        </div>
+        <div class="hidden"></div>
     @else
     <div class="w-full h-[73px] flex items-center justify-between px-[15px]">
    <button
@@ -684,7 +679,7 @@ public function getMembersProperty()
 <div
     x-data
     x-on:open-create-task.window="$wire.call('openCreateTask')"
-    @class(['tris-request-form min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]' => $createTaskOpen && $this->canCreateTasks, 'flex h-full min-h-0 flex-col bg-white' => !$createTaskOpen || !$this->canCreateTasks])
+    @class(['tris-request-form min-h-full rounded-t-[40px] bg-white text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]' => $createTaskOpen && $this->canCreateTasks, 'flex h-full min-h-0 flex-col bg-white' => !$createTaskOpen || !$this->canCreateTasks])
 >
     @if($createTaskOpen && $this->canCreateTasks)
     <div wire:key="task-create-page">
@@ -697,54 +692,45 @@ public function getMembersProperty()
             array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-2xl px-4 pb-8 pt-3 sm:px-6">
+        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-[15px] pb-8 pt-[18px]">
     @if($errors->any())
         <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
         </div>
     @endif
 
-    <section class="overflow-hidden rounded-[24px] bg-white" aria-label="Текст задачи">
-        <div class="px-4 pt-4 pb-3 @error('title') bg-[#FFF1F0] @enderror">
+    <section class="rounded-[34px] bg-[#F6F6F6] p-[18px]" aria-label="Текст задачи">
+        <div class="@error('title') rounded-[16px] bg-[#FFF1F0] @enderror">
             <label for="task-title" class="sr-only">Название задачи</label>
             <input id="task-title" type="text" wire:model="title" maxlength="255" autofocus
                 placeholder="Что нужно сделать?" aria-label="Название задачи"
-                class="block min-h-11 w-full border-0 bg-transparent p-0 text-[23px] font-semibold leading-tight tracking-[-0.035em] text-[#2A1F1A] outline-none placeholder:font-normal placeholder:text-[#AAA] focus:ring-0">
+                class="block min-h-10 w-full border-0 bg-transparent p-0 text-[28px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#2A1F1A] outline-none placeholder:font-normal placeholder:text-black/35 focus:ring-0">
             @error('title')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
-        <div class="mx-4 h-px bg-[#EEEEEE]"></div>
-        <div class="px-4 py-3">
+        <div class="mt-[14px]">
             <label for="task-description" class="sr-only">Описание</label>
-            <textarea id="task-description" wire:model="description" rows="3" maxlength="2000"
-                placeholder="Заметка или подробности" aria-label="Описание задачи"
-                class="block min-h-16 w-full resize-y border-0 bg-transparent p-0 text-[16px] leading-6 text-[#2A1F1A] outline-none placeholder:text-[#AAA] focus:ring-0"></textarea>
+            <textarea id="task-description" wire:model="description" rows="2" maxlength="2000"
+                placeholder="Добавить описание" aria-label="Описание задачи"
+                class="block min-h-10 w-full resize-y border-0 bg-transparent p-0 text-[15px] leading-[1.35] text-[#2A1F1A]/75 outline-none placeholder:text-black/35 focus:ring-0"></textarea>
             @error('description')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
-        <div class="mx-4 h-px bg-[#EEEEEE]"></div>
-        <div class="px-4 py-2.5" x-data="{ rows: $wire.entangle('subtasks'), move(i, by) {
-            const copy = [...this.rows]
-            copy.splice(i + by, 0, copy.splice(i, 1)[0])
-            this.rows = copy
-        } }">
+    </section>
+
+    <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]" aria-label="Подзадачи">
+        <p class="mb-3 text-[21px] font-semibold leading-none">Подзадачи</p>
+        <div x-data="{ rows: $wire.entangle('subtasks') }">
             <template x-for="(row, i) in rows" :key="i">
-                <div class="flex min-h-11 items-center gap-1">
+                <div class="mb-2 flex min-h-11 items-center gap-2 rounded-[20px] bg-white px-3">
+                    <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
                     <input type="text" x-model="rows[i]" maxlength="255" aria-label="Подзадача" placeholder="Подзадача"
-                        class="min-h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-[#2A1F1A] outline-none placeholder:text-[#AAA] focus:ring-0" @keydown.enter.prevent>
-                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585] disabled:opacity-30"
-                        :disabled="i===0" :aria-label="'Поднять подзадачу '+(i+1)" @click="move(i,-1)">
-                        <x-heroicon-o-chevron-up class="size-4" />
-                    </button>
-                    <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585] disabled:opacity-30"
-                        :disabled="i===rows.length-1" :aria-label="'Опустить подзадачу '+(i+1)" @click="move(i,1)">
-                        <x-heroicon-o-chevron-down class="size-4" />
-                    </button>
+                        class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
                     <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585]"
                         :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1)">
                         <x-heroicon-o-x-mark class="size-4" />
                     </button>
                 </div>
             </template>
-            <button type="button" class="flex min-h-10 items-center gap-2 text-[14px] font-medium text-[#315B9A]"
+            <button type="button" class="flex min-h-11 items-center gap-2 text-[14px] font-medium text-[#2A1F1A]"
                 @click="rows.push(''); $nextTick(() => $root.querySelectorAll('input')[rows.length - 1]?.focus())">
                 <x-heroicon-o-plus class="size-4" /> Добавить подзадачу
             </button>
@@ -753,8 +739,8 @@ public function getMembersProperty()
         </div>
     </section>
 
-    <details class="mt-3 rounded-[22px] bg-white px-4 py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
-        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium text-[#596476]">
+    <details class="mt-[14px] rounded-[30px] bg-[#F6F6F6] px-[15px] py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium text-[#2A1F1A]">
             <span>Детали задачи <span class="font-normal text-black/40">по желанию</span></span>
             <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
         </summary>
@@ -816,7 +802,7 @@ public function getMembersProperty()
         </div>
     </details>
 
-    <x-mobile.page-action-bar class="tris-shift-actions" :back="route('page-home')">
+    <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
         <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>
     </x-mobile.page-action-bar>
 </form>
