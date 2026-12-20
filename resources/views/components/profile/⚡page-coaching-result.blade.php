@@ -54,7 +54,7 @@ new class extends Component
     @endif
 </x-slot:header>
 
-<div data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
+<div x-data="controlMediaGallery" data-result-background="neutral" class="tris-check-result min-h-full bg-[#F5F5F5] px-5 pb-8 pt-[42px] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif] sm:px-6">
     <div class="mx-auto max-w-2xl space-y-4">
         <x-controls.detail-header type="coaching" title="Коучинг" :structured="true"
             :date="($coaching->conducted_date ?? $coaching->created_at)?->format('d.m.Y')"
@@ -65,21 +65,20 @@ new class extends Component
         </x-controls.detail-section>
             @if($coachingMaterials->isNotEmpty())
                 <x-controls.detail-section :compact="true" title="Фото и видео">
-                    <div class="grid grid-cols-3 gap-2">
+                    <div data-media-group="coaching" data-media-title="Фото и видео коучинга" class="grid grid-cols-3 gap-2">
                         @foreach($coachingMaterials as $material)
-                            @php
-                                $materialUrl = route('coaching-media.show', [$coaching, $material]);
-                            @endphp
-                            <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                            @php $materialUrl = route('coaching-media.show', [$coaching, $material]); @endphp
+                            <button type="button" data-control-media data-url="{{ $materialUrl }}" data-kind="{{ str_starts_with($material->mime, 'video/') ? 'video' : 'image' }}" data-caption="{{ $material->original_name }}" x-on:click="open($el)" aria-haspopup="dialog" class="tris-mobile-press min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5] text-[#777777]">
                                 @if(str_starts_with($material->mime, 'video/'))
-                                    <video controls playsinline preload="metadata" src="{{ $materialUrl }}" class="aspect-square w-full object-contain"></video>
+                                    <span class="grid aspect-square place-content-center justify-items-center gap-1 text-xs"><x-heroicon-o-play-circle class="size-8" />Видео</span>
                                 @else
-                                    <a href="{{ $materialUrl }}" target="_blank" rel="noopener"><img src="{{ $materialUrl }}" alt="{{ $material->original_name }}" loading="lazy" class="aspect-square w-full object-cover"></a>
+                                    <img src="{{ $materialUrl }}" alt="{{ $material->original_name }}" loading="lazy" class="aspect-square w-full object-cover" />
                                 @endif
-                                <a href="{{ $materialUrl }}" target="_blank" rel="noopener" class="block truncate p-2 text-xs">{{ $material->original_name }}</a>
-                            </div>
+                                <span class="block truncate p-2 text-xs">{{ $material->original_name }}</span>
+                            </button>
                         @endforeach
                     </div>
+                    <x-mobile.media-viewer label="Фото и видео коучинга" />
                 </x-controls.detail-section>
             @endif
         @if($linkedControls->isNotEmpty())

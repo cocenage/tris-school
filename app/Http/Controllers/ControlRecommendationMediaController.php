@@ -144,6 +144,17 @@ class ControlRecommendationMediaController extends Controller
         $disk = Storage::disk('local');
         abort_unless((str_starts_with($media->path, 'control-recommendations/'.$controlResponse->id.'/') || preg_match('~^control-recommendations/draft-[0-9]+/[a-f0-9-]{36}$~D', $media->path)) && $disk->exists($media->path), 404);
 
+        if ($request->boolean('download')) {
+            $name = basename(str_replace(chr(92), '/', (string) $media->original_name));
+            $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name) ?: 'attachment';
+
+            return response()->download($disk->path($media->path), $name, [
+                'Content-Type' => $media->mime,
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         return response()->file($disk->path($media->path), [
             'Content-Type' => $media->mime,
             'Content-Disposition' => 'inline',

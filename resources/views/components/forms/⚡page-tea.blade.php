@@ -154,7 +154,7 @@ new class extends Component {
 
 <div class="tris-request-form min-h-full bg-[#F5F5F5] text-[#2A1F1A] [font-family:Manrope,Akt,sans-serif]">
     <form wire:submit="save" class="mx-auto max-w-2xl px-5 pb-8 pt-[42px] sm:px-6">
-        <x-mobile.page-header :title="$planning ? 'Чаепитие' : 'TRIS TEA TIME'" class="mb-4" />
+        <x-mobile.page-header title="Чаепитие" class="mb-4" />
         @php
             $sent = (bool) $row?->submitted_at;
             $people = fn ($list) => $list->map(fn ($person) => [

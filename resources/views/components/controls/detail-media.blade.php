@@ -7,7 +7,7 @@
         @endphp
         <figure class="min-w-0">
             <button type="button" data-control-media data-url="{{ $file['url'] }}" data-kind="{{ $video ? 'video' : 'image' }}"
-                data-caption="{{ $comment }}" x-on:click="open($el)" aria-haspopup="dialog"
+                data-fallback-url="{{ $video ? '' : $file['thumbnail_url'] }}" data-caption="{{ $comment }}" x-on:click="open($el)" aria-haspopup="dialog"
                 aria-label="{{ $video ? 'Открыть видео' : 'Открыть фото' }} {{ $loop->iteration }}: {{ $item['question'] }}"
                 class="tris-mobile-press block w-full overflow-hidden rounded-[14px] bg-[#EAEAEA] text-[#777777]">
                 @if($video)

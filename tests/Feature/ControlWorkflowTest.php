@@ -3703,8 +3703,12 @@ it('uploads a recommendation photo in chunks and exposes it only after publicati
     $viewUrl = route('control-recommendations.media.show', [$response->id, $media->id]);
     $this->actingAs($cleaner)->get($viewUrl)->assertForbidden();
     expect(app(\App\Services\Controls\ControlRecommendations::class)->media($response))->toBe([]);
+    $this->actingAs($cleaner)->get($viewUrl.'?download=1')->assertForbidden();
     $this->actingAs($supervisor)->get($viewUrl)->assertOk();
+    $this->get($viewUrl.'?download=1')->assertDownload('instruction.jpg');
     $this->postJson(route('control-recommendations.save', $response), ['body' => 'Instruction', 'publish' => true])->assertOk();
+    $admin = User::create(['name' => 'Media admin', 'role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin)->get($viewUrl.'?download=1')->assertDownload('instruction.jpg');
     expect($media->fresh()->published_at)->not->toBeNull();
     $this->deleteJson(route('control-recommendations.media.destroy', [$response->id, $media->id]))->assertStatus(409);
     $this->actingAs($cleaner)->get($viewUrl)->assertOk();
@@ -3735,6 +3739,11 @@ it('carries media uploaded in the control summary into the recommendation result
     $this->actingAs($supervisor)->call('PUT', $url, [], [], [], $headers, $content)
         ->assertOk()->assertJsonPath('complete', true);
     $this->getJson(route('control-draft-recommendations.media.index', $draft))->assertJsonCount(1, 'media')->assertJsonPath('partial', false);
+    $draftMedia = \App\Models\ControlDraftRecommendationMedia::query()->sole();
+    $draftView = route('control-draft-recommendations.media.show', [$draft, $draftMedia]);
+    $this->get($draftView.'?download=1')->assertDownload('instruction.jpg');
+    $this->actingAs($cleaner)->get($draftView.'?download=1')->assertForbidden();
+    $this->actingAs($supervisor);
     $final = focusV2FinalPayload($draft) + ['recommendations_deferred' => true];
     $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertOk();
     $this->postJson(route('page-checks.control.focus-v2.submit'), $final)->assertJsonPath('replayed', true);

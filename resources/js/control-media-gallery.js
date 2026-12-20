@@ -3,6 +3,7 @@ export function controlMediaGallery() {
         items: [],
         index: -1,
         failed: false,
+        previewUrl: '',
         swipe: null,
         trigger: null,
         title: '',
@@ -13,6 +14,19 @@ export function controlMediaGallery() {
 
         get current() {
             return this.items[this.index] ?? null;
+        },
+
+        get displayUrl() {
+            return this.previewUrl || this.current?.url || '';
+        },
+
+        get downloadUrl() {
+            if (!this.current?.url || this.current.downloadable === '0') return '';
+            const url = new URL(this.current.downloadUrl || this.current.url, window.location.href);
+            if (!['http:', 'https:'].includes(url.protocol) || url.origin !== window.location.origin) return '';
+            url.searchParams.delete('thumbnail');
+            url.searchParams.set('download', '1');
+            return url.href;
         },
 
         open(trigger) {
@@ -48,14 +62,16 @@ export function controlMediaGallery() {
             this.title = title;
             this.trigger = trigger;
             this.failed = false;
+            this.previewUrl = '';
+            this.cancelSwipe();
             if (!viewer.open) viewer.showModal();
             this.$nextTick(() => this.$refs.viewer.querySelector('[autofocus]')?.focus());
         },
 
         imageError(event) {
-            const fallback = this.current?.fallback_url;
-            if (fallback && event.target.getAttribute('src') !== fallback) {
-                this.current.url = fallback;
+            const fallback = this.current?.fallbackUrl || this.current?.fallback_url;
+            if (fallback && this.displayUrl !== fallback) {
+                this.previewUrl = fallback;
             } else {
                 this.failed = true;
             }
@@ -110,7 +126,7 @@ export function controlMediaGallery() {
         backdropClick(event) {
             if (this.closing || this.ignoreBackdropClick || event.defaultPrevented) return;
             if (event.target.closest?.('[data-media-viewer-keep], button, a, input, label, select, textarea, video, audio, [role="button"]')) return;
-            this.close();
+            if (event.target === this.$refs.viewer || event.target.matches?.('[data-media-viewer-backdrop]')) this.close();
         },
 
         reset() {
@@ -124,6 +140,7 @@ export function controlMediaGallery() {
             this.items = [];
             this.title = '';
             this.failed = false;
+            this.previewUrl = '';
             this.cancelSwipe();
             this.trigger?.focus({ preventScroll: true });
             this.trigger = null;
@@ -134,7 +151,9 @@ export function controlMediaGallery() {
             const next = this.index + direction;
             if (next < 0 || next >= this.items.length) return;
 
+            this.$refs?.viewer?.querySelectorAll?.('video')?.forEach(video => video.pause());
             this.failed = false;
+            this.previewUrl = '';
             this.index = next;
         },
 

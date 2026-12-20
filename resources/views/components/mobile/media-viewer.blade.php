@@ -14,13 +14,13 @@
                     <x-heroicon-o-x-mark class="size-5" />
                 </button>
             </div>
-            <div class="grid min-h-0 flex-1 touch-pan-y touch-pinch-zoom place-items-center py-4"
+            <div data-media-viewer-backdrop class="grid min-h-0 flex-1 touch-pan-y touch-pinch-zoom place-items-center py-4"
                 x-on:pointerdown="beginSwipe($event)" x-on:pointerup="endSwipe($event)" x-on:pointercancel="cancelSwipe()">
                 <template x-if="current.kind === 'image' && !failed">
-                    <img x-bind:src="current.url" x-bind:alt="current.caption || 'Фото'" draggable="false" x-on:error="imageError($event)" data-media-viewer-keep class="tris-media-viewer-asset block h-auto max-h-[72dvh] max-w-full rounded-[22px] object-contain" />
+                    <img x-bind:src="displayUrl" x-bind:alt="current.caption || 'Фото'" draggable="false" x-on:error="imageError($event)" data-media-viewer-keep class="tris-media-viewer-asset block h-auto max-h-[72dvh] max-w-full rounded-[22px] object-contain" />
                 </template>
                 <template x-if="current.kind === 'video' && !failed">
-                    <video x-bind:src="current.url" controls playsinline preload="none" x-on:error="failed = true" data-media-viewer-keep class="tris-media-viewer-asset max-h-[72dvh] w-full rounded-[22px]"></video>
+                    <video x-bind:src="current.url" controls playsinline preload="metadata" x-on:error="failed = true" data-media-viewer-keep class="tris-media-viewer-asset max-h-[72dvh] w-full rounded-[22px]"></video>
                 </template>
                 <div x-show="failed" x-cloak class="text-center text-sm text-white/80">Не удалось открыть файл.@if($download) Попробуйте скачать оригинал.@endif</div>
             </div>
@@ -35,7 +35,7 @@
                         </label>
                     @endif
                     @if($download)
-                        <a x-bind:href="current.url + (current.url.includes('?') ? '&' : '?') + 'download=1'" class="tris-mobile-press flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm"><x-heroicon-o-arrow-down-tray class="size-4" /> Скачать</a>
+                        <a x-bind:href="downloadUrl" x-show="downloadUrl" download class="tris-mobile-press flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-sm"><x-heroicon-o-arrow-down-tray class="size-4" /> Скачать</a>
                     @endif
                     <button type="button" x-on:click="step(1)" x-bind:disabled="index === items.length - 1" aria-label="Следующее вложение" class="tris-mobile-press grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"><x-heroicon-o-chevron-right class="size-5" /></button>
                 </div>

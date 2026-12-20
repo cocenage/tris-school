@@ -5,8 +5,12 @@ param(
     [switch]$Staging,
     [string]$BuildRoot,
     [string]$MobileDependenciesRoot,
+    [string]$PreparedDependenciesRoot,
+    [switch]$UnsignedOnly,
+    [string]$OfflineGradle,
     [switch]$PlayBundle,
-    [ValidateRange(0, 2100000000)][int]$VersionCode = 0
+    [ValidateRange(0, 2100000000)][int]$VersionCode = 0,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$VersionName = '1.1.1'
 )
 $ErrorActionPreference = 'Stop'
 if ($Staging -and !$InternalDebug) { throw 'Staging requires InternalDebug.' }
@@ -63,8 +67,13 @@ foreach ($name in @('core','cli','android')) {
 New-Item -ItemType Directory -Path (Join-Path $build 'www') -Force | Out-Null
 Push-Location $build
 try {
-    Run { npm.cmd init -y }
-    Run { npm.cmd install --save-exact "@capacitor/core@$($version.core)" "@capacitor/cli@$($version.cli)" "@capacitor/android@$($version.android)" }
+    if ($PreparedDependenciesRoot) {
+        $prepared = (Resolve-Path $PreparedDependenciesRoot).Path
+        Copy-Item -LiteralPath (Join-Path $prepared 'package.json'), (Join-Path $prepared 'package-lock.json'), (Join-Path $prepared 'node_modules') -Destination $build -Recurse -Force
+    } else {
+        Run { npm.cmd init -y }
+        Run { npm.cmd install --save-exact "@capacitor/core@$($version.core)" "@capacitor/cli@$($version.cli)" "@capacitor/android@$($version.android)" }
+    }
     $config = @{
         appId = 'eu.trisservice.academy'
         appName = 'TRIS Academy'
@@ -78,13 +87,21 @@ try {
     $appMajor = ($version.core -split '\.')[0]
     $appVersion = if (Test-Path $appPackage) { (Get-Content $appPackage -Raw | ConvertFrom-Json).version } else { $appMajor }
     if (($appVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor App major must match Core.' }
-    Run { npm.cmd install --save-exact "@capacitor/app@$appVersion" }
+    if (!$PreparedDependenciesRoot) { Run { npm.cmd install --save-exact "@capacitor/app@$appVersion" } }
     # Pin the tested DEV Haptics version; do not silently produce a release without it.
     $hapticsPackage = Join-Path $MobileDependenciesRoot 'node_modules\@capacitor\haptics\package.json'
     if (!(Test-Path $hapticsPackage)) { throw 'Install and test DEV Haptics first.' }
     $hapticsVersion = (Get-Content $hapticsPackage -Raw | ConvertFrom-Json).version
     if (($hapticsVersion -split '\.')[0] -ne $appMajor) { throw 'Capacitor Haptics major must match Core.' }
-    Run { npm.cmd install --save-exact "@capacitor/haptics@$hapticsVersion" }
+    if (!$PreparedDependenciesRoot) { Run { npm.cmd install --save-exact "@capacitor/haptics@$hapticsVersion" } } else {
+        $required = @{core=$version.core; cli=$version.cli; android=$version.android; haptics=$hapticsVersion; app=$appVersion}
+        foreach ($name in $required.Keys) {
+            $actual = (Get-Content (Join-Path $build "node_modules\@capacitor\$name\package.json") -Raw | ConvertFrom-Json).version
+            if ($name -eq 'app' -and $required[$name] -eq $appMajor) {
+                if (($actual -split '\.')[0] -ne $appMajor) { throw 'Prepared App major mismatch.' }
+            } elseif ($actual -ne $required[$name]) { throw "Prepared dependency version mismatch: $name" }
+        }
+    }
 
     Run { npx.cmd cap add android }
     $android = Join-Path $build 'android'
@@ -97,7 +114,7 @@ try {
         if (!$PlayBundle) {
             $namePattern = [regex]'(?m)^([ \t]*versionName[ \t]+)"[^"]+"([ \t]*\r?)$'
             if ($namePattern.Matches($gradleText).Count -ne 1) { throw 'Unexpected Android versionName configuration.' }
-            $gradleText = $namePattern.Replace($gradleText, '${1}"1.1.1"${2}', 1)
+            $gradleText = $namePattern.Replace($gradleText, ('${1}"' + $VersionName + '"${2}'), 1)
         }
         [IO.File]::WriteAllText($gradleFile, $gradleText, $utf8)
     }
@@ -166,6 +183,7 @@ try {
     & (Join-Path $PSScriptRoot 'media-picker\Install-DevMediaPicker.ps1') -AndroidRoot $android -ReleasePreview
     Run { npx.cmd cap sync android }
     & (Join-Path $PSScriptRoot 'brand\Install-AcademyBrand.ps1') -AndroidRoot $android
+    & (Join-Path $PSScriptRoot 'media-download\Install-AndroidMediaDownload.ps1') -AndroidRoot $android -ReleasePreview
     if ($Staging) {
         $gradle = Join-Path $android 'app\build.gradle'
         $content = [IO.File]::ReadAllText($gradle)
@@ -200,12 +218,13 @@ try {
             throw 'Internal debug APK signature verification failed.'
         }
     } else {
-        Run { .\gradlew.bat assembleRelease }
+        if ($OfflineGradle) { Run { & $OfflineGradle --offline --no-daemon assembleRelease } } else { Run { .\gradlew.bat assembleRelease } }
         $unsigned = Join-Path $android 'app\build\outputs\apk\release\app-release-unsigned.apk'
         if (!(Test-Path $unsigned)) { throw 'Expected unsigned release APK is missing.' }
         $aligned = Join-Path $build 'aligned.apk'
-        $signed = Join-Path $build 'TRIS-Academy-1.0-preview.apk'
+        $signed = Join-Path $build $(if (!$PlayBundle -and $VersionCode -gt 0) { "TRIS-Academy-$VersionName-$VersionCode-preview.apk" } else { 'TRIS-Academy-1.0-preview.apk' })
         Run { & $zipalign -f -p 4 $unsigned $aligned }
+        if ($UnsignedOnly) { Write-Host "Unsigned APK (not distributable): $aligned"; return }
         Write-Host 'Enter keystore password locally when prompted.'
         Run { & $apksigner sign --ks $Keystore --ks-key-alias tris-academy --out $signed $aligned }
         $verification = & $apksigner verify --verbose --print-certs $signed
@@ -223,7 +242,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect signed APK manifest.' }
         $packageLine = $badging | Where-Object { $_ -match '^package:' }
         $expectedVersionCode = if ($VersionCode -gt 0) { $VersionCode } else { 1 }
-        $expectedVersionName = if (!$PlayBundle -and $VersionCode -gt 0) { '1.1.1' } else { '1.0' }
+        $expectedVersionName = if (!$PlayBundle -and $VersionCode -gt 0) { $VersionName } else { '1.0' }
         if (!$packageLine -or !$packageLine.StartsWith("package: name='$appId' ") -or
             $packageLine -notmatch "versionCode='$expectedVersionCode'" -or
             !$packageLine.Contains("versionName='$expectedVersionName'")) {

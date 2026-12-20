@@ -84,7 +84,7 @@ $record = @{ launch_commit = $diagnostic.commit; web_commit = $after } | Convert
 [IO.File]::WriteAllText((Join-Path $directory 'web-build.json'), $record)
 
 $native = @(git diff --name-only $diagnostic.commit $after)
-if ($LASTEXITCODE -eq 0 -and @($native | Where-Object { $_ -match '^tools/mobile/(brand/|widgets/|media-picker/|background-media/|telegram-auth/|Install-SecureActivity\.ps1)|^mobile/' }).Count -gt 0) {
+if ($LASTEXITCODE -eq 0 -and @($native | Where-Object { $_ -match '^tools/mobile/(brand/|widgets/|media-download/|media-picker/|background-media/|telegram-auth/|Install-SecureActivity\.ps1)|^mobile/' }).Count -gt 0) {
     Write-Warning 'Native files differ from the launch baseline. APK rebuild required to test those changes; web update is still usable.'
 }
 if (!$NoAppRestart) {

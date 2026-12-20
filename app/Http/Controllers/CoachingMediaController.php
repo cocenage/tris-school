@@ -119,7 +119,7 @@ class CoachingMediaController extends Controller
     public function draftShow(Request $request, string $batch, int $media)
     {
         $user = $this->authorizeManager($request);
-        return $this->file($this->drafts($user, $batch)->findOrFail($media));
+        return $this->file($this->drafts($user, $batch)->findOrFail($media), $request->boolean('download'));
     }
 
     public function destroy(Request $request, string $batch, int $media)
@@ -138,13 +138,24 @@ class CoachingMediaController extends Controller
     {
         $this->authorizeManager($request);
         abort_unless((int) $media->coaching_id === (int) $coaching->id, 404);
-        return $this->file($media);
+        return $this->file($media, $request->boolean('download'));
     }
 
-    private function file(CoachingMedia $media)
+    private function file(CoachingMedia $media, bool $download)
     {
         $disk = Storage::disk('local');
         abort_unless($media->complete() && str_starts_with($media->path, 'coaching-media/') && $disk->exists($media->path), 404);
+        if ($download) {
+            $name = basename(str_replace(chr(92), '/', (string) $media->original_name));
+            $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name) ?: 'attachment';
+
+            return response()->download($disk->path($media->path), $name, [
+                'Content-Type' => $media->mime,
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         return response()->file($disk->path($media->path), [
             'Content-Type' => $media->mime, 'Content-Disposition' => 'inline',
             'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',

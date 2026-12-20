@@ -211,16 +211,16 @@ new class extends Component {
                     <p class="whitespace-pre-wrap break-words text-[15px] leading-6">{{ $resume }}</p>
                 @endif
                 @if(count($publishedRecommendationMedia))
-                    <div class="grid grid-cols-2 gap-2">
+                    <div data-media-group="recommendations" data-media-title="Рекомендации" class="grid grid-cols-2 gap-2">
                         @foreach($publishedRecommendationMedia as $media)
-                            <div class="min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5]">
+                            <button type="button" data-control-media data-url="{{ $media['url'] }}" data-kind="{{ str_starts_with($media['mime'], 'video/') ? 'video' : 'image' }}" data-caption="{{ $media['name'] }}" data-downloadable="{{ $manager ? '1' : '0' }}" x-on:click="open($el)" aria-haspopup="dialog" class="tris-mobile-press min-w-0 overflow-hidden rounded-xl bg-[#F5F5F5] text-[#777777]">
                                 @if(str_starts_with($media['mime'], 'video/'))
-                                    <video controls playsinline preload="metadata" src="{{ $media['url'] }}" class="aspect-video w-full object-contain"></video>
+                                    <span class="grid aspect-square place-content-center justify-items-center gap-1 text-xs"><x-heroicon-o-play-circle class="size-8" />Видео</span>
                                 @else
-                                    <a href="{{ $media['url'] }}" target="_blank" rel="noopener"><img src="{{ $media['url'] }}" alt="{{ $media['name'] }}" loading="lazy" class="aspect-square w-full object-cover"></a>
+                                    <img src="{{ $media['url'] }}" alt="{{ $media['name'] }}" loading="lazy" class="aspect-square w-full object-cover" />
                                 @endif
-                                <a href="{{ $media['url'] }}" target="_blank" rel="noopener" class="block truncate p-2 text-xs">{{ $media['name'] }}</a>
-                            </div>
+                                <span class="block truncate p-2 text-xs">{{ $media['name'] }}</span>
+                            </button>
                         @endforeach
                     </div>
                 @endif
@@ -332,7 +332,7 @@ new class extends Component {
             </x-controls.detail-section>
         @endif
 
-        @if($mediaItems !== [])
+        @if($mediaItems !== [] || count($publishedRecommendationMedia))
             <x-mobile.media-viewer label="Фото и видео контроля" />
         @endif
     </div>
