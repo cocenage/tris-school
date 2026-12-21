@@ -265,7 +265,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::post('/ui/role-preview', [RolePreviewController::class, 'store'])
         ->middleware(BlockRolePreviewWrites::class)->name('role-preview.store');
     Route::post('/ui/role-preview/exit', [RolePreviewController::class, 'clear'])
-        ->middleware(BlockRolePreviewWrites::class)->name('role-preview.clear');
+        ->name('role-preview.clear');
 
     Route::get('/knowledge', [KnowledgeController::class, 'roadmap'])->name('knowledge.roadmap');
     Route::get('/knowledge/entities', [KnowledgeController::class, 'catalog'])->name('knowledge.entities');

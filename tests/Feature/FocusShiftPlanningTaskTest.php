@@ -12,7 +12,26 @@ it('puts tomorrow shift planning last for active managers and completes it for b
     $original = config('database.default');
     config(['database.connections.focus_shift_test' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'database.default' => 'focus_shift_test']);
     try {
-        Schema::create('users', function (Blueprint $table) { $table->id(); $table->string('name'); });
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('role')->nullable();
+            $table->string('status')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->date('work_started_at')->nullable();
+            $table->json('weekend_days')->nullable();
+        });
+        foreach ([
+            '2026_04_08_115509_create_day_off_requests_table',
+            '2026_04_08_115519_create_day_off_request_days_table',
+            '2026_04_14_181633_create_vacation_requests_table',
+            '2026_04_14_181644_create_vacation_request_days_table',
+            '2026_11_04_160000_create_employee_work_schedule_versions_table',
+            '2026_11_04_160001_create_employee_calendar_adjustments_table',
+            '2026_11_08_160003_create_employee_calendar_attendances_table',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration.'.php'))->up();
+        }
         Schema::create('tasks', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('assigned_to')->nullable();

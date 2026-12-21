@@ -152,9 +152,13 @@ it('does not merge positive evidence into a separate problem or praise routine w
     $observer->observe(TelegramOperationalTestDatabase::message(
         'Не работает ключ от квартиры.', messageId: '601',
     ));
-    $positive = $observer->observe(TelegramOperationalTestDatabase::message(
+    $message = TelegramOperationalTestDatabase::message(
         'Я помогла коллеге решить проблему с ключами.', messageId: '602',
-    ));
+    );
+    $message->telegramUser->update(['linked_user_id' => DB::table('users')->insertGetId([
+        'name' => 'Мария', 'created_at' => now(), 'updated_at' => now(),
+    ])]);
+    $positive = $observer->observe($message);
     $praise = $observer->observe(TelegramOperationalTestDatabase::message(
         'Анна молодец, спасибо!', messageId: '603',
     ));

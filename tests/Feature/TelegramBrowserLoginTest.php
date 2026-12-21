@@ -8,6 +8,8 @@ use Tests\Support\TrisAuthTestDatabase;
 beforeEach(function (): void {
     TrisAuthTestDatabase::migrate();
     Http::preventStrayRequests();
+    // Absolute HTTP test URLs override the HTTPS server variable in Symfony.
+    app('url')->forceScheme('https');
     config([
         'mobile_preview.enabled' => true,
         'mobile_preview.telegram_client_id' => '8702192462',
