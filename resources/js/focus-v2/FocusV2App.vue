@@ -216,7 +216,14 @@ let mediaCooldownUntil = 0;
 let mediaCooldownTimer = null;
 const photoRetryTimers = new Map();
 const photoRetryDelays = [4_000, 15_000, 45_000];
-let recoveringDraftMedia = false;
+const serverWaiting = ref(false);
+let serverRetryTimer = null;
+
+function clearServerWait() {
+    clearTimeout(serverRetryTimer);
+    serverRetryTimer = null;
+    serverWaiting.value = false;
+}
 let attachInFlight = null;
 let attachQueue = Promise.resolve();
 
@@ -1577,8 +1584,6 @@ async function submitControl() {
         if (error.status === 429 || serverWaiting.value) {
             submitError.value = '';
             if (error.status === 429) {
-                clearServerWait();
-                serverWaiting.value = true;
                 retrySaveLater(Math.max(1000, error.retryDelay ?? 60_000));
             }
         } else {
@@ -1855,10 +1860,7 @@ function pumpTransfers() {
         mediaCooldownTimer = setTimeout(pumpTransfers, mediaCooldownUntil - Date.now());
         return;
     }
-    if (!connectionOnline.value) {
-        if (outstandingMedia.value > 0) scheduleReachabilityCheck();
-        return;
-    }
+    if (!connectionOnline.value) return;
     while (activeTransfers < 1 && (canEdit.value || stage.value === 'done')) {
         const next = uploads.value.find(item => item.status === 'queued' && !item.cancelling && !item.nativeStaging);
         if (!next) break;
@@ -2057,13 +2059,6 @@ function retryFile(item, automatic = false) {
     if (!item || item.cancelling) return;
     clearPhotoRetry(item.id);
     if (!automatic) item.autoRetries = 0;
-    if (pendingMediaReplay?.uploadId === item.id) {
-        void flush().then(ok => {
-            if (!ok) schedulePhotoRetry(item);
-            pumpTransfers();
-        });
-        return;
-    }
     if (!canRetryFocusFile(item, canEdit.value, finalResult.value?.response_id)) return;
     clearTimeout(item.retryTimer);
     item.status = 'queued';
@@ -2366,7 +2361,8 @@ onBeforeUnmount(() => {
     clearInterval(backgroundPollTimer);
     clearServerWait();
     clearTimeout(mediaCooldownTimer);
-    cancelReachabilityCheck();
+    photoRetryTimers.forEach(timer => clearTimeout(timer));
+    photoRetryTimers.clear();
     closePhotoCapture();
     closeBatchPreview();
     closeLightbox();
