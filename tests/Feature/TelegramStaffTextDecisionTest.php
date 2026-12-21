@@ -146,6 +146,32 @@ it('routes feedback cards and their source receipt to the dedicated feedback top
         ->and(app(\App\Services\Forms\FeedbackSuggestionDecisionService::class)->hasTelegramSource($question))->toBeTrue();
 });
 
+it('routes salary and schedule cards to their separate configured topics', function (): void {
+    config([
+        'services.staff_forms.chat_id' => '-100123456',
+        'services.staff_forms.salary_thread_id' => '38',
+        'services.staff_forms.schedule_thread_id' => '39',
+    ]);
+    $schedule = \App\Models\ScheduleQuestion::create([
+        'user_id' => $this->employee->id,
+        'type' => 'График',
+        'comment' => 'Перенесите смену.',
+    ])->fresh();
+
+    $sender = app(StaffFormTelegramService::class);
+    $sender->sendSalaryQuestion($this->question);
+    $sender->sendScheduleQuestion($schedule);
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && (string) $request['chat_id'] === '-100123456'
+        && (string) $request['message_thread_id'] === '38');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && (string) $request['chat_id'] === '-100123456'
+        && (string) $request['message_thread_id'] === '39');
+    expect((string) $this->question->fresh()->telegram_source_thread_id)->toBe('38')
+        ->and((string) $schedule->fresh()->telegram_source_thread_id)->toBe('39');
+});
+
 it('refuses staff text review by a cleaner or an ungranted supervisor', function (): void {
     $question = \App\Models\ScheduleQuestion::create(['user_id' => $this->employee->id, 'type' => 'График', 'comment' => 'Перенесите уборку.'])->fresh();
     app(StaffFormTelegramService::class)->sendScheduleQuestion($question);

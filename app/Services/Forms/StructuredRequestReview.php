@@ -47,7 +47,10 @@ class StructuredRequestReview
         return match ($kind) {
             'day_off' => [(string) config('services.telegram.chat_id_formweekend'), (string) config('services.telegram.thread_id_formweekend')],
             'vacation' => [(string) config('services.telegram.chat_id_vacation'), (string) config('services.telegram.thread_id_vacation')],
-            'inventory' => [(string) config('services.staff_forms.chat_id'), (string) config('services.staff_forms.inventory_thread_id')],
+            'inventory' => [
+                StaffFormAttachmentSyncService::chatId('inventory'),
+                (string) config('services.staff_forms.inventory_thread_id'),
+            ],
             default => abort(404),
         };
     }

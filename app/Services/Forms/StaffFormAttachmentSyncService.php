@@ -41,7 +41,9 @@ final class StaffFormAttachmentSyncService
 
     public static function chatId(string $kind): string
     {
-        return (string) config('services.staff_forms.'.$kind.'_chat_id', config('services.staff_forms.chat_id'));
+        $chatId = config('services.staff_forms.'.$kind.'_chat_id');
+
+        return filled($chatId) ? (string) $chatId : (string) config('services.staff_forms.chat_id', '');
     }
 
     public static function find(string $kind, int $id): ?StaffFormAttachmentSync
