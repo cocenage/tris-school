@@ -124,6 +124,28 @@ it('uses a single reply action for feedback and rejects approval', function (): 
     expect($question->fresh()->status)->toBe('reviewed')->and($question->decisions()->count())->toBe(1);
 });
 
+it('routes feedback cards and their source receipt to the dedicated feedback topic', function (): void {
+    config([
+        'services.staff_forms.feedback_chat_id' => '-1002456236139',
+        'services.staff_forms.feedback_thread_id' => '3275',
+    ]);
+    $question = \App\Models\FeedbackSuggestion::create([
+        'user_id' => $this->employee->id,
+        'type' => 'Предложение',
+        'comment' => 'Проверить освещение.',
+    ])->fresh();
+
+    app(StaffFormTelegramService::class)->sendFeedbackSuggestion($question);
+    $question->refresh();
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && (string) $request['chat_id'] === '-1002456236139'
+        && (string) $request['message_thread_id'] === '3275');
+    expect((string) $question->telegram_source_chat_id)->toBe('-1002456236139')
+        ->and((string) $question->telegram_source_thread_id)->toBe('3275')
+        ->and(app(\App\Services\Forms\FeedbackSuggestionDecisionService::class)->hasTelegramSource($question))->toBeTrue();
+});
+
 it('refuses staff text review by a cleaner or an ungranted supervisor', function (): void {
     $question = \App\Models\ScheduleQuestion::create(['user_id' => $this->employee->id, 'type' => 'График', 'comment' => 'Перенесите уборку.'])->fresh();
     app(StaffFormTelegramService::class)->sendScheduleQuestion($question);

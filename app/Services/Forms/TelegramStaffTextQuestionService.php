@@ -93,7 +93,7 @@ abstract class TelegramStaffTextQuestionService
         if (filled($question->telegram_source_message_id)) {
             return false;
         }
-        $chat = (string) config('services.staff_forms.chat_id');
+        $chat = StaffFormAttachmentSyncService::chatId(static::KIND);
         $thread = (string) config('services.staff_forms.'.static::KIND.'_thread_id');
         $bot = trim((string) config('services.telegram.bot_username'), ' @');
         if ($chat === '' || $thread === '' || ! ctype_digit($thread)
@@ -239,7 +239,7 @@ abstract class TelegramStaffTextQuestionService
             return false;
         }
         // Never edit a different chat/topic after a configuration change.
-        if ((string) $question->telegram_source_chat_id !== (string) config('services.staff_forms.chat_id')
+        if ((string) $question->telegram_source_chat_id !== StaffFormAttachmentSyncService::chatId(static::KIND)
             || (string) $question->telegram_source_thread_id !== (string) config('services.staff_forms.'.static::KIND.'_thread_id')) {
             $decision?->update(['card_sync_status' => 'failed', 'card_sync_attempts' => 5]);
             return false;

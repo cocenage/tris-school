@@ -49,7 +49,10 @@ return [
         'schedule_telegram_decisions_enabled' => env('STAFF_FORMS_SCHEDULE_TELEGRAM_DECISIONS_ENABLED', false),
         'feedback_telegram_decisions_enabled' => env('STAFF_FORMS_FEEDBACK_TELEGRAM_DECISIONS_ENABLED', false),
         'schedule_thread_id' => $requestsThread,
-        'feedback_thread_id' => $requestsThread,
+        // Feedback uses its existing dedicated review topic. The general requests
+        // thread can be a shift topic and must not silently capture feedback.
+        'feedback_chat_id' => env('TELEGRAM_CHAT_ID_STAFF_FORMS', $requestsChat),
+        'feedback_thread_id' => env('STAFF_FORMS_FEEDBACK_THREAD_ID', $requestsThread),
     ],
 
     'telegram' => [
