@@ -359,7 +359,7 @@ function closePlanner() {
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
-const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
+const visibleTasks = computed(() => (expanded.value ? plannerTasks.value : tasks.value).filter(task => !task.done && !task.archived));
 const taskDetailSheet=ref(null);
 const taskDetail=ref(null);
 const recommendationEntries=ref([]);
@@ -1715,8 +1715,10 @@ const icons = {
 .tris-focus-panel.is-dragging,.tris-focus-frame.is-focus-dragging .tris-focus-panel-header{transition:none}
 .tris-focus-panel-header .tris-focus-tabs{width:100%}
 .tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none;overflow-y:hidden}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:48px;padding:8px 0;gap:2px}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:54px;border-bottom-color:#ededed}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:60px;padding:10px 0;gap:3px}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:62px;border-bottom-color:#ededed;font-size:clamp(16px,4.2vw,18px)}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy .tris-focus-task-title{font-size:clamp(16px,4.2vw,18px);font-weight:600;letter-spacing:-.02em}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task>time{flex:none;color:#858585;font-size:clamp(13px,3.4vw,15px);font-weight:500;font-variant-numeric:tabular-nums}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}
