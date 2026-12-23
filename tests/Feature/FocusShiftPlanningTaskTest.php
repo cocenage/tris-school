@@ -71,10 +71,13 @@ it('puts tomorrow shift planning last for active managers and completes it for b
         $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
         $skipped = $service->snapshot($supervisor, $now)['tasks'][0];
         expect($skipped['daily_state'])->toBe('skipped')
+            ->and($skipped['planner']['state'])->toBe('active')
+            ->and($skipped['planner']['visibility'])->toBe('personally_hidden')
+            ->and($skipped['planner']['completion_scope'])->toBe('shared')
             ->and($skipped['archived'])->toBeTrue()
             ->and($skipped['done'])->toBeFalse()
             ->and(collect($service->snapshot($admin, $now)['tasks'])->last()['daily_state'])->toBe('active');
-        $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, false, $now);
+        app(\App\Services\Tasks\PlannerTaskActions::class)->skipDailyForm($supervisor, 'shift_plan', $tomorrow, false, $now);
         expect($service->snapshot($supervisor, $now)['tasks'][0]['daily_state'])->toBe('active');
         $service->skipDailyForm($supervisor, 'shift_plan', $tomorrow, true, $now);
 

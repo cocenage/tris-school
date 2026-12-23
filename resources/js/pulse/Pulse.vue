@@ -359,7 +359,7 @@ function closePlanner() {
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
-const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
+const visibleTasks = computed(() => (expanded.value ? plannerTasks.value : tasks.value).filter(task => !task.done && !task.archived));
 const taskDetailSheet=ref(null);
 const taskDetail=ref(null);
 const recommendationEntries=ref([]);
@@ -1420,7 +1420,11 @@ const icons = {
 .tris-focus-frame {--focus-safe-top:env(safe-area-inset-top,0px);--focus-gutter:clamp(16px,4vw,20px);--focus-date-top:max(clamp(42px,6.7vh,60px),var(--focus-safe-top));--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(24px,6vw,32px));--focus-panel-pad:clamp(14px,4vw,20px);--focus-motion:440ms cubic-bezier(.22,.75,.22,1);--focus-open-progress:0;position:relative;height:100%;min-height:0;overflow:hidden;background:var(--tris-background,#F5F5F5);color:var(--tris-text,#2A1F1A);font-family:"Manrope","Akt",sans-serif;font-synthesis:none}
 .tris-pulse-mobile {position:absolute;inset:0 0 58%;overflow:auto;overscroll-behavior:contain;padding:var(--focus-date-bottom) var(--focus-gutter) 20px;transition:bottom var(--focus-motion),opacity 260ms ease,filter 320ms ease,transform var(--focus-motion);opacity:calc(1 - var(--focus-open-progress));filter:blur(calc(3px * var(--focus-open-progress)));transform:translateY(calc(-8px * var(--focus-open-progress)));--pulse-ink:#111111;--pulse-muted:#858585;font-family:"Manrope","Akt",sans-serif}
 .tris-pulse-mobile .tris-pulse-date {margin-bottom:clamp(24px,6vw,32px);align-items:center}
-.tris-focus-shared-date{position:absolute;z-index:3;top:var(--focus-date-top);left:var(--focus-gutter);right:var(--focus-gutter);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;--pulse-ink:#111;--pulse-muted:#858585}
+.tris-focus-shared-date{position:absolute;z-index:3;top:var(--focus-date-top);left:var(--focus-gutter);right:var(--focus-gutter);display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;isolation:isolate;--pulse-ink:#111;--pulse-muted:#858585}
+.tris-focus-shared-date::before{content:"";position:absolute;z-index:0;top:-22px;left:calc(-1 * var(--focus-gutter));right:calc(-1 * var(--focus-gutter));height:clamp(110px,36vw,170px);background-image:url('/images/tris-academy-frost.webp');background-repeat:no-repeat;background-position:center top;background-size:100% auto;opacity:.28;mix-blend-mode:multiply;pointer-events:none}
+.tris-focus-shared-date>*{position:relative;z-index:1}
+.tris-focus-frame.is-focus-open .tris-focus-shared-date::before{opacity:0}
+
 .tris-focus-shared-date button{pointer-events:auto;background:none;border:0;padding:0;cursor:pointer}
 .tris-focus-date-button{font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums tabular-nums;align-items:center;gap:6px;color:#111}
 .tris-focus-date-group{display:flex;align-items:center;gap:8px;min-width:0}.tris-focus-digits{display:inline-flex}
@@ -1715,8 +1719,10 @@ const icons = {
 .tris-focus-panel.is-dragging,.tris-focus-frame.is-focus-dragging .tris-focus-panel-header{transition:none}
 .tris-focus-panel-header .tris-focus-tabs{width:100%}
 .tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none;overflow-y:hidden}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:48px;padding:8px 0;gap:2px}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:54px;border-bottom-color:#ededed}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:60px;padding:10px 0;gap:3px}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:62px;border-bottom-color:#ededed;font-size:clamp(16px,4.2vw,18px)}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy .tris-focus-task-title{font-size:clamp(16px,4.2vw,18px);font-weight:600;letter-spacing:-.02em}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task>time{flex:none;color:#858585;font-size:clamp(13px,3.4vw,15px);font-weight:500;font-variant-numeric:tabular-nums}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}

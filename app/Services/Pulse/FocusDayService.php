@@ -3,6 +3,9 @@
 namespace App\Services\Pulse;
 
 use App\Models\Task;
+use App\Services\Tasks\PlannerItemContract;
+use App\Services\Tasks\PlannerTaskActions;
+use App\Services\Tasks\PlannerTaskQueries;
 use App\Models\TelegramTopic;
 use App\Services\Apartments\ApartmentAccessService;
 use App\Services\Apartments\ApartmentAccessRequests;
@@ -24,47 +27,19 @@ final class FocusDayService
 
     public static function assigned(User $user): Builder
     {
-        return Task::query()->assignedTo($user);
+        return PlannerTaskQueries::assigned($user);
     }
 
     public static function outstanding(User $user): Builder
     {
-        return self::assigned($user)->notClosed()->whereNotExists(function ($query) use ($user): void {
-            $query->selectRaw('1')->from('focus_task_completions')
-                ->whereColumn('focus_task_completions.task_id', 'tasks.id')
-                ->where('focus_task_completions.user_id', $user->id);
-        });
-    }
-
-    private function today(User $user, CarbonImmutable $now, bool $carry = true): Builder
-    {
-        $start = $now->startOfDay();
-        $end = $start->addDay();
-
-        return self::assigned($user)->where('status', '!=', 'cancelled')
-            ->where(function (Builder $q) use ($start, $end, $user, $carry): void {
-                $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $start)->where('starts_at', '<', $end))
-                    ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $start)->where('deadline_at', '<', $end))
-                    ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
-                        ->whereNotExists(function ($mark) use ($user): void {
-                            $mark->selectRaw('1')->from('focus_task_completions')
-                                ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
-                        })))
-                    ->when($carry, fn (Builder $q) => $q->orWhere(fn (Builder $q) => $q->notClosed()->where('is_academy_onboarding', true)))
-                    ->orWhere(fn (Builder $q) => $q->where('status', 'done')->where('completed_at', '>=', $start)->where('completed_at', '<', $end))
-                    ->orWhereExists(function ($q) use ($user, $start, $end): void {
-                        $q->selectRaw('1')->from('focus_task_completions')
-                            ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id)
-                            ->where('completed_at', '>=', $start)->where('completed_at', '<', $end);
-                    });
-            });
+        return PlannerTaskQueries::outstanding($user);
     }
 
     public function snapshot(User $user, CarbonImmutable $now, ?CarbonImmutable $selected = null): array
     {
         $selected ??= $now;
         $isToday = $selected->toDateString() === $now->toDateString();
-        $tasks = $this->today($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
+        $tasks = PlannerTaskQueries::forDay($user, $selected, $isToday)->with(['room', 'assignees:id,name', 'assignee:id,name'])->get()
             ->reject(fn (Task $task) => $task->is_academy_onboarding && $task->isDone());
         $marks = DB::table('focus_task_completions')->where('user_id', $user->id)
             ->whereIn('task_id', $tasks->modelKeys())->pluck('completed_at', 'task_id');
@@ -270,7 +245,7 @@ final class FocusDayService
             }
         }
 
-        return ['tasks' => $items, 'calendar' => $days, 'shift_assignment' => $assignment,
+        return ['tasks' => array_map([PlannerItemContract::class, 'attach'], $items), 'calendar' => $days, 'shift_assignment' => $assignment,
             'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
     }
 
@@ -300,21 +275,7 @@ final class FocusDayService
 
     public function skipDailyForm(User $user, string $kind, string $date, bool $skip, CarbonImmutable $now): void
     {
-        abort_unless(Schema::hasTable('daily_form_task_skips'), 503);
-        $item = collect($this->snapshot($user, $now)['tasks'])->first(fn (array $task) =>
-            ($task['kind'] ?? null) === $kind && ($task['form_date'] ?? null) === $date);
-        abort_unless($item && in_array($item['daily_state'], ['active', 'skipped'], true), 409);
-        $key = ['user_id' => $user->id, 'kind' => $kind, 'form_date' => $date];
-        DB::transaction(function () use ($key, $now, $skip): void {
-            if (Schema::hasTable('daily_form_task_occurrences')) {
-                DB::table('daily_form_task_occurrences')->insertOrIgnore($key + ['opened_at' => $now]);
-            }
-            if ($skip) {
-                DB::table('daily_form_task_skips')->insertOrIgnore($key + ['created_at' => $now]);
-            } else {
-                DB::table('daily_form_task_skips')->where($key)->delete();
-            }
-        });
+        app(PlannerTaskActions::class)->skipDailyForm($user, $kind, $date, $skip, $now);
     }
 
     public function planner(User $viewer, CarbonImmutable $now, CarbonImmutable $selected, string $scope, ?int $employeeId): array
@@ -545,16 +506,6 @@ final class FocusDayService
 
     public function setCompletion(User $user, int $taskId, bool $done, CarbonImmutable $now): void
     {
-        DB::transaction(function () use ($user, $taskId, $done, $now): void {
-            $task = self::assigned($user)->notClosed()->whereKey($taskId)->lockForUpdate()->first();
-            abort_unless($task && $this->today($user, $now)->whereKey($taskId)->exists(), 404);
-            abort_if($task->is_academy_onboarding, 403);
-            $key = ['task_id' => $task->id, 'user_id' => $user->id];
-            if ($done) {
-                DB::table('focus_task_completions')->insertOrIgnore($key + ['completed_at' => $now]);
-            } else {
-                DB::table('focus_task_completions')->where($key)->delete();
-            }
-        });
+        app(PlannerTaskActions::class)->setCompletion($user, $taskId, $done, $now);
     }
 }
