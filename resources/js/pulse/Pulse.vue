@@ -115,6 +115,12 @@ function measureFocus() {
 const restingPosition = computed(()=>restingTop.value ?? (frame.value?.clientHeight || 0)*.56);
 const expanded = ref(plannerEntry?.mode === 'tasks');
 const dragTop = ref(null);
+const panelResizing = ref(false);
+let panelResizeTimer;
+watch(expanded,()=>{
+    clearTimeout(panelResizeTimer);panelResizing.value=true;
+    panelResizeTimer=setTimeout(()=>{panelResizing.value=false;},460);
+},{flush:'sync'});
 const scope = ref('mine');
 const employee = ref(null);
 const selectedDate = ref('');
@@ -404,7 +410,7 @@ function stepDate(direction) {
 function setScope(value,id=null) {
     scope.value=value;employee.value=id;
 }
-watch([expanded,selectedDate,scope,employee,monthOpen,statsPeriod],()=>{
+watch([selectedDate,scope,employee,monthOpen,statsPeriod],()=>{
     if (!props.focusMode || disposed) return;
     if (controller) {refreshPending=true;controller.abort();} else refresh();
 },{flush:'post'});
@@ -443,10 +449,11 @@ function closePlanner() {
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
 const liveToday = computed(() => !expanded.value || (scope.value==='mine' && selected.value===todayKey.value));
 const liveGroups = computed(() => groupPlannerTasks(expanded.value ? plannerTasks.value : tasks.value, clock.value.getTime()));
-const showOverdue = computed(() => expanded.value && !monthOpen.value && liveToday.value && liveGroups.value.overdue.length>0);
+const fullListVisible = computed(() => expanded.value || (dragTop.value!==null && dragTop.value<restingPosition.value-1));
+const showOverdue = computed(() => fullListVisible.value && !monthOpen.value && liveToday.value && liveGroups.value.overdue.length>0);
 const overdueSection = Object.freeze({id:'__planner-overdue-section', plannerSeparator:true});
 const plannerRows = computed(() => {
-    if(!expanded.value) return compactPlannerTasks(liveGroups.value);
+    if(!fullListVisible.value) return compactPlannerTasks(liveGroups.value);
     if(!liveToday.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
     const groups = liveGroups.value;
     return [...groups.active, ...groups.upcoming, ...groups.untimed, ...(showOverdue.value ? [overdueSection, ...(overdueOpen.value ? groups.overdue : [])] : [])];
@@ -454,7 +461,7 @@ const plannerRows = computed(() => {
 const visibleTasks = computed(() => plannerRows.value.filter(task=>!task.plannerSeparator));
 watch([expanded,selected,scope,monthOpen],()=>{overdueOpen.value=false;});
 const openSubtasks = ref(null);
-watch([expanded, selected, scope, monthOpen], () => { openSubtasks.value = null; });
+watch([selected, scope, monthOpen], () => { openSubtasks.value = null; });
 watch(visibleTasks, rows => {
     if (!rows.some(row => row.id === openSubtasks.value && row.subtasks?.length)) openSubtasks.value = null;
 });
@@ -854,7 +861,7 @@ function plannerWheel(event) {
     if (event.ctrlKey || Math.abs(event.deltaY)<=Math.abs(event.deltaX) || !event.cancelable) return;
     if (performance.now()<wheelLockUntil) {event.preventDefault();return;}
     if (!expanded.value && event.deltaY>0) {
-        event.preventDefault();expanded.value=true;wheelLockUntil=performance.now()+450;
+        event.preventDefault();openPlanner(false);wheelLockUntil=performance.now()+450;
     } else if (expanded.value && event.deltaY<0 && plannerScroll.value?.scrollTop<=1) {
         event.preventDefault();backPlanner();wheelLockUntil=performance.now()+450;
 
@@ -866,6 +873,7 @@ function suppressPlannerClick(event) {
 function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
     const returningFromMonth = monthOpen.value && !showMonth;
+    if(!expanded.value && !showMonth)weekOpen.value=false;
     expanded.value=true;
     monthOpen.value=showMonth===true;
     if(returningFromMonth && selected.value!==todayKey.value)weekOpen.value=true;
@@ -880,8 +888,8 @@ function backPlanner(){
     else closePlanner();
 }
 function revealWeek(){
+    if(!expanded.value)return;
     if(monthOpen.value)openPlanner(false);
-    if(!expanded.value)openPlanner(false);
     weekOpen.value=true;
 }
 let dockDrag = null;
@@ -942,7 +950,7 @@ function onAcademyGuideClosed() {
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
     if (monthOpen.value) {openPlanner(false);return;}
-    if (!expanded.value) {revealWeek();return;}
+    if (!expanded.value) {openPlanner(false);return;}
     weekOpen.value=!weekOpen.value;
 }
 async function skipDailyForm(task) {
@@ -1228,6 +1236,7 @@ onMounted(() => {
     window.addEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 onBeforeUnmount(() => {
+    clearTimeout(panelResizeTimer);
     clearTimeout(undoTimer);
     clearTimeout(recommendationTimer);
     disposed = true;
@@ -1259,7 +1268,7 @@ const icons = {
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
-        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(monthOpen?', вернуться к задачам':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
+        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(monthOpen?', вернуться к задачам':!expanded?', открыть планер':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
                 <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
                     <Transition name="focus-digit"><span :key="digit">{{ digit }}</span></Transition>
@@ -1320,12 +1329,11 @@ const icons = {
         </div>
         </div>
     </section>
-    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
+    <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded,'is-panel-resizing':panelResizing||dragTop!==null}" :style="{top:panelTop}" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
-            <div v-if="expanded && !monthOpen" data-guide-target="academy-tasks" class="tris-focus-planner-title">Задачи</div>
-            <button v-else-if="expanded" type="button" class="tris-focus-planner-title" :aria-label="canViewTeam ? 'Переключить календарь' : 'Вернуться к задачам'" @click="calendarHeaderTap" @keydown.left.prevent="switchCalendar('team')" @keydown.right.prevent="switchCalendar('personal')">{{ scope==='team' ? 'Команда' : 'Рабочий график' }} <span v-if="canViewTeam" class="tris-focus-scope-hint" aria-hidden="true">↔</span></button>
+            <button v-if="expanded && monthOpen" type="button" class="tris-focus-planner-title" :aria-label="canViewTeam ? 'Переключить календарь' : 'Вернуться к задачам'" @click="calendarHeaderTap" @keydown.left.prevent="switchCalendar('team')" @keydown.right.prevent="switchCalendar('personal')">{{ scope==='team' ? 'Команда' : 'Рабочий график' }} <span v-if="canViewTeam" class="tris-focus-scope-hint" aria-hidden="true">↔</span></button>
         </div>
-        <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
+        <div ref="plannerScroll" :data-guide-target="expanded && !monthOpen?'academy-tasks':undefined" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
         <div v-if="expanded && !monthOpen && weekOpen" class="tris-focus-planner-calendar tris-focus-week-timeline" @touchstart.passive="monthDown($event,'week')" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="stepDate(-1)" @keydown.right.prevent="stepDate(1)" tabindex="0" aria-label="Неделя планера. Свайп влево или вправо для смены недели">
             <div class="tris-focus-date-grid" :style="{transform:'translateX('+swipeOffset+'px)'}">
                 <button v-for="(cell,index) in dateCells" :key="cell.date" type="button" :class="{selected:cell.date===selected}" :aria-current="cell.date===todayKey?'date':undefined" :aria-pressed="cell.date===selected" @click="selectDate(cell.date)">
@@ -1474,7 +1482,7 @@ const icons = {
                         <p v-else class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='unavailable'?'Задачи недоступны':'Не удалось загрузить задачи' }}</p>
                     </template>
                     <p v-else-if="!liveToday && !visibleTasks.length" class="tris-focus-empty">На этот день нет задач.</p>
-                    <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
+                    <TransitionGroup name="planner-row" :css="!panelResizing && dragTop===null" tag="div" class="tris-focus-task-list">
                     <div v-for="task in plannerRows" :key="task.id" :class="task.plannerSeparator?'tris-focus-overdue-section':['tris-focus-task-swipe',{'is-swiping':taskSwipe?.id===task.id}]" :data-planner-task="task.plannerSeparator?undefined:task.id">
                         <button v-if="task.plannerSeparator" type="button" class="tris-focus-overdue-toggle" :aria-expanded="overdueOpen" @click="overdueOpen=!overdueOpen">
                             <span>Просрочено · {{ liveGroups.overdue.length }}</span><svg :class="{opened:overdueOpen}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1953,8 +1961,8 @@ const icons = {
 .tris-focus-panel.is-dragging,.tris-focus-frame.is-focus-dragging .tris-focus-panel-header{transition:none}
 .tris-focus-panel-header .tris-focus-tabs{width:100%}
 .tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none;overflow-y:hidden}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:64px;padding:10px 0;gap:2px}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:64px;border-bottom-color:#ededed}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:68px;padding:10px 0;gap:2px}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:68px}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}
@@ -1994,10 +2002,12 @@ const icons = {
 .planner-row-enter-active,.planner-row-leave-active{transition:opacity 220ms ease,transform 260ms cubic-bezier(.22,.75,.22,1)}
 .planner-row-enter-from,.planner-row-leave-to{opacity:0;transform:translateY(7px)}
 .planner-row-leave-active{position:absolute;inset-inline:0;pointer-events:none}
+.tris-focus-panel.is-panel-resizing .planner-row-move,.tris-focus-panel.is-panel-resizing .planner-row-enter-active,.tris-focus-panel.is-panel-resizing .planner-row-leave-active,.tris-focus-panel.is-panel-resizing .tris-focus-task-details{transition:none!important}
+.tris-focus-panel.is-panel-resizing .planner-row-enter-from{opacity:1;transform:none}
 .tris-focus-task-swipe .tris-focus-task{transition:transform 180ms ease-out,border-color 240ms ease}
 .tris-focus-task-swipe.is-swiping .tris-focus-task{transition:none}
 .tris-focus-task-copy{transition:none}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:grid;width:0;opacity:0;visibility:hidden;pointer-events:none}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:grid;width:22px;opacity:0;visibility:hidden;pointer-events:none}
 .tris-focus-task-details{transition:opacity 200ms ease,visibility 200ms}
 /* Keep the action in a stable dock-aligned position. Do not animate its height:
    the old grid reveal clipped the pill and resized the list during the gesture. */
