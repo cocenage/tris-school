@@ -2,6 +2,7 @@
 
 use App\Models\TeaMeeting;
 use App\Models\TeaCategory;
+use App\Filament\Resources\TeaCategories\TeaCategoryResource;
 use App\Models\User;
 use App\Services\EmployeeDossier;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ new class extends Component {
     #[Locked] public ?int $meetingId = null;
     #[Locked] public string $submission;
     #[Locked] public array $questions = [];
+    #[Locked] public bool $editing = false;
     public ?int $employeeId = null;
     public ?int $hostId = null;
     public ?int $categoryId = null;
@@ -65,10 +67,26 @@ new class extends Component {
 
     public function selectCategory(int $id): void
     {
-        abort_if($this->planning || $this->record()?->submitted_at, 403);
+        $row = $this->record();
+        abort_if($this->planning || ($row?->submitted_at && (! $this->editing || ! $row->canEditSubmitted(auth()->user()))), 403);
         if ($this->categoryId !== $id) {
             $this->categoryId = $id;
             $this->updatedCategoryId();
+        }
+    }
+
+    public function startEditing(): void
+    {
+        $row = $this->record();
+        abort_unless($row?->canEditSubmitted(auth()->user()), 403);
+        $this->editing = true;
+        $this->categoryId = $row->category_id;
+        $this->questions = TeaCategory::blocks($row->answers);
+        $this->answers = [];
+        foreach ($row->answers ?? [] as $i => $block) {
+            if (isset($block['answer'])) {
+                $this->answers[$i] = $block['answer'];
+            }
         }
     }
 
@@ -86,7 +104,8 @@ new class extends Component {
     {
         $this->reset('answers');
         $this->resetValidation();
-        $this->questions = TeaCategory::find($this->categoryId)?->questions ?? [];
+        $this->questions = TeaCategory::where('is_active', true)->find($this->categoryId)?->questions ?? [];
+        $this->questions = TeaCategory::blocks($this->questions);
     }
 
     public function save()
@@ -103,7 +122,8 @@ new class extends Component {
                 : new TeaMeeting(['creator_id'=>$actor->id,'submission'=>$this->submission]);
             if ($row->exists) {
                 $row->authorizeReader($actor);
-                abort_if($planning || $row->submitted_at || $row->employee_id != $this->employeeId
+                abort_if($planning || ($row->submitted_at && (! $this->editing || ! $row->canEditSubmitted($actor)))
+                    || $row->employee_id != $this->employeeId
                     || $row->host_id != $this->hostId || $row->held_on !== $this->date,403);
             }
             $people = User::activeStaff()->whereIn('id',[$this->hostId,$this->employeeId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -117,17 +137,32 @@ new class extends Component {
                 $this->validate(['time'=>'required|date_format:H:i','description'=>'nullable|string|max:4000','map'=>'nullable|url:https|max:2048']);
                 $row->fill(['time'=>$this->time,'description'=>trim($this->description),'map_url'=>trim($this->map) ?: null]);
             } else {
-                $this->validate(['categoryId'=>'required|integer']);
-                $category = TeaCategory::lockForUpdate()->find($this->categoryId);
-                if (!$category || !$this->questions || $category->questions !== $this->questions) {
+                $sameCategory = $row->submitted_at && $this->editing && $this->categoryId === $row->category_id;
+                if ($sameCategory) {
+                    $expected = TeaCategory::blocks($row->answers);
+                    $categoryName = $row->category;
+                    $categoryId = $row->category_id;
+                } else {
+                    $this->validate(['categoryId'=>'required|integer']);
+                    $category = TeaCategory::lockForUpdate()->find($this->categoryId);
+                    $expected = TeaCategory::blocks($category?->questions);
+                    $categoryName = $category?->name;
+                    $categoryId = $category?->id;
+                }
+                if ((! $sameCategory && (! $category || ! $category->is_active)) || ! $this->questions || $expected !== $this->questions) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['categoryId'=>'Вопросы изменились. Выберите категорию заново.']);
                 }
                 $snapshot = [];
-                foreach ($this->questions as $i=>$question) {
+                foreach ($this->questions as $i=>$block) {
+                    if ($block['type'] !== 'question') {
+                        $snapshot[] = $block;
+                        continue;
+                    }
                     $this->validate(["answers.$i"=>'required|string|max:10000'],["answers.$i.required"=>'Введите ответ.']);
-                    $snapshot[] = ['question'=>$question,'answer'=>trim($this->answers[$i])];
+                    $snapshot[] = ['question'=>$block['text'],'answer'=>trim($this->answers[$i])];
                 }
-                $row->fill(['category_id'=>$category->id,'category'=>$category->name,'answers'=>$snapshot,'submitted_at'=>now()]);
+                $row->fill(['category_id'=>$categoryId,'category'=>$categoryName,'answers'=>$snapshot]);
+                if (! $row->submitted_at) $row->submitted_at = now();
             }
             $row->save();
         });
@@ -145,7 +180,7 @@ new class extends Component {
             'employees'=>$staff->filter(fn($person)=>EmployeeDossier::canView($actor,$person)),
             'hosts'=>$staff->filter(fn($person)=>TeaMeeting::manager($person) && $person->id !== $this->employeeId
                 && ($staff->firstWhere('id',$this->employeeId)?->role !== 'supervisor' || $person->isAdmin())),
-            'categories'=>$this->planning || $row?->submitted_at ? collect() : TeaCategory::orderBy('name')->get(),
+            'categories'=>$this->planning || ($row?->submitted_at && ! $this->editing) ? collect() : TeaCategory::where('is_active', true)->orderBy('name')->get(),
         ];
     }
 };
@@ -157,6 +192,8 @@ new class extends Component {
         <x-mobile.page-header title="Чаепитие" class="mb-4" />
         @php
             $sent = (bool) $row?->submitted_at;
+            $answering = ! $sent || $editing;
+            $canEdit = $sent && $row->canEditSubmitted(auth()->user());
             $people = fn ($list) => $list->map(fn ($person) => [
                 'id'=>$person->id, 'name'=>$person->name, 'thumbnail'=>$person->avatar_url,
             ])->values()->all();
@@ -199,48 +236,72 @@ new class extends Component {
                 <label class="block px-3 py-3 text-[12px] text-[#777]">Место проведения
                     <input type="url" wire:model="map" placeholder="Ссылка на карту" class="block w-full border-0 bg-transparent p-0 pt-1 text-[16px] text-[#2A1F1A]">
                 </label>
-            @elseif($sent)
+            @elseif($sent && !$editing)
                 <p class="px-3 py-4 text-[15px] font-medium">{{ $row->category }}</p>
-            @elseif($categoryOptions)
+            @else
                 <fieldset class="p-3">
                     <legend class="sr-only">Категория чаепития</legend>
                     <div class="flex flex-wrap gap-2">
+                        @if($sent && $editing && !in_array($categoryId, array_column($categoryOptions, 'id'), true))
+                            <span class="flex min-h-11 max-w-[15rem] items-center rounded-full bg-[#2A1F1A] px-4 py-2 text-[14px] font-medium text-white" title="{{ $row->category }}">
+                                <span class="min-w-0 truncate">{{ $row->category }}</span>
+                            </span>
+                        @endif
                         @foreach($categoryOptions as $option)
                             <button type="button" wire:key="tea-option-{{ $option['id'] }}" wire:click="selectCategory({{ $option['id'] }})"
-                                aria-pressed="{{ $categoryId === $option['id'] ? 'true' : 'false' }}"
-                                @class(['tris-mobile-press min-h-11 rounded-full px-4 py-2 text-[14px] font-medium',
+                                aria-pressed="{{ $categoryId === $option['id'] ? 'true' : 'false' }}" aria-label="{{ $option['name'] }}" title="{{ $option['name'] }}"
+                                @class(['tris-mobile-press flex min-h-11 max-w-[15rem] items-center rounded-full px-4 py-2 text-[14px] font-medium',
                                     'bg-[#2A1F1A] text-white'=>$categoryId === $option['id'],
-                                    'bg-[#F2F2F2] text-[#555555]'=>$categoryId !== $option['id']])>{{ $option['name'] }}</button>
+                                    'bg-[#F2F2F2] text-[#555555]'=>$categoryId !== $option['id']])><span class="min-w-0 truncate">{{ $option['name'] }}</span></button>
                         @endforeach
+                        @if(!$categoryOptions)
+                            <p class="px-1 py-2 text-[14px] text-[#777]">Категорий пока нет.</p>
+                        @endif
+                        @if(TeaCategoryResource::canAccess())
+                            <a href="{{ TeaCategoryResource::getUrl('create') }}" aria-label="Добавить категорию чаепития" title="Добавить категорию"
+                                class="tris-mobile-press flex size-11 items-center justify-center rounded-full bg-[#F2F2F2] text-[#555555]">
+                                <x-heroicon-o-plus class="size-5" />
+                            </a>
+                        @endif
                     </div>
                 </fieldset>
-            @else
-                <p class="px-3 py-4 text-[14px] text-[#777]">Категорий пока нет. Их можно добавить в админке в разделе «Чаепития».</p>
             @endif
         </section>
         @unless($planning)
             <div class="mt-4 space-y-4">
-                @foreach($row?->answers ?? $questions as $i=>$question)
-                    <article wire:key="tea-answer-{{ $categoryId }}-{{ $i }}" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3 @error('answers.'.$i) ring-1 ring-[#F0CACA] @enderror">
-                        <h3 id="tea-label-{{ $i }}" class="px-1 text-[16px] font-semibold leading-[1.4] tracking-[-0.02em]">{{ $sent ? $question['question'] : $question }}</h3>
-                        @if($sent)
-                            <p class="whitespace-pre-wrap break-words px-1 pt-3 text-[16px] leading-5">{{ $question['answer'] }}</p>
-                        @else
-                            <textarea wire:model="answers.{{ $i }}" aria-labelledby="tea-label-{{ $i }}" required rows="1" maxlength="10000" placeholder="Написать ответ…"
-                                class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing:content;max-height:12rem;box-shadow:none"></textarea>
-                        @endif
-                    </article>
+                @foreach(($answering ? $questions : ($row->answers ?? [])) as $i=>$block)
+                    @php
+                        $type = is_array($block) ? ($block['type'] ?? 'question') : 'question';
+                        $text = is_array($block) ? ($block['text'] ?? $block['question'] ?? '') : $block;
+                    @endphp
+                    @if($type === 'heading')
+                        <h2 wire:key="tea-heading-{{ $categoryId }}-{{ $i }}" class="px-1 pt-3 text-[18px] font-bold leading-6 break-words">{{ $text }}</h2>
+                    @elseif($type === 'note')
+                        <p wire:key="tea-note-{{ $categoryId }}-{{ $i }}" class="whitespace-pre-wrap break-words px-1 text-[14px] leading-6 text-[#666]">{{ $text }}</p>
+                    @else
+                        <article wire:key="tea-answer-{{ $categoryId }}-{{ $i }}" class="scroll-mt-24 rounded-[24px] bg-white px-3.5 py-3 @error('answers.'.$i) ring-1 ring-[#F0CACA] @enderror">
+                            <h3 id="tea-label-{{ $i }}" class="px-1 text-[16px] font-semibold leading-[1.4] tracking-[-0.02em] break-words">{{ $text }}</h3>
+                            @if(!$answering)
+                                <p class="whitespace-pre-wrap break-words px-1 pt-3 text-[16px] leading-5">{{ $block['answer'] }}</p>
+                            @else
+                                <textarea wire:model="answers.{{ $i }}" aria-labelledby="tea-label-{{ $i }}" required rows="1" maxlength="10000" placeholder="Написать ответ…"
+                                    class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing:content;max-height:12rem;box-shadow:none"></textarea>
+                            @endif
+                        </article>
+                    @endif
                 @endforeach
             </div>
         @endunless
         @if($errors->any())<p role="alert" class="mt-3 text-sm text-[#C53B32]">{{ $errors->first() }}</p>@endif
         <x-mobile.page-action-bar class="tris-shift-actions" :back="$planning || ($row && !$sent) ? route('page-home',['planner'=>1]) : route('page-checks')">
-            @unless($sent)
+            @if($answering)
                 <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" @disabled(!$planning && !$questions)>
-                    <span wire:loading.remove wire:target="save">{{ $planning ? 'Создать задачу' : 'Отправить' }}</span>
+                    <span wire:loading.remove wire:target="save">{{ $planning ? 'Создать задачу' : ($editing ? 'Сохранить изменения' : 'Отправить') }}</span>
                     <span wire:loading wire:target="save">Отправляем…</span>
                 </button>
-            @endunless
+            @elseif($canEdit)
+                <button type="button" wire:click="startEditing" class="tris-action-primary">Редактировать</button>
+            @endif
         </x-mobile.page-action-bar>
     </form>
 </div>

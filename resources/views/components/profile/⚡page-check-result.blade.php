@@ -8,6 +8,9 @@ new class extends Component {
     public ControlResponse $controlResponse;
     public string $recommendations = '';
     public bool $editingRecommendations = false;
+    public bool $editingControl = false;
+    public array $controlAnswers = [];
+    public string $controlEditComment = '';
 
     public function mount(ControlResponse $controlResponse): void
     {
@@ -44,6 +47,86 @@ new class extends Component {
         $this->controlResponse->refresh();
         $this->editingRecommendations = false;
         $this->recommendations = '';
+    }
+
+    public function canEditControl(): bool
+    {
+        $sentAt = $this->controlResponse->sent_at;
+
+        return (int) $this->controlResponse->supervisor_id === (int) Auth::id()
+            && $sentAt !== null
+            && now()->lessThanOrEqualTo($sentAt->copy()->addHours(24));
+    }
+
+    public function startControlEdit(): void
+    {
+        abort_unless($this->canEditControl(), 403);
+        $this->controlAnswers = is_array($this->controlResponse->responses) ? $this->controlResponse->responses : [];
+        $this->controlEditComment = (string) ($this->controlResponse->comment ?? '');
+        $this->editingControl = true;
+    }
+
+    public function cancelControlEdit(): void
+    {
+        $this->editingControl = false;
+        $this->controlAnswers = [];
+        $this->controlEditComment = '';
+        $this->resetErrorBag();
+    }
+
+    public function saveControlEdit(): void
+    {
+        abort_unless($this->canEditControl(), 403);
+        $schema = is_array($this->controlResponse->schema_snapshot) ? $this->controlResponse->schema_snapshot : [];
+        $answers = is_array($this->controlResponse->responses) ? $this->controlResponse->responses : [];
+        $this->resetErrorBag();
+
+        foreach ($schema as $roomIndex => $room) {
+            foreach (($room['items'] ?? []) as $questionIndex => $question) {
+                $input = $this->controlAnswers[$roomIndex][$questionIndex] ?? [];
+                $input = is_array($input) ? $input : [];
+                $selected = trim((string) ($input['selected'] ?? ''));
+                $custom = trim((string) ($input['custom'] ?? ''));
+                $options = collect($question['answer_options_scored'] ?? [])->flatMap(
+                    fn (array $option, int $index) => [
+                        trim((string) ($option['value'] ?? $option['label'] ?? '')),
+                        trim((string) ($option['label'] ?? '')),
+                        'option_'.$index,
+                    ]
+                )->filter()->unique()->all();
+
+                if ($selected !== '' && ! in_array($selected, $options, true)) {
+                    $this->addError("controlAnswers.$roomIndex.$questionIndex.selected", 'Выбери вариант из списка.');
+                    continue;
+                }
+
+                $previous = is_array($answers[$roomIndex][$questionIndex] ?? null) ? $answers[$roomIndex][$questionIndex] : [];
+                $answers[$roomIndex][$questionIndex] = [
+                    ...$previous,
+                    'selected' => mb_substr($selected, 0, 255),
+                    'custom' => mb_substr($custom, 0, 2000),
+                ];
+            }
+        }
+
+        if ($this->getErrorBag()->isNotEmpty()) {
+            return;
+        }
+        $this->validate(['controlEditComment' => ['nullable', 'string', 'max:5000']]);
+        $score = ControlResponse::calculateScores($schema, $answers);
+        $this->controlResponse->forceFill([
+            'responses' => $answers,
+            'comment' => trim($this->controlEditComment),
+            ...$score,
+        ])->save();
+
+        activity()->causedBy(Auth::user())->performedOn($this->controlResponse)->event('control_edited')
+            ->withProperties(['changes' => ['responses', 'comment'], 'updated_at' => now()->toIso8601String()])
+            ->log('Исправлен отправленный контроль');
+        $this->controlResponse->refresh();
+        $this->editingControl = false;
+        $this->controlAnswers = [];
+        $this->controlEditComment = '';
     }
 
     protected function color(): string
@@ -203,7 +286,50 @@ new class extends Component {
                 @if(filled($record->result_zone_reason))<p class="break-words">{{ $record->result_zone_reason }}</p>@endif
             </div>
         @endif
+            @if($this->canEditControl())
+                <button type="button" wire:click="startControlEdit" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 font-semibold text-[#285B86]">Редактировать контроль</button>
+                <p class="text-xs text-[#777777]">Можно изменить в течение 24 часов после отправки.</p>
+            @endif
         </section>
+        @if($editingControl)
+            <section class="space-y-4 rounded-[24px] bg-white p-4" aria-label="Редактирование контроля">
+                <h2 class="text-[17px] font-semibold">Редактирование контроля</h2>
+                @foreach($schema as $roomIndex => $room)
+                    <div class="space-y-3 border-t border-[#EEEEEE] pt-3">
+                        <h3 class="font-semibold">{{ $room['title'] ?? 'Комната' }}</h3>
+                        @foreach(($room['items'] ?? []) as $questionIndex => $question)
+                            @php
+                                $answerType = $question['answer_type'] ?? 'options';
+                                $answerOptions = $question['answer_options_scored'] ?? [];
+                            @endphp
+                            <div class="space-y-2">
+                                <label class="block text-sm font-medium">{{ $question['question'] ?? 'Вопрос' }}</label>
+                                @if(in_array($answerType, ['options', 'both'], true) && is_array($answerOptions) && count($answerOptions))
+                                    <select wire:model="controlAnswers.{{ $roomIndex }}.{{ $questionIndex }}.selected" class="w-full rounded-xl border border-[#DDDDDD] bg-white px-3 py-3 text-sm">
+                                        <option value="">Не выбрано</option>
+                                        @foreach($answerOptions as $optionIndex => $option)
+                                            <option value="{{ $option['value'] ?? $option['label'] ?? 'option_'.$optionIndex }}">{{ $option['label'] ?? $option['value'] ?? '' }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error("controlAnswers.$roomIndex.$questionIndex.selected")<p class="text-sm text-[#A72B2B]">{{ $message }}</p>@enderror
+                                @endif
+                                @if(in_array($answerType, ['text', 'both'], true))
+                                    <textarea wire:model="controlAnswers.{{ $roomIndex }}.{{ $questionIndex }}.custom" rows="2" maxlength="2000" class="w-full rounded-xl border border-[#DDDDDD] px-3 py-2 text-sm" aria-label="Комментарий к вопросу"></textarea>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endforeach
+                <label class="block space-y-2 text-sm font-medium">Комментарий контроля
+                    <textarea wire:model="controlEditComment" rows="3" maxlength="5000" class="w-full rounded-xl border border-[#DDDDDD] px-3 py-2 text-sm"></textarea>
+                </label>
+                @error('controlEditComment')<p class="text-sm text-[#A72B2B]">{{ $message }}</p>@enderror
+                <div class="flex justify-end gap-2">
+                    <button type="button" wire:click="cancelControlEdit" class="min-h-11 rounded-full bg-[#F1F5F9] px-4 text-sm">Отмена</button>
+                    <button type="button" wire:click="saveControlEdit" wire:loading.attr="disabled" class="tris-action-primary">Сохранить</button>
+                </div>
+            </section>
+        @endif
         @if($resume !== '' || $canEditRecommendations || count($publishedRecommendationMedia))
             <section class="space-y-3 rounded-[24px] bg-white p-4" id="recommendations">
                 <h2 class="text-[17px] font-semibold">Рекомендации</h2>
