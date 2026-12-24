@@ -41,7 +41,8 @@ final class PlannerTaskQueries
                             ->where('task_checklist_items.deadline_at', '>=', $start)
                             ->where('task_checklist_items.deadline_at', '<', $end);
                     }))
-                    ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where('deadline_at', '<', $start)
+                    ->when($carry, fn (Builder $query) => $query->orWhere(fn (Builder $q) => $q->notClosed()->where(fn (Builder $due) => $due->where('deadline_at', '<', $start)
+                            ->orWhere(fn (Builder $started) => $started->whereNull('deadline_at')->where('starts_at', '<', $start)))
                         ->whereNotExists(function ($mark) use ($user): void {
                             $mark->selectRaw('1')->from('focus_task_completions')
                                 ->whereColumn('focus_task_completions.task_id', 'tasks.id')->where('user_id', $user->id);
