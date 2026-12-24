@@ -7,7 +7,7 @@ import RecommendationTextField from '../focus-v2/RecommendationTextField.vue';
 import { trisHaptics } from '../tris-haptics';
 import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
-import { activeTaskId, isTaskOverdue, latestStartedSlot, isTaskBehindSchedule } from './task-timing.js';
+import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from './planner-live.mjs';
 import { readPlannerEntry, calendarEntryAllowed } from './planner-entry.mjs';
 import { plannerSwipeTarget, plannerCalendarScope, plannerDateSwipe } from './planner-gesture.mjs';
 
@@ -119,6 +119,8 @@ const scope = ref('mine');
 const employee = ref(null);
 const selectedDate = ref('');
 const monthOpen = ref(false);
+const weekOpen = ref(false);
+const overdueOpen = ref(false);
 const lastPersonalEmployee = ref(null);
 const statsPeriod = ref('month');
 const statsFilter = ref(null);
@@ -233,7 +235,10 @@ function applyCalendarEntry(){
 }function monthTap(){
     if(monthOpen.value){openPlanner(false);return;}
     if(snapshot.value?.focus?.calendar)openCalendar('mine');
-    else if(canViewTeam.value)openPersonalCalendar();
+    else if(canViewTeam.value){
+        if(calendarPeople.value.length)openPersonalCalendar();
+        else openCalendar('team');
+    }
 }
 function changeMonth(direction){
     const value=parseDay(selected.value);
@@ -404,6 +409,19 @@ watch([expanded,selectedDate,scope,employee,monthOpen,statsPeriod],()=>{
     if (controller) {refreshPending=true;controller.abort();} else refresh();
 },{flush:'post'});
 const pendingTask = ref(null);
+const undoNotice = ref(null);
+let undoTimer;
+function offerPlannerUndo(message, action){
+    clearTimeout(undoTimer);
+    undoNotice.value={message,action};
+    undoTimer=setTimeout(()=>{undoNotice.value=null;},7000);
+}
+function undoPlannerAction(){
+    if(pendingTask.value!==null || phase.value!=='ready' || !undoNotice.value)return;
+    const action=undoNotice.value.action;
+    clearTimeout(undoTimer);undoNotice.value=null;
+    void action();
+}
 const taskError = ref('');
 const avatarFailed = ref(false);
 let gesture = null, skipClickUntil = 0;
@@ -417,13 +435,24 @@ watch(expanded,open=>{if(!open){if(plannerScroll.value) plannerScroll.value.scro
 function topLimit() { return 0; }
 function closePlanner() {
     expanded.value=false;
-    monthOpen.value=false;lastPersonalEmployee.value=null;
+    monthOpen.value=false;weekOpen.value=false;overdueOpen.value=false;lastPersonalEmployee.value=null;
     selectedDate.value='';
     dragTop.value=null;gesture=null;skipClickUntil=0;
     setScope('mine');resetCalendarView();
 }
 const tasks = computed(() => snapshot.value?.focus?.tasks ?? []);
-const visibleTasks = computed(() => expanded.value ? [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived))) : tasks.value.filter(task=>!task.done && !task.archived));
+const liveToday = computed(() => !expanded.value || (scope.value==='mine' && selected.value===todayKey.value));
+const liveGroups = computed(() => groupPlannerTasks(expanded.value ? plannerTasks.value : tasks.value, clock.value.getTime()));
+const showOverdue = computed(() => expanded.value && !monthOpen.value && liveToday.value && liveGroups.value.overdue.length>0);
+const overdueSection = Object.freeze({id:'__planner-overdue-section', plannerSeparator:true});
+const plannerRows = computed(() => {
+    if(!expanded.value) return compactPlannerTasks(liveGroups.value);
+    if(!liveToday.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
+    const groups = liveGroups.value;
+    return [...groups.active, ...groups.upcoming, ...groups.untimed, ...(showOverdue.value ? [overdueSection, ...(overdueOpen.value ? groups.overdue : [])] : [])];
+});
+const visibleTasks = computed(() => plannerRows.value.filter(task=>!task.plannerSeparator));
+watch([expanded,selected,scope,monthOpen],()=>{overdueOpen.value=false;});
 const openSubtasks = ref(null);
 watch([expanded, selected, scope, monthOpen], () => { openSubtasks.value = null; });
 watch(visibleTasks, rows => {
@@ -654,21 +683,12 @@ function formatTaskDate(value){
     return Number.isFinite(time)?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Rome',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(time):'';
 }
 function taskOverdue(task) {
-    return !task.done && !task.archived && (task.overdue === true || isTaskOverdue(task, clock.value.getTime()));
+    const state = plannerTaskState(task, clock.value.getTime());
+    return state === 'overdue' || (task.daily_state === 'active' && state === 'active' && task.overdue === true);
 }
-const latestSlot = computed(() => latestStartedSlot(tasks.value, clock.value.getTime()));
-function taskBehindSchedule(task) {
-    const now = clock.value.getTime();
-    const day = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'}).format(now);
-    if(snapshot.value?.date !== day || (expanded.value && (scope.value !== 'mine' || selected.value !== day))) return false;
-    return isTaskBehindSchedule(task, now, latestSlot.value);
-}
-const currentTaskId = computed(() => {
-    const now=clock.value.getTime();
-    const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(now);
-    if(snapshot.value?.date!==day || (expanded.value && (scope.value!=='mine'||selected.value!==day)))return null;
-    return activeTaskId(tasks.value,now);
-});
+function taskIsActive(task) { return liveToday.value && plannerTaskState(task, clock.value.getTime()) === 'active'; }
+function isLiveOverdue(task) { return liveToday.value && plannerTaskState(task, clock.value.getTime()) === 'overdue'; }
+function plannerTaskTime(task) { return isLiveOverdue(task) ? plannerOverdueLabel(task, clock.value.getTime()) : task.time; }
 watch([visibleTasks,expanded,monthOpen],measureScrollFade,{flush:'post'});
 const calendar = computed(() => snapshot.value?.focus?.calendar ?? null);
 const monthTitle = computed(() => new Intl.DateTimeFormat('ru-RU', {month:'long',year:'numeric',timeZone:timezone}).format(date.value));
@@ -779,7 +799,7 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     if (!cancelled && g.mode==='panel') {
         const next=plannerSwipeTarget({expanded:g.open,header:g.header,atTop:g.atTop,direction:dy<0?'up':'down',distance:dy});
         if (next==='tasks') openPlanner(false);
-        else if (next==='home') closePlanner();
+        else if (next==='home') backPlanner();
     }
     if (!cancelled && g.mode==='scope') {
         const target=plannerCalendarScope({scope:scope.value,dx,canViewTeam:canViewTeam.value});
@@ -836,7 +856,7 @@ function plannerWheel(event) {
     if (!expanded.value && event.deltaY>0) {
         event.preventDefault();expanded.value=true;wheelLockUntil=performance.now()+450;
     } else if (expanded.value && event.deltaY<0 && plannerScroll.value?.scrollTop<=1) {
-        event.preventDefault();closePlanner();wheelLockUntil=performance.now()+450;
+        event.preventDefault();backPlanner();wheelLockUntil=performance.now()+450;
 
     }
 }
@@ -845,13 +865,49 @@ function suppressPlannerClick(event) {
 }
 function openPlanner(showMonth=false) {
     if(performance.now()<skipClickUntil) return;
+    const returningFromMonth = monthOpen.value && !showMonth;
     expanded.value=true;
     monthOpen.value=showMonth===true;
+    if(returningFromMonth && selected.value!==todayKey.value)weekOpen.value=true;
     if (!monthOpen.value) {
         setScope('mine');resetCalendarView();
     } else if (canViewTeam.value && !snapshot.value?.focus?.calendar) {
         setScope('team');
     }
+}
+function backPlanner(){
+    if(monthOpen.value)openPlanner(false);
+    else closePlanner();
+}
+function revealWeek(){
+    if(monthOpen.value)openPlanner(false);
+    if(!expanded.value)openPlanner(false);
+    weekOpen.value=true;
+}
+let dockDrag = null;
+function beginDockDrag(event){
+    if(!event.isPrimary || event.button!==0)return;
+    skipClickUntil=0;
+    dockDrag={id:event.pointerId,x:event.clientX,y:event.clientY,claimed:false};
+}
+function moveDockDrag(event){
+    if(dockDrag?.id!==event.pointerId)return;
+    const dx=event.clientX-dockDrag.x,dy=event.clientY-dockDrag.y;
+    if(!dockDrag.claimed && Math.abs(dy)>12 && Math.abs(dy)>Math.abs(dx)*1.25){
+        dockDrag.claimed=true;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+    if(dockDrag.claimed && event.cancelable)event.preventDefault();
+}
+function finishDockDrag(event,cancelled=false){
+    if(dockDrag?.id!==event.pointerId)return;
+    const drag=dockDrag;dockDrag=null;
+    if(cancelled)return;
+    const target=plannerDockSwipe({dx:event.clientX-drag.x,dy:event.clientY-drag.y,month:monthOpen.value});
+    if(target==='week')revealWeek();
+    else if(target==='calendar')monthTap();
+    else if(target==='home'||target==='tasks')backPlanner();
+    if(target||drag.claimed){skipClickUntil=performance.now()+350;if(event.cancelable)event.preventDefault();}
 }
 let guidePlannerState = null;
 let lastGuideTarget = null;
@@ -861,7 +917,7 @@ function onAcademyGuideTarget(event) {
     if (!['academy-focus','academy-focus-content','academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
     if (lastGuideTarget === target) return;
     lastGuideTarget = target;
-    if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
+    if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, week:weekOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
     cancelEntrance();
     skipClickUntil = 0;
     if (target === 'academy-tasks') {
@@ -879,16 +935,15 @@ function onAcademyGuideClosed() {
     const previous=guidePlannerState;
     guidePlannerState=null;
     expanded.value=previous.expanded;
-    monthOpen.value=previous.month;
+    monthOpen.value=previous.month;weekOpen.value=previous.week;
     selectedDate.value=previous.date;
     setScope(previous.scope,previous.employee);
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
     if (monthOpen.value) {openPlanner(false);return;}
-    if (snapshot.value?.focus?.calendar || canViewTeam.value) openPersonalCalendar();
-    else if (expanded.value) closePlanner();
-    else openPlanner();
+    if (!expanded.value) {revealWeek();return;}
+    weekOpen.value=!weekOpen.value;
 }
 async function skipDailyForm(task) {
     if (pendingTask.value!==null || phase.value!=='ready' || !task.skip_url) return;
@@ -909,6 +964,7 @@ async function skipDailyForm(task) {
         const data=snapshot.value;
         if(data?.focus)data.focus={...data.focus,tasks:update(data.focus.tasks)};
         if(data?.planner?.scope==='mine')data.planner={...data.planner,tasks:update(data.planner.tasks)};
+        if(skip)offerPlannerUndo('Задача пропущена',()=>skipDailyForm({...task,daily_state:'skipped'}));
         props.rememberSnapshot?.(snapshot.value);
         if(controller){refreshPending=true;controller.abort();}else await refresh();
     } catch {
@@ -933,6 +989,7 @@ async function mark(task, subtask = null) {
         }
         if (disposed) return;
         if (done) trisHaptics.success(); else trisHaptics.light();
+        if(done && !subtask && task.kind!=='tea')offerPlannerUndo('Задача выполнена',()=>mark({...task,done:true}));
         // The successful POST is authoritative for this user's mark. Update
         // both representations immediately, then reconcile with a fresh GET.
         const data=snapshot.value;
@@ -1129,7 +1186,7 @@ onMounted(() => {
     if (props.focusMode && location.origin === 'http://127.0.0.1:8765' &&
         new URLSearchParams(location.search).get('widget') === 'planner') {
         expanded.value = true;
-        monthOpen.value = false;
+        monthOpen.value = false;weekOpen.value=false;
         setScope('mine');
         resetCalendarView();
         const url = new URL(location.href);
@@ -1171,6 +1228,7 @@ onMounted(() => {
     window.addEventListener('tris:academy-guide-closed', onAcademyGuideClosed);
 });
 onBeforeUnmount(() => {
+    clearTimeout(undoTimer);
     clearTimeout(recommendationTimer);
     disposed = true;
     cancelEntrance();
@@ -1201,7 +1259,7 @@ const icons = {
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive }" :style="focusMode?{'--focus-open-progress':motionProgress}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :class="headerMotion" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
-        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(monthOpen?', вернуться к задачам':', открыть календарь')" :aria-expanded="monthOpen" @click="togglePanel">
+        <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerDigits.join('')+' '+headerMonth+(monthOpen?', вернуться к задачам':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
             <span class="tris-focus-digits" aria-hidden="true">
                 <span v-for="(digit,index) in headerDigits" :key="index" class="tris-focus-digit">
                     <Transition name="focus-digit"><span :key="digit">{{ digit }}</span></Transition>
@@ -1268,7 +1326,7 @@ const icons = {
             <button v-else-if="expanded" type="button" class="tris-focus-planner-title" :aria-label="canViewTeam ? 'Переключить календарь' : 'Вернуться к задачам'" @click="calendarHeaderTap" @keydown.left.prevent="switchCalendar('team')" @keydown.right.prevent="switchCalendar('personal')">{{ scope==='team' ? 'Команда' : 'Рабочий график' }} <span v-if="canViewTeam" class="tris-focus-scope-hint" aria-hidden="true">↔</span></button>
         </div>
         <div ref="plannerScroll" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
-        <div v-if="expanded && !monthOpen" class="tris-focus-planner-calendar tris-focus-week-timeline" @touchstart.passive="monthDown($event,'week')" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="stepDate(-1)" @keydown.right.prevent="stepDate(1)" tabindex="0" aria-label="Неделя планера. Свайп влево или вправо для смены недели">
+        <div v-if="expanded && !monthOpen && weekOpen" class="tris-focus-planner-calendar tris-focus-week-timeline" @touchstart.passive="monthDown($event,'week')" @touchmove="monthMove" @touchend="monthUp" @touchcancel="cancelMonthGesture" @click.capture="suppressMonthClick" @keydown.left.prevent="stepDate(-1)" @keydown.right.prevent="stepDate(1)" tabindex="0" aria-label="Неделя планера. Свайп влево или вправо для смены недели">
             <div class="tris-focus-date-grid" :style="{transform:'translateX('+swipeOffset+'px)'}">
                 <button v-for="(cell,index) in dateCells" :key="cell.date" type="button" :class="{selected:cell.date===selected}" :aria-current="cell.date===todayKey?'date':undefined" :aria-pressed="cell.date===selected" @click="selectDate(cell.date)">
                     <span>{{ cell.day }}</span><small>{{ ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][index] }}</small>
@@ -1415,16 +1473,20 @@ const icons = {
                         <span v-if="phase==='loading' || phase==='ready'" class="sr-only" role="status">Загрузка задач</span>
                         <p v-else class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='unavailable'?'Задачи недоступны':'Не удалось загрузить задачи' }}</p>
                     </template>
-                    <p v-else-if="!visibleTasks.length" class="tris-focus-empty">{{ expanded?'На этот день нет задач.':tasks.length?'Нет активных задач.':'На сегодня нет задач.' }}</p>
+                    <p v-else-if="!liveToday && !visibleTasks.length" class="tris-focus-empty">На этот день нет задач.</p>
                     <TransitionGroup name="planner-row" tag="div" class="tris-focus-task-list">
-                    <div v-for="task in visibleTasks" :key="task.id" class="tris-focus-task-swipe" :class="{'is-swiping':taskSwipe?.id===task.id}" :data-planner-task="task.id">
+                    <div v-for="task in plannerRows" :key="task.id" :class="task.plannerSeparator?'tris-focus-overdue-section':['tris-focus-task-swipe',{'is-swiping':taskSwipe?.id===task.id}]" :data-planner-task="task.plannerSeparator?undefined:task.id">
+                        <button v-if="task.plannerSeparator" type="button" class="tris-focus-overdue-toggle" :aria-expanded="overdueOpen" @click="overdueOpen=!overdueOpen">
+                            <span>Просрочено · {{ liveGroups.overdue.length }}</span><svg :class="{opened:overdueOpen}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        <template v-else>
                         <div v-if="taskSwipe?.id===task.id && taskSwipe.offset!==0" class="tris-focus-swipe-feedback" :class="{ready:Math.abs(taskSwipe.offset)>=72,'is-left':taskSwipe.offset<0}" aria-hidden="true"><span class="tris-focus-shared-icon" v-html="taskSwipe.offset<0 ? (iconTemplates.request || iconTemplates.task) : (task.done ? (iconTemplates['task_'+task.kind] || iconTemplates.request) : iconTemplates.task)"></span><span>{{ taskSwipe.offset<0 ? 'Чат' : task.skip_url ? (task.daily_state==='skipped'?'Вернуть':'Пропустить') : task.done ? 'Вернуть' : 'Готово' }}</span></div>
                         <a v-if="task.kind==='onboarding'" class="tris-focus-task tris-focus-onboarding-link" :class="{'has-context':!!plannerTaskSubtitle(task)}" :href="task.url || '/home?guide=1'" :aria-label="task.title" data-tris-guide-launch>
                             <span class="tris-focus-task-mark"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+task.kind] || iconTemplates.request"></span></span>
                             <span class="tris-focus-task-copy"><span class="tris-focus-task-title">{{ plannerTaskTitle(task) }}</span><span v-if="plannerTaskSubtitle(task)" class="tris-focus-task-subtitle">{{ plannerTaskSubtitle(task) }}</span></span>
                             <span class="tris-focus-task-details" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></span>
                         </a>
-                        <div v-else class="tris-focus-task" :class="{done:task.done||task.archived,overdue:taskOverdue(task)||taskBehindSchedule(task),current:currentTaskId===task.id,'has-context':!!plannerTaskSubtitle(task)}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
+                        <div v-else class="tris-focus-task" :class="{done:task.done||task.archived,overdue:taskOverdue(task),current:taskIsActive(task),'is-live-overdue':isLiveOverdue(task),'has-context':!!plannerTaskSubtitle(task)}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <component v-if="['shift_plan','shift_close','control_recommendations'].includes(task.kind)" :is="opensTaskDetails(task)?'button':task.url?'a':'span'" class="tris-focus-task-mark" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url||undefined" :aria-label="task.title" @click="openTask($event,task)">
                             <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
                         </component>
@@ -1440,7 +1502,7 @@ const icons = {
                             <span class="tris-focus-task-title">{{ plannerTaskTitle(task) }}</span>
                             <span v-if="plannerTaskSubtitle(task)" class="tris-focus-task-subtitle">{{ plannerTaskSubtitle(task) }}</span>
                         </component>
-                        <time v-if="task.time" :title="taskOverdue(task)?'Просрочена':taskBehindSchedule(task)?'Отставание от плана':currentTaskId===task.id?'Сейчас':undefined">{{ task.time }}</time>
+                        <time v-if="plannerTaskTime(task)" :title="taskOverdue(task)?'Просрочена':taskIsActive(task)?'Сейчас':undefined">{{ plannerTaskTime(task) }}</time>
                         <component v-if="task.url || opensTaskDetails(task)" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>
                         </div>
                         <div v-if="openSubtasks === task.id && task.subtasks?.length" class="tris-subtasks">
@@ -1452,6 +1514,7 @@ const icons = {
                                 <time v-if="row.time" class="shrink-0 text-[12px] tabular-nums text-[#858585]">{{ row.time }}</time>
                             </label>
                         </div>
+                        </template>
                     </div>
                     </TransitionGroup>
             </template>
@@ -1461,16 +1524,16 @@ const icons = {
     </div>
     <Teleport v-if="focusMode" to=".tris-app-shell">
         <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null">
-            <div class="tris-page-actions-inner tris-focus-task-actions" :class="{'is-cleaner':!canViewTeam && !snapshot.focus.task_create_url}" aria-label="Действия планера">
-                <button v-if="canViewTeam || snapshot.focus.task_create_url" type="button" class="tris-focus-dock-text tris-focus-dock-left" :aria-pressed="monthOpen && scope!=='team'" @click="monthOpen && scope!=='team' ? openPlanner(false) : openPersonalCalendar()">Календарь</button>
+            <div class="tris-page-actions-inner tris-focus-task-actions" aria-label="Действия планера" @pointerdown="beginDockDrag" @pointermove="moveDockDrag" @pointerup="finishDockDrag($event)" @pointercancel="finishDockDrag($event,true)" @lostpointercapture="finishDockDrag($event,true)" @click.capture="suppressPlannerClick">
                 <a v-if="taskCreateUrl && !monthOpen" class="tris-action-primary tris-focus-create-task" :href="taskCreateUrl" aria-label="Создать задачу" title="Создать задачу" @click="go($event,taskCreateUrl)">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </a>
-                <button v-else-if="monthOpen && (canViewTeam || snapshot.focus.task_create_url)" type="button" class="tris-focus-dock-text tris-focus-dock-center" @click="openPlanner(false)">Задачи</button>
-                <button v-if="canViewTeam" type="button" class="tris-focus-dock-text tris-focus-dock-right" :aria-pressed="monthOpen && scope==='team'" @click="monthOpen && scope==='team' ? openPlanner(false) : openCalendar('team')">Команда</button>
-                <button v-if="!canViewTeam && !snapshot.focus.task_create_url && snapshot.focus.calendar" type="button" class="tris-focus-dock-text tris-focus-dock-center tris-focus-dock-blue" @click="monthOpen ? openPlanner(false) : openPersonalCalendar()">{{ monthOpen ? 'Задачи' : 'Календарь' }}</button>
+                <button type="button" class="tris-focus-dock-text tris-focus-dock-back" :class="taskCreateUrl&&!monthOpen?'tris-focus-dock-right':'tris-focus-dock-center'" :aria-label="monthOpen?'Назад к задачам':'Назад на главную'" @click="backPlanner">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 6-6 6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Назад
+                </button>
             </div>
         </div>
+        <div v-if="undoNotice" class="tris-focus-undo" role="status"><span>{{ undoNotice.message }}</span><button type="button" :disabled="pendingTask!==null||phase!=='ready'" @click="undoPlannerAction">Отменить</button></div>
         <dialog ref="taskDetailSheet" class="tris-mobile-bottom-sheet tris-focus-task-detail-sheet" data-sheet-native-scroll :aria-label="taskDetail?.kind==='control_recommendations'?'Рекомендации':'Задача'" @tris-sheet-before-close="beforeRecommendationClose">
             <div class="flex h-8 touch-none cursor-grab items-center justify-center select-none" data-sheet-handle aria-hidden="true"><div class="h-1 w-9 rounded-full bg-[#D0D0D0]"></div></div>
             <div class="tris-sheet-panel flex max-h-[85dvh] flex-col">
@@ -1526,7 +1589,7 @@ const icons = {
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>
                     <div v-if="taskDetail.deadline_at" class="tris-task-detail-meta"><span>Срок</span><span>{{ formatTaskDate(taskDetail.deadline_at) }}</span></div>
-                    <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':taskBehindSchedule(taskDetail)?'Отставание от плана':'Не выполнена' }}</span></div>
+                    <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':taskIsActive(taskDetail)?'Сейчас':'Не выполнена' }}</span></div>
                 </div>
             </div>
         </dialog>
@@ -1642,6 +1705,13 @@ const icons = {
 .tris-focus-task time {flex:none;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-task.has-context{align-items:flex-start}
 .tris-focus-task.has-context>time{margin-top:12px}
+.tris-focus-task.is-live-overdue .tris-focus-task-title{color:#777}
+.tris-focus-task.is-live-overdue time{color:#C53B32}
+.tris-focus-task.current:not(.overdue) time{color:#317AB4;font-weight:500}
+.tris-focus-overdue-section{padding-inline:var(--focus-gutter)}
+.tris-focus-overdue-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:44px;background:none;border:0;color:#858585;font-size:14px;text-align:left;padding:8px 0}
+.tris-focus-overdue-toggle svg{width:16px;height:16px;transition:transform 150ms ease}
+.tris-focus-overdue-toggle svg.opened{transform:rotate(180deg)}
 .tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
 .tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
 .tris-focus-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -2016,7 +2086,13 @@ const icons = {
 .tris-focus-week-timeline .tris-focus-date-grid small{font-size:10px;font-weight:500;color:#858585}
 .tris-focus-week-timeline .tris-focus-date-grid button.selected{background:#edf1f7;border-color:transparent;color:#213259}
 .tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px)}
-.tris-focus-task-actions{display:grid;grid-template-columns:1fr auto 1fr;width:100%;gap:8px;padding-inline:12px}
+.tris-focus-task-actions{display:grid;grid-template-columns:1fr auto 1fr;width:100%;gap:8px;padding-inline:12px;touch-action:none}
+.tris-focus-task-action-reveal.is-visible .tris-focus-task-actions{pointer-events:auto}
+.tris-focus-dock-back{display:flex;align-items:center;justify-content:center;gap:6px;touch-action:none}
+.tris-focus-dock-back svg{width:18px;height:18px}
+.tris-focus-undo{position:fixed;z-index:46;left:50%;bottom:calc(var(--tris-dock-bottom,40px) + var(--tris-nav-height,50px) + 10px);transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:14px;width:max-content;max-width:calc(100% - 32px);border-radius:16px;background:#222;color:#fff;padding:6px 12px;font-size:13px}
+.tris-focus-undo button{border:0;background:transparent;color:inherit;font-weight:600;min-height:44px;padding:0 6px}
+.tris-focus-undo button:disabled{opacity:.5}
 .tris-focus-task-actions .tris-focus-create-task,.tris-focus-dock-center{grid-column:2;grid-row:1;justify-self:center}
 .tris-focus-dock-left{grid-column:1;grid-row:1;justify-self:start}
 .tris-focus-dock-right{grid-column:3;grid-row:1;justify-self:end}
