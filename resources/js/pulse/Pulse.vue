@@ -1608,7 +1608,7 @@ const icons = {
 .tris-focus-return svg{width:21px;height:21px}
 .tris-focus-period-label{font-size:14px;color:#444;font-weight:500;text-transform:capitalize}
 .tris-focus-pending{position:absolute;bottom:4px;right:4px;width:4px;height:4px;background:#2D6494;border-radius:50%}
-.tris-focus-task {display:flex;align-items:center;gap:7px;min-height:clamp(50px,13vw,65px);border-bottom:1px dashed #D9D9D9;font-size:clamp(14px,3.4vw,17px);font-weight:500;color:#111}
+.tris-focus-task {display:flex;align-items:center;gap:7px;min-height:68px;border-bottom:1px dashed #D9D9D9;font-size:19px;font-weight:500;color:#111}
 .tris-focus-task-mark {flex:0 0 22px;width:22px;height:44px;display:grid;place-items:center;background:none;border:0;color:#262626;cursor:pointer}
 .tris-focus-shared-icon {display:inline-grid;place-items:center;vertical-align:-.15em;color:inherit}.tris-focus-shared-icon :deep(svg){width:100%;height:100%;display:block}.tris-focus-task-mark .tris-focus-shared-icon{width:21px;height:21px}.tris-pulse-mobile .tris-focus-shared-icon{width:.9em;height:.9em}
 /* Inline Pulse artwork is sized to the text, not the smaller Planner icons.
@@ -1623,7 +1623,7 @@ const icons = {
 .tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
 .tris-focus-task.done .tris-focus-task-title {color:#A5A5A5;text-decoration:none}
 .tris-focus-task.done .tris-focus-task-mark,.tris-focus-task.done time {color:#A5A5A5}
-.tris-focus-task time {flex:none;font-size:clamp(12px,3vw,15px);font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
+.tris-focus-task time {flex:none;font-size:14px;font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-empty {font-size:14px;color:#858585;padding:18px 0}
 .tris-focus-month {margin:12px 0;font-size:16px;text-transform:capitalize}
 .tris-focus-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
@@ -1830,13 +1830,13 @@ const icons = {
 
 .tris-focus-shift-assignment{display:grid;gap:4px;padding:12px 0;border-bottom:1px dashed #DDD;font-size:14px;font-weight:600;line-height:1.4}
 .tris-focus-shift-assignment small{font-size:12px;color:#777;font-weight:400;white-space:pre-wrap}
-.tris-focus-task-copy{flex:1;min-width:0;display:grid;align-content:center;gap:4px;padding:12px 0;color:inherit;text-decoration:none;min-height:60px}
+.tris-focus-task-copy{flex:1;min-width:0;display:grid;align-content:center;gap:4px;padding:10px 0;color:inherit;text-decoration:none;min-height:68px}
 .tris-focus-task-link[href]{cursor:pointer}
 .tris-focus-onboarding-link{color:inherit;text-decoration:none;cursor:pointer;touch-action:manipulation;}
-.tris-focus-task-copy .tris-focus-task-title{font-weight:600;line-height:1.25}
+.tris-focus-task-copy .tris-focus-task-title{font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.02em}
 .tris-focus-task.done .tris-focus-task-subtitle{color:#A5A5A5}
 .tris-focus-task-link:focus-visible,.tris-focus-task-details:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
-.tris-focus-task-subtitle{font-size:clamp(13px,3.2vw,15px);line-height:1.35;font-weight:400;color:#777;overflow-wrap:anywhere}
+.tris-focus-task-subtitle{font-size:15px;line-height:1.35;font-weight:400;color:#777;overflow-wrap:anywhere}
 .tris-focus-task-details{flex:none;display:grid;place-items:center;width:22px;min-height:44px;color:#999}
 .tris-focus-task-details svg{width:16px;height:16px}
 /* Timing state belongs to the existing two-tone task icon, not the text. */
@@ -1864,8 +1864,8 @@ const icons = {
 .tris-focus-panel.is-dragging,.tris-focus-frame.is-focus-dragging .tris-focus-panel-header{transition:none}
 .tris-focus-panel-header .tris-focus-tabs{width:100%}
 .tris-focus-panel:not(.is-expanded) .tris-focus-scroll{touch-action:none;overflow-y:hidden}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:48px;padding:8px 0;gap:2px}
-.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:54px;border-bottom-color:#ededed}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:64px;padding:8px 0;gap:2px}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:64px;border-bottom-color:#ededed}
 .tris-focus-panel:not(.is-expanded) .tris-focus-task-details{display:none}
 .tris-focus-panel .tris-focus-tabs{flex:none}
 @media(prefers-reduced-motion:reduce){.tris-focus-panel,.tris-focus-panel-header{transition:none}}
