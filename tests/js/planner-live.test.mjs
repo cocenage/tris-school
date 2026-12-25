@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from '../../resources/js/pulse/planner-live.mjs';
 
+import { plannerSwipeTarget } from '../../resources/js/pulse/planner-gesture.mjs';
+
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
 const a = task('control', {starts_at:'2026-12-24T10:00:00+01:00', deadline_at:'2026-12-24T12:00:00+01:00'});
@@ -41,4 +43,23 @@ test('dock tap, short and long swipe, back and horizontal gesture', () => {
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:true}),'tasks');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false}),'home');
     assert.equal(plannerDockSwipe({dx:80,dy:-50,month:false}),null);
+});
+
+test('expanded planner progresses from the fixed header and from the end of the task list', () => {
+    const base={expanded:true,atTop:true,atBottom:false,header:false,direction:'up',distance:-75};
+    assert.equal(plannerSwipeTarget(base),null, 'do not steal native scrolling');
+    assert.equal(plannerSwipeTarget({...base,header:true}),'week');
+    assert.equal(plannerSwipeTarget({...base,atBottom:true}),'week');
+    assert.equal(plannerSwipeTarget({...base,atBottom:true,distance:-165}),'calendar');
+    assert.equal(plannerSwipeTarget({...base,header:true,distance:-165}),'calendar');
+    assert.equal(plannerSwipeTarget({...base,header:true,distance:-15}),null);
+    assert.equal(plannerSwipeTarget({...base,header:true,calendar:true}),null);
+});
+test('downward gestures preserve native scrolling and step back out of calendar', () => {
+    const base={expanded:true,header:false,atTop:false,direction:'down',distance:80};
+    assert.equal(plannerSwipeTarget(base),null);
+    assert.equal(plannerSwipeTarget({...base,atTop:true}),'home');
+    assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true}),'tasks');
+    assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true,fullMonth:true}),'month');
+    assert.equal(plannerSwipeTarget({...base,expanded:false,direction:'up',distance:-80}),'tasks');
 });
