@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from '../../resources/js/pulse/planner-live.mjs';
 
-import { plannerSwipeTarget } from '../../resources/js/pulse/planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress } from '../../resources/js/pulse/planner-gesture.mjs';
 
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
@@ -62,4 +62,23 @@ test('downward gestures preserve native scrolling and step back out of calendar'
     assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true}),'tasks');
     assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true,fullMonth:true}),'month');
     assert.equal(plannerSwipeTarget({...base,expanded:false,direction:'up',distance:-80}),'tasks');
+});
+
+test('the calendar grid follows a short pull to week and a longer pull to month', () => {
+    assert.equal(plannerTimelineProgress(0,0),0);
+    assert.equal(plannerTimelineProgress(0,-32),0.5);
+    assert.equal(plannerTimelineProgress(0,-64),1);
+    assert.equal(plannerTimelineProgress(0,-102),1.5);
+    assert.equal(plannerTimelineProgress(0,-140),2);
+    assert.equal(plannerTimelineProgress(0,-300),2);
+    assert.equal(plannerTimelineProgress(2,76),1);
+    assert.equal(plannerTimelineProgress(2,152),0);
+    assert.equal(plannerTimelineProgress(1,-80),2);
+});
+test('a second short swipe expands the week and a downward swipe collapses it', () => {
+    assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false,week:true}),'calendar');
+    assert.equal(plannerDockSwipe({dx:0,dy:70,month:false,week:true}),'hide-week');
+    const base={expanded:true,header:true,atTop:true,week:true,direction:'up',distance:-75};
+    assert.equal(plannerSwipeTarget(base),'calendar');
+    assert.equal(plannerSwipeTarget({...base,direction:'down',distance:75}),'hide-week');
 });
