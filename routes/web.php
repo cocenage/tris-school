@@ -31,6 +31,11 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/mobile/screenshot-permission', function () {
+    return response()->json(['allowed' => auth()->user()?->isAdmin() === true])
+        ->header('Cache-Control', 'private, no-store');
+})->middleware(['auth', 'approved']);
+
 Route::get('/__version', function () {
     return response()->json(['version' => \App\Support\AcademyWebVersion::current()])
         ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')

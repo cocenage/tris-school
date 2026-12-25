@@ -164,6 +164,32 @@
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
     @livewireScripts
+    <script>
+    (() => {
+        if (window.__trisScreenPermission) return;
+        window.__trisScreenPermission = true;
+        const invoke = method => {
+            const cap = window.Capacitor;
+            if (cap?.getPlatform?.() !== 'android' || !cap.nativePromise) return;
+            Promise.resolve(cap.nativePromise('TrisWidgets', method, {})).catch(() => {});
+        };
+        const refresh = () => invoke('refreshScreenshotPermission');
+        document.addEventListener('livewire:navigating', () => invoke('revokeScreenshotPermission'));
+        document.addEventListener('livewire:navigated', refresh);
+        document.addEventListener('submit', e => {
+            if (e.target.action?.includes('/logout')) invoke('revokeScreenshotPermission');
+        }, true);
+        document.addEventListener('click', e => {
+            const a = e.target.closest('a,button');
+            if (a && (a.closest('form')?.action?.includes('/logout') || a.getAttribute('href')?.includes('/logout'))) invoke('revokeScreenshotPermission');
+        }, true);
+        window.addEventListener('pagehide', () => invoke('revokeScreenshotPermission'));
+        window.addEventListener('pageshow', refresh);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
+        else refresh();
+    })();
+    </script>
     @if(app()->environment('mobiledev'))
         <script src="{{ asset('js/tris-dev-widgets.js').'?v='.filemtime(public_path('js/tris-dev-widgets.js')) }}" defer data-navigate-once></script>
         <script src="{{ asset('js/tris-atmosphere.js').'?v='.filemtime(public_path('js/tris-atmosphere.js')) }}" defer data-navigate-once></script>
