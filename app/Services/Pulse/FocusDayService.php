@@ -394,6 +394,24 @@ final class FocusDayService
             + $this->calendarEvents($viewer, $selected, $employees, $projection, includeTasks: false);
     }
 
+    /**
+     * Team data is additive to the personal grid. The team planner enforces
+     * the role and Gate; shared work/holiday events remain in the base layer.
+     */
+    public function teamCalendarOverlay(User $viewer, CarbonImmutable $now, CarbonImmutable $selected): array
+    {
+        $team = $this->planner($viewer, $now, $selected, 'team', null);
+        $otherAbsence = fn (array $event): bool => in_array($event['type'], ['vacation', 'day_off'], true)
+            && isset($event['employee_id']) && (int) $event['employee_id'] !== (int) $viewer->id;
+
+        return [
+            'calendar' => $team['calendar'],
+            'staff_summary' => $team['staff_summary'],
+            'events' => array_values(array_filter($team['events'], $otherAbsence)),
+            'month_events' => array_values(array_filter($team['month_events'], $otherAbsence)),
+        ];
+    }
+
     public function calendarStatistics(User $viewer, CarbonImmutable $selected, string $scope, ?int $employeeId, string $period): ?array
     {
         if ($scope === 'team') {
