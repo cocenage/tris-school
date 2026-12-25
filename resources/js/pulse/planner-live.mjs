@@ -43,9 +43,9 @@ export function plannerOverdueLabel(task, now) {
 }
 
 // A dock drag is distance-based; normal scrolling and button taps do not enter it.
-export function plannerDockSwipe({dx, dy, month}) {
+export function plannerDockSwipe({dx, dy, month, week=false}) {
     if (Math.abs(dy) < 36 || Math.abs(dy) <= Math.abs(dx) * 1.25) return null;
-    if (dy > 0) return month ? 'tasks' : 'home';
+    if (dy > 0) return month ? 'tasks' : week ? 'hide-week' : 'home';
     if (month) return null;
-    return dy <= -140 ? 'calendar' : 'week';
+    return week || dy <= -140 ? 'calendar' : 'week';
 }
