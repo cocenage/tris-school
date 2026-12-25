@@ -1,6 +1,6 @@
 @php
-    $trisAuthScreen = app()->environment('mobiledev') && request()->routeIs('landing.page', 'access.pending', 'access.rejected');
-    $trisWelcomeScreen = $trisAuthScreen && request()->routeIs('landing.page') && ! auth()->check();
+    $trisAuthScreen = request()->routeIs('landing.page') || (app()->environment('mobiledev') && request()->routeIs('access.pending', 'access.rejected'));
+    $trisWelcomeScreen = request()->routeIs('landing.page') && ! auth()->check();
     $trisMobileShell = \App\Services\MobilePreview::usesShell(request());
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*', 'page-apartments', 'page-apartments.show');
     $trisBottomFade = match (true) {
