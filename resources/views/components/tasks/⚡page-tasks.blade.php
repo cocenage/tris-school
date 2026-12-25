@@ -707,76 +707,50 @@ public function getMembersProperty()
             array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-[15px] pb-8 pt-[32px]">
+        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-8 pt-8">
     @if($errors->any())
         <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
         </div>
     @endif
 
-    <section class="rounded-[34px] bg-[#F6F6F6] p-[18px]" aria-label="Текст задачи">
-        <div class="@error('title') rounded-[16px] bg-[#FFF1F0] @enderror">
+    <section class="border-b border-dashed border-[#DDD] pb-5" aria-label="Текст задачи">
+        <div class="@error('title') rounded-2xl bg-[#FFF1F0] @enderror">
             <label for="task-title" class="sr-only">Название задачи</label>
-            <input id="task-title" type="text" wire:model="title" maxlength="255" autofocus
+            <input id="task-title" type="text" wire:model="title" maxlength="255"
                 placeholder="Что нужно сделать?" aria-label="Название задачи"
-                class="block min-h-10 w-full border-0 bg-transparent p-0 text-[28px] font-semibold leading-[1.05] tracking-[-0.035em] text-[#2A1F1A] outline-none placeholder:font-normal placeholder:text-black/35 focus:ring-0">
+                class="block min-h-12 w-full border-0 bg-transparent p-0 text-[28px] font-semibold leading-[1.2] tracking-[-0.035em] text-[#2A1F1A] outline-none placeholder:font-normal placeholder:text-black/35 focus-visible:ring-2 focus-visible:ring-[#B8CFE2]" />
             @error('title')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
-        <div class="mt-[14px]">
+        <div class="mt-3">
             <label for="task-description" class="sr-only">Описание</label>
             <textarea id="task-description" wire:model="description" rows="2" maxlength="2000"
                 placeholder="Добавить описание" aria-label="Описание задачи"
-                class="block min-h-10 w-full resize-y border-0 bg-transparent p-0 text-[15px] leading-[1.35] text-[#2A1F1A]/75 outline-none placeholder:text-black/35 focus:ring-0"></textarea>
+                class="block min-h-12 w-full resize-y border-0 bg-transparent p-0 text-[16px] leading-[1.4] text-[#2A1F1A]/75 outline-none placeholder:text-black/35 focus-visible:ring-2 focus-visible:ring-[#B8CFE2]"></textarea>
             @error('description')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
     </section>
 
-    <section class="mt-[14px] rounded-[30px] bg-[#F6F6F6] p-[15px]" aria-label="Подзадачи">
-        <p class="mb-3 text-[21px] font-semibold leading-none">Подзадачи</p>
-        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: {} }">
-            <template x-for="(row, i) in rows" :key="i">
-                <div class="mb-2 rounded-[20px] bg-white px-3">
-                    <div class="flex min-h-11 items-center gap-2">
-                        <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
-                        <input type="text" x-model="row.title" maxlength="255" aria-label="Подзадача" placeholder="Подзадача" data-subtask-title
-                            class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
-                        <button type="button" class="grid size-9 shrink-0 place-items-center rounded-full text-[#858585]"
-                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1)">
-                            <x-heroicon-o-x-mark class="size-4" />
-                        </button>
-                    </div>
-                    <template x-if="timeOpen[i] || row.deadline_at">
-                        <label class="flex min-h-10 items-center justify-between gap-3 border-t border-[#F0F0F0] text-[12px]">
-                            <span class="text-[#777]">Срок подзадачи</span>
-                            <input type="datetime-local" x-model="row.deadline_at" :aria-label="'Срок подзадачи '+(i+1)"
-                                class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
-                        </label>
-                    </template>
-                    <button x-show="!timeOpen[i] && !row.deadline_at" type="button" class="min-h-9 text-[12px] text-[#777]"
-                        @click="timeOpen[i]=true">Указать своё время</button>
-                </div>
-            </template>
-            <button type="button" class="flex min-h-11 items-center gap-2 text-[14px] font-medium text-[#2A1F1A]"
-                @click="rows.push({ title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
-                <x-heroicon-o-plus class="size-4" /> Добавить подзадачу
-            </button>
-            @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-            @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-        </div>
-    </section>
-
-    <details wire:ignore.self class="mt-[14px] rounded-[30px] bg-[#F6F6F6] px-[15px] py-1.5" @if($errors->has('assigneeIds') || $errors->has('subjectEmployeeId') || $errors->has('apartmentId') || $errors->has('deadlineAt') || $errors->has('boardId') || $errors->has('columnId') || $errors->has('priority') || $errors->has('type')) open @endif>
-        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-medium text-[#2A1F1A]">
-            <span>Детали задачи <span class="font-normal text-black/40">по желанию</span></span>
-            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
-        </summary>
-        <div class="divide-y divide-[#EEEEEE] pb-2">
+    <section class="divide-y divide-[#EEEEEE] border-b border-dashed border-[#DDD] py-2" aria-label="Параметры задачи">
             <button type="button" data-sheet-open="tris-sheet-task-type" aria-controls="tris-sheet-task-type" aria-haspopup="dialog"
-                class="flex min-h-12 w-full items-center gap-3 text-left text-[14px]">
-                <span class="min-w-0 flex-1 text-[#777]">Тип</span>
-                <span class="font-medium text-[#2A1F1A]">{{ Task::TYPES[$type] ?? 'Обычная задача' }}</span>
+                class="flex min-h-14 w-full items-center gap-3 text-left text-[16px]">
+                <span class="flex min-w-0 flex-1 items-center gap-3"><x-mobile.task-icon :type="$type" class="size-6 shrink-0" />Тип задачи</span>
+                <span class="text-right text-[15px] font-medium text-[#777]">{{ Task::TYPES[$type] ?? 'Обычная задача' }}</span>
                 <x-heroicon-o-chevron-right class="size-4 text-[#999]" />
             </button>
+            <div class="py-2.5">
+                <label for="task-deadline" class="relative flex min-h-11 items-center justify-between gap-3 text-[16px] font-medium">
+                    <span class="flex shrink-0 items-center gap-3"><x-heroicon-o-calendar-days class="size-6 text-[#858585]" />Срок</span>
+                    <span class="flex min-w-0 items-center gap-2 text-right text-[15px] tabular-nums text-[#777]">{{ $deadlineLabel }}<x-heroicon-o-chevron-right class="size-4 text-[#999]" /></span>
+                    <input id="task-deadline" type="datetime-local" wire:model.live="deadlineAt" aria-label="Срок выполнения"
+                        class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
+                </label>
+                <div class="flex flex-wrap gap-1.5 pb-1">
+                    <button type="button" wire:click="setDeadlineToday" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Сегодня</button>
+                    <button type="button" wire:click="setDeadlineTomorrow" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Завтра</button>
+                    @if(filled($deadlineAt))<button type="button" wire:click="clearDeadline" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Без срока</button>@endif
+                </div>
+            </div>
             <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
                 data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнитель','placeholder'=>'Выбрать исполнителя','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                 <div wire:ignore data-focus-field-mount></div>
@@ -791,19 +765,47 @@ public function getMembersProperty()
                 data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
                 <div wire:ignore data-focus-field-mount></div>
             </div>
-            <div class="py-2">
-                <label for="task-deadline" class="relative flex min-h-11 items-center justify-between gap-3 text-[14px] font-medium">
-                    <span class="text-[#777]">Срок</span>
-                    <span class="flex items-center gap-2 tabular-nums text-[#2A1F1A]">{{ $deadlineLabel }}<x-heroicon-o-chevron-right class="size-4 text-[#999]" /></span>
-                    <input id="task-deadline" type="datetime-local" wire:model.live="deadlineAt" aria-label="Срок выполнения"
-                        class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
-                </label>
-                <div class="flex flex-wrap gap-1.5 pb-1">
-                    <button type="button" wire:click="setDeadlineToday" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Сегодня</button>
-                    <button type="button" wire:click="setDeadlineTomorrow" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Завтра</button>
-                    @if(filled($deadlineAt))<button type="button" wire:click="clearDeadline" class="min-h-8 rounded-full bg-[#F5F5F5] px-3 text-[12px]">Без срока</button>@endif
+    </section>
+
+    <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Подзадачи">
+        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: [] }">
+            <template x-for="(row, i) in rows" :key="i">
+                <div class="border-b border-[#EEEEEE] py-1">
+                    <div class="flex min-h-11 items-center gap-2">
+                        <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
+                        <input type="text" x-model="row.title" maxlength="255" aria-label="Подзадача" placeholder="Подзадача" data-subtask-title
+                            class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
+                        <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full text-[#858585]"
+                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1); timeOpen.splice(i,1)">
+                            <x-heroicon-o-x-mark class="size-4" />
+                        </button>
+                    </div>
+                    <template x-if="timeOpen[i] || row.deadline_at">
+                        <label class="flex min-h-10 items-center justify-between gap-3 border-t border-[#F0F0F0] text-[12px]">
+                            <span class="text-[#777]">Срок подзадачи</span>
+                            <input type="datetime-local" x-model="row.deadline_at" :aria-label="'Срок подзадачи '+(i+1)"
+                                class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
+                        </label>
+                    </template>
+                    <button x-show="!timeOpen[i] && !row.deadline_at" type="button" class="flex min-h-11 items-center gap-2 text-[13px] text-[#777]"
+                        @click="timeOpen[i]=true"><x-heroicon-o-clock class="size-4" /> Указать время</button>
                 </div>
-            </div>
+            </template>
+            <button type="button" class="flex min-h-12 items-center gap-3 text-[16px] font-medium text-[#2A1F1A]"
+                @click="rows.push({ title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
+                <x-heroicon-o-plus-circle class="size-6 text-[#858585]" /> Добавить подзадачу
+            </button>
+            @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+            @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        </div>
+    </section>
+
+    <details wire:ignore.self class="border-b border-dashed border-[#DDD] py-2" @if($errors->has('boardId') || $errors->has('columnId') || $errors->has('priority')) open @endif>
+        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-medium text-[#2A1F1A]">
+            <span>Дополнительные параметры</span>
+            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
+        </summary>
+        <div class="divide-y divide-[#EEEEEE] pb-2">
             <label class="flex min-h-12 items-center gap-3 text-[14px]">
                 <span class="shrink-0 text-[#777]">Группа</span>
                 <select wire:model.live="boardId" aria-label="Группа задачи" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
