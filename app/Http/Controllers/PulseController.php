@@ -45,11 +45,17 @@ final class PulseController extends Controller
                     'scope' => ['nullable', 'in:mine,team,employee'],
                     'employee' => ['nullable', 'integer', 'min:1'],
                     'stats_period' => ['nullable', 'in:month,quarter,year'],
+                    'include_team' => ['nullable', 'boolean'],
                 ]);
                 $selected = CarbonImmutable::parse($data['planner_date'], 'Europe/Rome');
                 $scope = $data['scope'] ?? 'mine';
                 $employeeId = isset($data['employee']) ? (int) $data['employee'] : null;
                 $snapshot['planner'] = $day->planner($request->user(), $now, $selected, $scope, $employeeId);
+                // The shared grid can add an authorized team layer without changing
+                // the personal planner or duplicating the common work events.
+                if ($scope === 'mine' && $request->boolean('include_team') && $snapshot['focus']['can_view_team']) {
+                    $snapshot['planner']['team_overlay'] = $day->teamCalendarOverlay($request->user(), $now, $selected);
+                }
                 $snapshot['planner']['calendar_statistics'] = $day->calendarStatistics(
                     $request->user(), $selected, $scope, $employeeId, $data['stats_period'] ?? 'month'
                 );
