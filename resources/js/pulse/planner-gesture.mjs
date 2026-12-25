@@ -1,7 +1,13 @@
-export function plannerSwipeTarget({expanded, header, atTop, direction, distance}) {
+export function plannerSwipeTarget({expanded, header, atTop, atBottom=false, calendar=false, fullMonth=false, direction, distance}) {
     if (Math.abs(distance)<36) return null;
     if (!expanded) return direction==='up' ? 'tasks' : null;
-    return direction==='down' && (header || atTop) ? 'home' : null;
+    if (direction==='down') {
+        if (!header && !atTop) return null;
+        return fullMonth ? 'month' : calendar ? 'tasks' : 'home';
+    }
+    if (direction!=='up' || calendar || (!header && !atBottom)) return null;
+    // Only advance at a scroll boundary or on the fixed header.
+    return Math.abs(distance)>=140 ? 'calendar' : 'week';
 }
 
 export function plannerCalendarScope({scope, dx, canViewTeam}) {
