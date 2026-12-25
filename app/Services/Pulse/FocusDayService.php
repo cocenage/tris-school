@@ -306,7 +306,8 @@ final class FocusDayService
             $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
             $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
             return $result + ['request_history' => $this->requestHistory($viewer, $viewer, $projection->get($viewer->id, collect())->get($date, []))]
-                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection);
+                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection)
+                + ['personal_month_tasks' => $this->personalMonthTasks($viewer, $start, $end)];
         }
 
         abort_unless(in_array($viewer->role, ['admin', 'supervisor'], true), 403);
@@ -484,6 +485,43 @@ final class FocusDayService
                 'reviewed_at' => $source['reviewed_at'] ?? null,
                 'superseded' => (bool) $source['superseded'],
             ])->values()->all();
+    }
+
+    /**
+     * Personal calendar markers only. Unlike shared calendar events, visibility
+     * is the same assigned-task scope as the planner, including for admins.
+     */
+    private function personalMonthTasks(User $viewer, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $through = $end->addDay()->startOfDay();
+        $hasSubtasks = Schema::hasTable('task_checklist_items') && Schema::hasColumn('task_checklist_items', 'deadline_at');
+        $inRange = fn ($query, string $column) => $query->where($column, '>=', $start)->where($column, '<', $through);
+        $tasks = PlannerTaskQueries::assigned($viewer)
+            ->where('status', '!=', 'cancelled')
+            ->where(function (Builder $query) use ($inRange, $hasSubtasks): void {
+                $query->where(fn (Builder $q) => $inRange($q, 'starts_at'))
+                    ->orWhere(fn (Builder $q) => $inRange($q, 'deadline_at'));
+                if ($hasSubtasks) {
+                    $query->orWhereHas('checklistItems', fn (Builder $q) => $inRange($q, 'deadline_at'));
+                }
+            })
+            ->when($hasSubtasks, fn (Builder $query) => $query->with(['checklistItems' => fn ($q) => $inRange($q, 'deadline_at')]))
+            ->get(['id', 'title', 'starts_at', 'deadline_at']);
+        $first = $start->toDateString();
+        $last = $end->toDateString();
+
+        return $tasks->flatMap(function (Task $task) use ($first, $last, $hasSubtasks): array {
+            $dates = collect([$task->starts_at, $task->deadline_at]);
+            if ($hasSubtasks) {
+                $dates = $dates->concat($task->checklistItems->pluck('deadline_at'));
+            }
+            return $dates->filter()->map(fn ($time) => $time->copy()->setTimezone('Europe/Rome')->toDateString())
+                ->unique()->filter(fn (string $date) => $date >= $first && $date <= $last)
+                ->map(fn (string $date) => [
+                    'id' => 'personal-task-'.$task->id.':'.$date,
+                    'title' => $task->title, 'type' => 'tasks', 'start' => $date, 'end' => $date, 'priority' => 100,
+                ])->values()->all();
+        })->values()->all();
     }
 
     private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $includeTasks = true): array
