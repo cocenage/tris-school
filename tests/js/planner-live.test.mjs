@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from '../../resources/js/pulse/planner-live.mjs';
 
-import { plannerSwipeTarget, plannerTimelineProgress } from '../../resources/js/pulse/planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe } from '../../resources/js/pulse/planner-gesture.mjs';
 
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
@@ -66,14 +66,15 @@ test('downward gestures preserve native scrolling and step back out of calendar'
 
 test('the calendar grid follows a short pull to week and a longer pull to month', () => {
     assert.equal(plannerTimelineProgress(0,0),0);
-    assert.equal(plannerTimelineProgress(0,-32),0.5);
-    assert.equal(plannerTimelineProgress(0,-64),1);
-    assert.equal(plannerTimelineProgress(0,-102),1.5);
-    assert.equal(plannerTimelineProgress(0,-140),2);
+    assert.equal(plannerTimelineProgress(0,-36),0.5);
+    assert.equal(plannerTimelineProgress(0,-72),1);
+    assert.equal(plannerTimelineProgress(0,-152),1.5);
+    assert.ok(plannerTimelineProgress(0,-140)>1 && plannerTimelineProgress(0,-140)<2);
+    assert.equal(plannerTimelineProgress(0,-232),2);
     assert.equal(plannerTimelineProgress(0,-300),2);
-    assert.equal(plannerTimelineProgress(2,76),1);
-    assert.equal(plannerTimelineProgress(2,152),0);
-    assert.equal(plannerTimelineProgress(1,-80),2);
+    assert.equal(plannerTimelineProgress(2,120),1);
+    assert.equal(plannerTimelineProgress(2,240),0);
+    assert.equal(plannerTimelineProgress(1,-160),2);
 });
 test('a second short swipe expands the week and a downward swipe collapses it', () => {
     assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false,week:true}),'calendar');
@@ -81,4 +82,16 @@ test('a second short swipe expands the week and a downward swipe collapses it', 
     const base={expanded:true,header:true,atTop:true,week:true,direction:'up',distance:-75};
     assert.equal(plannerSwipeTarget(base),'calendar');
     assert.equal(plannerSwipeTarget({...base,direction:'down',distance:75}),'hide-week');
+});
+
+test('week paging accepts a deliberate drag or a fast flick, not a tap or vertical scroll', () => {
+    const swipe=(dx,dy=0,elapsed=400,width=393)=>plannerWeekSwipe({dx,dy,elapsed,width});
+    assert.equal(swipe(-100),1);
+    assert.equal(swipe(100),-1);
+    assert.equal(swipe(-26,0,45),1);
+    assert.equal(swipe(26,0,45),-1);
+    assert.equal(swipe(-26,0,400),0);
+    assert.equal(swipe(8,0,10),0);
+    assert.equal(swipe(-120,150,90),0);
+    assert.equal(swipe(-65,0,400,240),1);
 });
