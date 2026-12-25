@@ -27,7 +27,18 @@ export function plannerTimelineProgress(from, dy) {
     const clamp=value=>Math.max(0,Math.min(2,value));
     if (from===0 && dy<0) {
         const distance=-dy;
-        return distance<=64 ? distance/64 : clamp(1+(distance-64)/76);
+        // A week occupies about 64 px; the additional month rows need much
+        // more space. Stretch the second phase to avoid a fast height jump.
+        return distance<=72 ? distance/72 : clamp(1+(distance-72)/160);
     }
-    return clamp(from-dy/(from===2?76:80));
+    return clamp(from-dy/(from===2?120:dy<0?160:72));
+}
+
+/** A deliberate page drag or quick horizontal flick traverses one week. */
+export function plannerWeekSwipe({dx,dy,elapsed,width}) {
+    if (Math.abs(dx)<=Math.abs(dy)*1.2) return 0;
+    const distance=Math.abs(dx);
+    const threshold=Math.max(36,Math.min(96,width*.24));
+    const flick=distance>=20 && distance/Math.max(16,elapsed)>=.45;
+    return distance>=threshold||flick ? (dx<0?1:-1) : 0;
 }
