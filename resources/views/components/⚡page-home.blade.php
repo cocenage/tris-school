@@ -64,8 +64,8 @@ new class extends Component {
             <template data-focus-icon="peak"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 16h4v5H3zm7-5h4v10h-4zm7-5h4v15h-4z" fill="#B5B5B5"/><path d="m3 12 6-5 4 2 7-6m-5 0h5v5" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
             <div @class(['tris-focus-prelude', 'is-planner-arrival' => $plannerArrival]) data-focus-prelude aria-hidden="true">
                 <div class="tris-focus-prelude-date">
-                    <div class="tris-focus-prelude-digits">@foreach(str_split($openingDate->format('d')) as $digit)<span>{{ $digit }}</span>@endforeach</div>
-                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->translatedFormat('F') }}</span><span>{{ $openingDate->translatedFormat('l') }}</span></div>
+                    <div class="tris-focus-prelude-weekday">{{ $openingDate->translatedFormat('l') }}</div>
+                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->translatedFormat('j F') }}</span>@if($openingDate->year !== now('Europe/Rome')->year)<span>{{ $openingDate->year }}</span>@endif</div>
                 </div>
                 <div class="tris-focus-prelude-copy">@foreach($openingSegments as $segment)<span @class(['tris-focus-prelude-name' => $segment['id'] === 'name'])>@if($segment['id'] === 'name')<span class="tris-focus-prelude-avatar"><span>{{ $openingInitial }}</span>@if($openingAvatar)<img src="{{ $openingAvatar }}" alt="">@endif</span>@endif{{ $segment['text'] }}</span>@endforeach</div>
                 <div class="tris-focus-prelude-panel"></div>

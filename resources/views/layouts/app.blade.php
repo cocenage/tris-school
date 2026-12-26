@@ -4,6 +4,7 @@
     $trisMobileShell = \App\Services\MobilePreview::usesShell(request());
     $trisImmersive = request()->routeIs('page-home.instructions.single', 'page-checks.control*', 'page-apartments', 'page-apartments.show');
     $trisBottomFade = match (true) {
+        request()->routeIs('page-home') => 'focus',
         request()->routeIs('page-apartments.show', 'page-shift-plan') => 'instruction',
         request()->routeIs('page-tasks') && request()->boolean('create') => 'requests',
         request()->routeIs('page-applications', 'page-applications.*', 'page-apartments', 'page-users', 'page-users.show', 'page-profile', 'page-quality-department', 'mobile.push', 'profile.devices', 'profile.devices.decision') => 'requests',

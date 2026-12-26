@@ -80,6 +80,8 @@
 /* Independent bottom content fade: never applies to the dock or page actions. */
 .tris-app-shell[data-bottom-fade] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + 78px); }
 .tris-app-shell[data-bottom-fade="requests"] { --tris-fade-color:#F5F5F5; --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
+.tris-app-shell[data-bottom-fade="focus"] { --tris-fade-color:#fff; --tris-fade-height:calc(var(--tris-dock-bottom) + var(--tris-nav-height,50px) + 36px); }
+.tris-app-shell[data-bottom-fade="focus"]:has(.tris-focus-panel.is-expanded)>.tris-bottom-fade { display:none; }
 .tris-app-shell[data-bottom-fade="knowledge"], .tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F2F2F2; }
 .tris-app-shell[data-bottom-fade="knowledge"]:has(>[data-tris-page-actions]) { --tris-fade-height:calc(var(--tris-dock-bottom) + 124px); }
 .tris-app-shell[data-bottom-fade="menu"] { --tris-fade-color:#F5F5F5; }
@@ -192,7 +194,7 @@
 
 /* Focus has a real, independent navigation strip, not a floating hit area. */
 .tris-app-shell>main:has(>.tris-focus-root){position:relative;z-index:0;isolation:isolate;min-height:0}
-.tris-app-shell:has(>main>.tris-focus-root)>footer{position:absolute;inset:auto 0 0;z-index:40;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:#fff;pointer-events:none}
+.tris-app-shell:has(>main>.tris-focus-root)>footer{position:absolute;inset:auto 0 0;z-index:40;height:calc(var(--tris-nav-height,50px) + var(--tris-dock-bottom));background:transparent;pointer-events:none}
 .tris-app-shell:has(>main>.tris-focus-root) .tris-dock{z-index:41}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock{transform:none;visibility:visible;opacity:1;pointer-events:none}
 .tris-app-shell:has(>main>.tris-focus-root):not([data-keyboard-open="true"]) .tris-dock-scroll{pointer-events:auto;touch-action:pan-x}
@@ -601,11 +603,10 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-focus-island .tris-focus-panel,.tris-focus-island .tris-focus-prelude-panel {translate:0 var(--tris-focus-rise,0px);}
 .tris-focus-prelude {--focus-gutter:clamp(22px,6vw,32px);--focus-date-top:max(clamp(42px,6.7vh,60px),env(safe-area-inset-top,0px));position:relative;height:100%;overflow:hidden;background:var(--tris-background,#F5F5F5);font-family:Manrope,Akt,sans-serif;font-synthesis:none;}
 .tris-focus-prelude-date {position:absolute;inset:var(--focus-date-top) var(--focus-gutter) auto;display:flex;align-items:center;justify-content:space-between;gap:12px;}
-.tris-focus-prelude-digits {display:inline-flex;font-size:72px;font-weight:700;line-height:.96;letter-spacing:-.055em;font-variant-numeric:lining-nums tabular-nums;color:#111;}
-.tris-focus-prelude-digits span {display:inline-grid;width:.6em;height:1.04em;line-height:1.02;place-items:center;}
-.tris-focus-prelude-meta {display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:21px;font-weight:600;line-height:1.2;letter-spacing:-.035em;color:#B5B5B5;text-transform:capitalize;}
+.tris-focus-prelude-weekday {display:flex;align-items:center;min-height:58px;font-size:clamp(22px,7.6vw,38px);font-weight:700;line-height:1.16;letter-spacing:-.045em;color:#111;text-transform:capitalize;white-space:nowrap;}
+.tris-focus-prelude-meta {display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:clamp(14px,4.5vw,19px);font-weight:600;line-height:1.2;letter-spacing:-.035em;color:#858585;white-space:nowrap;}
 .tris-focus-prelude-meta span:first-child {color:#858585;}
-.tris-focus-prelude-copy {position:absolute;top:calc(var(--focus-date-top) + 72px + clamp(30px,8vw,42px));left:var(--focus-gutter);right:var(--focus-gutter);font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;color:#858585;overflow-wrap:break-word;}
+.tris-focus-prelude-copy {position:absolute;top:calc(var(--focus-date-top) + 58px + clamp(24px,6vw,32px));left:var(--focus-gutter);right:var(--focus-gutter);font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;color:#858585;overflow-wrap:break-word;}
 .tris-focus-prelude-name {color:#111;font-weight:650;white-space:nowrap;}
 .tris-focus-prelude-avatar {position:relative;display:inline-block;width:1.1em;height:1.1em;overflow:hidden;border-radius:50%;vertical-align:-.18em;margin-inline:0 .12em;background:#E4E4E4;color:#777;font-weight:600;}
 .tris-focus-prelude-avatar>span {position:absolute;inset:0;display:grid;place-items:center;font-size:.58em;}
@@ -614,7 +615,8 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-focus-prelude.is-planner-arrival {--focus-gutter:clamp(22px,6vw,32px);background:#fff;}
 .tris-focus-prelude.is-planner-arrival .tris-focus-prelude-panel {display:none;}
 .tris-focus-prelude.is-planner-arrival .tris-focus-prelude-copy {display:none;}
-.tris-focus-prelude.is-planner-arrival .tris-focus-prelude-meta {font-size:21px;font-weight:600;line-height:1.2;color:#B5B5B5;}
+.tris-focus-prelude-meta span+span {font-size:13px;}
+@media(max-width:350px){.tris-focus-prelude-weekday{font-size:clamp(20px,7vw,25px)}.tris-focus-prelude-meta{font-size:14px}}
 .tris-focus-prelude.is-planner-arrival .tris-focus-prelude-meta span:first-child {color:#858585;}
 @media(prefers-reduced-motion:reduce){.tris-focus-island[data-focus-opening]:not(:has(.is-widget-arrival)){animation:none;}}
 

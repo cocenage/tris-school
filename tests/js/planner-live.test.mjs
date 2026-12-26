@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from '../../resources/js/pulse/planner-live.mjs';
+import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerDateHeader, plannerTaskIconTone } from '../../resources/js/pulse/planner-live.mjs';
 
 import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe } from '../../resources/js/pulse/planner-gesture.mjs';
 
@@ -94,4 +94,18 @@ test('week paging accepts a deliberate drag or a fast flick, not a tap or vertic
     assert.equal(swipe(8,0,10),0);
     assert.equal(swipe(-120,150,90),0);
     assert.equal(swipe(-65,0,400,240),1);
+});
+
+test('day header has a weekday and exact date, calendar heading has month and year only for another year', () => {
+    const now=new Date('2026-12-26T12:00:00Z');
+    assert.deepEqual(plannerDateHeader(now,now),{weekday:'суббота',day:'26 декабря',month:'декабрь',year:'2026',showYear:false});
+    assert.equal(plannerDateHeader(new Date('2027-01-01T12:00:00Z'),now).showYear,true);
+    assert.equal(plannerDateHeader(new Date('2026-01-01T12:00:00Z'),now).showYear,false);
+});
+test('only selected task categories receive an icon accent', () => {
+    assert.equal(plannerTaskIconTone('general'),null);
+    assert.equal(plannerTaskIconTone('control'),null);
+    assert.equal(plannerTaskIconTone('shift_plan'),'amber');
+    assert.equal(plannerTaskIconTone('shift_close'),'violet');
+    assert.equal(plannerTaskIconTone('inventory'),'teal');
 });
