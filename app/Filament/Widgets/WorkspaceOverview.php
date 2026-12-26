@@ -222,7 +222,36 @@ class WorkspaceOverview extends Widget
             }
         }
 
-        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable', 'meetingsToday');
+        $weeklyLabel = 'Контроли';
+        $weeklyCounts = collect();
+        $weekStart = $today->subDays(6)->startOfDay();
+        if (! $supervisor && ActivityResource::canViewAny()) {
+            $weeklyLabel = 'Активность команды';
+            $weeklyCounts = ActivityResource::getEloquentQuery()->reorder()
+                ->whereBetween('created_at', [$weekStart, $today->endOfDay()])
+                ->selectRaw('DATE(created_at) as day, COUNT(*) as total')->groupBy('day')
+                ->pluck('total', 'day');
+            $activeToday = ActivityResource::getEloquentQuery()->reorder()
+                ->whereDate('created_at', $today->toDateString())->where('causer_type', User::class)
+                ->whereNotNull('causer_id')->distinct()->count('causer_id');
+            $metrics[] = self::item('Активные сегодня', $activeToday, 'heroicon-o-users', null, 'Сотрудники с действиями');
+        } elseif (ControlResponseResource::canViewAny()) {
+            $weeklyCounts = ControlResponseResource::getEloquentQuery()->reorder()
+                ->where('status', ControlResponse::STATUS_SENT)
+                ->whereBetween('sent_at', [$weekStart, $today->endOfDay()])
+                ->selectRaw('DATE(sent_at) as day, COUNT(*) as total')->groupBy('day')
+                ->pluck('total', 'day');
+        }
+        $weeklyTotal = (int) $weeklyCounts->sum();
+        $peak = max(1, (int) $weeklyCounts->max());
+        $weeklyActivity = collect(range(0, 6))->map(function (int $offset) use ($weekStart, $weeklyCounts, $peak): array {
+            $day = $weekStart->addDays($offset);
+            $count = (int) ($weeklyCounts[$day->toDateString()] ?? 0);
+            return ['label' => $day->locale('ru')->translatedFormat('D'), 'count' => $count,
+                'height' => $count ? max(5, (int) round($count / $peak * 100)) : 3];
+        })->all();
+
+        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable', 'meetingsToday', 'weeklyLabel', 'weeklyTotal', 'weeklyActivity');
     }
 
     private static function filteredUrl(string $resource, string $filter, string $value): string
