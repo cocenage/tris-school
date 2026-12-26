@@ -103,22 +103,9 @@ const interruptedUploads = ref([]);
 const viewerRole = ref('');
 const viewerId = ref(null);
 const testMode = ref(false);
-const pickerFor = ref(null);
 const nativeQueueReadFailed = ref(false);
-// Check the Android bridge when the user taps, not only during Vue startup.
-// A marked input lets the installed native Chrome client open the shared gallery.
-function hasNativeMediaPicker() {
-    return Boolean(window.Capacitor?.isPluginAvailable?.('TrisMediaPicker'));
-}
-function useAndroidMediaInput() {
-    const bridge = window.Capacitor;
-    return hasNativeMediaPicker() || (bridge?.isNativePlatform?.() && bridge?.getPlatform?.() === 'android');
-}
 const expandedAlbums = ref({});
 const mediaError = ref('');
-const photoCapture = ref(null);
-const batchPreview = ref(null);
-const batchPreviewActive = computed(() => batchPreview.value?.items?.[batchPreview.value.index] ?? null);
 const videoLightbox = ref(null);
 const lightbox = ref(null);
 const galleryViewer = ref(null);
@@ -486,12 +473,9 @@ async function initialize({ resumeSandbox = true, forceSandbox = false } = {}) {
     loadError.value = '';
     testMode.value = false;
     interruptedUploads.value = [];
-    pickerFor.value = null;
     expandedAlbums.value = {};
     mediaError.value = '';
     cacheWarning.value = '';
-    closePhotoCapture();
-    closeBatchPreview();
     closeLightbox();
     closeVideoLightbox();
     galleryViewer.value = null;
@@ -672,112 +656,6 @@ async function restoreCachedPhotos() {
     }
 }
 
-function takePhoto(event, room, question) { takeCapture(event, room, question, 'image'); }
-function takeVideo(event, room, question) { takeCapture(event, room, question, 'video'); }
-function takeCapture(event, room, question, kind) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    beginCapture(file, room, question, kind);
-}
-function beginCapture(file, room, question, kind) {
-    pickerFor.value = null;
-    if (!file || !canEdit.value) return;
-    mediaError.value = '';
-    const error = allowedFocusFile(file);
-    if (error || !focusFileMime(file).startsWith(kind + '/')) {
-        mediaError.value = error || (kind === 'image' ? 'Нужна фотография.' : 'Нужно видео MP4, MOV или WebM.');
-        return;
-    }
-    closePhotoCapture();
-    photoCapture.value = {
-        file, room, question, kind, preview_url: URL.createObjectURL(file), saving: false,
-    };
-}
-function closePhotoCapture() {
-    if (photoCapture.value?.preview_url) URL.revokeObjectURL(photoCapture.value.preview_url);
-    photoCapture.value = null;
-}
-function retakePhoto() {
-    const current = photoCapture.value;
-    if (!current || current.saving) return;
-    const input = document.getElementById((current.kind === 'video' ? 'focus-video-' : 'focus-camera-') + current.room + '-' + current.question);
-    closePhotoCapture();
-    input?.click();
-}
-async function confirmPhoto() {
-    const current = photoCapture.value;
-    if (!current || current.saving) return;
-    current.saving = true;
-    // First ensure this run has a server-owned draft. A freshly created
-    // phone photo must not be cached with a run ID the server never saw.
-    if (!run.value?.draft_id) {
-        touch();
-        if (!(await ensureSynced()) || !run.value?.draft_id) {
-            mediaError.value = 'Не удалось создать черновик. Проверьте соединение и повторите подтверждение фото.';
-            current.saving = false;
-            return;
-        }
-    }
-    const queued = await queueSelectedFiles([current.file], current.room, current.question,
-        { replaceUploadId: current.replaceUploadId });
-    if (queued) closePhotoCapture();
-    else current.saving = false;
-}
-function beginBatchPreview(selected, room, question) {
-    if (!canEdit.value) return;
-    const available = Math.max(0, 12 - mediaCountAt(room, question));
-    const accepted = [];
-    let rejected = 0;
-    for (const original of selected) {
-        if (accepted.length >= available) { rejected++; continue; }
-        const mime = focusFileMime(original);
-        const file = original.type ? original : new File([original], original.name, { type: mime });
-        const validationError = allowedFocusFile(file);
-        if (validationError) { mediaError.value = validationError; rejected++; continue; }
-        accepted.push({
-            id: newUploadId(), file, mime, url: URL.createObjectURL(file),
-        });
-    }
-    if (!accepted.length) {
-        if (!mediaError.value) mediaError.value = 'Нет места для новых файлов: не больше 12 вложений на вопрос.';
-        return;
-    }
-    closeBatchPreview();
-    batchPreview.value = { room, question, items: accepted, index: 0, saving: false };
-    if (rejected) mediaError.value = 'Выбраны только подходящие файлы в пределах лимита 12 вложений.';
-}
-function closeBatchPreview() {
-    if (batchPreview.value?.saving) return;
-    for (const item of batchPreview.value?.items ?? []) URL.revokeObjectURL(item.url);
-    batchPreview.value = null;
-}
-function dropBatchFile(id) {
-    const preview = batchPreview.value;
-    if (!preview || preview.saving) return;
-    const file = preview.items.find(item => item.id === id);
-    if (file) URL.revokeObjectURL(file.url);
-    preview.items = preview.items.filter(item => item.id !== id);
-    preview.index = Math.max(0, Math.min(preview.index, preview.items.length - 1));
-    if (!preview.items.length) closeBatchPreview();
-}
-async function confirmBatch() {
-    const preview = batchPreview.value;
-    if (!preview || preview.saving || !preview.items.length) return;
-    preview.saving = true;
-    try {
-        const queued = await queueSelectedFiles(preview.items.map(item => item.file), preview.room, preview.question);
-        if (queued) {
-            preview.saving = false;
-            closeBatchPreview();
-        } else {
-            preview.saving = false;
-        }
-    } catch (error) {
-        mediaError.value = focusErrorMessage(error, 'Не удалось добавить выбранные файлы.');
-        preview.saving = false;
-    }
-}
-
 function beginSavedReplacement(event, room, question, previous) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -790,9 +668,7 @@ function beginSavedReplacement(event, room, question, previous) {
         mediaError.value = 'Дождитесь завершения текущих загрузок перед заменой.';
         return;
     }
-    const mime = focusFileMime(file);
-    beginCapture(file, room, question, mime.startsWith('video/') ? 'video' : 'image');
-    if (photoCapture.value) photoCapture.value.replaceUploadId = previous.upload_id;
+    return queueSelectedFiles([file], room, question, { replaceUploadId: previous.upload_id });
 }
 
 function openLightbox(file) {
@@ -1767,26 +1643,10 @@ function mediaCountAt(room, question) {
     return ids.size;
 }
 
-async function addFiles(event, room, question, confirmed = false) {
+function addFiles(event, room, question) {
     const selected = Array.from(event.target.files ?? []);
     event.target.value = '';
-    pickerFor.value = null;
-    if (confirmed) {
-        await queueSelectedFiles(selected, room, question);
-        return;
-    }
-    if (selected.length === 1) {
-        const mime = focusFileMime(selected[0]);
-        if (mime.startsWith('image/') || mime.startsWith('video/')) {
-            beginCapture(selected[0], room, question, mime.startsWith('image/') ? 'image' : 'video');
-            return;
-        }
-    }
-    if (selected.length > 1) {
-        beginBatchPreview(selected, room, question);
-        return;
-    }
-    await queueSelectedFiles(selected, room, question);
+    return queueSelectedFiles(selected, room, question);
 }
 
 async function queueSelectedFiles(selected, room, question, options = {}) {
@@ -2210,30 +2070,6 @@ function toggleAlbum(room, question) {
     const key = pickerKey(room, question);
     expandedAlbums.value[key] = !expandedAlbums.value[key];
 }
-// Keep the native gallery invocation within the original tap. Awaiting a
-// bridge call here loses user activation in some Android WebViews. New
-// selections use the proven File-based transport until native handoff has
-// passed on-device acceptance. Existing native jobs still recover below.
-function togglePicker(room, question) {
-    if (!canEdit.value) return;
-    const key = pickerKey(room, question);
-    if (useAndroidMediaInput()) {
-        const input = document.getElementById('focus-native-gallery-' + room + '-' + question);
-        if (input && !input.disabled) {
-            pickerFor.value = null;
-            input.accept = input.accept.split(',').filter(value => !value.trim().startsWith('application/x-tris-job-')).join(',');
-            input.click();
-            return;
-        }
-    }
-    if (pickerFor.value === key) {
-        pickerFor.value = null;
-        return;
-    }
-    const focused = document.activeElement;
-    if (focused?.matches('textarea, input:not([type=file])')) focused.blur();
-    pickerFor.value = key;
-}
 function mediaIsVideo(file) { return String(file.mime || focusFileMime(file.file || {})).startsWith('video/'); }
 function mediaPreview(file) {
     // Video thumbnails are images (or a placeholder). Never use them as the
@@ -2363,8 +2199,6 @@ onBeforeUnmount(() => {
     clearTimeout(mediaCooldownTimer);
     photoRetryTimers.forEach(timer => clearTimeout(timer));
     photoRetryTimers.clear();
-    closePhotoCapture();
-    closeBatchPreview();
     closeLightbox();
     closeVideoLightbox();
     galleryViewer.value = null;
@@ -2401,82 +2235,6 @@ onBeforeUnmount(() => {
                 </div>
             </Transition>
         </Teleport>
-        <div v-if="photoCapture" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/85 p-3 sm:items-center"
-            role="dialog" aria-modal="true" :aria-label="photoCapture.kind === 'video' ? 'Подтвердить видео' : 'Подтвердить фотографию'" @keydown.esc="closePhotoCapture">
-            <div class="w-full max-w-lg overflow-hidden rounded-3xl bg-white">
-                <div class="flex items-center justify-between p-4">
-                    <h2 class="text-lg font-semibold">{{ photoCapture.kind === 'video' ? 'Оставляем видео?' : 'Оставляем снимок?' }}</h2>
-                    <button type="button" :disabled="photoCapture.saving" class="rounded-full p-2 text-[#777777]"
-                        aria-label="Закрыть предпросмотр" @click="closePhotoCapture">✕</button>
-                </div>
-                <div class="flex max-h-[56vh] min-h-48 items-center justify-center bg-slate-950">
-                    <video v-if="photoCapture.kind === 'video'" :src="photoCapture.preview_url" controls playsinline preload="metadata"
-                        class="max-h-[56vh] w-full object-contain" aria-label="Предпросмотр видео до отправки"></video>
-                    <img v-else :src="photoCapture.preview_url" alt="Новое фото перед отправкой"
-                        class="max-h-[56vh] w-full object-contain">
-                </div>
-                <div class="space-y-3 p-4">
-                    <p v-if="photoCapture.replaceUploadId" class="rounded-lg bg-[#DDEAF8] p-2 text-xs font-semibold text-[#183C61]">
-                        Старый файл останется в контроле, пока новый не будет полностью сохранён на сервере.
-                    </p>
-                    <p class="text-xs text-[#777777]">{{ photoCapture.kind === 'video'
-                        ? 'Проверьте ролик. После подтверждения он появится в вопросе, а загрузка продолжится, пока Telegram открыт.'
-                        : 'Фото появится в вопросе сразу после подтверждения. Сохранение на сервер продолжится автоматически.' }}</p>
-                    <p v-if="mediaError" class="rounded-xl bg-[#F8DEDE] p-3 text-sm text-[#A83C3C]" role="alert">{{ mediaError }}</p>
-                    <div class="grid grid-cols-2 gap-3">
-                        <button type="button" :disabled="photoCapture.saving"
-                            class="min-h-12 rounded-2xl bg-[#F5F5F5] px-3 text-sm font-semibold text-[#2A1F1A] disabled:opacity-50"
-                            @click="retakePhoto">Переснять</button>
-                        <button type="button" :disabled="photoCapture.saving"
-                            class="min-h-12 focus-primary rounded-full px-3 text-sm font-semibold disabled:opacity-50"
-                            @click="confirmPhoto">{{ photoCapture.saving ? 'Сохраняем…' : photoCapture.kind === 'video' ? 'Оставить видео' : 'Оставить фото' }}</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div v-if="batchPreview" class="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-2 sm:items-center"
-            role="dialog" aria-modal="true" aria-label="Предпросмотр выбранных файлов">
-            <div class="flex w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white text-[#2A1F1A]"
-                style="max-height: 92dvh">
-                <header class="flex items-center justify-between gap-3 p-4">
-                    <div>
-                        <h2 class="text-lg font-bold">Выбранные фото и видео</h2>
-                        <p class="text-xs text-[#777777]">{{ batchPreview.items.length }} файлов · сначала проверьте их</p>
-                    </div>
-                    <button type="button" class="grid size-11 place-items-center rounded-full bg-[#F5F5F5]"
-                        :disabled="batchPreview.saving" aria-label="Закрыть предпросмотр файлов"
-                        @click="closeBatchPreview">✕</button>
-                </header>
-                <div v-if="batchPreviewActive" class="relative flex min-h-40 flex-1 items-center justify-center overflow-hidden bg-slate-950"
-                    style="max-height: 42dvh">
-                    <video v-if="batchPreviewActive.mime.startsWith('video/')" :key="batchPreviewActive.id"
-                        :src="batchPreviewActive.url" controls playsinline preload="metadata"
-                        class="max-h-full w-full object-contain" aria-label="Просмотр выбранного видео"></video>
-                    <img v-else :src="batchPreviewActive.url" alt="Просмотр выбранной фотографии"
-                        class="max-h-full w-full object-contain">
-                </div>
-                <div class="flex gap-2 overflow-x-auto px-4 py-3">
-                    <button v-for="(item, i) in batchPreview.items" :key="item.id" type="button"
-                        class="relative size-16 shrink-0 overflow-hidden rounded-xl border-2"
-                        :class="batchPreview.index === i ? 'border-blue-600' : 'border-[#EEEEEE]'"
-                        :aria-label="'Посмотреть выбранный файл ' + (i + 1)" @click="batchPreview.index = i">
-                        <img v-if="item.mime.startsWith('image/')" :src="item.url" alt="" class="size-full object-cover">
-                        <span v-else class="grid size-full place-items-center bg-slate-900 text-2xl text-white">▶</span>
-                    </button>
-                </div>
-                <div class="space-y-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                    <p class="text-xs text-[#777777]">Файлы начнут загружаться только после подтверждения. Можно убрать лишние.</p>
-                    <p v-if="mediaError" class="rounded-xl bg-[#F8DEDE] p-2 text-xs text-[#A83C3C]" role="alert">{{ mediaError }}</p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" :disabled="batchPreview.saving" class="min-h-12 rounded-xl bg-[#F5F5F5] px-2 text-sm font-semibold"
-                            @click="dropBatchFile(batchPreviewActive?.id)">Убрать файл</button>
-                        <button type="button" :disabled="batchPreview.saving || !batchPreview.items.length"
-                            class="min-h-12 focus-primary rounded-full px-2 text-sm font-semibold disabled:opacity-50"
-                            @click="confirmBatch">{{ batchPreview.saving ? 'Сохраняем…' : 'Добавить ' + batchPreview.items.length }}</button>
-                    </div>
-                </div>
-            </div>
-        </div>
         <FocusMediaViewer v-if="!usesSharedViewer && galleryViewer && galleryItems.length" :items="galleryItems"
             :initial-index="galleryViewer.index" :can-remove="canEdit"
             @close="galleryViewer = null" @remove="removeGalleryItem" @replace="replaceFromGallery" />
@@ -2711,64 +2469,11 @@ onBeforeUnmount(() => {
                                             :placeholder="question.answer_type === 'text' ? 'Написать ответ…' : question.custom_answer_label || 'Комментарий к ответу…'"
                                             class="focus-comment block min-h-11 w-full resize-none rounded-none border-0 bg-transparent px-1 py-3 text-[16px] leading-5 text-[#2A1F1A] outline-none placeholder:text-[#858585] focus:border-0 focus:ring-0" style="field-sizing: content; max-height: 12rem; box-shadow: none" @input="touch"></textarea>
                                     </label>
-                                    <div class="relative shrink-0">
-                                        <button type="button" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                            class="grid size-11 place-items-center rounded-full bg-transparent text-[#2A1F1A] disabled:opacity-40" aria-label="Добавить фото и видео" title="Добавить фото и видео"
-                                            :aria-expanded="pickerFor === pickerKey(activeRoom, questionIndex)"
-                                            @click="togglePicker(activeRoom, questionIndex)">
-                                            <svg class="size-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                <rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/>
-                                                <circle cx="15.7" cy="8.5" r="2" fill="#222"/>
-                                                <path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/>
-                                            </svg>
-                                        </button>
-                                        <Teleport to="body">
-                                            <div v-if="pickerFor === pickerKey(activeRoom, questionIndex)"
-                                                class="focus-media-sheet fixed inset-0 z-[1000] flex items-end justify-center bg-black/30"
-                                                role="dialog" aria-modal="true" aria-label="Добавить фото или видео"
-                                                @click.self="pickerFor = null" @keydown.esc="pickerFor = null">
-                                                <div class="w-full max-w-[768px] overflow-y-auto rounded-t-[24px] bg-white px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]" style="max-height: 90dvh">
-                                                    <div class="mx-auto mb-3 h-1 w-9 rounded-full bg-[#DADADA]" aria-hidden="true"></div>
-                                                    <div class="mb-2 flex items-center justify-between gap-3">
-                                                        <h4 class="text-[20px] font-semibold tracking-tight text-[#2A1F1A]">Фото и видео <span class="ml-1 text-[13px] font-medium text-[#777]">{{ mediaCountAt(activeRoom, questionIndex) }}/12</span></h4>
-                                                        <button type="button" class="grid size-10 shrink-0 place-items-center bg-transparent text-[#2A1F1A]" aria-label="Закрыть выбор медиа" @click="pickerFor = null">
-                                                            <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
-                                                        </button>
-                                                    </div>
-                                                    <div class="divide-y divide-[#EEEEEE]">
-                                                        <label :for="'focus-camera-' + activeRoom + '-' + questionIndex" class="flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
-                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8a3 3 0 0 1 3-3h2l1.5-2h5L16 5h2a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" fill="#B5B5B5"/><circle cx="12" cy="13" r="4" fill="#222"/></svg>
-                                                            Сделать фото
-                                                        </label>
-                                                        <label :for="'focus-video-' + activeRoom + '-' + questionIndex" class="flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
-                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="5" width="13.5" height="14" rx="3" fill="#B5B5B5"/><path d="m16 10 5-3v10l-5-3z" fill="#222"/></svg>
-                                                            Снять видео
-                                                        </label>
-                                                        <label class="relative flex min-h-[56px] cursor-pointer items-center gap-3 py-3 text-[15px] font-medium text-[#2A1F1A]">
-                                                            <svg class="size-6 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="#B5B5B5"/><circle cx="15.7" cy="8.5" r="2" fill="#222"/><path d="m3.7 16 4.7-5a1.8 1.8 0 0 1 2.6 0l3.6 3.8 1.7-1.6a1.7 1.7 0 0 1 2.3 0l1.7 1.7v2.6a2.8 2.8 0 0 1-2.8 2.8H6.5a2.8 2.8 0 0 1-2.8-2.8V16Z" fill="#222"/></svg>
-                                                            Выбрать из галереи
-                                                            <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" aria-label="Выбрать из галереи" class="absolute inset-0 size-full cursor-pointer opacity-0"
-                                                                :disabled="!canEdit" @change="addFiles($event, activeRoom, questionIndex)">
-                                                        </label>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </Teleport>
-                                    </div>
-                                    <input :id="'focus-native-gallery-' + activeRoom + '-' + questionIndex"
-                                        type="file" multiple
-                                        :accept="'application/x-tris-gallery-' + Math.max(1, 12 - mediaCountAt(activeRoom, questionIndex)) + ',image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm'"
-                                        class="sr-only" :disabled="!canEdit || mediaCountAt(activeRoom, questionIndex) >= 12"
-                                        @change="addFiles($event, activeRoom, questionIndex, hasNativeMediaPicker())">
-                                    <!-- capture=environment is advisory in Telegram; gallery remains an accessible fallback. -->
-                                    <input :id="'focus-camera-' + activeRoom + '-' + questionIndex" type="file"
-                                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                                        capture="environment" class="sr-only" :disabled="!canEdit"
-                                        @change="takePhoto($event, activeRoom, questionIndex)">
-                                    <input :id="'focus-video-' + activeRoom + '-' + questionIndex" type="file"
-                                        accept="video/mp4,video/quicktime,video/webm"
-                                        capture="environment" class="sr-only" :disabled="!canEdit"
-                                        @change="takeVideo($event, activeRoom, questionIndex)">
+                                    <RecommendationMediaPicker
+                                        :key="pickerKey(activeRoom, questionIndex)"
+                                        :count="mediaCountAt(activeRoom, questionIndex)" :limit="12"
+                                        :disabled="!canEdit"
+                                        @select="addFiles($event, activeRoom, questionIndex)" />
                                 </div>
                             </div>
                         </article>
@@ -2957,7 +2662,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.focus-control, .focus-media-sheet { font-family: "Manrope", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+.focus-control { font-family: "Manrope", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .focus-control :is(button,input,textarea) { font-family: inherit; }
 .focus-primary { background: radial-gradient(ellipse at 50% -22%, #78b3f5 0%, #b9dcfb 58%, #e6f4ff 100%); color: #183c61; }
 .focus-primary:disabled { background: #eaeaea; color: #777; }

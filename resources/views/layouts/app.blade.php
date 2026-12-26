@@ -76,11 +76,6 @@
             {{ $slot }}
                 </main>
 
-   @auth
-    @unless($trisAuthScreen)
-        <livewire:access.required />
-    @endunless
-@endauth
 
         <x-ui.toast />
 
