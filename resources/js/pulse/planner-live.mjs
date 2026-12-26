@@ -87,8 +87,7 @@ export function plannerDateHeader(date, reference, timeZone = 'Europe/Rome') {
 
 /** Return null for ordinary types, preserving their default and status colors. */
 export function plannerTaskIconTone(kind) {
-    if (['shift_plan','tea_meeting','tea_time'].includes(kind)) return 'amber';
-    if (['shift_close','coaching'].includes(kind)) return 'violet';
-    if (['cleaning','inventory'].includes(kind)) return 'teal';
+    if (kind==='tea') return 'amber';
+    if (kind==='shift_close') return 'violet';
     return null;
 }

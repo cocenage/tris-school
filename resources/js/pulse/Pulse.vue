@@ -1796,8 +1796,8 @@ const icons = {
                                 <span class="tris-focus-detail-body">
                                     <span class="tris-focus-event-title">{{ event.title }}</span>
                                 </span>
-                                <time v-if="event.time">{{ event.time }}</time>
                                 <svg class="tris-focus-event-arrow" :class="{opened:openDayEvents[event.id]}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                <time v-if="event.time">{{ event.time }}</time>
                             </button>
                             <div v-if="openDayEvents[event.id]" class="tris-focus-event-expanded">
                                 <small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small>
@@ -1831,10 +1831,10 @@ const icons = {
                         </a>
                         <div v-else class="tris-focus-task" :data-task-tone="plannerTaskIconTone(task.kind)" :class="{done:task.done||task.archived,overdue:taskOverdue(task),current:taskIsActive(task),'is-live-overdue':isLiveOverdue(task)}" :style="taskSwipe?.id===task.id?{transform:'translateX('+taskSwipe.offset+'px)'}:undefined">
                         <component v-if="['shift_plan','shift_close','control_recommendations'].includes(task.kind)" :is="opensTaskDetails(task)?'button':task.url?'a':'span'" class="tris-focus-task-mark" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url||undefined" :aria-label="task.title" @click="openTask($event,task)">
-                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </component>
                         <button v-else class="tris-focus-task-mark" type="button" :disabled="pendingTask!==null || phase!=='ready' || !task.editable" :aria-pressed="task.done" :aria-label="(task.done?'Снять отметку: ':'Отметить выполненной: ')+task.title" @click="mark(task)">
-                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind==='shift_close'?'shift_plan':(task.kind || 'general'))] || iconTemplates.request)"></span>
+                            <span class="tris-focus-shared-icon" aria-hidden="true" v-html="task.done ? (iconTemplates.task || iconTemplates.control) : (iconTemplates['task_'+(task.kind || 'general')] || iconTemplates.request)"></span>
                         </button>
                         <component :is="task.subtasks?.length || opensTaskDetails(task) ? 'button' : task.url ? 'a' : 'div'"
                             class="tris-focus-task-copy tris-focus-task-link"
@@ -1846,8 +1846,8 @@ const icons = {
                             @click="openTaskRow($event, task)">
                             <span class="tris-focus-task-title">{{ plannerTaskTitle(task) }}</span>
                         </component>
-                        <time v-if="plannerTaskTime(task)" :title="taskOverdue(task)?'Просрочена':taskIsActive(task)?'Сейчас':undefined">{{ plannerTaskTime(task) }}</time>
                         <component v-if="task.subtasks?.length && (task.url || opensTaskDetails(task))" :is="opensTaskDetails(task)?'button':'a'" :type="opensTaskDetails(task)?'button':undefined" :href="opensTaskDetails(task)?undefined:task.url" @click="openTask($event,task)" class="tris-focus-task-details" :aria-label="'Открыть: '+task.title"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></component>
+                        <time v-if="plannerTaskTime(task)" :title="taskOverdue(task)?'Просрочена':taskIsActive(task)?'Сейчас':undefined">{{ plannerTaskTime(task) }}</time>
                         </div>
                         <div v-if="openSubtasks === task.id && task.subtasks?.length" class="tris-subtasks">
                             <label v-for="row in task.subtasks" :key="row.id" class="flex min-h-11 items-center gap-3 text-[15px]">
@@ -2093,14 +2093,12 @@ const icons = {
 .tris-focus-task.done .tris-focus-task-mark {color:#858585}
 .tris-focus-task-title {min-width:0;flex:1;text-decoration:none;color:inherit;overflow-wrap:anywhere}
 .tris-focus-task.done .tris-focus-task-title {color:#A5A5A5;text-decoration:none}
-.tris-focus-task.done .tris-focus-task-mark,.tris-focus-task.done time {color:#A5A5A5}
-.tris-focus-task time {flex:none;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
+.tris-focus-task.done .tris-focus-task-mark {color:#A5A5A5}
+.tris-focus-task time {flex:none;margin-inline-start:auto;max-width:42%;text-align:right;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-task.has-context{align-items:flex-start}
 .tris-focus-task.has-context>.tris-focus-task-mark{align-self:center;margin-block:0;padding:0}
 .tris-focus-task.has-context>time{margin-top:12px}
 .tris-focus-task.is-live-overdue .tris-focus-task-title{color:#777}
-.tris-focus-task.is-live-overdue time{color:#C53B32}
-.tris-focus-task.current:not(.overdue) time{color:#317AB4;font-weight:500}
 .tris-focus-overdue-section{padding-inline:var(--focus-gutter)}
 .tris-focus-overdue-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:44px;background:none;border:0;color:#858585;font-size:14px;text-align:left;padding:8px 0}
 .tris-focus-overdue-toggle svg{width:16px;height:16px;transition:transform 150ms ease}
@@ -2520,7 +2518,7 @@ const icons = {
 .tris-focus-event-toggle .tris-focus-event-title{font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.02em;white-space:normal;overflow-wrap:anywhere}
 .tris-focus-event-toggle .tris-focus-detail-icon{align-self:center;margin-top:0}
 .tris-focus-event-toggle{min-height:68px;border-bottom:0}
-.tris-focus-detail-event time{flex:none;font-size:14px;font-variant-numeric:tabular-nums}
+.tris-focus-detail-event time{flex:none;margin-inline-start:auto;max-width:42%;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;color:#858585;font-weight:400}
 .tris-focus-event-expanded:empty{display:none}
 .tris-focus-request-history{padding:16px 0}
 .tris-focus-request-history h3{font-size:15px;font-weight:650;margin-bottom:4px}
@@ -2693,21 +2691,20 @@ const icons = {
 .tris-focus-date-group{min-height:58px;flex:1;min-width:0}
 .tris-focus-date-button{font-size:clamp(22px,7.6vw,38px);font-weight:700;line-height:1.16;letter-spacing:-.045em;text-transform:capitalize;text-align:left;max-width:100%}
 .tris-focus-date-button .tris-focus-weekday-motion{white-space:nowrap}
-.tris-focus-month-meta{flex:none;max-width:43%;font-size:clamp(14px,4.5vw,19px);line-height:1.2;text-transform:none}
+.tris-focus-month-meta{flex:none;margin-inline-start:auto;max-width:43%;font-size:clamp(14px,4.5vw,19px);line-height:1.2;text-transform:none}
 .tris-focus-month-name{text-transform:none;white-space:nowrap}
 .tris-focus-header-year{font-size:13px;color:#858585}
-/* Only distinct non-routine items get semantic accent colors. Existing
-   status rules remain authoritative for active, overdue and completed tasks. */
-/* Colored active items keep their category; the time still highlights activity. */
-.tris-focus-task:not(.done):not(.overdue)[data-task-tone="amber"] .tris-focus-task-mark{--task-icon-ink:#A97422;--task-icon-tint:#F6DEAD}
+/* Only personal/ritual items get category accents. Ordinary active icons are
+   blue; overdue and completed always override category colors. Times stay neutral. */
+.tris-focus-task:not(.done):not(.overdue)[data-task-tone="amber"] .tris-focus-task-mark{--task-icon-ink:#A67A4F;--task-icon-tint:#EAD6BF}
 .tris-focus-task:not(.done):not(.overdue)[data-task-tone="violet"] .tris-focus-task-mark{--task-icon-ink:#7460AD;--task-icon-tint:#E4DAF5}
-.tris-focus-task:not(.done):not(.overdue)[data-task-tone="teal"] .tris-focus-task-mark{--task-icon-ink:#328473;--task-icon-tint:#C6E8DE}
 .tris-focus-task:not(.done):not(.overdue)[data-task-tone] .tris-focus-task-mark{color:var(--task-icon-ink)}
 .tris-focus-task:not(.done):not(.overdue)[data-task-tone] .tris-focus-task-mark :deep([fill="#B5B5B5"]){fill:var(--task-icon-tint)}
 .tris-focus-task:not(.done):not(.overdue)[data-task-tone] .tris-focus-task-mark :deep([fill="#222"]){fill:var(--task-icon-ink)}
 .tris-focus-task:not(.done):not(.overdue)[data-task-tone] .tris-focus-task-mark :deep([stroke="#222"]){stroke:var(--task-icon-ink)}
-.tris-focus-detail-icon[data-event-icon="birthday"]{--event-ink:#C75D66}
-.tris-focus-detail-icon[data-event-icon="holiday"]{--event-ink:#A97422}
+.tris-focus-detail-icon[data-event-icon]{--event-ink:#858585}
+.tris-focus-detail-icon[data-event-icon="birthday"]{--event-ink:#D36880}
+.tris-focus-detail-icon[data-event-icon="holiday"]{--event-ink:#C58D31}
 .tris-focus-detail-icon[data-event-icon="anniversary"]{--event-ink:#7460AD}
 @media(max-width:350px){.tris-focus-date-button{font-size:clamp(20px,7vw,25px)}.tris-focus-month-meta{font-size:14px}}
 </style>

@@ -116,7 +116,9 @@ test('day header has a weekday and exact date, calendar heading has month and ye
 test('only selected task categories receive an icon accent', () => {
     assert.equal(plannerTaskIconTone('general'),null);
     assert.equal(plannerTaskIconTone('control'),null);
-    assert.equal(plannerTaskIconTone('shift_plan'),'amber');
+    for (const kind of ['shift_plan','inventory','cleaning','coaching','antigoccia','onboarding','control_recommendations']) {
+        assert.equal(plannerTaskIconTone(kind),null,kind);
+    }
+    assert.equal(plannerTaskIconTone('tea'),'amber');
     assert.equal(plannerTaskIconTone('shift_close'),'violet');
-    assert.equal(plannerTaskIconTone('inventory'),'teal');
 });
