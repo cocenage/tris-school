@@ -14,6 +14,13 @@ export function installDockQuickActions(root = document) {
     if (root.__trisDockQuickActions) return;
     root.__trisDockQuickActions = true;
     const selector = '[data-dock-quick]';
+    // Dock clicks are handled below; prevent Livewire from also navigating on mouseup.
+    root.addEventListener('mousedown', event => {
+        if (event.target.closest?.('[data-dock-route]') && event.button === 0
+            && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.stopImmediatePropagation();
+        }
+    }, true);
     const HOLD = 420, MOVE = 18;
     let press = null, timer = null, menu = null, anchor = null, hovered = null;
     let suppressUntil = 0, backdrop = null, keyboardInput = false;
@@ -212,6 +219,7 @@ export function installDockQuickActions(root = document) {
         clearPress();
         close();
         suppressUntil = Infinity;
+        link.dispatchEvent(new MouseEvent('mouseenter'));
         const t = event.changedTouches[0];
         const scroller = link.closest('.tris-dock-scroll');
         heldTouch = { id: t.identifier, link, x: t.clientX, y: t.clientY };
@@ -244,6 +252,8 @@ export function installDockQuickActions(root = document) {
         if (!heldTouch || !press?.touch) return;
         const t = Array.from(event.changedTouches).find(t => t.identifier === heldTouch.id);
         if (!t) return;
+        const prefetchLink = heldTouch.link;
+        setTimeout(() => prefetchLink.dispatchEvent(new MouseEvent('mouseleave')), 150);
         const current = press;
         const item = current.opened ? hit(t.clientX, t.clientY) : null;
         const moved = current.moved || Math.hypot(t.clientX - current.x, t.clientY - current.y) > MOVE;

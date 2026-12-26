@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands([SendTeamCelebrationsNotification::class, IsolateSqliteQueueCommand::class, TelegramOperationsWatchdogCommand::class, TelegramOksShiftOpenCommand::class])
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [\App\Http\Middleware\UseMobileRolePreview::class]);
+        $middleware->web(append: [\App\Http\Middleware\UseMobileRolePreview::class, \App\Http\Middleware\RecordAcademyInteraction::class]);
 
         $middleware->redirectGuestsTo(fn () => route('landing'));
 

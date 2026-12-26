@@ -273,13 +273,11 @@ async function selectTestStaff(page) {
     await page.getByRole('button', { name: 'Далее' }).click();
 }
 async function addPhoto(page) {
-    await page.locator('#focus-camera-0-0').setInputFiles({
+    await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).first().click();
+    await page.getByRole('dialog', { name: 'Добавить фото или видео' }).locator('input[aria-label="Сделать фото"]').setInputFiles({
         name: 'photo.png', mimeType: 'image/png', buffer: image,
     });
-    await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Переснять' }).isVisible(), true);
-    await page.getByRole('button', { name: 'Оставить фото' }).click();
-    await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).waitFor({ state: 'hidden' });
+    assert.equal(await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).count(), 0);
 }
 async function expectPhoto(page) {
     const tile = page.getByRole('button', { name: 'Открыть фото photo.png' });
@@ -567,7 +565,7 @@ async function main() {
                     }},
                 };
                 document.addEventListener('click', event => {
-                    if (event.target.id?.startsWith('focus-native-gallery-')) {
+                    if (event.target.matches('input[accept*="application/x-tris-gallery-"]')) {
                         event.preventDefault();
                         window.__pickerAccept = event.target.accept;
                     }
@@ -578,7 +576,7 @@ async function main() {
             await page.getByRole('button', {name:'Добавить фото и видео', exact:true}).click();
             assert.ok(await page.evaluate(() => window.__pickerAccept?.includes('application/x-tris-gallery-')));
             assert.equal(await page.evaluate(() => window.__pickerAccept.includes('application/x-tris-job-')), false);
-            await page.locator('#focus-native-gallery-0-0').setInputFiles([
+            await page.locator('input[accept*="application/x-tris-gallery-"]').first().setInputFiles([
                 {name:'native-photo.png', mimeType:'image/png', buffer:image},
                 {name:'native-video.mp4', mimeType:'video/mp4', buffer:Buffer.from('native-video-fixture')},
             ]);
@@ -674,30 +672,20 @@ async function main() {
             await context.close();
         }
 
-        // Multi-file gallery: preview and removing one photo must happen
-        // before any server reservation, then fullscreen swipe/arrows work.
+        // Multiple photos attach directly to the question and open in the saved gallery.
         {
             const backend = new FakeFocusBackend();
             const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
-            const galleryInput = page.locator('input[type=file][multiple]').last();
+            const galleryInput = page.getByRole('dialog', { name: 'Добавить фото или видео' }).locator('input[aria-label="Выбрать из галереи"]');
             await galleryInput.setInputFiles([
                 { name: 'first.png', mimeType: 'image/png', buffer: image },
                 { name: 'second.png', mimeType: 'image/png', buffer: image },
             ]);
-            await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).waitFor();
-            assert.equal(backend.startRequests, 0, 'Media upload started before batch confirmation');
-            await page.getByRole('button', { name: 'Посмотреть выбранный файл 2' }).click();
-            await page.getByRole('button', { name: 'Убрать файл' }).click();
-            assert.equal(await page.getByRole('button', { name: 'Посмотреть выбранный файл 2' }).count(), 0);
-            await page.getByRole('button', { name: 'Добавить 1' }).click();
-            await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).waitFor({ state: 'hidden' });
-            await page.getByRole('button', { name: 'Открыть фото first.png' }).waitFor();
-            for (let i = 0; backend.media[0][0].length !== 1 && i < 80; i++) await delay(100);
-            assert.equal(backend.media[0][0].length, 1);
-            await addPhoto(page);
+            assert.equal(await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).count(), 0);
+            await page.getByRole('button', { name: 'Открыть фото second.png' }).waitFor();
             for (let i = 0; backend.media[0][0].length !== 2 && i < 80; i++) await delay(100);
             assert.equal(backend.media[0][0].length, 2);
             await page.getByRole('button', { name: 'Открыть фото first.png' }).click();
@@ -708,7 +696,7 @@ async function main() {
             await page.getByText('1 из 2').waitFor();
             await page.getByRole('button', { name: 'Закрыть галерею' }).click();
             assert.deepEqual(errors, []);
-            console.log('PASS mobile UI: confirm/remove gallery batch, video/photo carousel navigation');
+            console.log('PASS mobile UI: direct gallery batch upload and carousel navigation');
             await context.close();
         }
 
@@ -720,11 +708,10 @@ async function main() {
             await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Нет', exact: true }).click();
             await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
-            await page.locator('input[type=file][multiple]').last().setInputFiles(
+            await page.getByRole('dialog', { name: 'Добавить фото или видео' }).locator('input[aria-label="Выбрать из галереи"]').setInputFiles(
                 Array.from({ length: 12 }, (_, i) => ({ name: 'album-' + (i + 1) + '.png', mimeType: 'image/png', buffer: image }))
             );
-            await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).waitFor();
-            await page.getByRole('button', { name: 'Добавить 12', exact: true }).click();
+            assert.equal(await page.getByRole('dialog', { name: 'Предпросмотр выбранных файлов' }).count(), 0);
             await page.waitForFunction(() => document.querySelectorAll('[data-media-status="saved"]').length === 12, null, { timeout: 30000 });
             assert.equal(backend.media[0][0].length, 12);
             assert.equal(await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).isEnabled(), false);
@@ -756,11 +743,15 @@ async function main() {
             await page.getByRole('button', { name: 'Открыть фото photo.png' }).click();
             const replacement = page.getByRole('dialog', { name: 'Галерея фото и видео' }).locator('input[aria-label="Заменить"]').first();
             await replacement.waitFor({ timeout: 15000 });
+            let originalAtAttach;
+            await page.route('**/focus-api/media/*/attach', async route => {
+                originalAtAttach = backend.media[0][0].map(file => file.name);
+                await route.fallback();
+            });
             await replacement.setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: image });
-            await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).waitFor();
-            assert.equal(backend.media[0][0].length, 1, 'Old media vanished before replacement was uploaded.');
-            await page.getByRole('button', { name: 'Оставить фото' }).click();
+            assert.equal(await page.getByRole('dialog', { name: 'Подтвердить фотографию' }).count(), 0);
             for (let i = 0; backend.media[0][0][0]?.name !== 'replacement.png' && i < 80; i++) await delay(100);
+            assert.deepEqual(originalAtAttach, ['photo.png']);
             assert.equal(backend.media[0][0].length, 1);
             assert.equal(backend.media[0][0][0].name, 'replacement.png');
             assert.equal(backend.sessions.size, 1);
@@ -829,12 +820,10 @@ async function main() {
             await page.getByRole('button', { name: 'Далее' }).click();
             await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
             await page.getByRole('dialog', { name: 'Добавить фото или видео' }).waitFor();
-            await page.locator('#focus-video-0-0').setInputFiles({
+            await page.getByRole('dialog', { name: 'Добавить фото или видео' }).locator('input[aria-label="Снять видео"]').setInputFiles({
                 name: 'inspection.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video-fixture'),
             });
-            await page.getByRole('dialog', { name: 'Подтвердить видео' }).waitFor();
-            await page.getByRole('button', { name: 'Оставить видео' }).click();
-            await page.getByRole('dialog', { name: 'Подтвердить видео' }).waitFor({ state: 'hidden' });
+            assert.equal(await page.getByRole('dialog', { name: 'Подтвердить видео' }).count(), 0);
             await page.getByRole('button', { name: /Просмотреть видео inspection.mp4/ }).waitFor({ timeout: 15000 });
             await page.getByRole('button', { name: /Просмотреть видео inspection.mp4/ }).click();
             const videoDialog = page.getByRole('dialog', { name: 'Галерея фото и видео' });
@@ -919,7 +908,7 @@ async function main() {
             await context.setOffline(true);
             await page.evaluate(() => window.dispatchEvent(new Event('offline')));
             const size = 16 * 1024 * 1024 + 1;
-            await page.locator('#focus-native-gallery-0-0').setInputFiles({
+            await page.locator('input[accept*="application/x-tris-gallery-"]').first().setInputFiles({
                 name:'large-offline.mp4', mimeType:'video/mp4', buffer:Buffer.alloc(size, 65),
             });
             await page.locator('[data-media-status="queued"]').waitFor();
@@ -968,11 +957,11 @@ async function main() {
             const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
             const { page, errors } = await pageFor(context, backend);
             await page.getByRole('button', { name: 'Далее' }).click();
-            await page.locator('#focus-video-0-0').setInputFiles({
+            await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click();
+            await page.getByRole('dialog', { name: 'Добавить фото или видео' }).locator('input[aria-label="Снять видео"]').setInputFiles({
                 name: 'cached-clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('short-test-video'),
             });
-            await page.getByRole('dialog', { name: 'Подтвердить видео' }).waitFor();
-            await page.getByRole('button', { name: 'Оставить видео' }).click();
+            assert.equal(await page.getByRole('dialog', { name: 'Подтвердить видео' }).count(), 0);
             await page.getByText('Ошибка на сервере (503). Повторите попытку. Если ошибка сохраняется, обратитесь к администратору.', { exact: true }).first().waitFor({ timeout: 15000 });
             const uploadId = [...backend.sessions.keys()][0];
             assert.ok(uploadId);

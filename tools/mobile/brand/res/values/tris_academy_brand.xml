@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="tris_academy_icon_background">#00000000</color>
+    <item name="tris_academy_icon_background" type="drawable">@drawable/tris_icon_light_background</item>
+    <item name="tris_academy_icon_foreground" type="drawable">@drawable/tris_academy_icon_foreground_vector</item>
 </resources>

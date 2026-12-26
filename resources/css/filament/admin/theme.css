@@ -51,29 +51,46 @@ html:not(.dark) .fi-sidebar { background: var(--tris-surface); }
     display: none !important;
 }
 
-/* Admin-only TRIS floating dock; education panel stays unchanged. */
-.fi-body:has([data-tris-admin-dock]) .fi-topbar nav .fi-topbar-nav-groups,
-.fi-body:has([data-tris-admin-dock]) .fi-topbar-open-sidebar-btn,
-.fi-body:has([data-tris-admin-dock]) .fi-topbar-close-sidebar-btn,
-.fi-body:has([data-tris-admin-dock]) .fi-sidebar { display:none !important; }
+
+/* Admin dock uses the site capsule styles. */
 .fi-body:has([data-tris-admin-dock]) .fi-main { padding-bottom:calc(120px + env(safe-area-inset-bottom,0px)); }
-.tris-admin-dock { position:fixed; z-index:35; bottom:max(20px,env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%); display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; width:min(calc(100% - 16px),460px); }
-.tris-admin-dock > :is(a,button) { min-width:0; min-height:58px; border:0; border-radius:999px; background:#fff; color:#767676; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:10px; font-weight:600; text-decoration:none; cursor:pointer; }
-.tris-admin-dock svg { width:26px; height:26px; flex:none; }
-.tris-admin-dock > [aria-current="page"] { color:#202020; }
-.tris-admin-dock > :nth-child(3) { color:#202020; }
-.tris-admin-dock > :disabled { opacity:.4; cursor:default; }
-.tris-admin-dock > :focus-visible,.tris-admin-menu button:focus-visible,.tris-admin-menu a:focus-visible { outline:2px solid #317ab4; outline-offset:2px; }
-.tris-admin-menu { position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,680px); max-height:85dvh; padding:0; border:0; border-radius:28px 28px 0 0; background:#fff; color:#202020; overflow:auto; }
-.tris-admin-menu::backdrop { background:rgba(20,20,24,.22); backdrop-filter:blur(12px); }
-.tris-admin-menu-content { padding:20px 20px max(24px,env(safe-area-inset-bottom,0px)); }
-.tris-admin-menu header { display:flex; align-items:center; justify-content:space-between; }
-.tris-admin-menu header button { min-width:44px; min-height:44px; cursor:pointer; }
-.tris-admin-menu h2 { font-size:12px; color:#767676; margin:16px 0 4px; }
-.tris-admin-menu a { display:block; min-height:44px; padding:12px 8px; border-radius:12px; }
-.tris-admin-menu a[aria-current="page"] { background:#f3f3f3; font-weight:600; }
-.tris-admin-menu a.tris-admin-menu-child { padding-left:24px; }
-.dark .tris-admin-dock > :is(a,button),.dark .tris-admin-menu { background:#27272a; color:#d4d4d8; }
-.dark .tris-admin-dock > [aria-current="page"],.dark .tris-admin-dock > :nth-child(3) { color:#fff; }
-.dark .tris-admin-menu a[aria-current="page"] { background:#3f3f46; }
-@media(prefers-reduced-motion:no-preference) { .tris-admin-dock > :is(a,button) { transition:color 150ms,transform 150ms; } .tris-admin-dock > :is(a,button):active { transform:scale(.94); } }
+[data-tris-admin-dock] .tris-dock-scroll { position:fixed; z-index:35; bottom:max(40px,env(safe-area-inset-bottom,0px)); left:0; right:0; }
+.tris-dock-scroll{overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:0 4px 0;pointer-events:auto}
+.tris-dock-scroll::-webkit-scrollbar{display:none}
+.tris-dock-track{display:flex;align-items:center;gap:3px;width:max-content;margin-inline:auto}
+.tris-dock-pill{position:relative;display:flex;align-items:center;justify-content:center;flex:none;gap:0;height:50px;min-width:65px;padding:0 12px;border:0;border-radius:999px;background:#fff;color:#767676;box-shadow:none;font-family:inherit;font-size:13px;font-weight:600;line-height:1.1;white-space:nowrap;text-decoration:none;cursor:pointer;transition:color 200ms ease,background 200ms ease,transform 180ms cubic-bezier(.22,.61,.36,1);touch-action:manipulation}
+.tris-dock-pill svg{width:26px;height:26px;flex:none;display:block}
+.tris-dock-pill[aria-current="page"],.tris-dock-pill[aria-expanded="true"]{color:#202020;box-shadow:none}
+.tris-dock-pill:active,.tris-action-primary:active,.tris-action-back:active{transform:scale(.94)}
+.tris-dock-pill:focus-visible,.tris-action-primary:focus-visible,.tris-action-back:focus-visible{outline:2px solid #317ab4;outline-offset:2px}
+.tris-dock-pill,.tris-dock-quick-item{-webkit-tap-highlight-color:transparent}
+.tris-dock-pill:focus:not(:focus-visible),.tris-dock-quick-item:focus:not(:focus-visible),[data-tris-dock-pointer] .tris-dock-pill:focus-visible{outline:none;box-shadow:none}
+.tris-dock-pill:focus-visible{outline-color:#626262}
+.tris-dock-label{display:block;flex:none;width:0;opacity:0;margin-left:0;overflow:hidden;white-space:nowrap}
+.tris-dock-label>span{display:inline-block;width:max-content;white-space:nowrap}
+.tris-dock-pill[aria-current="page"]>.tris-dock-label,.tris-dock-pill[aria-expanded="true"]>.tris-dock-label{width:var(--tris-label-width,auto);opacity:1;margin-left:5px}
+.tris-dock-pill{box-shadow:none}
+.tris-dock-pill .tris-dock-upload-ring{position:absolute;top:50%;left:25px;transform:translate(-50%,-50%);width:38px;height:38px;color:#317AB4}
+.tris-dock-pill:not([aria-current="page"]) .tris-dock-upload-ring{left:50%}
+@media(max-width:410px){.tris-dock-pill{min-width:56px;padding-inline:10px}}
+@media(max-width:360px){.tris-dock-pill{min-width:50px;padding-inline:8px}.tris-dock-track{gap:2px}}
+
+.tris-dock-quick-menu[hidden] {display:none!important}
+.tris-dock-quick-menu {
+    position:fixed; z-index:10001; width:max-content; max-width:calc(100vw - 16px);
+    max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain;
+    padding:5px; background:#fff; color:#2A1F1A; border:1px solid #E8E8E8;
+    border-radius:18px; box-shadow:none;
+    font-family:Manrope,system-ui,sans-serif; -webkit-touch-callout:none; user-select:none;
+}
+.tris-dock-quick-item {
+    display:flex; align-items:center; gap:10px; min-height:46px; padding:7px 12px;
+    color:inherit; border-radius:15px; text-decoration:none; text-align:left;
+    font-size:14px; line-height:1.25; font-weight:500;
+}
+.tris-dock-quick-item>span:last-child {min-width:0; overflow-wrap:anywhere}
+.tris-dock-quick-item>svg,.tris-dock-quick-icon {flex:none; width:24px; height:24px}
+.tris-dock-quick-icon {display:grid;place-items:center}
+.tris-dock-quick-icon svg {width:24px;height:24px}
+.tris-dock-quick-item[data-quick-active],.tris-dock-quick-item:focus-visible {background:#E4F0FF;color:#183C61;outline:none}
+@media(hover:hover) {.tris-dock-quick-item:hover {background:#F2F2F2}.tris-dock-quick-item[data-quick-active]:hover {background:#E4F0FF}}

@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\TeaCategories\Pages;
 
 use App\Filament\Resources\TeaCategories\TeaCategoryResource;
-use Filament\Actions\CreateAction;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\ManageRecords;
 
 class ManageTeaCategories extends ManageRecords
@@ -12,6 +12,7 @@ class ManageTeaCategories extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('Добавить категорию')->visible(fn () => TeaCategoryResource::canAccess())];
+        return [Action::make('create')->label('Добавить категорию')
+            ->url(TeaCategoryResource::getUrl('create'))->visible(fn () => TeaCategoryResource::canAccess())];
     }
 }

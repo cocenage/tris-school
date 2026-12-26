@@ -75,4 +75,10 @@ class TeaMeeting extends Model
         abort_unless(self::allowed($user, $this->cleaner, $this->held_on)
             && ($this->submitted_at || $user->is($this->supervisor)), 403);
     }
+
+    public function canEditSubmitted(User $user): bool
+    {
+        return (bool) ($this->submitted_at && $this->created_at && $this->host_id === $user->id
+            && self::manager($user) && now()->lt($this->created_at->copy()->addDay()));
+    }
 }

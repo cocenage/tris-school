@@ -36,22 +36,22 @@
 <nav class="tris-dock" data-tris-dock @if($quickBase) data-dock-resume-user="{{ $quickUser->getKey() }}" @endif aria-label="Основная навигация">
     <div class="tris-dock-scroll">
         <div class="tris-dock-track">
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-home.instructions') }}" @unless($quickBase) wire:navigate @endunless aria-label="База" @if($quickBase) data-dock-quick="tris-sheet-dockBase" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-base" @if($base) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-home.instructions') }}" wire:navigate.hover aria-label="База" @if($quickBase) data-dock-quick="tris-sheet-dockBase" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-base" @if($base) aria-current="page" @endif>
                 <x-mobile.dock-icon name="book-3" /><span class="tris-dock-label"><span>База</span></span>
                 @if($quickBase)<span class="tris-dock-resume-dot" data-dock-reading-dot hidden aria-label="Есть недочитанная инструкция"></span>@endif
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" data-tris-menu-entry @unless($quickSearch) wire:navigate @endunless aria-label="Меню" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-menu') }}" data-tris-menu-entry wire:navigate.hover aria-label="Меню" @if($quickSearch) data-dock-quick="tris-sheet-dockSearch" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-search" @if($menu) aria-current="page" @endif>
                 <x-mobile.dock-icon name="app" /><span class="tris-dock-label"><span>Меню</span></span>
             </a>
-            <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" @unless($quickHome) wire:navigate @endunless aria-label="Трис" @if($quickHome) data-dock-quick="tris-sheet-dockHome" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
+            <a class="tris-dock-pill tris-dock-brand" data-dock-route href="{{ route('page-home') }}" wire:navigate.hover aria-label="Трис" @if($quickHome) data-dock-quick="tris-sheet-dockHome" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-focus" @if($home) aria-current="page" @endif>
                 <x-mobile.dock-icon name="tris" /><span class="tris-dock-label"><span>Трис</span></span>
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" @unless($quickRequests) wire:navigate @endunless aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-applications') }}" wire:navigate.hover aria-label="Заявки" @if($quickRequests) data-dock-quick="tris-sheet-dockRequests" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-requests" @if($requests) aria-current="page" @endif>
                 <x-mobile.dock-icon name="clipboard" /><span class="tris-dock-label"><span>Заявки</span></span>
                 @if($hasOtherResumeRequests)<span class="tris-dock-resume-dot" aria-label="Есть черновик заявки"></span>@endif
                 @if(!$notificationPreview && ($quickEnabled || $badge))<span class="tris-dock-badge" @if($quickEnabled) data-tris-request-badge data-summary-url="{{ route('focus.notifications.summary', [], false) }}" @endif @unless($badge) hidden @endunless aria-label="Непрочитанные заявки: {{ $badge ?? 0 }}">{{ $badge }}</span>@endif
             </a>
-            <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" @unless($quickChecks) wire:navigate @endunless aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
+            <a class="tris-dock-pill" data-dock-route href="{{ route('page-checks') }}" wire:navigate.hover aria-label="Контроли" @if($quickChecks) data-dock-quick="tris-sheet-dockChecks" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" @endif data-guide-target="academy-checks" @if($checks) aria-current="page" @endif>
                 <x-mobile.dock-icon name="approved" /><span class="tris-dock-label"><span>Контроли</span></span>
                 @if($resumeControl && !$onResumeControl)<span class="tris-dock-resume-dot" aria-label="Есть черновик контроля"></span>@endif
                 <span class="tris-dock-upload" data-dock-upload hidden role="status" aria-live="polite">
