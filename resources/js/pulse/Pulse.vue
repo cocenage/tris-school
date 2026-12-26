@@ -2707,4 +2707,14 @@ const icons = {
 .tris-focus-detail-icon[data-event-icon="holiday"]{--event-ink:#C58D31}
 .tris-focus-detail-icon[data-event-icon="anniversary"]{--event-ink:#7460AD}
 @media(max-width:350px){.tris-focus-date-button{font-size:clamp(20px,7vw,25px)}.tris-focus-month-meta{font-size:14px}}
+/* Shared rhythm for tasks and calendar events. */
+.tris-focus-task,.tris-focus-event-toggle{gap:10px;min-height:58px}
+.tris-focus-task,.tris-focus-day-event{border-bottom:1px dotted #dedede}
+.tris-focus-task-copy,.tris-focus-panel:not(.is-expanded) .tris-focus-task-copy{min-height:58px;padding:8px 0}
+.tris-focus-panel:not(.is-expanded) .tris-focus-task{min-height:58px}
+.tris-focus-task-copy .tris-focus-task-title,.tris-focus-event-toggle .tris-focus-event-title{font-size:17px;font-weight:600;line-height:1.3;letter-spacing:-.025em}
+.tris-focus-task-mark .tris-focus-shared-icon,.tris-focus-detail-icon{width:20px;height:20px}
+.tris-focus-task-mark{flex-basis:24px;width:24px}
+.tris-focus-detail-icon{flex-basis:24px;display:grid;place-items:center}
+.tris-focus-task time,.tris-focus-detail-event time{color:#858585;font-size:13px;font-weight:400;text-align:right}
 </style>
