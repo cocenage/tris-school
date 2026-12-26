@@ -71,6 +71,13 @@ object WidgetRuntime {
         return true
     }
 
+    @Synchronized internal fun quickSession(cookie: String?): Pair<Long, String>? {
+        val ticket = gate.ticket() ?: return null
+        val csrf = csrfToken ?: return null
+        if (SystemClock.elapsedRealtime() >= deadline || !matchesSession(ticket, cookie)) return null
+        return ticket to csrf
+    }
+
     @Synchronized internal fun backgroundTicket(): Long? = if (activeCompletion == null) gate.ticket() else null
 
     @Synchronized internal fun matchesSession(ticket: Long, cookie: String?): Boolean =

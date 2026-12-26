@@ -238,6 +238,9 @@ Route::post('/focus/daily-form/skip', [\App\Http\Controllers\PulseController::cl
 Route::post('/focus/tasks/{task}/subtasks/{item}', [\App\Http\Controllers\PulseController::class, 'subtask'])
     ->whereNumber(['task', 'item'])->middleware(['auth', 'throttle:60,1'])->name('focus.task.subtask');
 
+Route::post('/focus/tasks/quick', [\App\Http\Controllers\PulseController::class, 'quickTask'])
+    ->middleware(['auth', 'approved', 'throttle:20,1'])->name('focus.task.quick');
+
 Route::post('/focus/tasks/{task}/completion', [\App\Http\Controllers\PulseController::class, 'complete'])
     ->whereNumber('task')->middleware(['auth', 'throttle:60,1'])->name('focus.task.completion');
 

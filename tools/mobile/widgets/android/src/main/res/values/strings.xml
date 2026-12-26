@@ -5,4 +5,5 @@
     <string name="tris_widget_status">TRIS Status</string>
     <string name="tris_widget_placeholder">TRIS Academy</string>
     <string name="tris_widget_unavailable">Откройте Academy</string>
+    <string name="tris_widget_quick_task">Быстрая задача</string>
 </resources>

@@ -25,124 +25,23 @@ class UsersTable
             ->recordUrl(fn ($record) => UserResource::getUrl('view', ['record' => $record]))
 
             ->columns([
-                ImageColumn::make('avatar_url')
-                    ->label('Фото')
-                    ->circular()
-                    ->size(44)
-                    ->defaultImageUrl(asset('images/avatar-placeholder.png'))
-                    ->extraImgAttributes(['class' => 'object-cover'])
-                    ->grow(false),
-
-                TextColumn::make('name')
-                    ->label('Сотрудник')
-                    ->wrap()
-                    ->searchable(['name', 'telegram_username', 'telegram_first_name', 'telegram_last_name', 'telegram_id'])
-                    ->sortable()
-                    ->weight('medium')
-                    ->description(function ($record): string {
-                        $role = match ($record->role) {
-                            'admin' => 'Админ',
-                            'supervisor' => 'Супервайзер',
-                            'cleaner' => 'Клинер',
-                            default => '—',
-                        };
-                        $prefix = $role . ($record->is_active ? '' : ' · Неактивен') . ' · ';
-                        if (filled($record->telegram_username)) {
-                            return $prefix . '@' . ltrim($record->telegram_username, '@');
-                        }
-
-                        if (filled($record->telegram_first_name) || filled($record->telegram_last_name)) {
-                            return $prefix . trim($record->telegram_first_name . ' ' . $record->telegram_last_name);
-                        }
-
-                        return $prefix . 'Telegram не указан';
-                    }),
-
-                TextColumn::make('role')->visibleFrom('md')
-                    ->label('Роль')
-                    ->badge()
-                    ->icon(fn (?string $state): string => match ($state) {
-                        'admin' => 'heroicon-m-shield-exclamation',
-                        'supervisor' => 'heroicon-m-eye',
-                        'cleaner' => 'heroicon-m-sparkles',
-                        default => 'heroicon-m-user',
-                    })
-                    ->color(fn (?string $state): string => match ($state) {
-                        'admin' => 'danger',
-                        'supervisor' => 'warning',
-                        'cleaner' => 'success',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        'admin' => 'Админ',
-                        'supervisor' => 'Супервайзер',
-                        'cleaner' => 'Клинер',
-                        default => '—',
-                    })
-                    ->sortable(),
-
-                TextColumn::make('status')
-                    ->label('Доступ')
-                    ->badge()
-                    ->color(fn (?string $state): string => match ($state) {
-                        'approved' => 'success',
-                        'pending' => 'warning',
-                        'rejected' => 'danger',
-                        default => 'gray',
-                    })
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        'approved' => 'Одобрен',
-                        'pending' => 'Ожидает',
-                        'rejected' => 'Отклонён',
-                        default => '—',
-                    })
-                    ->sortable(),
-
-                TextColumn::make('dip')->visibleFrom('md')
-                    ->label('DIP')
-                    ->badge()
-                    ->formatStateUsing(fn (?bool $state): string => $state ? 'DIP' : 'NO DIP')
-                    ->color(fn (?bool $state): string => $state ? 'info' : 'gray')
-                    ->sortable()
-                    ->toggleable(),
-
-                IconColumn::make('is_active')->visibleFrom('md')
-                    ->label('Активен')
-                    ->boolean()
-                    ->trueIcon('heroicon-m-check-circle')
-                    ->falseIcon('heroicon-m-x-circle')
-                    ->trueColor('success')
-                    ->falseColor('danger')
-                    ->sortable(),
-
-                TextColumn::make('work_started_at')->visibleFrom('md')
-                    ->label('Работает с')
-                    ->date('d.m.Y')
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('birthday')->visibleFrom('md')
-                    ->label('ДР')
-                    ->formatStateUsing(fn ($state) => $state?->translatedFormat('d F') ?? '—')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('last_login_at')->visibleFrom('md')
-                    ->label('Последний вход')
-                    ->since()
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('created_at')->visibleFrom('md')
-                    ->label('Создан')
-                    ->dateTime('d.m.Y H:i')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                \Filament\Tables\Columns\ViewColumn::make('profile_card')
+                    ->label('Карточка сотрудника')
+                    ->searchable(['name', 'telegram_username', 'telegram_first_name', 'telegram_last_name', 'telegram_id', 'tris_id'])
+                    ->view('filament.resources.users.profile-card'),
             ])
-
+            ->contentGrid(['md' => 2, 'xl' => 3])
             ->filters([
+                SelectFilter::make('birthday_month')
+                    ->label('Месяц рождения')
+                    ->options(self::months())
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $query, array $data) =>
+                        filled($data['value'] ?? null) ? $query->whereMonth('birthday', (int) $data['value']) : $query),
+                SelectFilter::make('anniversary_month')
+                    ->label('Месяц годовщины')
+                    ->options(self::months())
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $query, array $data) =>
+                        filled($data['value'] ?? null) ? $query->whereMonth('work_started_at', (int) $data['value']) : $query),
                 SelectFilter::make('is_active')
                     ->label('Активность')
                     ->options([
@@ -242,5 +141,13 @@ class UsersTable
 ])
 
             ->bulkActions([]);
+    }
+    private static function months(): array
+    {
+        return [
+            1 => 'Январь', 2 => 'Февраль', 3 => 'Март', 4 => 'Апрель',
+            5 => 'Май', 6 => 'Июнь', 7 => 'Июль', 8 => 'Август',
+            9 => 'Сентябрь', 10 => 'Октябрь', 11 => 'Ноябрь', 12 => 'Декабрь',
+        ];
     }
 }
