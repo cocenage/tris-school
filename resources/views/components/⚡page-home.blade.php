@@ -67,7 +67,7 @@ new class extends Component {
             <div @class(['tris-focus-prelude', 'is-planner-arrival' => $plannerArrival]) data-focus-prelude aria-hidden="true">
                 <div class="tris-focus-prelude-date">
                     <div class="tris-focus-prelude-weekday">{{ $openingDate->translatedFormat('l') }}</div>
-                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->translatedFormat('j F') }}</span>@if($openingDate->year !== now('Europe/Rome')->year)<span>{{ $openingDate->year }}</span>@endif</div>
+                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->format('j') }}</span><span>{{ $openingDate->translatedFormat('F') }}</span></div>
                 </div>
                 <div class="tris-focus-prelude-copy">@foreach($openingSegments as $segment)<span @class(['tris-focus-prelude-name' => $segment['id'] === 'name'])>@if($segment['id'] === 'name')<span class="tris-focus-prelude-avatar"><span>{{ $openingInitial }}</span>@if($openingAvatar)<img src="{{ $openingAvatar }}" alt="">@endif</span>@endif{{ $segment['text'] }}</span>@endforeach</div>
                 <div class="tris-focus-prelude-panel"></div>

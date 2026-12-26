@@ -774,13 +774,13 @@ const liveToday = computed(() => !expanded.value || (scope.value==='mine' && sel
 const liveGroups = computed(() => groupPlannerTasks(expanded.value ? plannerTasks.value : tasks.value, clock.value.getTime()));
 const fullListVisible = computed(() => expanded.value || (dragTop.value!==null && dragTop.value<restingPosition.value-1));
 const showOverdue = computed(() => fullListVisible.value && !monthOpen.value && liveToday.value && liveGroups.value.overdue.length>0);
-const overdueSection = Object.freeze({id:'__planner-overdue-section', plannerSeparator:true});
+
 const plannerRows = computed(() => {
     if(monthOpen.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
     if(!fullListVisible.value) return compactPlannerTasks(liveGroups.value);
     if(!liveToday.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
     const groups = liveGroups.value;
-    return [...groups.active, ...groups.upcoming, ...groups.untimed, ...(showOverdue.value ? [overdueSection, ...(overdueOpen.value ? groups.overdue : [])] : [])];
+    return [...groups.active, ...groups.upcoming, ...groups.untimed, ...(showOverdue.value ? groups.overdue : [])];
 });
 const visibleTasks = computed(() => plannerRows.value.filter(task=>!task.plannerSeparator));
 watch([expanded,selected,scope,monthOpen],()=>{overdueOpen.value=false;});
@@ -1385,6 +1385,8 @@ const day = computed(() => new Intl.DateTimeFormat('ru-RU', { day: 'numeric', ti
 const weekday = computed(() => new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: timezone }).format(date.value));
 const month = computed(() => new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: timezone }).format(date.value));
 const headerDate = computed(() => returningShiftDate.value ? parseDay(returningShiftDate.value) : expanded.value ? parseDay(selected.value) : date.value);
+const headerDateNumber = computed(()=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',timeZone:timezone}).format(headerDate.value));
+const headerDateMonth = computed(()=>new Intl.DateTimeFormat('ru-RU',{month:'long',timeZone:timezone}).format(headerDate.value));
 const headerDetails = computed(()=>plannerDateHeader(headerDate.value,clock.value,timezone));
 const headerWeekday = computed(()=>headerDetails.value.weekday);
 const headerDayLabel = computed(()=>headerDetails.value.day);
@@ -1621,16 +1623,16 @@ const icons = {
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive, 'is-focus-timeline-dragging':timelineDrag!==null }" :style="focusMode?{'--focus-open-progress':motionProgress,'--focus-calendar-progress':headerCompactProgress,'--focus-large-date-opacity':calendarLabels.largeDate}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
-    <header v-if="focusMode" class="tris-focus-shared-date" :data-no-page-swipe="expanded?'':undefined" :class="[headerMotion,{'is-compact-hidden':headerTimeline}]" :inert="headerTimeline" :aria-hidden="headerTimeline" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
+    <header v-if="focusMode" class="tris-focus-shared-date" :data-no-page-swipe="expanded?'':undefined" :class="[headerMotion]" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerWeekday+', '+headerDayLabel+(showHeaderYear?' '+headerYear:'')+(monthOpen?', вернуться к задачам':!expanded?', открыть планер':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
             <span class="tris-focus-weekday-motion" aria-hidden="true"><Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition></span>
             </button>
         </div>
         <div class="tris-focus-month-meta">
             <button type="button" class="tris-focus-month-name" :aria-label="monthOpen ? 'Вернуться к неделе' : 'Открыть календарь'" :aria-expanded="monthOpen" @click="monthTap">
-                <Transition name="focus-digit" mode="out-in"><span :key="headerDayLabel">{{ headerDayLabel }}</span></Transition>
+                <span>{{ headerDateNumber }}</span><span>{{ headerDateMonth }}</span>
             </button>
-            <span v-if="showHeaderYear" class="tris-focus-header-year">{{ headerYear }}</span>
+
         </div>
     </header>
     <section ref="pulseSection" class="tris-pulse" :class="{ 'tris-pulse-mobile': focusMode }" :style="focusMode ? {bottom: 'calc(100% - '+panelTop+')'} : undefined" :inert="focusMode && expanded && dragTop==null" aria-label="Пульс">
@@ -2717,4 +2719,12 @@ const icons = {
 .tris-focus-task-mark{flex-basis:24px;width:24px}
 .tris-focus-detail-icon{flex-basis:24px;display:grid;place-items:center}
 .tris-focus-task time,.tris-focus-detail-event time{color:#858585;font-size:13px;font-weight:400;text-align:right}
+/* Keep the selected day header stationary at every timeline depth. */
+.tris-focus-shared-date{opacity:1;transform:none;visibility:visible}
+.tris-focus-month-name{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.tris-focus-month-name span:first-child{color:#555;font-size:19px;font-weight:600}
+.tris-focus-month-name span:last-child{color:#858585;font-size:16px}
+.tris-focus-compact-header{display:none}
+.tris-focus-panel-header{padding-top:calc(18px + (var(--focus-date-bottom) - 18px) * var(--focus-open-progress))}
+.tris-focus-scroll.is-task-list,.tris-focus-scroll.is-compact-list{-webkit-mask-image:none;mask-image:none}
 </style>
