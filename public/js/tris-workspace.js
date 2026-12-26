@@ -88,11 +88,13 @@
             write(ctx, state);
         }
         updateButton(ctx, state, page);
-        const root = document.querySelector('[data-tris-shortcuts]');
-        if (!root) return;
-        root.hidden = !state.favorites.length && !state.recent.length;
-        drawList(root.querySelector('[data-tris-favorites-section]'), state.favorites, 'favorites', ctx);
-        drawList(root.querySelector('[data-tris-recent-section]'), state.recent, 'recent', ctx);
+        document.querySelectorAll('[data-tris-shortcuts]').forEach(root => {
+            root.hidden = !root.querySelector('[data-tris-favorites-section]:not([hidden]), [data-tris-recent-section]:not([hidden])')
+                && !state.favorites.length && !state.recent.length;
+            drawList(root.querySelector('[data-tris-favorites-section]'), state.favorites, 'favorites', ctx);
+            drawList(root.querySelector('[data-tris-recent-section]'), state.recent, 'recent', ctx);
+            root.hidden = !root.querySelector('[data-tris-favorites-section]:not([hidden]), [data-tris-recent-section]:not([hidden])');
+        });
     }
 
     document.addEventListener('click', event => {
@@ -114,4 +116,35 @@
         if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1 && (node.matches?.('[data-tris-shortcuts]') || node.querySelector?.('[data-tris-shortcuts]'))))) refresh(false);
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+// Hold the page heading to open its actions. The summary remains keyboard accessible.
+(() => {
+    if (window.__trisHeadingMenu) return;
+    window.__trisHeadingMenu = true;
+    let timer, start;
+    const close = () => document.querySelectorAll('[data-tris-title-menu][open]').forEach(menu => menu.open = false);
+    const cancel = () => { clearTimeout(timer); start = null; };
+    const menuFor = heading => heading?.closest('.fi-header')?.querySelector('[data-tris-title-menu]');
+    document.addEventListener('pointerdown', event => {
+        cancel();
+        const heading = event.target.closest?.('.fi-header-heading');
+        if (!heading || event.button !== 0) return;
+        const menu = menuFor(heading);
+        if (!menu) return;
+        start = [event.clientX, event.clientY];
+        timer = setTimeout(() => { close(); menu.open = true; }, 500);
+    }, true);
+    document.addEventListener('pointermove', event => {
+        if (start && Math.hypot(event.clientX-start[0], event.clientY-start[1]) > 12) cancel();
+    }, true);
+    ['pointerup','pointercancel','scroll'].forEach(name => document.addEventListener(name, cancel, true));
+    document.addEventListener('contextmenu', event => {
+        const menu = menuFor(event.target.closest?.('.fi-header-heading'));
+        if (menu) { event.preventDefault(); close(); menu.open = true; }
+    });
+    document.addEventListener('click', event => {
+        if (!event.target.closest?.('[data-tris-title-menu]')) close();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
 })();

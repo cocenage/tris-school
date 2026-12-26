@@ -13,6 +13,10 @@ class ListUsers extends ListRecords
 {
     protected static string $resource = UserResource::class;
 
+    #[\Livewire\Attributes\Locked]
+    #[\Livewire\Attributes\Session(key: 'academy.users.card_fields')]
+    public array $cardFields = ['role', 'birthday', 'anniversary'];
+
     public function getDefaultActiveTab(): string | int | null
     {
         return 'employees';
@@ -78,6 +82,22 @@ class ListUsers extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('cardFields')
+                ->label('Поля карточки')
+                ->icon('heroicon-o-adjustments-horizontal')
+                ->color('gray')
+                ->schema([
+                    \Filament\Forms\Components\CheckboxList::make('fields')
+                        ->label('Отображать в карточке')
+                        ->options(\App\Filament\Resources\Users\Support\UserCardFields::options())
+                        ->columns(2),
+                ])
+                ->fillForm(fn (): array => ['fields' => $this->cardFields])
+                ->action(function (array $data): void {
+                    $this->cardFields = \App\Filament\Resources\Users\Support\UserCardFields::normalize($data['fields'] ?? []);
+                })
+                ->modalSubmitActionLabel('Сохранить'),
+
             CreateAction::make()
                 ->label('Создать пользователя'),
         ];

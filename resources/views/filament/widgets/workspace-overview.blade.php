@@ -1,11 +1,6 @@
 <x-filament-widgets::widget>
+    <div hidden>@include('filament.shared.workspace-bookmarks')</div>
     <div class="mx-auto max-w-6xl space-y-7">
-        <header class="space-y-1 py-2">
-            <p class="text-sm text-gray-500 dark:text-gray-400">{{ $today->locale('ru')->translatedFormat('l') }}</p>
-            <h2 class="text-4xl font-semibold tracking-tight">{{ $today->locale('ru')->translatedFormat('j F') }}</h2>
-            <p class="text-lg text-gray-500 dark:text-gray-400">{{ $supervisor ? 'Рабочий день' : 'Обзор Академии' }}</p>
-        </header>
-
         <section class="space-y-3" aria-labelledby="workspace-attention">
             <h2 id="workspace-attention" class="text-lg font-semibold">Требует внимания</h2>
             <div class="divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white dark:divide-gray-800 dark:bg-gray-900">
@@ -50,24 +45,30 @@
             </section>
         @endif
 
-        @include('filament.shared.workspace-shortcuts')
+        <section class="space-y-3" aria-labelledby="workspace-meetings">
+            <h2 id="workspace-meetings" class="text-lg font-semibold">Встречи сегодня</h2>
+            <div class="divide-y divide-gray-100 rounded-xl bg-white dark:divide-gray-800 dark:bg-gray-900">
+                @forelse ($meetingsToday as $meeting)
+                    <a href="{{ $meeting['url'] }}" class="flex items-center justify-between gap-3 p-3">
+                        <span class="min-w-0">
+                            <span class="block font-medium">{{ $meeting['type'] }} · {{ $meeting['person'] }}</span>
+                            <span class="block text-sm text-gray-500">{{ $meeting['status'] }}@if ($meeting['time']) · {{ $meeting['time'] }}@endif</span>
+                        </span>
+                        <x-filament::icon icon="heroicon-o-chevron-right" class="h-4 w-4 shrink-0 text-gray-400" />
+                    </a>
+                @empty
+                    <p class="p-3 text-sm text-gray-500">На сегодня встреч нет</p>
+                @endforelse
+            </div>
+        </section>
 
+        <section data-tris-shortcuts hidden class="space-y-2">
+            <div data-tris-recent-section hidden>
+                <h2 class="mb-2 text-lg font-semibold">Недавно открытые</h2>
+                <div data-tris-recent-list class="divide-y divide-gray-100 rounded-xl bg-white dark:divide-gray-800 dark:bg-gray-900"></div>
+            </div>
+        </section>
         <div class="grid gap-6 lg:grid-cols-2">
-            @if ($links)
-                <section class="min-w-0 space-y-3" aria-labelledby="workspace-links">
-                    <h2 id="workspace-links" class="text-lg font-semibold">Быстрый доступ</h2>
-                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        @foreach ($links as $link)
-                            <a href="{{ $link['url'] }}" class="flex min-w-0 flex-col items-center gap-2 rounded-xl p-2 text-center hover:bg-white dark:hover:bg-gray-900">
-                                <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-white dark:bg-gray-900">
-                                    <x-filament::icon :icon="$link['icon']" class="h-6 w-6" />
-                                </span>
-                                <span class="w-full break-words text-xs font-medium">{{ $link['label'] }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
             @if ($eventsUrl)
                 <section class="min-w-0 space-y-3" aria-labelledby="workspace-events">
                     <div class="flex items-center justify-between gap-3">
@@ -94,7 +95,7 @@
             @if ($activityUrl)
                 <section class="min-w-0 space-y-3" aria-labelledby="workspace-activity">
                     <div class="flex items-center justify-between gap-3">
-                        <h2 id="workspace-activity" class="text-lg font-semibold">Последние события</h2>
+                        <h2 id="workspace-activity" class="text-lg font-semibold">Последние действия в системе</h2>
                         <a href="{{ $activityUrl }}" class="text-sm text-gray-500 underline">Все</a>
                     </div>
                     <div class="divide-y divide-gray-100 overflow-hidden rounded-2xl bg-white dark:divide-gray-800 dark:bg-gray-900">

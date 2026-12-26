@@ -89,7 +89,6 @@ class WorkspaceOverview extends Widget
         $staffResource = $supervisor ? SupervisorEmployeeResource::class : UserResource::class;
         if ($staffResource::canViewAny()) {
             $staffQuery = $staffResource::getEloquentQuery()->reorder()->where('status', 'approved')->where('is_active', true)->whereIn('role', ['cleaner', 'supervisor']);
-            $metrics[] = self::item('Активных сотрудников', $staffQuery->count(), 'heroicon-o-users', $staffResource::getUrl(), 'Допущены к работе');
             array_unshift($links, self::link('Команда', 'heroicon-o-users', $staffResource::getUrl()));
         }
         if (! $supervisor && UserResource::canViewAny()) {
@@ -102,7 +101,7 @@ class WorkspaceOverview extends Widget
             $query = ControlResponseResource::getEloquentQuery()
                 ->where('status', ControlResponse::STATUS_SENT)
                 ->whereDate('sent_at', $today->toDateString());
-            $metrics[] = self::item('Контролей сегодня', (clone $query)->count(), 'heroicon-o-clipboard-document-check', self::filteredUrl(ControlResponseResource::class, 'sent_period', 'today'));
+            $metrics[] = self::item('Контролей сегодня', (clone $query)->count(), 'heroicon-o-clipboard-document-check', self::filteredUrl(ControlResponseResource::class, 'sent_period', 'today'), 'Отправлены сегодня');
             $red = (clone $query)->where('result_zone', 'red')->count();
             if ($red > 0) {
                 $attention[] = self::item('Красная зона', $red, 'heroicon-o-exclamation-triangle', ControlResponseResource::getUrl('index', ['tableFilters' => ['result_zone' => ['value' => 'red'], 'sent_period' => ['value' => 'today']]]), 'Контроли, отправленные сегодня', true);
@@ -193,7 +192,37 @@ class WorkspaceOverview extends Widget
                 ])->all();
         }
 
-        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable');
+        $meetingsToday = [];
+        $actor = auth()->user();
+        if ($actor instanceof User) {
+            $teaQuery = \App\Models\TeaMeeting::query()->with(['cleaner', 'supervisor'])
+                ->whereDate('held_on', $today->toDateString());
+            $coachingQuery = \App\Models\Coaching::query()->with(['cleaner', 'supervisor'])
+                ->whereDate('inspection_date', $today->toDateString());
+            if ($supervisor) {
+                $teaQuery->where('host_id', $actor->id);
+                $coachingQuery->where('supervisor_id', $actor->id);
+            }
+            foreach ($teaQuery->orderBy('time')->limit(10)->get() as $meeting) {
+                if (! $meeting->cleaner || ! \App\Models\TeaMeeting::allowed($actor, $meeting->cleaner, $today->toDateString())) continue;
+                $meetingsToday[] = [
+                    'type' => 'Чаепитие', 'person' => $meeting->cleaner->name,
+                    'time' => $meeting->time ? substr((string) $meeting->time, 0, 5) : null,
+                    'status' => $meeting->submitted_at ? 'Завершено' : 'Запланировано',
+                    'url' => route('tea.show', $meeting),
+                ];
+            }
+            foreach ($coachingQuery->orderByDesc('id')->limit(10)->get() as $coaching) {
+                if (! $coaching->cleaner) continue;
+                $meetingsToday[] = [
+                    'type' => 'Коучинг', 'person' => $coaching->cleaner->name, 'time' => null,
+                    'status' => $coaching->sent_at ? 'Завершён' : 'Ожидает завершения',
+                    'url' => route('page-coachings.show', $coaching),
+                ];
+            }
+        }
+
+        return compact('supervisor', 'today', 'attention', 'metrics', 'links', 'activity', 'activityUrl', 'events', 'eventsUrl', 'eventsUnavailable', 'meetingsToday');
     }
 
     private static function filteredUrl(string $resource, string $filter, string $value): string

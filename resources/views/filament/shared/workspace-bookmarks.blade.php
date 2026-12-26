@@ -11,5 +11,4 @@
             </svg>
         </button>
     </div>
-    <script src="{{ asset('js/tris-workspace.js') }}" defer data-navigate-once></script>
 @endif

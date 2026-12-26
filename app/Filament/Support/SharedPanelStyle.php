@@ -20,13 +20,14 @@ final class SharedPanelStyle
                 'danger' => Color::Rose,
                 'info' => Color::Sky,
             ])
+            ->topbar(fn (Panel $panel): bool => $panel->getId() !== 'admin')
             ->renderHook(
-                PanelsRenderHook::TOPBAR_END,
-                fn () => view('filament.shared.copy-page-link'),
+                PanelsRenderHook::PAGE_HEADER_HEADING_AFTER,
+                fn () => view('filament.shared.heading-actions'),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn () => view('components.ui.page-link-runtime'),
+                fn () => view('filament.shared.workspace-runtime'),
             )
             ->renderHook(
                 PanelsRenderHook::PAGE_START,
