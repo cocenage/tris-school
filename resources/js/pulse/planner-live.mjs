@@ -71,3 +71,24 @@ export function plannerDockSwipe({dx, dy, month, week=false}) {
     if (month) return null;
     return week || dy <= -140 ? 'calendar' : 'week';
 }
+
+/** The selected date carries the exact date once; the calendar only needs its month. */
+export function plannerDateHeader(date, reference, timeZone = 'Europe/Rome') {
+    const format = (value, options) => new Intl.DateTimeFormat('ru-RU',{...options,timeZone}).format(value);
+    const year = format(date,{year:'numeric'});
+    return {
+        weekday:format(date,{weekday:'long'}),
+        day:format(date,{day:'numeric',month:'long'}),
+        month:format(date,{month:'long'}),
+        year,
+        showYear:year!==format(reference,{year:'numeric'}),
+    };
+}
+
+/** Return null for ordinary types, preserving their default and status colors. */
+export function plannerTaskIconTone(kind) {
+    if (['shift_plan','tea_meeting','tea_time'].includes(kind)) return 'amber';
+    if (['shift_close','coaching'].includes(kind)) return 'violet';
+    if (['cleaning','inventory'].includes(kind)) return 'teal';
+    return null;
+}
