@@ -60,7 +60,7 @@ class ReconcileStaffFormAttachments implements ShouldQueue, ShouldBeUnique
                 }
                 $sync->update(['attempts' => 0]);
             }
-            if ((string) $record->telegram_source_chat_id !== (string) config('services.staff_forms.chat_id')
+            if ((string) $record->telegram_source_chat_id !== Sync::chatId($sync->kind)
                 || (string) $record->telegram_source_thread_id !== (string) config('services.staff_forms.'.$sync->kind.'_thread_id')) {
                 $this->attention($sync, 'destination_changed');
                 return;

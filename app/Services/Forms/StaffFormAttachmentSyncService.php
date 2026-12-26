@@ -39,6 +39,13 @@ final class StaffFormAttachmentSyncService
         return 'staff-text-delivery:'.$kind.':'.$id;
     }
 
+    public static function chatId(string $kind): string
+    {
+        $chatId = config('services.staff_forms.'.$kind.'_chat_id');
+
+        return filled($chatId) ? (string) $chatId : (string) config('services.staff_forms.chat_id', '');
+    }
+
     public static function find(string $kind, int $id): ?StaffFormAttachmentSync
     {
         return StaffFormAttachmentSync::query()->where('kind', $kind)->where('request_id', $id)->first();

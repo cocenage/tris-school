@@ -81,6 +81,7 @@ class StaffFormTelegramService
             threadId: config('services.staff_forms.feedback_thread_id'),
             source: $record,
             operationKey: 'feedback_suggestion:'.$record->id,
+            chatId: config('services.staff_forms.feedback_chat_id'),
         );
     }
 
@@ -116,9 +117,10 @@ class StaffFormTelegramService
         mixed $threadId = null,
         ?Model $source = null,
         ?string $operationKey = null,
+        ?string $chatId = null,
     ): void {
         $token = config('services.telegram.bot_token');
-        $chatId = config('services.staff_forms.chat_id');
+        $chatId ??= config('services.staff_forms.chat_id');
 
         if (blank($token) || blank($chatId)) {
             Log::warning('Staff form telegram skipped: missing credentials');

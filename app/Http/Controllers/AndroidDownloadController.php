@@ -32,7 +32,7 @@ final class AndroidDownloadController extends Controller
         $size = $path && is_file($path) && is_readable($path) ? filesize($path) : false;
         $available = $size > 0 && (! $release || $size === (int) $release->bytes);
 
-        return response()->view($release ? 'downloads.published' : 'downloads.academy', [
+        return response()->view('downloads.published', [
             'available' => $available,
             'sizeMb' => $available ? round($size / 1048576, 1) : null,
             'version' => $release?->version ?? (string) config('android_download.version'),

@@ -60,7 +60,7 @@ abstract class StaffTextQuestionDecisionService
         return filled($question->telegram_source_message_id)
             && filled($question->telegram_source_chat_id)
             && filled($question->telegram_source_thread_id)
-            && (string) $question->telegram_source_chat_id === (string) config('services.staff_forms.chat_id')
+            && (string) $question->telegram_source_chat_id === StaffFormAttachmentSyncService::chatId(static::KIND)
             && (string) $question->telegram_source_thread_id === (string) config('services.staff_forms.'.static::KIND.'_thread_id');
     }
 

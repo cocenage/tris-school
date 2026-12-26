@@ -92,7 +92,7 @@ class InventoryRequestTelegramService
         $request->loadMissing(['user', 'lines']);
 
         $token = config('services.telegram.bot_token');
-        $forumChatId = config('services.staff_forms.chat_id');
+        $forumChatId = StaffFormAttachmentSyncService::chatId('inventory');
         $threadId = config('services.staff_forms.inventory_thread_id');
 
         Log::info('Inventory new request telegram started', [

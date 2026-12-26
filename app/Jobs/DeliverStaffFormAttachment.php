@@ -6,6 +6,7 @@ use App\Models\FeedbackSuggestion;
 use App\Models\SalaryQuestion;
 use App\Models\ScheduleQuestion;
 use App\Models\TelegramOutboundOperation;
+use App\Services\Forms\StaffFormAttachmentSyncService;
 use App\Services\Telegram\TelegramOutboundMonitor;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,7 +53,7 @@ class DeliverStaffFormAttachment implements ShouldQueue, ShouldBeUnique
         };
         $record = $model ? $model::query()->find($this->recordId) : null;
         if (! $record || ! $record->telegram_source_message_id
-            || (string) $record->telegram_source_chat_id !== (string) config('services.staff_forms.chat_id')
+            || (string) $record->telegram_source_chat_id !== StaffFormAttachmentSyncService::chatId($this->kind)
             || (string) $record->telegram_source_thread_id !== (string) config('services.staff_forms.'.$this->kind.'_thread_id')) {
             return;
         }

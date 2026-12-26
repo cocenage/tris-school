@@ -6,10 +6,6 @@
         <p style="font-size:18px;margin-top:24px">Твой рабочий день.<br>Всё под рукой.</p>
     </div>
 
-    @if(is_file(public_path('images/releases/academy-1.0-widget.webp')))
-        <img src="{{ asset('images/releases/academy-1.0-widget.webp') }}" style="width:100%;border-radius:24px;margin-top:12px" alt="Фокус и Планер">
-    @endif
-
     <div style="background:white;border-radius:24px;padding:24px;margin-top:12px">
         <h2 style="font-size:22px;font-weight:600">Новая Академия</h2>
         <p style="margin-top:12px;line-height:1.6">Новый дизайн, Фокус и Планер, виджеты и обновлённые рабочие инструменты.</p>

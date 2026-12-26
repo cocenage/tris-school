@@ -125,6 +125,10 @@ function createStructuredInventory(User $user): array
 
 it('reviews all requested dates atomically, includes reasons and sends one final response', function (string $kind): void {
     [$record, $first, $second] = createStructuredAbsence($this->employee, $kind);
+    [$chat, $thread] = $this->review->destination($kind);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && (string) $request['chat_id'] === $chat
+        && (string) $request['message_thread_id'] === $thread);
     expect((int) $record->telegram_review_version)->toBe(0);
     Http::assertSent(fn ($r) => str_contains($r['text'], '<b>'.$this->review->label($kind).'</b>') && ! str_contains($r['text'], ' · #'.$record->id));
     Http::assertSent(fn ($r) => str_contains($r['text'], '01.12.2026') && str_contains($r['text'], '02.12.2026')
@@ -172,7 +176,14 @@ it('requires all pending dates and rejects a stale snapshot without modifying pr
 });
 
 it('uses approved quantities, not issued quantities, and links the exact editable office invitation', function (): void {
+    config([
+        'services.staff_forms.inventory_chat_id' => '-100987654',
+        'services.staff_forms.inventory_thread_id' => '28',
+    ]);
     [$record, $first, $second] = createStructuredInventory($this->employee);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+        && (string) $request['chat_id'] === '-100987654'
+        && (string) $request['message_thread_id'] === '28');
     Http::assertSent(fn ($r) => str_contains($r['text'], '<b>📦 Запрос инвентаря</b>') && ! str_contains($r['text'], ' · #'.$record->id));
     $start = 'review_inventory_'.$record->id;
     $this->postJson(route('telegram.auth'), ['init_data' => structuredReviewInitData($this->manager, $start)])->assertOk();
