@@ -34,3 +34,16 @@ Keep the Telegram login callback filter separate and preserve the existing singl
 Test from Telegram and other apps, with TRIS running and stopped, signed in and signed out, authorized and unauthorized roles, and a non-installed device (browser fallback). Check an actual apartment and instruction link and a Filament record link. Verify post-login return to the requested page for both Telegram OAuth and TRIS ID. User app-link preferences and in-app browsers can override OS routing.
 
 The server association is deliberately disabled (404) when production values are not configured. No production host, package or fingerprint is guessed. The local USB build cannot prove real external HTTPS routing. Do not mark this feature release-ready before verifying the signed APK and domain.
+
+## Telegram pilot button
+
+The existing bot menu remains a Mini App. A regular inline URL button in a private message, rather than a `web_app` button, can hand an ordinary HTTPS page link to Android. The in-app browser or device preferences may still keep the link in Telegram.
+
+Use the isolated administrator-only preview command (no send by default):
+
+```sh
+php artisan telegram:academy-app-link-preview ADMIN_ID
+php artisan telegram:academy-app-link-preview ADMIN_ID --page=tasks
+````
+
+Only after explicit approval to send to that administrator, add `--send`. One message with a single ordinary URL button will be sent; no bot menu, global notification rules, or Mini App settings are changed. Do not retry an uncertain delivery before checking the recipient chat. Verify the signed package and live asset association from the production setup above before expecting a native launch. On the phone, test both home and tasks with the app installed, including a cold start; repeat without the app to confirm browser fallback.
