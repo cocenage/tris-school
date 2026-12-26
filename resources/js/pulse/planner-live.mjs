@@ -31,6 +31,28 @@ export function compactPlannerTasks(groups) {
     return [...groups.active, ...groups.upcoming.slice(0,1)];
 }
 
+/** One readable task name, with essential type/day context only. */
+export function plannerTaskTitle(task) {
+    const title = [task.title, task.type_label, 'Задача'].map(value => String(value ?? '').trim()).find(Boolean);
+    const folded = value => String(value ?? '').trim().toLocaleLowerCase('ru');
+    const type = String(task.type_label ?? '').trim();
+    const subtitle = String(task.subtitle || (task.kind === 'shift_plan' ? 'На завтра' : '')).trim();
+    const needsType = !['onboarding', 'general'].includes(task.kind) && type && !folded(title).includes(folded(type));
+    let label = needsType ? type + ' · ' + title : title;
+    // The form's day is part of the task identity, not an optional description.
+    if (['shift_plan', 'shift_close'].includes(task.kind) && subtitle && !folded(label).includes(folded(subtitle))) {
+        label += ' ' + subtitle.charAt(0).toLocaleLowerCase('ru') + subtitle.slice(1);
+    }
+    if (task.archived) label += task.daily_state === 'expired' ? ' · Пропущено по сроку' : ' · Пропущено';
+    return label;
+}
+export function plannerTaskContext(task) {
+    const subtitle = String(task.subtitle ?? '').trim();
+    const label = plannerTaskTitle(task).toLocaleLowerCase('ru');
+    const context = subtitle && !label.includes(subtitle.toLocaleLowerCase('ru')) ? subtitle : '';
+    return [context, task.partners?.length ? 'Вместе с: ' + task.partners.join(', ') : ''].filter(Boolean).join(' · ');
+}
+
 export function plannerOverdueLabel(task, now) {
     const time = deadlineOf(task), start = startOf(task);
     const date = Number.isFinite(time) ? time : start;

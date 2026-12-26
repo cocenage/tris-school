@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe } from '../../resources/js/pulse/planner-live.mjs';
+import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerTaskTitle, plannerTaskContext } from '../../resources/js/pulse/planner-live.mjs';
 
-import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe } from '../../resources/js/pulse/planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels } from '../../resources/js/pulse/planner-gesture.mjs';
 
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
@@ -45,23 +45,34 @@ test('dock tap, short and long swipe, back and horizontal gesture', () => {
     assert.equal(plannerDockSwipe({dx:80,dy:-50,month:false}),null);
 });
 
-test('expanded planner progresses from the fixed header and from the end of the task list', () => {
-    const base={expanded:true,atTop:true,atBottom:false,header:false,direction:'up',distance:-75};
-    assert.equal(plannerSwipeTarget(base),null, 'do not steal native scrolling');
-    assert.equal(plannerSwipeTarget({...base,header:true}),'week');
-    assert.equal(plannerSwipeTarget({...base,atBottom:true}),'week');
-    assert.equal(plannerSwipeTarget({...base,atBottom:true,distance:-165}),'calendar');
-    assert.equal(plannerSwipeTarget({...base,header:true,distance:-165}),'calendar');
-    assert.equal(plannerSwipeTarget({...base,header:true,distance:-15}),null);
-    assert.equal(plannerSwipeTarget({...base,header:true,calendar:true}),null);
+test('expanded planner never claims a vertical gesture, including both scroll edges', () => {
+    for (const atTop of [true,false]) for (const atBottom of [true,false]) for (const direction of ['up','down']) {
+        for (const calendar of [true,false]) for (const week of [true,false]) {
+            assert.equal(plannerSwipeTarget({expanded:true,atTop,atBottom,calendar,week,direction,distance:direction==='up'?-160:160}),null);
+        }
+    }
+    assert.equal(plannerSwipeTarget({expanded:false,direction:'up',distance:-80}),'tasks');
+    assert.equal(plannerSwipeTarget({expanded:false,direction:'up',distance:-15}),null);
+    assert.equal(plannerSwipeTarget({expanded:false,direction:'down',distance:80}),null);
 });
-test('downward gestures preserve native scrolling and step back out of calendar', () => {
-    const base={expanded:true,header:false,atTop:false,direction:'down',distance:80};
-    assert.equal(plannerSwipeTarget(base),null);
-    assert.equal(plannerSwipeTarget({...base,atTop:true}),'home');
-    assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true}),'tasks');
-    assert.equal(plannerSwipeTarget({...base,atTop:true,calendar:true,fullMonth:true}),'month');
-    assert.equal(plannerSwipeTarget({...base,expanded:false,direction:'up',distance:-80}),'tasks');
+test('task labels keep important meaning but omit secondary context from the row', () => {
+    assert.equal(plannerTaskTitle({kind:'general',title:'Купить воду',type_label:'Задача',subtitle:'Личное'}),'Купить воду');
+    assert.equal(plannerTaskContext({kind:'general',title:'Купить воду',subtitle:'Личное',partners:['Анна']}),'Личное · Вместе с: Анна');
+    assert.equal(plannerTaskTitle({kind:'control',title:'Villa Luna',type_label:'Контроль'}),'Контроль · Villa Luna');
+    assert.equal(plannerTaskTitle({kind:'coaching',title:'Коучинг с Анной',type_label:'Коучинг'}),'Коучинг с Анной');
+    assert.equal(plannerTaskTitle({kind:'shift_plan',title:'График дежурств',subtitle:'На завтра'}),'График дежурств на завтра');
+    assert.equal(plannerTaskTitle({kind:'shift_close',title:'Итоги дня',subtitle:'За вчера'}),'Итоги дня за вчера');
+    assert.equal(plannerTaskTitle({kind:'shift_close',title:'Итоги дня',subtitle:'За вчера',archived:true,daily_state:'expired'}),'Итоги дня за вчера · Пропущено по сроку');
+});
+test('weekday labels fade at separate fixed positions and header typography uses staged opacity', () => {
+    assert.deepEqual(plannerCalendarLabels(0),{week:0,month:0,largeDate:1,compactDate:0});
+    assert.deepEqual(plannerCalendarLabels(1),{week:1,month:0,largeDate:0,compactDate:1});
+    assert.deepEqual(plannerCalendarLabels(2),{week:0,month:1,largeDate:0,compactDate:1});
+    for (let i=0;i<=200;i++) {
+        const {week,month,largeDate,compactDate}=plannerCalendarLabels(i/100);
+        assert.ok(week===0 || month===0);
+        assert.ok(largeDate===0 || compactDate===0);
+    }
 });
 
 test('the calendar grid follows a short pull to week and a longer pull to month', () => {
@@ -80,8 +91,8 @@ test('a second short swipe expands the week and a downward swipe collapses it', 
     assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false,week:true}),'calendar');
     assert.equal(plannerDockSwipe({dx:0,dy:70,month:false,week:true}),'hide-week');
     const base={expanded:true,header:true,atTop:true,week:true,direction:'up',distance:-75};
-    assert.equal(plannerSwipeTarget(base),'calendar');
-    assert.equal(plannerSwipeTarget({...base,direction:'down',distance:75}),'hide-week');
+    assert.equal(plannerSwipeTarget(base),null);
+    assert.equal(plannerSwipeTarget({...base,direction:'down',distance:75}),null);
 });
 
 test('week paging accepts a deliberate drag or a fast flick, not a tap or vertical scroll', () => {
