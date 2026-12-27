@@ -49,6 +49,8 @@ new class extends Component {
                 <template data-focus-icon="task_{{ $taskType }}"><x-mobile.task-icon :type="$taskType" /></template>
             @endforeach
             <template data-focus-icon="task_shift_plan"><x-mobile.task-icon type="shift_plan" /></template>
+            <template data-focus-icon="task_tea"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V8Z" fill="#B5B5B5"/><path d="M4 8h13v6a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5V8Zm13 1h2a2.5 2.5 0 0 1 0 5h-2M3 21h16M8 3v2m4-2v2" stroke="#222" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
+            <template data-focus-icon="task_shift_close"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19.7 14.8A8.8 8.8 0 0 1 9.2 4.3 8.9 8.9 0 1 0 19.7 14.8Z" fill="#222"/><path d="M17 3.5v5m-2.5-2.5h5m2 3v3m-1.5-1.5h3" stroke="#B5B5B5" stroke-width="1.6" stroke-linecap="round"/></svg></template>
             <template data-focus-icon="control"><x-mobile.dock-icon name="approved" /></template>
             <template data-focus-icon="request"><x-mobile.dock-icon name="clipboard" /></template>
             <template data-focus-icon="calendar"><x-mobile.request-icon type="schedule" /></template>
@@ -65,7 +67,7 @@ new class extends Component {
             <div @class(['tris-focus-prelude', 'is-planner-arrival' => $plannerArrival]) data-focus-prelude aria-hidden="true">
                 <div class="tris-focus-prelude-date">
                     <div class="tris-focus-prelude-weekday">{{ $openingDate->translatedFormat('l') }}</div>
-                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->translatedFormat('j F') }}</span>@if($openingDate->year !== now('Europe/Rome')->year)<span>{{ $openingDate->year }}</span>@endif</div>
+                    <div class="tris-focus-prelude-meta"><span>{{ $openingDate->format('j') }}</span><span>{{ $openingDate->translatedFormat('F') }}</span></div>
                 </div>
                 <div class="tris-focus-prelude-copy">@foreach($openingSegments as $segment)<span @class(['tris-focus-prelude-name' => $segment['id'] === 'name'])>@if($segment['id'] === 'name')<span class="tris-focus-prelude-avatar"><span>{{ $openingInitial }}</span>@if($openingAvatar)<img src="{{ $openingAvatar }}" alt="">@endif</span>@endif{{ $segment['text'] }}</span>@endforeach</div>
                 <div class="tris-focus-prelude-panel"></div>

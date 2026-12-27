@@ -1,13 +1,20 @@
-export function plannerSwipeTarget({expanded, header, atTop, atBottom=false, calendar=false, fullMonth=false, week=false, direction, distance}) {
-    if (Math.abs(distance)<36) return null;
-    if (!expanded) return direction==='up' ? 'tasks' : null;
-    if (direction==='down') {
-        if (!header && !atTop) return null;
-        return fullMonth ? 'month' : calendar ? 'tasks' : week ? 'hide-week' : 'home';
-    }
-    if (direction!=='up' || calendar || (!header && !atBottom)) return null;
-    // Only advance at a scroll boundary or on the fixed header.
-    return week || Math.abs(distance)>=140 ? 'calendar' : 'week';
+// The compact panel is a gesture surface. Once expanded, the list is a
+// native scroll container; calendar levels are owned by plannerDockSwipe.
+export function plannerSwipeTarget({expanded, direction, distance}) {
+    if (expanded || direction!=='up' || Math.abs(distance)<36) return null;
+    return 'tasks';
+}
+
+/** Separate fixed label positions, with no phase where labels pass the dates. */
+export function plannerCalendarLabels(level) {
+    const clamp=value=>Math.max(0,Math.min(1,value));
+    const month=clamp(level-1);
+    return {
+        week:clamp(level)*clamp(1-month/.4),
+        month:clamp((month-.4)/.6),
+        largeDate:clamp(1-level/.45),
+        compactDate:clamp((level-.45)/.55),
+    };
 }
 
 export function plannerCalendarScope({scope, dx, canViewTeam}) {
