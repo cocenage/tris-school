@@ -816,3 +816,6 @@ html.tris-widget-navigation #nprogress { display:none!important; }
 .tris-app-shell[data-keyboard-open="true"] dialog[open] :is(.tris-action-primary,.tris-action-back){pointer-events:auto}
 .tris-app-shell:has(>main>.tris-check-result[data-result-background="red"]){--tris-result-color:#FCE8E8}
 .tris-check-result[data-result-background="red"]{background:#FCE8E8}
+
+.tris-focus-prelude-weekday{font-size:clamp(48px,16vw,72px);line-height:1;font-variant-numeric:lining-nums tabular-nums;min-height:72px}
+.tris-focus-prelude-meta span+span{font-size:16px}
