@@ -1628,12 +1628,12 @@ const icons = {
     <BirthdayConfetti v-if="confettiVisible" />
     <header v-if="focusMode" class="tris-focus-shared-date" :data-no-page-swipe="expanded?'':undefined" :class="[headerMotion]" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerWeekday+', '+headerDayLabel+(showHeaderYear?' '+headerYear:'')+(monthOpen?', вернуться к задачам':!expanded?', открыть планер':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
-            <span class="tris-focus-weekday-motion" aria-hidden="true"><Transition name="focus-digit" mode="out-in"><span :key="headerWeekday">{{ headerWeekday }}</span></Transition></span>
+            <span class="tris-focus-date-number" aria-hidden="true">{{ headerDateNumber.padStart(2,'0') }}</span>
             </button>
         </div>
         <div class="tris-focus-month-meta">
             <button type="button" class="tris-focus-month-name" :aria-label="monthOpen ? 'Вернуться к неделе' : 'Открыть календарь'" :aria-expanded="monthOpen" @click="monthTap">
-                <span>{{ headerDateNumber }}</span><span>{{ headerDateMonth }}</span>
+                <span>{{ headerDateMonth }}</span><span>{{ headerWeekday }}</span>
             </button>
 
             <span v-if="showHeaderYear" class="tris-focus-header-year">{{ headerYear }}</span>
@@ -2338,7 +2338,7 @@ const icons = {
 .tris-focus-all-calendars>span:nth-child(2){flex:1}
 .tris-focus-all-calendars>svg{width:16px;height:16px;color:#999;flex:none}
 /* Reference proportions without changing Academy's existing color palette. */
-.tris-focus-frame{--focus-gutter:clamp(22px,6vw,32px);--focus-date-bottom:calc(var(--focus-date-top) + 58px + clamp(24px,6vw,32px));--focus-compact-top:var(--focus-date-top);--focus-calendar-top:calc(var(--focus-compact-top) + 44px)}
+.tris-focus-frame{--focus-gutter:clamp(22px,6vw,32px);--focus-date-bottom:calc(var(--focus-date-top) + 72px + clamp(24px,6vw,32px));--focus-compact-top:var(--focus-date-top);--focus-calendar-top:calc(var(--focus-compact-top) + 44px)}
 .tris-pulse-mobile{padding-bottom:24px}
 .tris-pulse-mobile .tris-pulse-copy{font-size:clamp(23px,6.4vw,32px);line-height:1.32;letter-spacing:-.035em;font-weight:500;overflow-wrap:break-word}
 .tris-pulse-mobile .tris-pulse-accent{font-weight:650}
@@ -2738,4 +2738,8 @@ const icons = {
 .tris-focus-scroll.is-task-list,.tris-focus-scroll.is-compact-list{-webkit-mask-image:none;mask-image:none}
 .tris-focus-task-action-reveal,.tris-focus-task-actions{background:transparent}
 .tris-focus-task-action-reveal::before,.tris-focus-task-action-reveal::after{display:none}
+.tris-focus-date-number{font-variant-numeric:lining-nums tabular-nums;line-height:1}
+.tris-focus-date-button{font-size:clamp(48px,16vw,72px);line-height:1}
+.tris-focus-date-group{min-height:72px}
+.tris-focus-month-name span{text-transform:capitalize}
 </style>
