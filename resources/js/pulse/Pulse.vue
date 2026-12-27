@@ -391,10 +391,13 @@ const weekLabels=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const weekPages=computed(()=>[-1,0,1].map(offset=>{
     const target=shiftDay(selected.value,offset*7);
     const start=parseDay(target);
-    start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+    const today=parseDay(todayKey.value);
+    const delta=Math.round((start-today)/86400000);
+    if(delta>=0 && delta<7) start.setTime(today.getTime());
+    else start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
     const cells=Array.from({length:7},(_,i)=>{
         const date=shiftDay(dateKey(start),i);
-        return {date,day:Number(date.slice(-2)),label:weekLabels[i]};
+        return {date,day:Number(date.slice(-2)),label:new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(date))};
     });
     return {offset,target,cells};
 }));
@@ -777,7 +780,7 @@ const showOverdue = computed(() => fullListVisible.value && !monthOpen.value && 
 
 const plannerRows = computed(() => {
     if(monthOpen.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
-    if(!fullListVisible.value) return compactPlannerTasks(liveGroups.value);
+    if(!fullListVisible.value) return tasks.value.filter(task=>!task.done&&!task.archived);
     if(!liveToday.value) return [...plannerTasks.value].sort((a,b)=>Number(!!(a.done||a.archived))-Number(!!(b.done||b.archived)));
     const groups = liveGroups.value;
     return [...groups.active, ...groups.upcoming, ...groups.untimed, ...(showOverdue.value ? groups.overdue : [])];
@@ -1079,7 +1082,7 @@ function startPlannerGesture(id,x,y,target) {
     const fromDate=!!target.closest('.tris-focus-shared-date');
     const header=fromDate || !!target.closest('.tris-focus-panel-header');
     if (!header && !target.closest('.tris-focus-scroll')) return;
-    gesture={id,x,y,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,task,mode:null};
+    gesture={id,x,y,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,atTop:!!header || (plannerScroll.value?.scrollTop ?? 0)<=0,task,mode:null};
     skipClickUntil=0;
 }
 function updatePlannerGesture(id,x,y,canClaim) {
@@ -1093,7 +1096,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
             const up=dy<0;
-            if (!g.open && up) g.mode='panel';
+            if ((!g.open && up) || (g.open && !up && g.atTop)) g.mode='panel';
             else {gesture=null;return false;}
         } else return false;
         if (!canClaim) {gesture=null;return false;}
@@ -1117,8 +1120,8 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     dragTop.value=null;
     let next=null;
     if (!cancelled && g.mode==='panel') {
-        next=plannerSwipeTarget({expanded:g.open,direction:dy<0?'up':'down',distance:dy});
-        commitPlannerLevel(next);
+        next=g.open && dy>=36 ? 'close' : plannerSwipeTarget({expanded:g.open,direction:dy<0?'up':'down',distance:dy});
+        if(next==='close') closePlanner(); else commitPlannerLevel(next);
     }
     settleTimeline(cancelled||!next);
     if (g.mode) skipClickUntil=performance.now()+350;
@@ -1707,7 +1710,7 @@ const icons = {
                                 <div v-for="page in weekPages" :key="page.offset" class="tris-week-page" :class="{'tris-focus-date-grid is-month':page.offset===0&&timelineLevel>1.001}" :inert="page.offset!==0" :aria-hidden="page.offset!==0">
                                     <button v-for="(cell,dayIndex) in page.offset===0?week.days:page.cells" :key="cell.date" type="button" class="tris-week-day" :class="[page.offset===0&&timelineLevel>1.001?cell.state:null,{'is-selected':cell.date===page.target,'is-today':cell.date===todayKey,'selected':page.offset===0&&timelineLevel>1.001&&cell.date===page.target,'outside':page.offset===0&&timelineLevel>1.001&&!cell.inMonth,'not-completed':cell.date>=todayKey,'is-future':cell.date>todayKey,'request-declined':timelineLevel>1.001&&cell.request_declined,'has-team-load':timelineLevel>1.001&&!!cell.team}]" :aria-pressed="cell.date===page.target" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+(monthOpen&&cell.state?' · '+calendarStateLabel(cell):'')+(monthOpen&&cell.team?' · Состав смены '+cell.team.working+' из '+cell.team.total:'')+(monthOpen&&cell.request_declined?' · заявка отклонена или отменена':'')" @click="monthOpen?selectCalendarDay(cell.date):selectDate(cell.date)">
                                         <span class="tris-week-day-number">{{ cell.day }}</span>
-                                        <span class="tris-week-day-label" aria-hidden="true">{{ weekLabels[dayIndex] }}</span>
+                                        <span class="tris-week-day-label" aria-hidden="true">{{ cell.label }}</span>
                                         <span v-if="page.offset===0&&timelineLevel>1" class="tris-calendar-markers" aria-hidden="true"><span v-for="tone in monthPage.markers[cell.date]" :key="tone" :class="'marker-'+tone"></span></span>
                                         <span v-if="page.offset===0&&timelineLevel>1&&cell.team" class="tris-team-load" :class="'team-'+cell.team.level" :title="'Состав смены '+cell.team.working+' из '+cell.team.total" aria-hidden="true"></span>
                                     </button>
@@ -2477,8 +2480,8 @@ const icons = {
 .tris-focus-week-timeline .tris-focus-date-grid button{min-height:44px;gap:2px;font-size:16px}
 .tris-focus-week-timeline .tris-focus-date-grid small{font-size:10px;font-weight:500;color:#858585}
 .tris-focus-week-timeline .tris-focus-date-grid button.selected{background:#edf1f7;border-color:transparent;color:#213259}
-.tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px);background:#fff}
-.tris-focus-task-action-reveal::before,.tris-focus-task-action-reveal::after{content:'';position:absolute;left:0;right:0;pointer-events:none}
+.tris-focus-task-action-reveal{bottom:var(--tris-dock-bottom,40px);background:transparent}
+.tris-focus-task-action-reveal::before,.tris-focus-task-action-reveal::after{content:none;position:absolute;left:0;right:0;pointer-events:none}
 .tris-focus-task-action-reveal::before{height:20px;bottom:100%;background:linear-gradient(to bottom,#ffffff00,#fff)}
 .tris-focus-task-action-reveal::after{height:var(--tris-dock-bottom,40px);top:100%;background:#fff}
 .tris-focus-task-actions{display:grid;grid-template-columns:1fr auto 1fr;width:100%;gap:8px;padding-inline:12px;touch-action:none}
@@ -2727,4 +2730,6 @@ const icons = {
 .tris-focus-compact-header{display:none}
 .tris-focus-panel-header{padding-top:calc(18px + (var(--focus-date-bottom) - 18px) * var(--focus-open-progress))}
 .tris-focus-scroll.is-task-list,.tris-focus-scroll.is-compact-list{-webkit-mask-image:none;mask-image:none}
+.tris-focus-task-action-reveal,.tris-focus-task-actions{background:transparent}
+.tris-focus-task-action-reveal::before,.tris-focus-task-action-reveal::after{display:none}
 </style>
