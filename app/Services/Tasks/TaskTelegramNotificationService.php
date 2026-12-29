@@ -295,7 +295,7 @@ class TaskTelegramNotificationService
             $task->board ? '<b>Доска:</b> ' . e($task->board->title) : null,
             $task->column ? '<b>Колонка:</b> ' . e($task->column->title) : null,
             '<b>Приоритет:</b> ' . e($task->displayPriority()),
-            '<b>Дедлайн:</b> ' . e($task->deadline_at?->format('d.m.Y H:i') ?? 'Без срока'),
+            '<b>Дедлайн:</b> ' . e($task->deadlineLabel() ?? 'Без срока'),
         ]));
     }
 
@@ -306,7 +306,7 @@ class TaskTelegramNotificationService
             '',
             '<b>Задача:</b> ' . e($task->title),
             '<b>Пространство:</b> ' . e($task->room?->title ?? 'Без пространства'),
-            '<b>Дедлайн:</b> ' . e($task->deadline_at?->format('d.m.Y H:i') ?? 'Без срока'),
+            '<b>Дедлайн:</b> ' . e($task->deadlineLabel() ?? 'Без срока'),
         ]));
     }
 
@@ -317,7 +317,7 @@ class TaskTelegramNotificationService
             '',
             '<b>Задача:</b> ' . e($task->title),
             '<b>Пространство:</b> ' . e($task->room?->title ?? 'Без пространства'),
-            '<b>Дедлайн был:</b> ' . e($task->deadline_at?->format('d.m.Y H:i') ?? 'Без срока'),
+            '<b>Дедлайн был:</b> ' . e($task->deadlineLabel() ?? 'Без срока'),
         ]));
     }
 
@@ -327,7 +327,7 @@ class TaskTelegramNotificationService
             '🔁 <b>Дедлайн задачи изменен</b>',
             '',
             '<b>Задача:</b> ' . e($task->title),
-            '<b>Новый дедлайн:</b> ' . e($task->deadline_at?->format('d.m.Y H:i') ?? 'Без срока'),
+            '<b>Новый дедлайн:</b> ' . e($task->deadlineLabel() ?? 'Без срока'),
         ]));
     }
 

@@ -117,7 +117,7 @@ class TaskCalendarEventService
                 'status_label' => $task->displayStatus(),
                 'priority' => $task->priority,
                 'priority_label' => $task->displayPriority(),
-                'deadline_time' => $deadline->format('H:i'),
+                'deadline_time' => $task->deadline_has_time === false ? null : $deadline->format('H:i'),
             ],
         ];
     }
@@ -128,7 +128,7 @@ class TaskCalendarEventService
             $task->room?->title,
             $task->board?->title,
             $task->assigneeNames(),
-            $task->deadline_at?->format('H:i'),
+            $task->deadline_has_time === false ? null : $task->deadline_at?->format('H:i'),
         ])->filter()->join(' · ');
     }
 

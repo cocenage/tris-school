@@ -37,6 +37,7 @@ class Task extends Model
         'sort_order',
         'starts_at',
         'deadline_at',
+        'deadline_has_time',
         'completed_at',
         'cancelled_at',
     ];
@@ -44,9 +45,15 @@ class Task extends Model
     protected $casts = [
         'starts_at' => 'datetime',
         'deadline_at' => 'datetime',
+        'deadline_has_time' => 'boolean',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
     ];
+
+    public function deadlineLabel(): ?string
+    {
+        return $this->deadline_at?->format($this->deadline_has_time === false ? 'd.m.Y' : 'd.m.Y H:i');
+    }
 
     protected static function booted(): void
     {

@@ -62,6 +62,8 @@ new class extends Component {
     public ?int $subjectEmployeeId = null;
     public string $priority = 'normal';
     public ?string $deadlineAt = '';
+    public string $deadlineDate = '';
+    public string $deadlineTime = '';
 
     public function mount(DefaultTaskBoardService $defaultBoard): void
     {
@@ -76,19 +78,30 @@ new class extends Component {
         return $this->isTaskAdmin(Auth::user());
     }
 
+public function updatedDeadlineDate(): void
+{
+    if (blank($this->deadlineDate)) {
+        $this->deadlineTime = '';
+        $this->dispatch('task-deadline-cleared');
+    }
+}
+
 public function setDeadlineToday(): void
 {
-    $this->deadlineAt = now()->setTime(18, 0)->format('Y-m-d\TH:i');
+    $this->deadlineDate = now('Europe/Rome')->toDateString();
 }
 
 public function setDeadlineTomorrow(): void
 {
-    $this->deadlineAt = now()->addDay()->setTime(18, 0)->format('Y-m-d\TH:i');
+    $this->deadlineDate = now('Europe/Rome')->addDay()->toDateString();
 }
 
 public function clearDeadline(): void
 {
     $this->deadlineAt = '';
+    $this->deadlineDate = '';
+    $this->deadlineTime = '';
+    $this->dispatch('task-deadline-cleared');
 }
 
 public function taskBadge(Task $task): string
@@ -287,12 +300,14 @@ public function getMembersProperty()
             $this->columnId = $column->id;
         }
 
+        $this->assigneeIds = [Auth::id()];
         if (request()->boolean('planner')) {
             $date = request()->validate([
                 'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
             ])['date'];
 
-            $this->deadlineAt = CarbonImmutable::parse($date, 'Europe/Rome')->setTime(18, 0)->format('Y-m-d\\TH:i');
+            $this->deadlineDate = $date;
+            $this->deadlineTime = '';
             $this->assigneeIds = [Auth::id()];
         }
 
@@ -353,6 +368,8 @@ public function getMembersProperty()
         $this->description = '';
         $this->subtasks = [];
         $this->deadlineAt = '';
+        $this->deadlineDate = '';
+        $this->deadlineTime = '';
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
@@ -383,7 +400,8 @@ public function getMembersProperty()
             'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
             'subjectEmployeeId' => ['nullable', 'integer', 'exists:users,id'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
-            'deadlineAt' => ['nullable', 'date'],
+            'deadlineDate' => ['nullable', 'date_format:Y-m-d'],
+            'deadlineTime' => ['nullable', 'date_format:H:i'],
         ], [
             'subtasks.*.title.required' => 'Заполни или удали пустую подзадачу.',
             'subtasks.*.title.max' => 'В подзадаче допустимо до 255 символов.',
@@ -391,6 +409,13 @@ public function getMembersProperty()
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
         ]);
+
+        if (filled($this->deadlineTime) && blank($this->deadlineDate)) {
+            $this->addError('deadlineDate', 'Выбери дату для времени.');
+            return;
+        }
+        $this->deadlineAt = blank($this->deadlineDate) ? null
+            : $this->deadlineDate.' '.(filled($this->deadlineTime) ? $this->deadlineTime.':00' : '23:59:59');
 
         if ($this->apartmentId !== null) {
             abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->whereKey($this->apartmentId)->exists(), 403);
@@ -453,6 +478,7 @@ public function getMembersProperty()
                 'subject_employee_id' => $subject,
                 'priority' => $this->priority,
                 'deadline_at' => $this->deadlineAt ?: null,
+                'deadline_has_time' => blank($this->deadlineDate) || filled($this->deadlineTime),
                 'sort_order' => Task::query()
                     ->where('task_board_column_id', $column->id)
                     ->max('sort_order') + 10,
@@ -702,11 +728,6 @@ public function getMembersProperty()
         @php
             $members = $this->members;
             $peopleOptions = $members->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
-            $apartmentOptions = app(ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($apartment) => ['id' => $apartment->id, 'name' => (string) $apartment->name])->values()->all();
-            array_unshift($apartmentOptions, ['id' => '', 'name' => 'Без квартиры']);
-            $subjectOptions = User::query()->activeStaff()->whereIn('role', $type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->orderBy('name')->get()->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
-            array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
-            $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
         <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-8 pt-[max(24px,env(safe-area-inset-top))]">
     @if($errors->any())
@@ -732,124 +753,50 @@ public function getMembersProperty()
         </div>
     </section>
 
-    <section class="divide-y divide-[#EEEEEE] border-b border-dashed border-[#DDD] py-2" aria-label="Параметры задачи">
-            <button type="button" data-sheet-open="tris-sheet-task-type" aria-controls="tris-sheet-task-type" aria-haspopup="dialog"
-                class="flex min-h-14 w-full items-center gap-3 text-left text-[16px]">
-                <span class="flex min-w-0 flex-1 items-center gap-3"><x-mobile.task-icon :type="$type" class="size-6 shrink-0" />Тип задачи</span>
-                <span class="text-right text-[15px] font-medium text-[#777]">{{ Task::TYPES[$type] ?? 'Обычная задача' }}</span>
-                <x-heroicon-o-chevron-right class="size-4 text-[#999]" />
-            </button>
-            <div class="py-2.5">
-                <label for="task-deadline" class="relative flex min-h-11 items-center justify-between gap-3 text-[16px] font-medium">
-                    <span class="flex shrink-0 items-center gap-3"><x-heroicon-o-calendar-days class="size-6 text-[#858585]" />Срок</span>
-                    <span class="flex min-w-0 items-center gap-2 text-right text-[15px] tabular-nums text-[#777]">{{ $deadlineLabel }}<x-heroicon-o-chevron-right class="size-4 text-[#999]" /></span>
-                    <input id="task-deadline" type="datetime-local" wire:model.live="deadlineAt" aria-label="Срок выполнения"
-                        class="absolute inset-0 h-full w-full cursor-pointer opacity-0" onclick="if (this.showPicker) { try { this.showPicker() } catch (_) {} }">
-                </label>
-                <div class="flex flex-wrap gap-1.5 pb-1">
-                    <button type="button" wire:click="setDeadlineToday" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Сегодня</button>
-                    <button type="button" wire:click="setDeadlineTomorrow" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Завтра</button>
-                    @if(filled($deadlineAt))<button type="button" wire:click="clearDeadline" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[13px]">Без срока</button>@endif
-                </div>
-            </div>
-            <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
-                data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнитель','placeholder'=>'Выбрать исполнителя','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                <div wire:ignore data-focus-field-mount></div>
-            </div>
-            @if(in_array($type, ['control', 'coaching'], true))
-                <div wire:key="task-focus-subject-{{ $type }}" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskSubject"
-                    data-focus-props="{{ json_encode(['id'=>'task-subject','label'=>$type === 'coaching' ? 'Сотрудник для коучинга' : 'Кого проверить','placeholder'=>'Выбрать сотрудника','kind'=>'person','items'=>$subjectOptions,'modelValue'=>$subjectEmployeeId ?? '','error'=>$errors->first('subjectEmployeeId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                    <div wire:ignore data-focus-field-mount></div>
-                </div>
-            @endif
-            <div wire:key="task-focus-apartment" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskApartment"
-                data-focus-props="{{ json_encode(['id'=>'task-apartment','label'=>'Квартира','placeholder'=>'Выбрать квартиру','kind'=>'apartment','items'=>$apartmentOptions,'modelValue'=>$apartmentId ?? '','error'=>$errors->first('apartmentId')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
-                <div wire:ignore data-focus-field-mount></div>
-            </div>
-    </section>
-
-    <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Подзадачи">
-        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: {}, nextKey: 0 }">
-            <template x-for="(row, i) in rows" :key="row._key">
-                <div class="border-b border-[#EEEEEE] py-1">
-                    <div class="flex min-h-11 items-center gap-2">
-                        <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
-                        <input type="text" x-model="row.title" maxlength="255" aria-label="Подзадача" placeholder="Подзадача" data-subtask-title
-                            class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
-                        <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full text-[#858585]"
-                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1); delete timeOpen[row._key]">
-                            <x-heroicon-o-x-mark class="size-4" />
-                        </button>
-                    </div>
-                    <template x-if="timeOpen[row._key] || row.deadline_at">
-                        <label class="flex min-h-10 items-center justify-between gap-3 border-t border-[#F0F0F0] text-[12px]">
-                            <span class="text-[#777]">Срок подзадачи</span>
-                            <input type="datetime-local" x-model="row.deadline_at" :aria-label="'Срок подзадачи '+(i+1)"
-                                class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
-                        </label>
-                    </template>
-                    <button x-show="!timeOpen[row._key] && !row.deadline_at" type="button" class="flex min-h-11 items-center gap-2 text-[13px] text-[#777]"
-                        @click="timeOpen[row._key]=true"><x-heroicon-o-clock class="size-4" /> Указать время</button>
-                </div>
-            </template>
-            <button type="button" class="flex min-h-12 items-center gap-3 text-[16px] font-medium text-[#2A1F1A]"
-                @click="rows.push({ _key: ++nextKey, title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
-                <x-heroicon-o-plus-circle class="size-6 text-[#858585]" /> Добавить подзадачу
-            </button>
-            @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-            @error('subtasks')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+    <section class="border-b border-dashed border-[#DDD] py-2" aria-label="Исполнители">
+        <div wire:key="task-focus-person" x-data="trisFocusField" data-focus-field="search" data-focus-action="selectTaskAssignees"
+            data-focus-props="{{ json_encode(['id'=>'task-assignee','label'=>'Исполнители','placeholder'=>'Выбрать исполнителей','kind'=>'person','items'=>$peopleOptions,'multiple'=>true,'modelValue'=>array_values($assigneeIds),'disabled'=>count($peopleOptions)===0,'error'=>$errors->first('assigneeIds')], JSON_INVALID_UTF8_SUBSTITUTE) }}">
+            <div wire:ignore data-focus-field-mount></div>
         </div>
     </section>
 
-    <details wire:ignore.self class="border-b border-dashed border-[#DDD] py-2" @if($errors->has('boardId') || $errors->has('columnId') || $errors->has('priority')) open @endif>
-        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-medium text-[#2A1F1A]">
-            <span>Дополнительные параметры</span>
-            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
-        </summary>
-        <div class="divide-y divide-[#EEEEEE] pb-2">
-            <label class="flex min-h-12 items-center gap-3 text-[14px]">
-                <span class="shrink-0 text-[#777]">Группа</span>
-                <select wire:model.live="boardId" aria-label="Группа задачи" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
-                    <option value="">Разовые поручения</option>
-                    @foreach($this->createBoards as $board)<option value="{{ $board->id }}">{{ $board->title }} @if($board->room) · {{ $board->room->title }} @endif</option>@endforeach
-                </select>
-            </label>
-            @error('boardId')<p role="alert" class="py-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-            <label class="flex min-h-12 items-center gap-3 text-[14px]">
-                <span class="shrink-0 text-[#777]">Приоритет</span>
-                <select wire:model="priority" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
-                    <option value="low">Низкий</option><option value="normal">Обычный</option><option value="high">Высокий</option><option value="urgent">Срочный</option>
-                </select>
-            </label>
-            <label class="flex min-h-12 items-center gap-3 text-[14px]">
-                <span class="shrink-0 text-[#777]">Колонка</span>
-                <select wire:model="columnId" class="min-w-0 flex-1 border-0 bg-transparent text-right text-[14px] font-medium focus:ring-0">
-                    <option value="">По умолчанию</option>
-                    @foreach($this->columns as $column)<option value="{{ $column->id }}">{{ $column->title }}</option>@endforeach
-                </select>
-            </label>
+    <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Срок"
+        x-data="{ withTime: @js(filled($deadlineTime)) }" @task-deadline-cleared.window="withTime = false">
+        <div class="flex min-h-11 items-center gap-3 text-[16px] font-medium">
+            <x-heroicon-o-calendar-days class="size-6 text-[#858585]" /> Срок
         </div>
-    </details>
+        <div class="flex flex-wrap gap-2 py-2">
+            <button type="button" wire:click="setDeadlineToday" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[14px]">Сегодня</button>
+            <button type="button" wire:click="setDeadlineTomorrow" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[14px]">Завтра</button>
+            <button type="button" wire:click="clearDeadline" class="min-h-11 rounded-full bg-[#F5F5F5] px-4 text-[14px]">Без срока</button>
+        </div>
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span>Дата</span>
+            <input type="date" wire:model.live="deadlineDate" aria-label="Дата срока"
+                class="min-w-0 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+        </label>
+        @error('deadlineDate')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span>Указать время</span>
+            <input type="checkbox" x-model="withTime" :disabled="!$wire.deadlineDate"
+                @change="if (!withTime) $wire.set('deadlineTime', '', false)"
+                class="size-5 rounded text-[#317ab4]">
+        </label>
+        <div x-show="withTime && $wire.deadlineDate" x-cloak>
+            <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+                <span>Время</span>
+                <input type="time" wire:model="deadlineTime" :required="withTime" aria-label="Время срока"
+                    class="min-w-0 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+            </label>
+            @error('deadlineTime')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        </div>
+    </section>
 
     <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
         <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>
     </x-mobile.page-action-bar>
 </form>
-        <x-mobile.bottom-sheet title="Тип задачи" ref="task-type" compact-typography wire:ignore.self data-sheet-native-scroll>
-            <div class="divide-y divide-[#EEEEEE]">
-                @if(\App\Models\TeaMeeting::manager(auth()->user()))
-                    <a href="{{ route('tea.plan',['date'=>substr((string)$deadlineAt,0,10)]) }}" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 text-left text-[15px] font-medium">
-                        <x-controls.history-icon type="tea"/>Чаепитие
-                    </a>
-                @endif
-                @foreach(Task::TYPES as $key => $label)
-                    <button type="button" wire:key="task-type-{{ $key }}" x-on:click="$wire.$set('type', @js($key)); $el.closest('dialog').close()" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" class="tris-mobile-press flex min-h-14 w-full items-center gap-3 text-left text-[15px] font-medium">
-                        <x-mobile.task-icon :type="$key" class="size-6 shrink-0" /><span class="flex-1">{{ $label }}</span>
-                        @if($type === $key)<x-heroicon-o-check class="size-5 shrink-0" />@endif
-                    </button>
-                @endforeach
-            </div>
-        </x-mobile.bottom-sheet>
+
     </div>
     @else
     <div class="min-h-0 flex-1 overflow-y-auto rounded-t-[40px] bg-white p-[20px]">

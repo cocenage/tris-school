@@ -122,3 +122,13 @@ test('only selected task categories receive an icon accent', () => {
     assert.equal(plannerTaskIconTone('tea'),'amber');
     assert.equal(plannerTaskIconTone('shift_close'),'violet');
 });
+
+test('date-only deadlines stay open through the selected day', () => {
+    const item = task(1, {deadline_at:'2026-12-24T23:59:59+01:00', deadline_has_time:false});
+    assert.equal(plannerTaskState(item, now), 'untimed');
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-25T00:00:00+01:00')), 'overdue');
+});
+test('a timed deadline can be overdue on the same day', () => {
+    const item = task(2, {deadline_at:'2026-12-24T10:00:00+01:00', deadline_has_time:true});
+    assert.equal(plannerTaskState(item, now), 'overdue');
+});
