@@ -1,6 +1,6 @@
 // DEV-only bridge: same-origin session fetch; CSRF for task actions stays in native memory, never on disk.
 (() => {
-    if (window.__trisDevWidgets || location.origin !== 'http://127.0.0.1:8765') return;
+    if (window.__trisDevWidgets || !['http://127.0.0.1:8765', 'https://academy.trisservice.eu'].includes(location.origin)) return;
     const cap = window.Capacitor;
     if (cap?.getPlatform?.() !== 'android') return;
     const plugin = cap.Plugins?.TrisWidgets;

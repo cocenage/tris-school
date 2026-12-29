@@ -53,7 +53,7 @@
 </head>
 
 <body class="{{ request()->routeIs('page-home.instructions.single') ? 'bg-white' : 'bg-[#FAFAFA]' }} text-[#111]">
-    @if(app()->environment('mobiledev') && auth()->user()?->isApproved() && !$previewRoleLabel)
+    @if(auth()->user()?->isApproved() && !$previewRoleLabel)
         <span hidden data-tris-widget-session data-tris-widget-role="{{ auth()->user()->role }}"></span>
     @endif
     @if($trisWelcomeScreen)
@@ -186,8 +186,10 @@
         else refresh();
     })();
     </script>
-    @if(app()->environment('mobiledev'))
+    @if(auth()->user()?->isApproved() && !$previewRoleLabel)
         <script src="{{ asset('js/tris-dev-widgets.js').'?v='.filemtime(public_path('js/tris-dev-widgets.js')) }}" defer data-navigate-once></script>
+    @endif
+    @if(app()->environment('mobiledev'))
         <script src="{{ asset('js/tris-atmosphere.js').'?v='.filemtime(public_path('js/tris-atmosphere.js')) }}" defer data-navigate-once></script>
     @endif
     @if($trisMobileShell)
