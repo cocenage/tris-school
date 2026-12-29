@@ -165,6 +165,9 @@
             const date = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Rome'}).format(new Date());
             const url = new URL('/focus/pulse', location.origin);
             url.search = new URLSearchParams({focus:'1',planner_date:date,scope:'mine'});
+            if (document.querySelector('[data-tris-widget-session]')?.dataset.trisWidgetRole === 'admin') {
+                url.searchParams.set('widget_status', '1');
+            }
             const response = await fetch(url, {credentials:'same-origin', redirect:'error', cache:'no-store', headers:{Accept:'application/json'}, signal:request.signal});
             if (!response.ok) throw new Error('Snapshot rejected');
             const data = await response.json();
