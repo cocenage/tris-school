@@ -49,3 +49,11 @@ export function plannerWeekSwipe({dx,dy,elapsed,width}) {
     const flick=distance>=20 && distance/Math.max(16,elapsed)>=.45;
     return distance>=threshold||flick ? (dx<0?1:-1) : 0;
 }
+
+/** Keep list scrolling native while allowing the header to reveal the timeline. */
+export function plannerVerticalOwner({open, header, atTop, dy}) {
+    if (!dy) return null;
+    if (open && dy<0 && header) return 'timeline';
+    if ((!open && dy<0) || (open && dy>0 && atTop)) return 'panel';
+    return null;
+}

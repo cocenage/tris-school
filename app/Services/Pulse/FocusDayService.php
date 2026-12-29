@@ -114,6 +114,7 @@ final class FocusDayService
                 }
             }
             $untimedShiftTask = $activity !== null || ($task->room?->description === 'shift-plan-v1' && $time?->copy()->setTimezone('Europe/Rome')->format('H:i') === '00:00');
+            $dateOnly = $task->deadline_has_time === false && ! $task->starts_at;
             return [
                 'id' => $task->id,
                 'kind' => $task->is_academy_onboarding ? 'onboarding' : $task->taskType(),
@@ -126,10 +127,11 @@ final class FocusDayService
                     ->reject(fn ($person) => (int) $person->id === (int) $user->id)->pluck('name')->values()->all(),
                 'description' => $task->is_academy_onboarding ? null : (app()->environment('mobiledev') ? trim(str_replace('[mobile-dev:focus-screenshot:v1]', '', (string) $task->description)) : $task->description),
                 'detail_sheet' => ! $task->is_academy_onboarding && $url === route('page-tasks.show', ['task' => $task->id], false),
-                'time' => $task->is_academy_onboarding || $untimedShiftTask ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
-                'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask ? null : $time?->timestamp),
+                'time' => $task->is_academy_onboarding || $untimedShiftTask || $dateOnly ? null : $time?->copy()->setTimezone('Europe/Rome')->format('H:i'),
+                'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask || $dateOnly ? null : $time?->timestamp),
                 'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
                 'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
+                'deadline_has_time' => ! $dateOnly,
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,

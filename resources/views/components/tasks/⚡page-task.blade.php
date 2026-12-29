@@ -49,7 +49,7 @@ public ?string $description = '';
         $this->description = $this->task->description ?? '';
         $this->type = $this->task->taskType();
         $this->priority = $this->task->priority;
-        $this->deadlineAt = $this->task->deadline_at?->format('Y-m-d\TH:i') ?? '';
+        $this->deadlineAt = $this->task->deadline_at?->format($this->task->deadline_has_time === false ? 'Y-m-d' : 'Y-m-d\TH:i') ?? '';
 
         $this->assigneeIds = $this->task->assignees->pluck('id')->toArray();
 
@@ -137,7 +137,7 @@ public ?string $description = '';
             'type' => $this->type,
             'priority' => $this->priority,
             'assigned_to' => $this->assigneeIds[0] ?? null,
-            'deadline_at' => $this->deadlineAt ?: null,
+            'deadline_at' => $this->deadlineAt ? ($this->task->deadline_has_time === false ? $this->deadlineAt.' 23:59:59' : $this->deadlineAt) : null,
         ]);
 
         $this->task->assignees()->sync($this->assigneeIds);
@@ -397,7 +397,7 @@ public ?string $description = '';
 
                 @if ($task->deadline_at)
                     <span class="rounded-full bg-white/70 px-[10px] py-[6px] text-[12px] leading-none">
-                        {{ $task->deadline_at->format('d.m H:i') }}
+                        {{ $task->deadline_at->format($task->deadline_has_time === false ? 'd.m' : 'd.m H:i') }}
                     </span>
                 @endif
             </div>
@@ -646,7 +646,7 @@ public ?string $description = '';
                     </select>
 
                     <input
-                        type="datetime-local"
+                        type="{{ $task->deadline_has_time === false ? 'date' : 'datetime-local' }}"
                         wire:model="deadlineAt"
                         class="h-[50px] w-full rounded-[20px] bg-[#F6F6F6] px-[10px] text-[13px]"
                     >

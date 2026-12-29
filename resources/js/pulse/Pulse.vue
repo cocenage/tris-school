@@ -8,7 +8,7 @@ import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerTaskTitle, plannerTaskContext, plannerTaskIconTone, plannerDateHeader } from './planner-live.mjs';
 import { readPlannerEntry, calendarEntryAllowed } from './planner-entry.mjs';
-import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels } from './planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerVerticalOwner } from './planner-gesture.mjs';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(props.initialSnapshot ?? null);
@@ -613,6 +613,7 @@ const taskCreateUrl = computed(() => {
     const base = snapshot.value?.focus?.task_create_url;
     if (!base) return null;
     const url = new URL(base, location.href);
+    url.searchParams.set('create', '1');
     url.searchParams.set('planner', '1');
     url.searchParams.set('date', selected.value);
     return url.pathname + url.search;
@@ -1082,7 +1083,7 @@ function startPlannerGesture(id,x,y,target) {
     const fromDate=!!target.closest('.tris-focus-shared-date');
     const header=fromDate || !!target.closest('.tris-focus-panel-header');
     if (!header && !target.closest('.tris-focus-scroll')) return;
-    gesture={id,x,y,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,atTop:!!header || (plannerScroll.value?.scrollTop ?? 0)<=0,task,mode:null};
+    gesture={id,x,y,top:panel.value.getBoundingClientRect().top-frame.value.getBoundingClientRect().top,open:expanded.value,header,level:stableTimelineLevel.value,atTop:!!header || (plannerScroll.value?.scrollTop ?? 0)<=0,task,mode:null};
     skipClickUntil=0;
 }
 function updatePlannerGesture(id,x,y,canClaim) {
@@ -1095,9 +1096,8 @@ function updatePlannerGesture(id,x,y,canClaim) {
             if (g.task && (canSwipeDaily(g.task) || canSwipeComplete(g.task) || g.task.apartment_chat_url)) g.mode='task';
             else {gesture=null;return false;}
         } else if (Math.abs(dy)>Math.abs(dx)*1.25) {
-            const up=dy<0;
-            if ((!g.open && up) || (g.open && !up && g.atTop)) g.mode='panel';
-            else {gesture=null;return false;}
+            g.mode=plannerVerticalOwner({open:g.open,header:g.header,atTop:g.atTop,dy});
+            if (!g.mode) {gesture=null;return false;}
         } else return false;
         if (!canClaim) {gesture=null;return false;}
     }
@@ -1109,6 +1109,7 @@ function updatePlannerGesture(id,x,y,canClaim) {
         taskSwipe.value={id:g.task.id,offset};
     }
     else if (g.mode==='panel') dragTop.value=Math.max(0,Math.min(restingPosition.value,g.top+dy));
+    else if (g.mode==='timeline' && g.level<2) previewTimeline(plannerTimelineProgress(g.level,dy));
     return true;
 }
 function endPlannerGesture(id,x,y,cancelled=false) {
@@ -1119,6 +1120,10 @@ function endPlannerGesture(id,x,y,cancelled=false) {
     taskSwipe.value=null;
     dragTop.value=null;
     let next=null;
+    if (!cancelled && g.mode==='timeline') {
+        next=plannerDockSwipe({dx,dy,month:monthOpen.value,week:weekOpen.value});
+        commitPlannerLevel(next);
+    }
     if (!cancelled && g.mode==='panel') {
         next=g.open && dy>=36 ? 'close' : plannerSwipeTarget({expanded:g.open,direction:dy<0?'up':'down',distance:dy});
         if(next==='close') closePlanner(); else commitPlannerLevel(next);

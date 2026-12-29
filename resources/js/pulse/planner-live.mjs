@@ -10,6 +10,10 @@ export function plannerTaskState(task, now) {
     // Daily forms have their own authoritative opening/expiry window.
     if (task.daily_state === 'active') return 'active';
     const start = startOf(task), deadline = deadlineOf(task);
+    if (task.deadline_has_time === false && Number.isFinite(deadline)) {
+        if (dayFormat.format(deadline) < dayFormat.format(now)) return 'overdue';
+        if (!Number.isFinite(start)) return 'untimed';
+    }
     if (Number.isFinite(deadline) ? deadline <= now : !!task.overdue) return 'overdue';
     if (!Number.isFinite(deadline) && Number.isFinite(start) && dayFormat.format(start) < dayFormat.format(now)) return 'overdue';
     if (['onboarding', 'control_recommendations'].includes(task.kind)) return 'active';
