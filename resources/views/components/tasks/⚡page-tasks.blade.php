@@ -368,6 +368,7 @@ public function getMembersProperty()
     ): void {
         abort_unless($this->canCreateTasks, 403);
 
+        $this->title = trim((string) $this->title);
         $this->validate([
             'boardId' => ['nullable', 'exists:task_boards,id'],
             'columnId' => ['nullable', 'exists:task_board_columns,id'],
@@ -707,7 +708,7 @@ public function getMembersProperty()
             array_unshift($subjectOptions, ['id' => '', 'name' => 'Не выбран']);
             $deadlineLabel = blank($deadlineAt) ? 'Без срока' : (strtotime($deadlineAt) !== false ? date('d.m.Y · H:i', strtotime($deadlineAt)) : 'Выбрать дату');
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-8 pt-8">
+        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-8 pt-[max(24px,env(safe-area-inset-top))]">
     @if($errors->any())
         <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
@@ -768,31 +769,31 @@ public function getMembersProperty()
     </section>
 
     <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Подзадачи">
-        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: [] }">
-            <template x-for="(row, i) in rows" :key="i">
+        <div x-data="{ rows: $wire.entangle('subtasks'), timeOpen: {}, nextKey: 0 }">
+            <template x-for="(row, i) in rows" :key="row._key">
                 <div class="border-b border-[#EEEEEE] py-1">
                     <div class="flex min-h-11 items-center gap-2">
                         <input type="checkbox" disabled aria-hidden="true" class="size-5 shrink-0">
                         <input type="text" x-model="row.title" maxlength="255" aria-label="Подзадача" placeholder="Подзадача" data-subtask-title
                             class="min-h-11 min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] text-[#2A1F1A] outline-none placeholder:text-black/35 focus:ring-0" @keydown.enter.prevent>
                         <button type="button" class="grid size-11 shrink-0 place-items-center rounded-full text-[#858585]"
-                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1); timeOpen.splice(i,1)">
+                            :aria-label="'Удалить подзадачу '+(i+1)" @click="rows.splice(i,1); delete timeOpen[row._key]">
                             <x-heroicon-o-x-mark class="size-4" />
                         </button>
                     </div>
-                    <template x-if="timeOpen[i] || row.deadline_at">
+                    <template x-if="timeOpen[row._key] || row.deadline_at">
                         <label class="flex min-h-10 items-center justify-between gap-3 border-t border-[#F0F0F0] text-[12px]">
                             <span class="text-[#777]">Срок подзадачи</span>
                             <input type="datetime-local" x-model="row.deadline_at" :aria-label="'Срок подзадачи '+(i+1)"
                                 class="min-w-0 border-0 bg-transparent p-0 text-right text-[13px] tabular-nums text-[#2A1F1A] focus:ring-0">
                         </label>
                     </template>
-                    <button x-show="!timeOpen[i] && !row.deadline_at" type="button" class="flex min-h-11 items-center gap-2 text-[13px] text-[#777]"
-                        @click="timeOpen[i]=true"><x-heroicon-o-clock class="size-4" /> Указать время</button>
+                    <button x-show="!timeOpen[row._key] && !row.deadline_at" type="button" class="flex min-h-11 items-center gap-2 text-[13px] text-[#777]"
+                        @click="timeOpen[row._key]=true"><x-heroicon-o-clock class="size-4" /> Указать время</button>
                 </div>
             </template>
             <button type="button" class="flex min-h-12 items-center gap-3 text-[16px] font-medium text-[#2A1F1A]"
-                @click="rows.push({ title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
+                @click="rows.push({ _key: ++nextKey, title: '', deadline_at: '' }); $nextTick(() => $root.querySelectorAll('[data-subtask-title]')[rows.length - 1]?.focus())">
                 <x-heroicon-o-plus-circle class="size-6 text-[#858585]" /> Добавить подзадачу
             </button>
             @error('subtasks.*')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
