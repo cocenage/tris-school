@@ -147,7 +147,7 @@ function calendarFilterClosed(){
     calendarPersonPickerOpen.value=false;
     calendarPersonSearch.value='';
 }
-const calendarLayers = ref({tasks:true,schedule:true,work:true,team:false});
+const calendarLayers = ref({tasks:true,schedule:true,work:true,personalWeek:true,team:false});
 const isFullMonth = computed(()=>monthOpen.value && calendarDisplay.value==='month');
 const timelineDrag = ref(null);
 const fullMonthDrag = ref(null);
@@ -287,18 +287,19 @@ const monthSettling=ref(false);
 const monthRecentering=ref(false);
 const monthDuration=ref(360);
 let monthSnapTimer;
-const eventTone = event => event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
+const eventTone = event => event.type==='personal_work'?'personal':event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
 const teamEnabled = computed(()=>scope.value==='mine' && canViewTeam.value && calendarLayers.value.team);
 const teamRequested = computed(()=>monthOpen.value && teamEnabled.value);
 const teamCalendar = computed(()=>teamEnabled.value?(calendarProjection.value?.team_overlay?.calendar??[]):[]);
 const teamSummary = computed(()=>teamEnabled.value?(currentPlanner.value?.team_overlay?.staff_summary??null):null);
 const teamSelectedDay = computed(()=>teamCalendar.value.find(day=>day.date===selected.value));
 const calendarLayerOptions = computed(()=>[
-    ...(scope.value==='mine'?[{key:'tasks',label:'Мои задачи'}]:[]),
+    ...(scope.value==='mine'?[{key:'tasks',label:'Мои задачи'},{key:'personalWeek',label:'Моя рабочая неделя'}]:[]),
     ...((calendarProjection.value?.calendar?.length || (scope.value==='mine' && snapshot.value?.focus?.calendar?.length))?[{key:'schedule',label:'Мой график'}]:[]),
     {key:'work',label:'Рабочие события'},
 ]);
 function includesCalendarEvent(event){
+    if(event.type==='personal_work')return scope.value==='mine'&&calendarLayers.value.personalWeek;
     if(event.type==='tasks')return scope.value==='mine'&&calendarLayers.value.tasks&&String(event.id).startsWith('personal-task-');
     if(['vacation','day_off'].includes(event.type))return calendarLayers.value.schedule;
     return calendarLayers.value.work;
@@ -1018,7 +1019,7 @@ const calendarCells = computed(() => {
 });
 const eventLabels = {workflow:'Рабочий процесс',tasks:'Задача',finance:'Финансы',holiday:'Праздник',peak:'Повышенная нагрузка',strike:'Забастовка',day_off:'Выходной',vacation:'Отпуск'};
 const shiftLabels={good:'Нормальный состав',warning:'Неполный состав',critical:'Критическая нехватка',unknown:'График не подтверждён'};
-function eventIcon(event){return event.subtype==='birthday'?'birthday':event.subtype==='work_anniversary'?'anniversary':({day_off:'day_off',vacation:'vacation',tasks:'task',workflow:'request',finance:'finance',holiday:'holiday',peak:'peak',strike:'strike'})[event.type]||'calendar';}
+function eventIcon(event){if(event.type==='personal_work')return 'calendar';return event.subtype==='birthday'?'birthday':event.subtype==='work_anniversary'?'anniversary':({day_off:'day_off',vacation:'vacation',tasks:'task',workflow:'request',finance:'finance',holiday:'holiday',peak:'peak',strike:'strike'})[event.type]||'calendar';}
 const stateLabels = {
     planned_work:'Рабочий день', regular_day_off:'Выходной', approved_absence:'Отгул / отпуск',
     no_work:'Работа не назначена', unknown_schedule:'График неизвестен', not_employed:'До начала работы',
@@ -1813,6 +1814,7 @@ const icons = {
                             <div v-if="openDayEvents[event.id]" class="tris-focus-event-expanded">
                                 <small>{{ event.label||eventLabels[event.type]||'Событие' }}<template v-if="event.status"> · {{ event.status==='pending'?'Ожидает решения':'Согласовано' }}</template><template v-if="event.start!==event.end"> · {{ dateRange(event) }}</template></small>
                                 <span v-if="event.description" class="tris-focus-detail-reason">{{ event.description }}</span>
+                                <a v-if="event.type==='personal_work'&&snapshot?.focus?.work_week_url" :href="snapshot.focus.work_week_url" class="text-blue-600" @click="go($event,snapshot.focus.work_week_url)">Изменить график</a>
                             </div>
                         </div>
                     </template>
@@ -1977,6 +1979,7 @@ const icons = {
                         <button v-for="layer in calendarLayerOptions" :key="layer.key" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers[layer.key]" @click="calendarLayers[layer.key]=!calendarLayers[layer.key]">{{ layer.key==='schedule'&&scope==='employee'?'График сотрудника':layer.label }}</button>
                         <button v-if="canViewTeam && scope==='mine'" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers.team" @click="calendarLayers.team=!calendarLayers.team">Загруженность команды</button>
                     </div>
+                    <a v-if="scope==='mine'&&snapshot?.focus?.work_week_url" :href="snapshot.focus.work_week_url" class="tris-calendar-profile-link" @click="closeCalendarFilters();go($event,snapshot.focus.work_week_url)">Настроить рабочую неделю</a>
                     <details v-if="calendarLayers.schedule && calendarStatistics" class="tris-calendar-stats-details" aria-label="Статистика графика">
                         <summary>Статистика графика <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
                         <div class="tris-focus-calendar-stats-period" role="group" aria-label="Период статистики">

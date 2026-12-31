@@ -517,6 +517,10 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->middleware(SafeguardRolePreviewData::class)
         ->name('page-tasks');
 
+    Route::livewire('/planner/work-week', 'tasks.page-work-week')
+        ->middleware(SafeguardRolePreviewData::class)
+        ->name('planner.work-week');
+
     Route::livewire('/tasks/calendar', 'tasks.page-calendar')
         ->middleware(SafeguardRolePreviewData::class)
         ->name('page-tasks.calendar');

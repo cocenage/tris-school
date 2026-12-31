@@ -270,7 +270,8 @@ final class FocusDayService
         }
 
         return ['tasks' => array_map([PlannerItemContract::class, 'attach'], $items), 'calendar' => $days, 'shift_assignment' => $assignment,
-            'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null];
+            'calendar_url' => $days !== null ? route('page-profile.calendar', [], false) : null,
+            'work_week_url' => route('planner.work-week', [], false)];
     }
 
     private function dailyFormItem(User $user, string $kind, string $date, CarbonImmutable $now, bool $submitted, ?string $url, ?string $markedAt, bool $historical = false): array
@@ -311,7 +312,7 @@ final class FocusDayService
             $result = $this->snapshot($viewer, $now, $selected) + ['scope' => 'mine', 'date' => $date];
             $projection = $result['calendar'] !== null ? $this->calendar->forEmployees([$viewer], $start, $end) : collect();
             return $result + ['request_history' => $this->requestHistory($viewer, $viewer, $projection->get($viewer->id, collect())->get($date, []))]
-                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection)
+                + $this->calendarEvents($viewer, $selected, collect([$viewer]), $projection, personalWeek: true)
                 + ['personal_month_tasks' => $this->personalMonthTasks($viewer, $start, $end)];
         }
 
@@ -547,7 +548,7 @@ final class FocusDayService
         })->values()->all();
     }
 
-    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $includeTasks = true): array
+    private function calendarEvents(User $viewer, CarbonImmutable $selected, $employees, $projection, bool $includeTasks = true, bool $personalWeek = false): array
     {
         $allowed = app(SupervisorPanelAccess::class)->allowedCalendarTypes($viewer);
         $start = $selected->startOfMonth()->startOfWeek(1);
@@ -563,6 +564,9 @@ final class FocusDayService
                 && in_array($event['type'], ['workflow', 'finance', 'holiday', 'peak', 'strike'], true));
         if ($includeTasks && in_array('tasks', $allowed, true)) {
             $events = $events->merge(app(\App\Services\Calendar\TaskCalendarEventService::class)->getEvents($viewer, $from, $through));
+        }
+        if ($personalWeek) {
+            $events = $events->merge(app(\App\Services\Calendar\PersonalWorkWeek::class)->events($viewer, $from, $through));
         }
         foreach ($events as $event) {
             $row = ['id' => (string) $event['id'], 'title' => $event['title'], 'type' => $event['type'],
