@@ -35,6 +35,9 @@ Schedule::command('calendar:notify-celebrations --only=birthdays')
     ->timezone('Europe/Rome')
     ->withoutOverlapping();
 
+Schedule::call(fn () => app(\App\Services\Tasks\TaskRecurrenceService::class)->extendAll(\Carbon\CarbonImmutable::now('Europe/Rome')))
+    ->name('task-recurrences')->everyHour()->withoutOverlapping();
+
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
 
 Schedule::call(fn () => \App\Services\Tasks\DailyFormTaskHistory::capture(\Carbon\CarbonImmutable::now('Europe/Rome')))

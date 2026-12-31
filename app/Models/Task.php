@@ -37,6 +37,8 @@ class Task extends Model
         'sort_order',
         'starts_at',
         'duration_minutes',
+        'task_recurrence_id',
+        'occurs_on',
         'deadline_at',
         'deadline_has_time',
         'completed_at',
@@ -46,11 +48,17 @@ class Task extends Model
     protected $casts = [
         'starts_at' => 'datetime',
         'duration_minutes' => 'integer',
+        'occurs_on' => 'immutable_date',
         'deadline_at' => 'datetime',
         'deadline_has_time' => 'boolean',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
     ];
+
+    public function recurrence(): BelongsTo
+    {
+        return $this->belongsTo(TaskRecurrence::class, 'task_recurrence_id');
+    }
 
     public function deadlineLabel(): ?string
     {

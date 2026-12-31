@@ -66,6 +66,8 @@ new class extends Component {
     public string $deadlineTime = '';
     public ?string $plannedStart = null;
     public ?int $durationMinutes = null;
+    public string $repeatRule = 'none';
+    public array $repeatWeekdays = [];
 
     public function mount(DefaultTaskBoardService $defaultBoard): void
     {
@@ -374,6 +376,8 @@ public function getMembersProperty()
         $this->deadlineTime = '';
         $this->plannedStart = null;
         $this->durationMinutes = null;
+        $this->repeatRule = 'none';
+        $this->repeatWeekdays = [];
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
@@ -408,6 +412,9 @@ public function getMembersProperty()
             'deadlineTime' => ['nullable', 'date_format:H:i'],
             'plannedStart' => ['nullable', 'date_format:Y-m-d\\TH:i'],
             'durationMinutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'repeatRule' => ['required', 'in:none,daily,weekdays,weekly,custom'],
+            'repeatWeekdays' => ['array', 'max:7'],
+            'repeatWeekdays.*' => ['integer', 'between:1,7', 'distinct'],
         ], [
             'subtasks.*.title.required' => 'Заполни или удали пустую подзадачу.',
             'subtasks.*.title.max' => 'В подзадаче допустимо до 255 символов.',
@@ -415,6 +422,30 @@ public function getMembersProperty()
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
         ]);
+
+        if ($this->repeatRule !== 'none') {
+            if ($this->type !== 'general' || $this->assigneeIds === []) {
+                $this->addError('repeatRule', 'Повтор доступен для обычной задачи с исполнителем.');
+                return;
+            }
+            if ($this->repeatRule === 'custom' && $this->repeatWeekdays === []) {
+                $this->addError('repeatWeekdays', 'Выбери дни недели.');
+                return;
+            }
+            if (blank($this->plannedStart) && blank($this->deadlineDate)) {
+                $first = CarbonImmutable::now('Europe/Rome')->startOfDay();
+                $candidate = $first;
+                while (! \App\Services\Tasks\TaskRecurrenceService::matches($this->repeatRule, $this->repeatWeekdays, $first, $candidate)) {
+                    $candidate = $candidate->addDay();
+                }
+                $this->deadlineDate = $candidate->toDateString();
+            }
+            $anchor = CarbonImmutable::parse($this->plannedStart ?: $this->deadlineDate, 'Europe/Rome')->startOfDay();
+            if (! \App\Services\Tasks\TaskRecurrenceService::matches($this->repeatRule, $this->repeatWeekdays, $anchor, $anchor)) {
+                $this->addError('repeatRule', 'Дата первой задачи должна соответствовать выбранным дням повтора.');
+                return;
+            }
+        }
 
         if (filled($this->deadlineTime) && blank($this->deadlineDate)) {
             $this->addError('deadlineDate', 'Выбери дату для времени.');
@@ -508,6 +539,12 @@ public function getMembersProperty()
                 ]);
             }
 
+            if ($this->repeatRule !== 'none') {
+                app(\App\Services\Tasks\TaskRecurrenceService::class)->start(
+                    $task, $this->repeatRule, $this->repeatWeekdays, CarbonImmutable::now('Europe/Rome')
+                );
+            }
+
             return $task;
         });
 
@@ -523,6 +560,8 @@ public function getMembersProperty()
         $this->deadlineTime = '';
         $this->plannedStart = null;
         $this->durationMinutes = null;
+        $this->repeatRule = 'none';
+        $this->repeatWeekdays = [];
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
@@ -810,7 +849,7 @@ public function getMembersProperty()
         </div>
     </section>
 
-    <details wire:key="task-planning-details" class="border-b border-dashed border-[#DDD] py-3" @if(filled($plannedStart) || $durationMinutes || $errors->has('plannedStart') || $errors->has('durationMinutes')) open @endif>
+    <details wire:key="task-planning-details" class="border-b border-dashed border-[#DDD] py-3" @if(filled($plannedStart) || $durationMinutes || $errors->has('plannedStart') || $errors->has('durationMinutes') || $repeatRule !== 'none' || $errors->has('repeatRule') || $errors->has('repeatWeekdays')) open @endif>
         <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-medium">
             <span class="flex items-center gap-3"><x-heroicon-o-clock class="size-6 text-[#858585]" />Запланировать выполнение</span>
             <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
@@ -830,6 +869,30 @@ public function getMembersProperty()
             </select>
         </label>
         @error('durationMinutes')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span>Повтор</span>
+            <select wire:model.live="repeatRule" aria-label="Повтор задачи" class="min-w-0 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+                <option value="none">Не повторять</option>
+                @foreach(\App\Services\Tasks\TaskRecurrenceService::RULES as $rule => $label)
+                    <option value="{{ $rule }}">{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+        @if($repeatRule === 'custom')
+            <div class="grid grid-cols-7 gap-1 py-2" role="group" aria-label="Дни повтора">
+                @foreach([1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'] as $day => $label)
+                    <label class="flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-[#F5F5F5] text-[13px] has-[:checked]:bg-[#DCEBFC]">
+                        <input type="checkbox" wire:model="repeatWeekdays" value="{{ $day }}" class="sr-only">
+                        {{ $label }}
+                    </label>
+                @endforeach
+            </div>
+        @endif
+        @if($repeatRule !== 'none' && blank($plannedStart) && blank($deadlineDate))
+            <p class="py-1 text-[13px] text-[#777]">Первая задача появится в ближайший выбранный день, без конкретного времени.</p>
+        @endif
+        @error('repeatRule')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        @error('repeatWeekdays')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
     </details>
 
     <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">

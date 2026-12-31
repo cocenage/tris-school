@@ -133,6 +133,7 @@ final class FocusDayService
                 'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
                 'deadline_has_time' => $task->deadline_has_time !== false,
                 'duration_minutes' => $task->duration_minutes,
+                'recurring' => (bool) $task->task_recurrence_id,
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,

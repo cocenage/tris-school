@@ -118,6 +118,11 @@ public ?string $description = '';
             'durationMinutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
         ]);
 
+        if ($this->task->task_recurrence_id && $this->type !== 'general') {
+            $this->addError('type', 'Повторяющаяся задача должна оставаться обычной.');
+            return;
+        }
+
         foreach ($this->assigneeIds as $userId) {
             abort_unless(
                 $this->task->room->users()->where('users.id', $userId)->exists(),
@@ -305,6 +310,14 @@ public ?string $description = '';
         $this->refreshTask();
     }
 
+    public function stopRepeat(\App\Services\Tasks\TaskRecurrenceService $recurrences): void
+    {
+        abort_unless($this->canViewTask(), 403);
+        $series = $this->task->recurrence()->firstOrFail();
+        $recurrences->stop($series, Auth::user(), \Carbon\CarbonImmutable::now('Europe/Rome'));
+        $this->refreshTask();
+    }
+
     public function pageColor(): string
     {
         if ($this->task->status === 'overdue' || $this->task->isOverdue()) {
@@ -424,6 +437,15 @@ public ?string $description = '';
             <h1 class="text-[28px] font-semibold leading-[1.05]">
                 {{ $task->title }}
             </h1>
+
+            @if ($task->task_recurrence_id && ($series = $task->recurrence))
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                    <span class="text-black/60">{{ \App\Services\Tasks\TaskRecurrenceService::RULES[$series->rule] ?? 'Повтор' }}{{ $series->stopped_at ? ' · остановлен' : '' }}</span>
+                    @if(!$series->stopped_at && app(\App\Services\Tasks\TaskRecurrenceService::class)->canStop($series, Auth::user()))
+                        <button type="button" wire:click="stopRepeat" wire:confirm="Остановить все будущие повторы? Сегодняшняя задача и история сохранятся." class="min-h-11 rounded-full bg-white/70 px-4 font-medium">Остановить повтор</button>
+                    @endif
+                </div>
+            @endif
 
             @if ($task->description)
                 <p class="mt-[14px] text-[15px] leading-[1.35] text-black/70">

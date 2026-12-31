@@ -1949,6 +1949,7 @@ const icons = {
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>
                     <div v-if="taskDetail.deadline_at" class="tris-task-detail-meta"><span>Срок</span><span>{{ formatTaskDate(taskDetail.deadline_at, taskDetail.deadline_has_time!==false) }}</span></div>
                     <div v-if="taskDetail.duration_minutes" class="tris-task-detail-meta"><span>Длительность</span><span>{{ taskDetail.duration_minutes }} мин</span></div>
+                    <div v-if="taskDetail.recurring" class="tris-task-detail-meta"><span>Повтор</span><span>Повторяющаяся задача</span></div>
                     <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.archived?(taskDetail.daily_state==='expired'?'Пропущена по сроку':'Пропущена'):taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':taskIsActive(taskDetail)?'Сейчас':'Не выполнена' }}</span></div>
                 </div>
             </div>
