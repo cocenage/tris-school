@@ -21,18 +21,27 @@ class TaskCalendarEventService
                 ->filter()->unique()->values()->all()
             : [];
 
+        $range = [$rangeStart->copy()->startOfDay(), $rangeEnd->copy()->endOfDay()];
         $tasks = Task::query()
             ->when($shiftTaskIds !== [], fn ($query) => $query->whereIntegerNotInRaw('id', $shiftTaskIds))
             ->with(['room', 'board', 'column', 'assignees', 'assignee'])
             ->visibleFor($user)
-            ->whereNotNull('deadline_at')
-            ->whereBetween('deadline_at', [
-                $rangeStart->copy()->startOfDay(),
-                $rangeEnd->copy()->endOfDay(),
-            ])
+            ->where(fn ($query) => $query->whereBetween('deadline_at', $range)
+                ->orWhere(fn ($planned) => $planned->where('type', 'general')->whereBetween('starts_at', $range)))
             ->where('status', '!=', 'cancelled')
             ->get()
-            ->map(fn (Task $task) => $this->mapTask($task));
+            ->flatMap(function (Task $task) use ($range): array {
+                $rows = [];
+                if ($task->deadline_at?->betweenIncluded(...$range)) {
+                    $rows[] = $this->mapTask($task);
+                }
+                if ($task->taskType() === 'general' && $task->starts_at?->betweenIncluded(...$range)
+                    && (! $task->deadline_at || ! $task->starts_at->isSameDay($task->deadline_at))) {
+                    $rows[] = $this->mapTask($task, $task->starts_at);
+                }
+
+                return $rows;
+            })->values();
 
         if (! Schema::hasTable('task_checklist_items') || ! Schema::hasColumn('task_checklist_items', 'deadline_at')) {
             return $tasks;
@@ -89,19 +98,20 @@ class TaskCalendarEventService
         ];
     }
 
-    protected function mapTask(Task $task): array
+    protected function mapTask(Task $task, ?Carbon $planned = null): array
     {
-        $deadline = $task->deadline_at->copy();
+        $day = ($planned ?? $task->deadline_at)->copy();
+        $startTime = $planned ?? ($task->taskType() === 'general' && $task->starts_at?->isSameDay($day) ? $task->starts_at : null);
 
         return [
-            'id' => 'task_' . $task->id,
+            'id' => ($planned && $task->deadline_at ? 'task_start_' : 'task_') . $task->id,
             'title' => $task->title,
-            'description' => $this->description($task),
+            'description' => $planned ? collect([$task->assigneeNames(), 'Начало '.$planned->format('H:i')])->filter()->join(' · ') : $this->description($task),
             'short' => $this->shortTitle($task),
             'type' => 'tasks',
             'priority' => $this->calendarPriority($task),
-            'start' => $deadline->copy()->startOfDay(),
-            'end' => $deadline->copy()->startOfDay(),
+            'start' => $day->copy()->startOfDay(),
+            'end' => $day->copy()->startOfDay(),
             'style' => $this->taskStyle($task),
 
             'source' => 'task',
@@ -117,7 +127,9 @@ class TaskCalendarEventService
                 'status_label' => $task->displayStatus(),
                 'priority' => $task->priority,
                 'priority_label' => $task->displayPriority(),
-                'deadline_time' => $task->deadline_has_time === false ? null : $deadline->format('H:i'),
+                'deadline_time' => $task->deadline_has_time === false ? null : $task->deadline_at?->format('H:i'),
+                'display_time' => $startTime?->format('H:i') ?? ($task->deadline_has_time === false ? null : $task->deadline_at?->format('H:i')),
+                'duration_minutes' => $task->duration_minutes,
             ],
         ];
     }

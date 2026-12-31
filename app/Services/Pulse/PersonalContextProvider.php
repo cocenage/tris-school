@@ -31,7 +31,8 @@ final class PersonalContextProvider
         }
         $count = (clone $tasks)->where(fn (Builder $q) => $q->whereNull('deadline_at')->orWhere('deadline_at', '>=', $now))
             ->where(function (Builder $q) use ($today, $tomorrow): void {
-                $q->where(fn (Builder $q) => $q->where('starts_at', '>=', $today)->where('starts_at', '<', $tomorrow))
+                $q->where('starts_at', '<', $tomorrow)
+                    ->orWhere(fn (Builder $q) => $q->whereNull('starts_at')->whereNull('deadline_at'))
                     ->orWhere(fn (Builder $q) => $q->where('deadline_at', '>=', $today)->where('deadline_at', '<', $tomorrow));
             })->count();
         if ($count > 0) {

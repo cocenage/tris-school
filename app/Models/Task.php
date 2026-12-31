@@ -36,6 +36,7 @@ class Task extends Model
         'priority',
         'sort_order',
         'starts_at',
+        'duration_minutes',
         'deadline_at',
         'deadline_has_time',
         'completed_at',
@@ -44,6 +45,7 @@ class Task extends Model
 
     protected $casts = [
         'starts_at' => 'datetime',
+        'duration_minutes' => 'integer',
         'deadline_at' => 'datetime',
         'deadline_has_time' => 'boolean',
         'completed_at' => 'datetime',

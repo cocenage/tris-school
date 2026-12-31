@@ -14,10 +14,14 @@ export function plannerTaskState(task, now) {
         if (dayFormat.format(deadline) < dayFormat.format(now)) return 'overdue';
         if (!Number.isFinite(start)) return 'untimed';
     }
-    if (Number.isFinite(deadline) ? deadline <= now : !!task.overdue) return 'overdue';
+    if (Number.isFinite(deadline) ? task.deadline_has_time !== false && deadline <= now : !!task.overdue) return 'overdue';
     if (!Number.isFinite(deadline) && Number.isFinite(start) && dayFormat.format(start) < dayFormat.format(now)) return 'overdue';
     if (['onboarding', 'control_recommendations'].includes(task.kind)) return 'active';
-    if (Number.isFinite(start) && start <= now) return 'active';
+    if (Number.isFinite(start) && start <= now) {
+        // A planned block ending does not turn a separate future deadline into an overdue task.
+        if (Number.isFinite(deadline) && task.duration_minutes > 0 && start + task.duration_minutes * 60000 <= now) return 'untimed';
+        return 'active';
+    }
     if (Number.isFinite(start) || Number.isFinite(deadline)) return 'upcoming';
     return 'untimed';
 }

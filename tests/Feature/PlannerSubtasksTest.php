@@ -4,6 +4,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Pulse\FocusDayService;
 use App\Services\Tasks\PlannerTaskActions;
+use App\Services\Tasks\PlannerTaskQueries;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
@@ -111,4 +112,23 @@ it('projects only the assigned task rows in editor order without user metadata',
             'done' => true,
             'url' => '/focus/tasks/1/subtasks/'.$this->row->id,
         ]);
+});
+
+it('keeps unscheduled and previously planned unfinished tasks in today until completion', function () {
+    $day = $this->now->startOfDay();
+    DB::table('tasks')->insert([
+        ['id' => 3, 'assigned_to' => 1, 'starts_at' => null, 'deadline_at' => null],
+        ['id' => 4, 'assigned_to' => 1, 'starts_at' => $day->subDay(), 'deadline_at' => $day->addDays(3)],
+        ['id' => 5, 'assigned_to' => 1, 'starts_at' => $day->addDay(), 'deadline_at' => null],
+        ['id' => 6, 'assigned_to' => 2, 'starts_at' => null, 'deadline_at' => null],
+    ]);
+    $ids = fn ($date, $carry) => PlannerTaskQueries::forDay($this->actor, $date, $carry)
+        ->orderBy('id')->pluck('id')->all();
+    expect($ids($day, true))->toBe([1, 3, 4])
+        ->and($ids($day->addDay(), false))->toBe([5]);
+
+    DB::table('focus_task_completions')->insert([
+        'task_id' => 3, 'user_id' => 1, 'completed_at' => $day->subDay(),
+    ]);
+    expect($ids($day, true))->toBe([1, 4]);
 });

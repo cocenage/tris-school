@@ -132,3 +132,26 @@ test('a timed deadline can be overdue on the same day', () => {
     const item = task(2, {deadline_at:'2026-12-24T10:00:00+01:00', deadline_has_time:true});
     assert.equal(plannerTaskState(item, now), 'overdue');
 });
+
+test('planned work stays separate from a date-only deadline', () => {
+    const item = task(90, {
+        starts_at:'2026-12-24T10:00:00+01:00',
+        deadline_at:'2026-12-24T23:59:59+01:00',
+        deadline_has_time:false,
+        duration_minutes:30,
+    });
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-24T09:00:00+01:00')), 'upcoming');
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-24T10:15:00+01:00')), 'active');
+    assert.equal(plannerTaskState(item, now), 'untimed');
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-24T23:59:59+01:00')), 'untimed');
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-25T00:00:00+01:00')), 'overdue');
+});
+test('an unfinished planned block does not expire before its independent deadline', () => {
+    const item = task(91, {
+        starts_at:'2026-12-24T09:00:00+01:00',
+        deadline_at:'2026-12-25T12:00:00+01:00',
+        duration_minutes:45,
+    });
+    assert.equal(plannerTaskState(item, now), 'untimed');
+    assert.equal(plannerTaskState(item, Date.parse('2026-12-25T12:01:00+01:00')), 'overdue');
+});

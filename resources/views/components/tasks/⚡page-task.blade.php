@@ -19,6 +19,8 @@ public ?string $description = '';
     public string $type = 'general';
     public string $priority = 'normal';
     public string $deadlineAt = '';
+    public ?string $plannedStart = null;
+    public ?int $durationMinutes = null;
 
     public array $assigneeIds = [];
 
@@ -50,6 +52,9 @@ public ?string $description = '';
         $this->type = $this->task->taskType();
         $this->priority = $this->task->priority;
         $this->deadlineAt = $this->task->deadline_at?->format($this->task->deadline_has_time === false ? 'Y-m-d' : 'Y-m-d\TH:i') ?? '';
+
+        $this->plannedStart = $this->task->starts_at?->format('Y-m-d\\TH:i');
+        $this->durationMinutes = $this->task->duration_minutes;
 
         $this->assigneeIds = $this->task->assignees->pluck('id')->toArray();
 
@@ -109,6 +114,8 @@ public ?string $description = '';
             'assigneeIds' => ['array'],
             'assigneeIds.*' => ['exists:users,id'],
             'deadlineAt' => ['nullable', 'date'],
+            'plannedStart' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'durationMinutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
         ]);
 
         foreach ($this->assigneeIds as $userId) {
@@ -128,6 +135,14 @@ public ?string $description = '';
                 ->visibleQuery($actor)->whereKey($this->task->apartment_id)->exists(), 403);
         }
 
+        $deadline = $this->deadlineAt ? ($this->task->deadline_has_time === false ? $this->deadlineAt.' 23:59:59' : $this->deadlineAt) : null;
+        $canPlan = $this->task->taskType() === 'general' && $this->type === 'general';
+        if ($canPlan && filled($this->plannedStart) && $deadline
+            && \Carbon\CarbonImmutable::parse($this->plannedStart)->gt(\Carbon\CarbonImmutable::parse($deadline))) {
+            $this->addError('plannedStart', 'Начало задачи должно быть до срока выполнения.');
+            return;
+        }
+
         $oldDeadline = $this->task->deadline_at?->format('Y-m-d H:i:s');
         $oldAssigneeIds = $this->task->assignees()->pluck('users.id')->sort()->values()->all();
 
@@ -137,8 +152,12 @@ public ?string $description = '';
             'type' => $this->type,
             'priority' => $this->priority,
             'assigned_to' => $this->assigneeIds[0] ?? null,
-            'deadline_at' => $this->deadlineAt ? ($this->task->deadline_has_time === false ? $this->deadlineAt.' 23:59:59' : $this->deadlineAt) : null,
-        ]);
+            'deadline_at' => $deadline,
+        ] + ($canPlan ? [
+            'starts_at' => $this->plannedStart === $this->task->starts_at?->format('Y-m-d\\TH:i')
+                ? $this->task->starts_at : ($this->plannedStart ?: null),
+            'duration_minutes' => $this->durationMinutes,
+        ] : []));
 
         $this->task->assignees()->sync($this->assigneeIds);
 
@@ -652,6 +671,16 @@ public ?string $description = '';
                     >
                 </div>
 
+                @if($task->taskType() === 'general' && $type === 'general')
+                    <label class="block text-[13px] text-[#777]">Начало
+                        <input type="datetime-local" wire:model="plannedStart" class="mt-1 h-[50px] w-full rounded-[20px] bg-[#F6F6F6] px-[14px] text-[16px]">
+                    </label>
+                    @error('plannedStart')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                    <label class="block text-[13px] text-[#777]">Длительность, минуты
+                        <input type="number" min="1" max="1440" wire:model="durationMinutes" placeholder="Не указана" class="mt-1 h-[50px] w-full rounded-[20px] bg-[#F6F6F6] px-[14px] text-[16px]">
+                    </label>
+                    @error('durationMinutes')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+                @endif
                 <x-ui.button wire:click="save">
                     Сохранить
                 </x-ui.button>

@@ -64,6 +64,8 @@ new class extends Component {
     public ?string $deadlineAt = '';
     public string $deadlineDate = '';
     public string $deadlineTime = '';
+    public ?string $plannedStart = null;
+    public ?int $durationMinutes = null;
 
     public function mount(DefaultTaskBoardService $defaultBoard): void
     {
@@ -370,6 +372,8 @@ public function getMembersProperty()
         $this->deadlineAt = '';
         $this->deadlineDate = '';
         $this->deadlineTime = '';
+        $this->plannedStart = null;
+        $this->durationMinutes = null;
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
@@ -402,6 +406,8 @@ public function getMembersProperty()
             'priority' => ['required', 'in:low,normal,high,urgent'],
             'deadlineDate' => ['nullable', 'date_format:Y-m-d'],
             'deadlineTime' => ['nullable', 'date_format:H:i'],
+            'plannedStart' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'durationMinutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
         ], [
             'subtasks.*.title.required' => 'Заполни или удали пустую подзадачу.',
             'subtasks.*.title.max' => 'В подзадаче допустимо до 255 символов.',
@@ -416,6 +422,12 @@ public function getMembersProperty()
         }
         $this->deadlineAt = blank($this->deadlineDate) ? null
             : $this->deadlineDate.' '.(filled($this->deadlineTime) ? $this->deadlineTime.':00' : '23:59:59');
+
+        if (filled($this->plannedStart) && filled($this->deadlineAt)
+            && CarbonImmutable::parse($this->plannedStart)->gt(CarbonImmutable::parse($this->deadlineAt))) {
+            $this->addError('plannedStart', 'Начало задачи должно быть до срока выполнения.');
+            return;
+        }
 
         if ($this->apartmentId !== null) {
             abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->whereKey($this->apartmentId)->exists(), 403);
@@ -477,6 +489,8 @@ public function getMembersProperty()
                 'apartment_id' => $this->apartmentId,
                 'subject_employee_id' => $subject,
                 'priority' => $this->priority,
+                'starts_at' => $this->plannedStart ?: null,
+                'duration_minutes' => $this->durationMinutes,
                 'deadline_at' => $this->deadlineAt ?: null,
                 'deadline_has_time' => blank($this->deadlineDate) || filled($this->deadlineTime),
                 'sort_order' => Task::query()
@@ -505,6 +519,10 @@ public function getMembersProperty()
         $this->description = '';
         $this->subtasks = [];
         $this->deadlineAt = '';
+        $this->deadlineDate = '';
+        $this->deadlineTime = '';
+        $this->plannedStart = null;
+        $this->durationMinutes = null;
         $this->priority = 'normal';
         $this->type = 'general';
         $this->apartmentId = null;
@@ -791,6 +809,28 @@ public function getMembersProperty()
             @error('deadlineTime')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
     </section>
+
+    <details wire:key="task-planning-details" class="border-b border-dashed border-[#DDD] py-3" @if(filled($plannedStart) || $durationMinutes || $errors->has('plannedStart') || $errors->has('durationMinutes')) open @endif>
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-medium">
+            <span class="flex items-center gap-3"><x-heroicon-o-clock class="size-6 text-[#858585]" />Запланировать выполнение</span>
+            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
+        </summary>
+        <label class="flex min-h-12 flex-wrap items-center justify-between gap-2 text-[15px]">
+            <span>Начало</span>
+            <input type="datetime-local" wire:model="plannedStart" aria-label="Начало задачи" class="min-w-0 max-w-full rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+        </label>
+        @error('plannedStart')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span>Длительность</span>
+            <select wire:model="durationMinutes" aria-label="Длительность задачи" class="min-w-0 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+                <option value="">Не указана</option>
+                @foreach([5, 15, 30, 45, 60, 90, 120, 180, 240] as $minutes)
+                    <option value="{{ $minutes }}">{{ $minutes < 60 ? $minutes.' мин' : ($minutes % 60 === 0 ? ($minutes / 60).' ч' : intdiv($minutes, 60).' ч '.($minutes % 60).' мин') }}</option>
+                @endforeach
+            </select>
+        </label>
+        @error('durationMinutes')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+    </details>
 
     <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
         <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>

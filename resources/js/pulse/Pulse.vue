@@ -997,9 +997,9 @@ function openTask(event,task){
     }
     if(task.url)go(event,task.url,task.kind);
 }
-function formatTaskDate(value){
+function formatTaskDate(value,withTime=true){
     const time=Date.parse(value||'');
-    return Number.isFinite(time)?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Rome',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(time):'';
+    return Number.isFinite(time)?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Rome',day:'numeric',month:'long',...(withTime?{hour:'2-digit',minute:'2-digit'}:{})}).format(time):'';
 }
 function taskOverdue(task) {
     const state = plannerTaskState(task, clock.value.getTime());
@@ -1941,13 +1941,14 @@ const icons = {
                 <div v-if="taskDetail && taskDetail.kind!=='control_recommendations'" data-sheet-scroll class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))]">
                     <div class="tris-task-detail-title"><span class="tris-focus-shared-icon" aria-hidden="true" v-html="iconTemplates['task_'+taskDetail.kind] || iconTemplates.request"></span><strong>{{ plannerTaskTitle(taskDetail) }}</strong></div>
                     <a v-if="taskDetail.editable && taskDetail.detail_sheet && taskDetail.url" class="block py-3 text-[15px] text-blue-600"
-                        :href="taskDetail.url" @click="go($event, taskDetail.url)">Изменить подзадачи</a>
+                        :href="taskDetail.url" @click="go($event, taskDetail.url)">Редактировать задачу</a>
                     <a v-if="taskDetail.kind==='tea' && taskDetail.map_url" class="block py-3 text-[15px] text-blue-600" :href="taskDetail.map_url" target="_blank" rel="noopener noreferrer">Открыть на карте</a>
                     <p v-if="taskDetail.subtitle && !plannerTaskTitle(taskDetail).toLocaleLowerCase('ru').includes(taskDetail.subtitle.toLocaleLowerCase('ru'))" class="tris-task-detail-description">{{ taskDetail.subtitle }}</p>
                     <p v-if="taskDetail.description" class="tris-task-detail-description">{{ taskDetail.description }}</p>
                     <div v-if="taskDetail.partners?.length" class="tris-task-detail-meta"><span>Вместе с</span><span>{{ taskDetail.partners.join(', ') }}</span></div>
                     <div v-if="taskDetail.starts_at" class="tris-task-detail-meta"><span>Начало</span><span>{{ formatTaskDate(taskDetail.starts_at) }}</span></div>
-                    <div v-if="taskDetail.deadline_at" class="tris-task-detail-meta"><span>Срок</span><span>{{ formatTaskDate(taskDetail.deadline_at) }}</span></div>
+                    <div v-if="taskDetail.deadline_at" class="tris-task-detail-meta"><span>Срок</span><span>{{ formatTaskDate(taskDetail.deadline_at, taskDetail.deadline_has_time!==false) }}</span></div>
+                    <div v-if="taskDetail.duration_minutes" class="tris-task-detail-meta"><span>Длительность</span><span>{{ taskDetail.duration_minutes }} мин</span></div>
                     <div class="tris-task-detail-meta"><span>Статус</span><span>{{ taskDetail.archived?(taskDetail.daily_state==='expired'?'Пропущена по сроку':'Пропущена'):taskDetail.done?'Выполнена':taskOverdue(taskDetail)?'Просрочена':taskIsActive(taskDetail)?'Сейчас':'Не выполнена' }}</span></div>
                 </div>
             </div>

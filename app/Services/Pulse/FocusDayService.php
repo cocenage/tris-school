@@ -131,11 +131,13 @@ final class FocusDayService
                 'sort_at' => $task->is_academy_onboarding ? 0 : ($untimedShiftTask || $dateOnly ? null : $time?->timestamp),
                 'starts_at' => $task->is_academy_onboarding || $untimedShiftTask ? null : $task->starts_at?->toIso8601String(),
                 'deadline_at' => $task->is_academy_onboarding ? null : $task->deadline_at?->toIso8601String(),
-                'deadline_has_time' => ! $dateOnly,
+                'deadline_has_time' => $task->deadline_has_time !== false,
+                'duration_minutes' => $task->duration_minutes,
                 'done' => $done,
                 'editable' => $isToday && ! $task->isDone() && ! $task->is_academy_onboarding,
                 'marked_at' => $marked ? CarbonImmutable::parse($marked, config('app.timezone'))->toIso8601String() : null,
-                'overdue' => ! $done && $task->deadline_at && $task->deadline_at->lt($now),
+                'overdue' => ! $done && $task->deadline_at && ($task->deadline_has_time === false
+                    ? $task->deadline_at->toDateString() < $now->toDateString() : $task->deadline_at->lt($now)),
                 'url' => $url,
                 'subtasks' => ! $task->is_academy_onboarding && $task->relationLoaded('checklistItems')
                     ? $task->checklistItems->map(fn ($item) => [
@@ -568,7 +570,7 @@ final class FocusDayService
             $month[] = $row;
             if ($date >= $row['start'] && $date <= $row['end']) {
                 $items[] = $row + ['description' => $event['description'] ?? null,
-                    'time' => $event['meta']['deadline_time'] ?? null,
+                    'time' => $event['meta']['display_time'] ?? $event['meta']['deadline_time'] ?? null,
                     'url' => isset($event['source_id']) && ($event['source'] ?? null) === 'task'
                         ? route('page-tasks.show', ['task' => $event['source_id']], false) : null];
             }
