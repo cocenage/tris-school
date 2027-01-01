@@ -24,6 +24,10 @@ final class JournalService
         }
 
         $title = match ($status) {
+            'ask' => 'Требуется уточнение по заявке',
+            'reply' => 'Получен ответ на уточнение',
+            'new', 'assigned' => 'Заявка требует рассмотрения',
+            'overdue' => 'Просрочено действие по заявке',
             'approved', 'issued' => 'Заявка одобрена',
             'partially_approved', 'partially_issued' => 'Заявка одобрена частично',
             'rejected' => 'Заявка отклонена',

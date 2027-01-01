@@ -422,6 +422,13 @@ Route::middleware(['auth', 'approved'])->group(function () {
         ->name('page-checks.control.focus-v2.media.remove-attached');
     });
 
+    Route::get('/applications/workflows/{workflow?}', function (?int $workflow = null) {
+        if (!$workflow) return redirect()->route('page-applications');
+        abort_unless(\App\Services\Forms\RequestWorkflowService::available(), 404);
+        $flow = \App\Models\RequestWorkflow::findOrFail($workflow);
+        abort_unless(app(\App\Services\Forms\RequestWorkflowService::class)->canView($flow, auth()->user()), 403);
+        return redirect()->route('page-applications', ['request' => $flow->kind.':'.$flow->request_id]);
+    })->middleware(SafeguardRolePreviewData::class)->whereNumber('workflow')->name('page-applications.workflows');
     Route::livewire('/applications', 'profile.page-applications')->middleware(SafeguardRolePreviewData::class)->name('page-applications');
     Route::livewire('/applications/weekend', 'forms.page-weekend')->name('page-applications.weekend');
     Route::livewire('/applications/vacation', 'forms.page-vacation')->name('page-applications.vacation');

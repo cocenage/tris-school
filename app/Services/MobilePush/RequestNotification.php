@@ -22,6 +22,10 @@ final class RequestNotification
     public static function payload(string $kind, int $id, string $status): array
     {
         $title = match ($status) {
+            'ask' => 'Требуется уточнение по заявке',
+            'reply' => 'Получен ответ на уточнение',
+            'new', 'assigned' => 'Заявка требует рассмотрения',
+            'overdue' => 'Просрочено действие по заявке',
             'in_progress' => 'Заявка в работе',
             'approved', 'partially_approved', 'issued', 'partially_issued',
             'rejected', 'cancelled', 'reviewed', 'closed' => 'Заявка рассмотрена',

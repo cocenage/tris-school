@@ -105,8 +105,9 @@ class StructuredRequestReview
     public function canOpen(string $kind, Model $record, ?User $actor, bool $telegram = true): bool
     {
         return (! $telegram || $this->enabled($kind)) && $this->canReview($actor)
-            && ($telegram || $actor->isAdmin())
-            && $record->telegram_review_version !== null
+            && ($telegram || $actor->isAdmin() || app(RequestWorkflowService::class)->isAssignedReviewer($kind, (int) $record->id, $actor))
+            && ($record->telegram_review_version !== null || (!$telegram
+                && app(RequestWorkflowService::class)->isAssignedReviewer($kind, (int) $record->id, $actor)))
             && (! $telegram || $this->hasSource($kind, $record))
             && (((int) $record->telegram_review_version === 0
                 && $this->rows($kind, $record)->contains('status', 'pending'))
@@ -157,7 +158,8 @@ class StructuredRequestReview
     public function decide(string $kind, Model $record, User $actor, string $fingerprint, array $items, ?string $comment, bool $telegram = true): StructuredRequestDecision
     {
         app(RolePreviewContext::class)->assertWritable();
-        abort_unless($this->canReview($actor) && ($telegram || $actor->isAdmin()), 403);
+        abort_unless($this->canReview($actor) && ($telegram || $actor->isAdmin()
+            || app(RequestWorkflowService::class)->isAssignedReviewer($kind, (int) $record->id, $actor)), 403);
         $comment = trim((string) $comment);
         if (mb_strlen($comment) > 1800) {
             $this->invalid('Общий комментарий не должен превышать 1800 символов.');
@@ -165,11 +167,13 @@ class StructuredRequestReview
 
         $decision = DB::transaction(function () use ($kind, $record, $actor, $fingerprint, $items, $comment, $telegram): StructuredRequestDecision {
             $employee = $kind === 'inventory' ? null : User::query()->whereKey($record->user_id)->lockForUpdate()->firstOrFail();
+            app(RequestWorkflowService::class)->assertReviewAllowed($kind, $record, $actor);
             // Lock children before the parent, consistent with the historical day-off callback.
             $rows = $this->rows($kind, $record, true);
             $current = $record->newQuery()->lockForUpdate()->findOrFail($record->id);
             $freshActor = User::query()->find($actor->id);
-            abort_unless($this->canReview($freshActor) && ($telegram || $freshActor->isAdmin()), 403);
+            abort_unless($this->canReview($freshActor) && ($telegram || $freshActor->isAdmin()
+                || app(RequestWorkflowService::class)->isAssignedReviewer($kind, (int) $record->id, $freshActor)), 403);
             if (! $this->canOpen($kind, $current, $freshActor, $telegram)
                 || ! hash_equals($this->fingerprint($kind, $current, $rows), $fingerprint)) {
                 $this->invalid('Заявка уже изменена. Откройте её заново.');
@@ -294,6 +298,9 @@ class StructuredRequestReview
             Log::warning('Structured decision queue dispatch failed.', ['decision_id' => $decision->id, 'exception' => class_basename($exception)]);
         }
 
+        if (RequestWorkflowService::available()) {
+            app(RequestWorkflowService::class)->sync($kind, $record->fresh());
+        }
         return $decision;
     }
 

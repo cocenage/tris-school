@@ -45,7 +45,7 @@ export function plannerTaskTitle(task) {
     const folded = value => String(value ?? '').trim().toLocaleLowerCase('ru');
     const type = String(task.type_label ?? '').trim();
     const subtitle = String(task.subtitle || (task.kind === 'shift_plan' ? 'На завтра' : '')).trim();
-    const needsType = !['onboarding', 'general'].includes(task.kind) && type && !folded(title).includes(folded(type));
+    const needsType = !['onboarding', 'general', 'request_workflow'].includes(task.kind) && type && !folded(title).includes(folded(type));
     let label = needsType ? type + ' · ' + title : title;
     // The form's day is part of the task identity, not an optional description.
     if (['shift_plan', 'shift_close'].includes(task.kind) && subtitle && !folded(label).includes(folded(subtitle))) {

@@ -86,6 +86,9 @@ class AppServiceProvider extends ServiceProvider
                     ->sort(100),
             ]);
         });
+        foreach (\App\Services\Forms\RequestLifecycle::TYPES as [$requestModel]) {
+            $requestModel::observe(\App\Observers\RequestWorkflowObserver::class);
+        }
         User::observe(UserObserver::class);
         User::observe(CalendarSummarySourceObserver::class);
         DayOffRequest::observe(CalendarSummarySourceObserver::class);

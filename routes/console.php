@@ -36,9 +36,11 @@ Schedule::command('calendar:notify-celebrations --only=birthdays')
     ->withoutOverlapping();
 
 Schedule::call(fn () => app(\App\Services\Tasks\TaskRecurrenceService::class)->extendAll(\Carbon\CarbonImmutable::now('Europe/Rome')))
-    ->name('task-recurrences')->everyHour()->withoutOverlapping();
+    ->name('task-recurrences')->hourly()->withoutOverlapping();
 
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
+Schedule::command('requests:reconcile-workflows')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('requests:remind-unclaimed')->everyMinute()->withoutOverlapping();
 
 Schedule::call(fn () => \App\Services\Tasks\DailyFormTaskHistory::capture(\Carbon\CarbonImmutable::now('Europe/Rome')))
     ->name('daily-form-task-history')->everyMinute()->withoutOverlapping();

@@ -249,6 +249,32 @@ final class FocusDayService
             ];
         }
 
+        if ($isToday && \App\Services\Forms\RequestWorkflowService::available()) {
+            $workflowService = app(\App\Services\Forms\RequestWorkflowService::class);
+            $flows = \App\Models\RequestWorkflow::where('stage', '!=', 'closed')
+                ->where(fn ($query) => $query->where('employee_id', $user->id)->orWhere('responsible_id', $user->id))->get();
+            foreach ($flows as $flow) {
+                if (((int) $flow->responsible_id !== (int) $user->id && $flow->nextActorId() !== (int) $user->id)
+                    || !$workflowService->canView($flow, $user)) continue;
+                $items[] = [
+                    'id' => 'request-workflow-'.$flow->id,
+                    'kind' => 'request_workflow',
+                    'title' => $flow->plannerTitle((int) $user->id),
+                    'type_label' => $flow->kind === 'feedback' ? 'Обращение' : 'Заявка',
+                    'subtitle' => $flow->stageLabel(),
+                    'time' => $flow->due_at?->copy()->timezone('Europe/Rome')->format('H:i'),
+                    'sort_at' => $flow->due_at?->timestamp,
+                    'deadline_at' => $flow->due_at?->toIso8601String(),
+                    'done' => false,
+                    'editable' => false,
+                    'marked_at' => null,
+                    'overdue' => $flow->due_at && $flow->due_at->lt($now),
+                    'url' => route('page-applications.workflows', $flow->id, false),
+                    'detail_sheet' => false,
+                    'completion_url' => null,
+                ];
+            }
+        }
         $days = null;
         if (in_array($user->role, ['cleaner', 'supervisor'], true)) {
             $start = $selected->startOfMonth()->startOfWeek(1);

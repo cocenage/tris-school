@@ -155,3 +155,8 @@ test('an unfinished planned block does not expire before its independent deadlin
     assert.equal(plannerTaskState(item, now), 'untimed');
     assert.equal(plannerTaskState(item, Date.parse('2026-12-25T12:01:00+01:00')), 'overdue');
 });
+
+test('request workflow titles do not repeat the category', () => {
+    assert.equal(plannerTaskTitle({kind:'request_workflow',title:'Рассмотреть заявку на выходной',type_label:'Заявка'}),'Рассмотреть заявку на выходной');
+    assert.equal(plannerTaskTitle({kind:'request_workflow',title:'Ответить на обращение',type_label:'Обращение'}),'Ответить на обращение');
+});

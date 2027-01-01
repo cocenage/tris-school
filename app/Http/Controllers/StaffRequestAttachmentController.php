@@ -24,7 +24,13 @@ class StaffRequestAttachmentController
             default => abort(404),
         };
 
-        $record = $model::query()->where('user_id', $request->user()->getKey())->findOrFail($requestId);
+        $record = $model::query()->findOrFail($requestId);
+        $actor = $request->user();
+        if ((int) $record->user_id !== (int) $actor->id) {
+            abort_unless(\App\Services\Forms\RequestWorkflowService::available(), 404);
+            $flow = \App\Models\RequestWorkflow::where('kind', $kind)->where('request_id', $requestId)->first();
+            abort_unless($flow && app(\App\Services\Forms\RequestWorkflowService::class)->canView($flow, $actor), 404);
+        }
         $attachment = $record->attachments[$index] ?? null;
         abort_unless(is_array($attachment), 404);
 

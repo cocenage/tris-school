@@ -34,9 +34,16 @@ abstract class StaffTextQuestionDecisionService
             && ($user->isAdmin() || ($user->role === 'supervisor' && $user->hasPanelAccess(static::PANEL)));
     }
 
+    private function canReviewQuestion(StaffTextQuestion $question, ?User $user): bool
+    {
+        return $this->canReview($user)
+            || app(RequestWorkflowService::class)->isAssignedReviewer(static::KIND, (int) $question->id, $user);
+    }
+
     public function canDecide(StaffTextQuestion $question, ?User $user): bool
     {
-        return is_a($question, static::MODEL) && $this->canReview($user) && $question->usesDecisionWorkflow()
+        return is_a($question, static::MODEL) && $this->canReviewQuestion($question, $user)
+            && ($question->usesDecisionWorkflow() || app(RequestWorkflowService::class)->isAssignedReviewer(static::KIND, (int) $question->id, $user))
             && in_array($question->status, ['pending', 'in_progress'], true)
             && ($question->status !== 'in_progress' || ! $question->reviewed_by
                 || (int) $question->reviewed_by === (int) $user->id || $user->isAdmin());
@@ -66,7 +73,7 @@ abstract class StaffTextQuestionDecisionService
 
     public function decide(StaffTextQuestion $question, User $actor, string $status, string $comment, int $version, string $source): StaffTextQuestionDecision
     {
-        abort_unless(is_a($question, static::MODEL) && $this->canReview($actor) && in_array($source, ['telegram', 'filament'], true), 403);
+        abort_unless(is_a($question, static::MODEL) && $this->canReviewQuestion($question, $actor) && in_array($source, ['telegram', 'filament'], true), 403);
         app(RolePreviewContext::class)->assertWritable();
 
         $comment = trim($comment);
@@ -77,7 +84,7 @@ abstract class StaffTextQuestionDecisionService
         $decision = DB::transaction(function () use ($question, $actor, $status, $comment, $version, $source): StaffTextQuestionDecision {
             $current = $question->newQuery()->lockForUpdate()->findOrFail($question->id);
             $freshActor = User::query()->find($actor->id);
-            abort_unless($this->canReview($freshActor), 403);
+            abort_unless($this->canReviewQuestion($current, $freshActor), 403);
             $existing = $current->decisions()->where('version', $version + 1)->first();
             if ($existing && (int) $existing->reviewer_id === (int) $actor->id
                 && $existing->status === $status && $existing->comment === $comment
@@ -88,6 +95,7 @@ abstract class StaffTextQuestionDecisionService
                 throw ValidationException::withMessages(['comment' => 'Заявка уже изменена. Откройте её заново.']);
             }
 
+            app(RequestWorkflowService::class)->assertReviewAllowed(static::KIND, $current, $freshActor);
             $correction = $source === 'filament' && $this->canCorrect($current, $freshActor) && $status !== 'in_progress';
             if ((! $this->canDecide($current, $freshActor) && ! $correction)
                 || ($source === 'telegram' && ! $this->canOpenTelegram($current, $freshActor))) {
@@ -126,6 +134,9 @@ abstract class StaffTextQuestionDecisionService
             Log::warning('Salary decision delivery could not be queued.', ['decision_id' => $decision->id, 'exception' => class_basename($exception)]);
         }
 
+        if (RequestWorkflowService::available()) {
+            app(RequestWorkflowService::class)->sync(static::KIND, $question->fresh());
+        }
         return $decision;
     }
 }

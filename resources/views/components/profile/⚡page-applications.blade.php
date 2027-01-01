@@ -8,7 +8,11 @@ use App\Models\InventoryRequest;
 use App\Models\SalaryQuestion;
 use App\Models\ScheduleQuestion;
 use App\Models\VacationRequest;
+use App\Models\RequestWorkflow;
 use App\Services\Forms\RequestLifecycle;
+use App\Services\Forms\RequestWorkflowService;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Component;
@@ -40,15 +44,30 @@ new class extends Component
         if (! is_string($target) || ! preg_match('/^(inventory|salary|day_off|vacation|schedule|feedback|apartment_access):([1-9][0-9]{0,17})$/D', $target, $matches)) {
             return;
         }
-        $model = $matches[1] === 'apartment_access' ? ApartmentAccessRequest::class : RequestLifecycle::TYPES[$matches[1]][0];
-        if ($matches[1] === 'apartment_access' && ! ApartmentAccessRequests::available()) return;
-        if ($model::query()->where('user_id', auth()->id())->whereKey($matches[2])->exists()) {
+        if ($this->requests->contains(fn ($record) => $record->request_type.':'.$record->id === $target)) {
             $this->openRequest = $target;
             $index = $this->requests->search(fn ($record) => $record->request_type.':'.$record->id === $target);
             if ($index !== false) {
                 $this->setPage(intdiv($index, 20) + 1);
             }
         }
+    }
+
+    #[On('request-workflow-changed')]
+    public function refreshRequests(): void
+    {
+        unset($this->workflowCards);
+    }
+
+    #[Computed]
+    public function workflowCards(): Collection
+    {
+        if (!RequestWorkflowService::available() || app(\App\Services\RolePreviewContext::class)->isActive()) return collect();
+        $actor = auth()->user();
+        $service = app(RequestWorkflowService::class);
+        $flows = RequestWorkflow::where('employee_id', $actor->id)->with('responsible')->get()
+            ->concat($service->staffQueue($actor)->with(['responsible', 'employee'])->get());
+        return $flows->keyBy(fn ($flow) => $flow->kind.':'.$flow->request_id);
     }
 
     public function markRequestSeen(string $kind, int $id): void
@@ -154,7 +173,16 @@ new class extends Component
             $record->request_type_label = 'Доступ к квартире';
         }) : collect();
 
+        $staffRequests = collect();
+        $actor = auth()->user();
+        foreach ($this->workflowCards->where('employee_id', '!=', $actor->id)->groupBy('kind') as $kind => $flows) {
+            $staffRequests = $staffRequests->concat(RequestLifecycle::TYPES[$kind][0]::query()
+                ->whereKey($flows->pluck('request_id')->all())->with(RequestLifecycle::relations($kind))->get()
+                ->each(fn ($record) => $record->request_type = $kind));
+        }
+
         return $dayOffs
+            ->concat($staffRequests)
             ->concat($accessRequests)
             ->concat($vacations)
             ->concat($inventories)
@@ -457,6 +485,7 @@ new class extends Component
     $requestPage = CollectionPagination::make($visible, $this->getPage(), 20);
     $today = Carbon::now('Europe/Rome')->startOfDay();
     $previousRequestDay = null;
+    $requestFlows = $this->workflowCards;
     $filterCount = count($categories);
 @endphp
 
@@ -491,6 +520,9 @@ new class extends Component
     <div wire:key="request-tab-{{ $tab }}" class="tris-mobile-tab-panel space-y-[12px]" aria-live="polite">
         @forelse($requestPage as $request)
             @php
+                $activeWorkflow = $requestFlows->get($request->request_type.':'.$request->id);
+                $ownRequest = (int) $request->user_id === (int) auth()->id();
+                $subtitle = $ownRequest ? $this->subtitleFor($request) : $activeWorkflow?->employee?->name;
                 $submitted = $request->request_lifecycle['submitted_at']?->copy()->timezone('Europe/Rome');
                 $requestDay = $submitted?->toDateString() ?? 'unknown';
                 $showDayHeading = $requestDay !== $previousRequestDay;
@@ -506,10 +538,10 @@ new class extends Component
                 <h2 wire:key="request-day-{{ $requestDay }}" class="{{ $loop->first ? 'pt-0' : 'pt-3' }} px-1 text-[14px] font-medium text-[#777777]">{{ $dayHeading }}</h2>
             @endif
             <x-mobile.expandable-card wire:key="request-{{ $request->request_type }}-{{ $request->id }}"
-                :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$this->hasUnreadAnswer($request)"
+                :initially-expanded="$openRequest === $request->request_type.':'.$request->id" :unread="$ownRequest && $this->hasUnreadAnswer($request)"
                 x-on:tris-card-opened="$wire.markRequestSeen('{{ $request->request_type }}', {{ $request->id }})"
-                :title="$this->titleFor($request->request_type)" :subtitle="$this->subtitleFor($request)"
-                :status="$request->request_lifecycle['label']"
+                :title="$this->titleFor($request->request_type)" :subtitle="$subtitle"
+                :status="$activeWorkflow && $activeWorkflow->stage !== 'closed' ? $activeWorkflow->stageLabel().($activeWorkflow->due_at?->isPast() ? ' · Просрочено' : '') : $request->request_lifecycle['label']"
                 :tone="$request->request_lifecycle['tone']" :date="$submitted?->format('H:i')">
                 <x-slot:icon><x-mobile.request-icon :type="$request->request_type" /></x-slot:icon>
                 @if($request->request_type === 'apartment_access')
@@ -553,6 +585,9 @@ new class extends Component
                     @if(!empty($request->attachments))
                         <x-mobile.request-attachments :kind="$request->request_type" :request-id="$request->id" :attachments="$request->attachments" />
                     @endif
+                @endif
+                @if($flow = $requestFlows->get($request->request_type.':'.$request->id))
+                    <livewire:request-workflow-chat :workflow-id="$flow->id" :key="'employee-chat-'.$flow->id" />
                 @endif
                 <x-mobile.request-result :lifecycle="$request->request_lifecycle" :comment="$request->admin_comment" />
             </x-mobile.expandable-card>
