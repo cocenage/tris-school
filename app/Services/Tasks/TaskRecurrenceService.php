@@ -41,10 +41,12 @@ final class TaskRecurrenceService
         $template = $task->only([
             'task_room_id', 'task_board_id', 'task_board_column_id', 'created_by', 'title', 'description',
             'type', 'priority', 'starts_at', 'deadline_at', 'deadline_has_time', 'duration_minutes',
+            'category', 'reminder_policy',
         ]);
         // Store local wall-clock values rather than JSON UTC timestamps to preserve hours across DST.
         $template['starts_at'] = $task->starts_at?->format('Y-m-d H:i:s');
         $template['deadline_at'] = $task->deadline_at?->format('Y-m-d H:i:s');
+        $template['reminder_at'] = $task->reminder_at?->format('Y-m-d H:i:s');
         $template['assignee_ids'] = $task->assignees()->pluck('users.id')->all();
         if ($task->assigned_to) {
             $template['assignee_ids'] = array_values(array_unique([$task->assigned_to, ...$template['assignee_ids']]));
@@ -134,6 +136,9 @@ final class TaskRecurrenceService
                     'deadline_at' => self::shift($template['deadline_at'], $days),
                     'deadline_has_time' => $template['deadline_has_time'],
                     'duration_minutes' => $template['duration_minutes'],
+                    'category' => $template['category'] ?? null,
+                    'reminder_policy' => $template['reminder_policy'] ?? null,
+                    'reminder_at' => self::shift($template['reminder_at'] ?? null, $days),
                 ]);
 
                 if ($occurrence->wasRecentlyCreated) {

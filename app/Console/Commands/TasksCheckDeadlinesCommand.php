@@ -27,14 +27,14 @@ class TasksCheckDeadlinesCommand extends Command
                             $task->markAsOverdue();
                         }
 
-                        if (! $task->task_recurrence_id) {
+                        if (! $task->task_recurrence_id && $task->reminder_policy === null) {
                             $telegram->notifyOverdue($task);
                         }
                         continue;
                     }
 
                     // Repeated occurrences are silent until an explicit reminder is configured.
-                    if ($task->task_recurrence_id) {
+                    if ($task->task_recurrence_id || $task->reminder_policy !== null) {
                         continue;
                     }
 

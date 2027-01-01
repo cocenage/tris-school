@@ -34,7 +34,27 @@ class TaskTelegramNotificationService
     public function notifyTaskAssignees(Task $task): void
     {
         foreach ($this->taskUsers($task) as $user) {
+            if ($task->reminder_policy !== null && (int) $user->id === (int) $task->created_by) {
+                continue;
+            }
             $this->sendTaskAssigned($task, $user);
+        }
+    }
+
+    public function notifyTaskReminder(Task $task): void
+    {
+        if (! $task->reminder_at) {
+            return;
+        }
+
+        foreach ($this->taskUsers($task) as $user) {
+            $this->sendToUser(
+                user: $user,
+                type: 'task_reminder_'.$task->reminder_at->timestamp,
+                message: '🔔 <b>Напоминание</b>'."\n".e($task->title),
+                buttons: $this->taskButtons($task),
+                task: $task,
+            );
         }
     }
 

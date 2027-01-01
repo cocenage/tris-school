@@ -61,6 +61,9 @@ new class extends Component {
     public ?int $apartmentId = null;
     public ?int $subjectEmployeeId = null;
     public string $priority = 'normal';
+    public string $category = '';
+    public string $reminderPolicy = 'auto';
+    public ?string $reminderAt = null;
     public ?string $deadlineAt = '';
     public string $deadlineDate = '';
     public string $deadlineTime = '';
@@ -344,6 +347,33 @@ public function getMembersProperty()
     public function updatedType(): void
     {
         $this->subjectEmployeeId = null;
+        $this->apartmentId = null;
+        if ($this->type !== 'general') {
+            $this->repeatRule = 'none';
+            $this->repeatWeekdays = [];
+        }
+    }
+
+    public function addSubtask(): void
+    {
+        abort_unless($this->canCreateTasks && $this->createTaskOpen, 403);
+        if (count($this->subtasks) < 30) {
+            $this->subtasks[] = ['key' => (string) \Illuminate\Support\Str::uuid(), 'title' => '', 'deadline_at' => null];
+        }
+    }
+
+    public function removeSubtask(int $index): void
+    {
+        abort_unless($this->canCreateTasks && $this->createTaskOpen, 403);
+        unset($this->subtasks[$index]);
+        $this->subtasks = array_values($this->subtasks);
+        $this->resetValidation();
+    }
+
+    public function getCategorySuggestionsProperty()
+    {
+        return Task::query()->where('created_by', Auth::id())
+            ->whereNotNull('category')->distinct()->orderBy('category')->limit(50)->pluck('category');
     }
 
     public function selectTaskApartment(int|string|null $id): void
@@ -379,6 +409,9 @@ public function getMembersProperty()
         $this->repeatRule = 'none';
         $this->repeatWeekdays = [];
         $this->priority = 'normal';
+        $this->category = '';
+        $this->reminderPolicy = 'auto';
+        $this->reminderAt = null;
         $this->type = 'general';
         $this->apartmentId = null;
         $this->subjectEmployeeId = null;
@@ -394,13 +427,21 @@ public function getMembersProperty()
         abort_unless($this->canCreateTasks, 403);
 
         $this->title = trim((string) $this->title);
+        $this->category = trim($this->category);
+        $this->subtasks = array_map(function ($subtask) {
+            if (is_array($subtask) && is_string($subtask['title'] ?? null)) {
+                $subtask['title'] = trim($subtask['title']);
+            }
+            return $subtask;
+        }, $this->subtasks);
         $this->validate([
             'boardId' => ['nullable', 'exists:task_boards,id'],
             'columnId' => ['nullable', 'exists:task_board_columns,id'],
             'assigneeIds' => ['array'],
-            'assigneeIds.*' => ['exists:users,id'],
+            'assigneeIds.*' => ['integer', 'distinct', 'exists:users,id'],
             'title' => ['required', 'string', 'max:255'],
-            'subtasks' => ['array', 'list'],
+            'subtasks' => ['array', 'list', 'max:30'],
+            'subtasks.*' => ['array:key,title,deadline_at'],
             'subtasks.*.title' => ['required', 'string', 'max:255'],
             'subtasks.*.deadline_at' => ['nullable', 'date'],
             'description' => ['nullable', 'string', 'max:2000'],
@@ -408,9 +449,13 @@ public function getMembersProperty()
             'apartmentId' => ['nullable', 'integer', 'exists:apartments,id'],
             'subjectEmployeeId' => ['nullable', 'integer', 'exists:users,id'],
             'priority' => ['required', 'in:low,normal,high,urgent'],
+            'subtasks.*.key' => ['nullable', 'string', 'max:36'],
+            'category' => ['nullable', 'string', 'max:60'],
+            'reminderPolicy' => ['required', 'in:auto,none,custom'],
+            'reminderAt' => ['nullable', 'required_if:reminderPolicy,custom', 'date_format:Y-m-d\\TH:i'],
             'deadlineDate' => ['nullable', 'date_format:Y-m-d'],
             'deadlineTime' => ['nullable', 'date_format:H:i'],
-            'plannedStart' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'plannedStart' => ['nullable', 'required_if:type,event', 'date_format:Y-m-d\\TH:i'],
             'durationMinutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'repeatRule' => ['required', 'in:none,daily,weekdays,weekly,custom'],
             'repeatWeekdays' => ['array', 'max:7'],
@@ -421,7 +466,24 @@ public function getMembersProperty()
             'title.required' => 'Напиши название задачи.',
             'title.max' => 'Название слишком длинное.',
             'description.max' => 'Описание слишком длинное.',
+            'plannedStart.required_if' => 'Выбери время начала события.',
+            'reminderAt.required_if' => 'Выбери дату и время напоминания.',
         ]);
+
+        if ($this->reminderPolicy === 'custom' && $this->assigneeIds === []) {
+            $this->addError('assigneeIds', 'Укажи исполнителя для напоминания.');
+            return;
+        }
+
+        if ($this->reminderPolicy === 'custom' && CarbonImmutable::parse($this->reminderAt)->isPast()) {
+            $this->addError('reminderAt', 'Выбери будущее время напоминания.');
+            return;
+        }
+
+        if ($this->durationMinutes && blank($this->plannedStart)) {
+            $this->addError('plannedStart', 'Укажи начало для длительности.');
+            return;
+        }
 
         if ($this->repeatRule !== 'none') {
             if ($this->type !== 'general' || $this->assigneeIds === []) {
@@ -460,8 +522,12 @@ public function getMembersProperty()
             return;
         }
 
+        if (! in_array($this->type, ['cleaning', 'control', 'antigoccia', 'inventory'], true)) {
+            $this->apartmentId = null;
+        }
+
         if ($this->apartmentId !== null) {
-            abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->whereKey($this->apartmentId)->exists(), 403);
+            abort_unless(app(ApartmentAccessService::class)->visibleQuery(Auth::user())->where('is_active', true)->whereKey($this->apartmentId)->exists(), 403);
         }
 
         $subject = in_array($this->type, ['control', 'coaching'], true) ? $this->subjectEmployeeId : null;
@@ -520,6 +586,9 @@ public function getMembersProperty()
                 'apartment_id' => $this->apartmentId,
                 'subject_employee_id' => $subject,
                 'priority' => $this->priority,
+                'category' => $this->category !== '' ? $this->category : null,
+                'reminder_policy' => $this->reminderPolicy,
+                'reminder_at' => $this->reminderPolicy === 'custom' ? $this->reminderAt : null,
                 'starts_at' => $this->plannedStart ?: null,
                 'duration_minutes' => $this->durationMinutes,
                 'deadline_at' => $this->deadlineAt ?: null,
@@ -563,6 +632,9 @@ public function getMembersProperty()
         $this->repeatRule = 'none';
         $this->repeatWeekdays = [];
         $this->priority = 'normal';
+        $this->category = '';
+        $this->reminderPolicy = 'auto';
+        $this->reminderAt = null;
         $this->type = 'general';
         $this->apartmentId = null;
         $this->subjectEmployeeId = null;
@@ -786,7 +858,7 @@ public function getMembersProperty()
             $members = $this->members;
             $peopleOptions = $members->map(fn ($person) => ['id' => $person->id, 'name' => (string) $person->name, 'thumbnail' => $person->avatar_url])->values()->all();
         @endphp
-        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-8 pt-[max(24px,env(safe-area-inset-top))]">
+        <form wire:submit="createTask" class="mx-auto max-w-[640px] px-5 pb-24 pt-[max(32px,env(safe-area-inset-top))]">
     @if($errors->any())
         <div role="alert" class="mb-3 space-y-1 rounded-2xl bg-[#FFF1F0] px-4 py-3 text-[13px] text-[#C53B32]">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
@@ -808,6 +880,60 @@ public function getMembersProperty()
                 class="block min-h-12 w-full resize-y border-0 bg-transparent p-0 text-[16px] leading-[1.4] text-[#2A1F1A]/75 outline-none placeholder:text-black/35 focus-visible:ring-2 focus-visible:ring-[#B8CFE2]"></textarea>
             @error('description')<p role="alert" class="mt-1 text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         </div>
+    </section>
+
+    <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Тип и категория">
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span class="flex items-center gap-3"><x-mobile.task-icon :type="$type" class="size-6 shrink-0" />Тип</span>
+            <select wire:model.live="type" class="min-w-0 max-w-[62%] rounded-xl bg-[#F6F6F6] px-3 py-2 text-[15px]">
+                <option value="general">Задача</option>
+                <option value="event">Событие</option>
+                <optgroup label="Рабочие действия">
+                    @foreach(\App\Models\Task::TYPES as $key => $label)
+                        @continue(in_array($key, ['general', 'event'], true))
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </optgroup>
+            </select>
+        </label>
+        @if(in_array($type, ['control', 'coaching'], true))
+            <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]" wire:key="subject-{{ $type }}">
+                <span>Сотрудник</span>
+                <select wire:model="subjectEmployeeId" class="min-w-0 max-w-[62%] rounded-xl bg-[#F6F6F6] px-3 py-2 text-[15px]">
+                    <option value="">Не выбран</option>
+                    @foreach(\App\Models\User::query()->activeStaff()->whereIn('role', $type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->orderBy('name')->get(['id','name']) as $person)
+                        <option value="{{ $person->id }}">{{ $person->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+        @endif
+        @if(in_array($type, ['cleaning', 'control', 'antigoccia', 'inventory'], true))
+            <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]" wire:key="apartment-{{ $type }}">
+                <span>Квартира</span>
+                <select wire:model="apartmentId" class="min-w-0 max-w-[62%] rounded-xl bg-[#F6F6F6] px-3 py-2 text-[15px]">
+                    <option value="">Не выбрана</option>
+                    @foreach(app(\App\Services\Apartments\ApartmentAccessService::class)->visibleQuery(auth()->user())->where('is_active', true)->get() as $apartment)
+                        <option value="{{ $apartment->id }}">{{ $apartment->workLabel() }}</option>
+                    @endforeach
+                </select>
+            </label>
+        @endif
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span class="flex items-center gap-3"><x-heroicon-o-tag class="size-6 text-[#858585]" />Категория</span>
+            <input wire:model="category" list="task-category-suggestions" maxlength="60" placeholder="Без категории" class="min-w-0 max-w-[62%] rounded-xl bg-[#F6F6F6] px-3 py-2 text-right text-[16px]">
+            <datalist id="task-category-suggestions">
+                @foreach($this->categorySuggestions as $suggestion)
+                    <option value="{{ $suggestion }}"></option>
+                @endforeach
+            </datalist>
+        </label>
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span class="flex items-center gap-3"><x-heroicon-o-star class="size-6 text-[#858585]" />Приоритет</span>
+            <select wire:model="priority" class="min-w-0 rounded-xl bg-[#F6F6F6] px-3 py-2 text-[15px]">
+                <option value="normal">Обычная</option>
+                <option value="high">Важная</option>
+            </select>
+        </label>
     </section>
 
     <section class="border-b border-dashed border-[#DDD] py-2" aria-label="Исполнители">
@@ -849,14 +975,13 @@ public function getMembersProperty()
         </div>
     </section>
 
-    <details wire:key="task-planning-details" class="border-b border-dashed border-[#DDD] py-3" @if(filled($plannedStart) || $durationMinutes || $errors->has('plannedStart') || $errors->has('durationMinutes') || $repeatRule !== 'none' || $errors->has('repeatRule') || $errors->has('repeatWeekdays')) open @endif>
-        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-medium">
-            <span class="flex items-center gap-3"><x-heroicon-o-clock class="size-6 text-[#858585]" />Запланировать выполнение</span>
-            <x-heroicon-o-chevron-down class="size-4 text-[#999]" />
-        </summary>
+    <section wire:key="task-planning-details" class="border-b border-dashed border-[#DDD] py-3" aria-label="Планирование">
+        <div class="flex min-h-11 items-center gap-3 text-[16px] font-medium">
+            <x-heroicon-o-clock class="size-6 text-[#858585]" />Начало и длительность
+        </div>
         <label class="flex min-h-12 flex-wrap items-center justify-between gap-2 text-[15px]">
             <span>Начало</span>
-            <input type="datetime-local" wire:model="plannedStart" aria-label="Начало задачи" class="min-w-0 max-w-full rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
+            <input type="datetime-local" wire:model="plannedStart" aria-label="Начало задачи" @required($type === 'event') class="min-w-0 max-w-full rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
         </label>
         @error('plannedStart')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
@@ -869,6 +994,7 @@ public function getMembersProperty()
             </select>
         </label>
         @error('durationMinutes')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        @if($type === 'general')
         <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
             <span>Повтор</span>
             <select wire:model.live="repeatRule" aria-label="Повтор задачи" class="min-w-0 rounded-xl border border-[#E5E5E5] bg-white px-3 py-2 text-[16px]">
@@ -893,7 +1019,47 @@ public function getMembersProperty()
         @endif
         @error('repeatRule')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
         @error('repeatWeekdays')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
-    </details>
+        @endif
+    </section>
+
+    <section class="border-b border-dashed border-[#DDD] py-3" aria-label="Напоминание">
+        <label class="flex min-h-12 items-center justify-between gap-3 text-[15px]">
+            <span class="flex items-center gap-3"><x-heroicon-o-bell class="size-6 text-[#858585]" />Напоминание</span>
+            <select wire:model.live="reminderPolicy" class="min-w-0 max-w-[60%] rounded-xl bg-[#F6F6F6] px-3 py-2 text-[15px]">
+                <option value="auto">По времени задачи</option>
+                <option value="none">Нет</option>
+                <option value="custom">Выбрать время</option>
+            </select>
+        </label>
+        @if($reminderPolicy === 'custom')
+            <label class="flex min-h-12 flex-wrap items-center justify-between gap-3 text-[15px]">
+                <span>Когда</span>
+                <input type="datetime-local" wire:model="reminderAt" class="min-w-0 max-w-full rounded-xl bg-[#F6F6F6] px-3 py-2 text-[16px]" required>
+            </label>
+            @error('reminderAt')<p role="alert" class="text-xs text-[#C53B32]">{{ $message }}</p>@enderror
+        @elseif($reminderPolicy === 'auto')
+            <p class="pl-9 text-[13px] text-[#777]">В начале задачи или в указанный час срока. Без времени — без напоминания.</p>
+        @endif
+    </section>
+
+    <section class="py-3" aria-label="Подзадачи">
+        <div class="flex min-h-12 items-center justify-between gap-3 text-[16px] font-medium">
+            <span class="flex items-center gap-3"><x-heroicon-o-list-bullet class="size-6 text-[#858585]" />Подзадачи</span>
+            <button type="button" wire:click="addSubtask" @disabled(count($subtasks) >= 30) class="flex min-h-11 items-center gap-1 rounded-full px-3 text-[#317ab4]"><x-heroicon-o-plus class="size-5" />Добавить</button>
+        </div>
+        @foreach($subtasks as $index => $subtask)
+            <div wire:key="new-subtask-{{ $subtask['key'] ?? $index }}" class="mb-2 rounded-2xl bg-[#F6F6F6] p-3">
+                <div class="flex items-center gap-2">
+                    <input type="text" wire:model="subtasks.{{ $index }}.title" maxlength="255" placeholder="Название подзадачи" class="min-w-0 flex-1 bg-transparent text-[16px]">
+                    <button type="button" wire:click="removeSubtask({{ $index }})" aria-label="Удалить подзадачу" class="flex size-11 items-center justify-center text-[#999]"><x-heroicon-o-x-mark class="size-5" /></button>
+                </div>
+                <label class="flex min-h-11 flex-wrap items-center justify-between gap-2 text-[13px] text-[#777]">
+                    <span>Срок (необязательно)</span>
+                    <input type="datetime-local" wire:model="subtasks.{{ $index }}.deadline_at" class="min-w-0 max-w-full rounded-xl bg-white px-2 py-2 text-[16px] text-[#2A1F1A]">
+                </label>
+            </div>
+        @endforeach
+    </section>
 
     <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
         <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask"><span wire:loading.remove wire:target="createTask">Создать задачу</span><span wire:loading wire:target="createTask">Создаём…</span></button>

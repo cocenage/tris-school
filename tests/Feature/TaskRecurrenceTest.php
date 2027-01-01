@@ -39,6 +39,7 @@ beforeEach(function () {
         $table->timestamp('deadline_at')->nullable();
     });
     (require database_path('migrations/2026_12_31_130000_create_task_recurrences.php'))->up();
+    (require database_path('migrations/2027_01_01_120000_add_task_categories_and_reminders.php'))->up();
 
     DB::table('users')->insert([['id' => 1, 'name' => 'Owner'], ['id' => 2, 'name' => 'Partner']]);
     $room = \App\Models\TaskRoom::create(['title' => 'Test']);
@@ -51,6 +52,7 @@ beforeEach(function () {
         'created_by' => 1, 'assigned_to' => 1, 'title' => 'Repeat', 'type' => 'general',
         'starts_at' => '2026-03-27 09:15:00', 'deadline_at' => '2026-03-27 23:59:59',
         'deadline_has_time' => false, 'duration_minutes' => 30,
+        'category' => 'Planning', 'reminder_policy' => 'auto',
     ]);
     $this->task->assignees()->attach([1, 2]);
     $this->task->checklistItems()->create(['title' => 'Step', 'deadline_at' => '2026-03-27 09:30:00']);
@@ -71,6 +73,8 @@ it('creates independent dated occurrences and is idempotent while preserving loc
         ->and($next->deadline_at->format('Y-m-d H:i:s'))->toBe('2026-03-29 23:59:59')
         ->and($next->deadline_has_time)->toBeFalse()
         ->and($next->duration_minutes)->toBe(30)
+        ->and($next->category)->toBe('Planning')
+        ->and($next->reminder_at->format('Y-m-d H:i'))->toBe('2026-03-29 09:15')
         ->and($next->assignees()->orderBy('users.id')->pluck('users.id')->all())->toBe([1, 2])
         ->and($next->checklistItems()->sole()->deadline_at->format('H:i'))->toBe('09:30');
     $this->task->checklistItems()->sole()->toggleDone(1);
@@ -95,4 +99,36 @@ it('stops future occurrences without deleting the current task or history', func
         ->and($series->tasks()->notClosed()->count())->toBe(1);
     $service->extend($series->id, $this->now->addMonths(3));
     expect($series->tasks()->count())->toBe(7);
+});
+
+it('keeps date-only tasks silent and recalculates automatic reminders when timing changes', function () {
+    $task = $this->task;
+    $task->update(['starts_at' => null]);
+    expect($task->fresh()->reminder_at)->toBeNull();
+
+    $task->update(['deadline_has_time' => true, 'deadline_at' => '2026-03-27 12:00:00']);
+    expect($task->fresh()->reminder_at->format('H:i'))->toBe('12:00');
+
+    $task->update(['reminder_policy' => 'custom', 'reminder_at' => '2026-03-27 10:00:00']);
+    $task->update(['deadline_at' => '2026-03-27 13:00:00']);
+    expect($task->fresh()->reminder_at->format('H:i'))->toBe('10:00');
+
+    $task->update(['reminder_policy' => 'none']);
+    expect($task->fresh()->reminder_at)->toBeNull();
+});
+
+it('processes a due reminder once and ignores completed tasks', function () {
+    $task = $this->task;
+    $task->update(['reminder_policy' => 'custom', 'reminder_at' => now()->subMinute()]);
+    $closed = $task->replicate();
+    $closed->fill(['title' => 'Closed', 'status' => 'done'])->save();
+
+    $telegram = \Mockery::mock(\App\Services\Tasks\TaskTelegramNotificationService::class);
+    $telegram->shouldReceive('notifyTaskReminder')->once()->with(\Mockery::on(fn (Task $candidate) => $candidate->id === $task->id));
+    $this->app->instance(\App\Services\Tasks\TaskTelegramNotificationService::class, $telegram);
+
+    $this->artisan('tasks:send-reminders')->assertSuccessful();
+    $this->artisan('tasks:send-reminders')->assertSuccessful();
+    expect($task->fresh()->reminder_processed_at)->not->toBeNull()
+        ->and($closed->fresh()->reminder_processed_at)->toBeNull();
 });

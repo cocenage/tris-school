@@ -18,6 +18,7 @@ new class extends Component {
 public ?string $description = '';
     public string $type = 'general';
     public string $priority = 'normal';
+    public string $category = '';
     public string $deadlineAt = '';
     public ?string $plannedStart = null;
     public ?int $durationMinutes = null;
@@ -51,6 +52,7 @@ public ?string $description = '';
         $this->description = $this->task->description ?? '';
         $this->type = $this->task->taskType();
         $this->priority = $this->task->priority;
+        $this->category = $this->task->category ?? '';
         $this->deadlineAt = $this->task->deadline_at?->format($this->task->deadline_has_time === false ? 'Y-m-d' : 'Y-m-d\TH:i') ?? '';
 
         $this->plannedStart = $this->task->starts_at?->format('Y-m-d\\TH:i');
@@ -111,6 +113,7 @@ public ?string $description = '';
             'description' => ['nullable', 'string', 'max:2000'],
             'type' => ['required', 'in:'.implode(',', array_keys(Task::TYPES))],
             'priority' => ['required', 'in:low,normal,high,urgent'],
+            'category' => ['nullable', 'string', 'max:60'],
             'assigneeIds' => ['array'],
             'assigneeIds.*' => ['exists:users,id'],
             'deadlineAt' => ['nullable', 'date'],
@@ -141,7 +144,11 @@ public ?string $description = '';
         }
 
         $deadline = $this->deadlineAt ? ($this->task->deadline_has_time === false ? $this->deadlineAt.' 23:59:59' : $this->deadlineAt) : null;
-        $canPlan = $this->task->taskType() === 'general' && $this->type === 'general';
+        $canPlan = in_array($this->task->taskType(), ['general', 'event'], true) && in_array($this->type, ['general', 'event'], true);
+        if ($this->type === 'event' && (! $canPlan || blank($this->plannedStart))) {
+            $this->addError('plannedStart', 'Укажи начало события.');
+            return;
+        }
         if ($canPlan && filled($this->plannedStart) && $deadline
             && \Carbon\CarbonImmutable::parse($this->plannedStart)->gt(\Carbon\CarbonImmutable::parse($deadline))) {
             $this->addError('plannedStart', 'Начало задачи должно быть до срока выполнения.');
@@ -158,7 +165,7 @@ public ?string $description = '';
             'priority' => $this->priority,
             'assigned_to' => $this->assigneeIds[0] ?? null,
             'deadline_at' => $deadline,
-        ] + ($canPlan ? [
+        ] + (trim($this->category) !== (string) $this->task->category ? ['category' => trim($this->category) ?: null] : []) + ($canPlan ? [
             'starts_at' => $this->plannedStart === $this->task->starts_at?->format('Y-m-d\\TH:i')
                 ? $this->task->starts_at : ($this->plannedStart ?: null),
             'duration_minutes' => $this->durationMinutes,
@@ -434,6 +441,9 @@ public ?string $description = '';
                 @endif
             </div>
 
+            @if($task->category || $task->taskType() === 'event')
+                <p class="mb-2 text-[13px] text-black/60">{{ collect([$task->taskType() === 'event' ? $task->typeLabel() : null, $task->category])->filter()->join(' · ') }}</p>
+            @endif
             <h1 class="text-[28px] font-semibold leading-[1.05]">
                 {{ $task->title }}
             </h1>
@@ -445,6 +455,10 @@ public ?string $description = '';
                         <button type="button" wire:click="stopRepeat" wire:confirm="Остановить все будущие повторы? Сегодняшняя задача и история сохранятся." class="min-h-11 rounded-full bg-white/70 px-4 font-medium">Остановить повтор</button>
                     @endif
                 </div>
+            @endif
+
+            @if($task->reminder_at)
+                <p class="mt-2 flex items-center gap-2 text-[13px] text-black/60"><x-heroicon-o-bell class="size-4" />{{ $task->reminder_at->format('d.m H:i') }}</p>
             @endif
 
             @if ($task->description)
@@ -627,6 +641,7 @@ public ?string $description = '';
                 <p class="text-[13px] font-medium text-[#777777]">Тип задачи</p>
                 <div class="grid grid-cols-2 gap-[6px]">
                     @foreach(Task::TYPES as $key => $label)
+                        @continue($key === 'event' && ! in_array($task->taskType(), ['general', 'event'], true))
                         <button type="button" wire:click="$set('type', '{{ $key }}')" aria-pressed="{{ $type === $key ? 'true' : 'false' }}" @class(['tris-mobile-press flex min-h-12 min-w-0 items-center gap-2 rounded-[18px] px-3 py-2 text-left text-[13px] leading-tight font-medium', 'bg-[#2A1F1A] text-white' => $type === $key, 'bg-[#EAEAEA] text-[#666666]' => $type !== $key])>
                             <x-mobile.task-icon :type="$key" class="size-5" />
                             <span class="min-w-0 break-words">{{ $label }}</span>
@@ -648,6 +663,10 @@ public ?string $description = '';
                     rows="3"
                     class="w-full rounded-[20px] bg-[#F6F6F6] px-[14px] py-[12px]"
                 ></textarea>
+
+                <label class="block text-[13px] text-[#777]">Категория
+                    <input wire:model="category" maxlength="60" placeholder="Без категории" class="mt-1 h-[50px] w-full rounded-[20px] bg-[#F6F6F6] px-[14px] text-[16px]">
+                </label>
 
                 <div class="rounded-[22px] bg-[#F6F6F6] p-[12px]">
                     <div class="mb-[10px]">
@@ -693,7 +712,7 @@ public ?string $description = '';
                     >
                 </div>
 
-                @if($task->taskType() === 'general' && $type === 'general')
+                @if(in_array($task->taskType(), ['general', 'event'], true) && in_array($type, ['general', 'event'], true))
                     <label class="block text-[13px] text-[#777]">Начало
                         <input type="datetime-local" wire:model="plannedStart" class="mt-1 h-[50px] w-full rounded-[20px] bg-[#F6F6F6] px-[14px] text-[16px]">
                     </label>

@@ -12,6 +12,7 @@ class Task extends Model
 {
     public const TYPES = [
         'general' => 'Обычная задача',
+        'event' => 'Событие',
         'cleaning' => 'Уборка',
         'control' => 'Контроль',
         'coaching' => 'Коучинг',
@@ -34,6 +35,10 @@ class Task extends Model
         'description',
         'status',
         'priority',
+        'category',
+        'reminder_policy',
+        'reminder_at',
+        'reminder_processed_at',
         'sort_order',
         'starts_at',
         'duration_minutes',
@@ -50,6 +55,8 @@ class Task extends Model
         'duration_minutes' => 'integer',
         'occurs_on' => 'immutable_date',
         'deadline_at' => 'datetime',
+        'reminder_at' => 'datetime',
+        'reminder_processed_at' => 'datetime',
         'deadline_has_time' => 'boolean',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
@@ -67,6 +74,18 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $task): void {
+            if ($task->reminder_policy === 'auto') {
+                $task->reminder_at = $task->starts_at
+                    ?? ($task->deadline_has_time !== false ? $task->deadline_at : null);
+            } elseif ($task->reminder_policy === 'none') {
+                $task->reminder_at = null;
+            }
+
+            if ($task->isDirty('reminder_at')) {
+                $task->reminder_processed_at = null;
+            }
+        });
         static::updating(function (self $task): void {
             abort_if((bool) $task->getOriginal('is_academy_onboarding'), 403, 'Обучение завершается только после прохождения курса.');
         });

@@ -3,6 +3,8 @@
     <x-controls.history-icon :type="$type" {{ $attributes }} />
 @elseif($type === 'inventory' || $type === 'shift_plan')
     <x-mobile.request-icon :type="$type === 'inventory' ? 'inventory' : 'schedule'" {{ $attributes }} />
+@elseif($type === 'event')
+    <x-heroicon-o-calendar-days {{ $attributes->class(['size-6 shrink-0']) }} />
 @elseif($type === 'cleaning')
     <svg {{ $attributes->class(['size-6 shrink-0']) }} viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="m5 12 7 3-3 7H2l3-10Z" fill="currentColor" opacity=".3"/>

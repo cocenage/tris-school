@@ -39,6 +39,7 @@ Schedule::call(fn () => app(\App\Services\Tasks\TaskRecurrenceService::class)->e
     ->name('task-recurrences')->hourly()->withoutOverlapping();
 
 Schedule::command('tasks:check-deadlines')->everyFifteenMinutes();
+Schedule::command('tasks:send-reminders')->everyMinute()->withoutOverlapping();
 Schedule::command('requests:reconcile-workflows')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('requests:remind-unclaimed')->everyMinute()->withoutOverlapping();
 
