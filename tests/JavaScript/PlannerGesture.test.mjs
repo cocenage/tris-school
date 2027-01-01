@@ -10,13 +10,13 @@ test('up opens planner regardless of distance; no second upward action',()=>{
     assert.equal(target({expanded:true,distance:250}),null);
     assert.equal(target({distance:20}),null);
 });
-test('expanded downward gestures belong to the panel at the top, and native scrolling elsewhere',()=>{
+test('expanded lists keep native scrolling even when at the top',()=>{
     // plannerSwipeTarget only handles opening the compact panel. The expanded
     // planner uses plannerVerticalOwner before its panel/dock commit path.
     assert.equal(target({expanded:true,direction:'down'}),null);
     assert.equal(target({direction:'down'}),null);
     assert.equal(plannerVerticalOwner({open:true,header:true,atTop:true,dy:80}),'panel');
-    assert.equal(plannerVerticalOwner({open:true,header:false,atTop:true,dy:80}),'panel');
+    assert.equal(plannerVerticalOwner({open:true,header:false,atTop:true,dy:80}),null);
     assert.equal(plannerVerticalOwner({open:true,header:false,atTop:false,dy:80}),null);
     assert.equal(plannerVerticalOwner({open:true,header:true,atTop:true,dy:-80}),'timeline');
     assert.equal(plannerVerticalOwner({open:true,header:false,atTop:true,dy:-80}),null);
@@ -25,7 +25,7 @@ test('dock opens the timeline and can return from either calendar context withou
     assert.equal(plannerDockSwipe({dx:0,dy:-80,month:false,week:false}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false,week:false}),'calendar');
     assert.equal(plannerDockSwipe({dx:0,dy:-80,month:false,week:true}),'calendar');
-    assert.equal(plannerDockSwipe({dx:0,dy:80,month:true,week:true}),'tasks');
+    assert.equal(plannerDockSwipe({dx:0,dy:80,month:true,week:true}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false,week:true}),'hide-week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false,week:false}),'home');
     assert.equal(plannerDockSwipe({dx:0,dy:20,month:true,week:true}),null);
@@ -42,3 +42,4 @@ test('horizontal date gestures step once, with direction and axis lock',()=>{
     assert.equal(plannerDateSwipe(40,5),0);
     assert.equal(plannerDateSwipe(70,80),0);
 });
+

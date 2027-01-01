@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerTaskTitle, plannerTaskContext, plannerDateHeader, plannerTaskIconTone } from '../../resources/js/pulse/planner-live.mjs';
 
-import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels } from '../../resources/js/pulse/planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerWeekPage, plannerDockAxis, plannerVerticalOwner } from '../../resources/js/pulse/planner-gesture.mjs';
 
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
@@ -40,7 +40,7 @@ test('dock tap, short and long swipe, back and horizontal gesture', () => {
     assert.equal(plannerDockSwipe({dx:0,dy:-12,month:false}),null);
     assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false}),'calendar');
-    assert.equal(plannerDockSwipe({dx:0,dy:80,month:true}),'tasks');
+    assert.equal(plannerDockSwipe({dx:0,dy:80,month:true}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false}),'home');
     assert.equal(plannerDockSwipe({dx:80,dy:-50,month:false}),null);
 });
@@ -66,7 +66,7 @@ test('task labels keep important meaning but omit secondary context from the row
 });
 test('weekday labels fade at separate fixed positions and header typography uses staged opacity', () => {
     assert.deepEqual(plannerCalendarLabels(0),{week:0,month:0,largeDate:1,compactDate:0});
-    assert.deepEqual(plannerCalendarLabels(1),{week:1,month:0,largeDate:0,compactDate:1});
+    assert.deepEqual(plannerCalendarLabels(1),{week:1,month:0,largeDate:0,compactDate:0});
     assert.deepEqual(plannerCalendarLabels(2),{week:0,month:1,largeDate:0,compactDate:1});
     for (let i=0;i<=200;i++) {
         const {week,month,largeDate,compactDate}=plannerCalendarLabels(i/100);
@@ -159,4 +159,26 @@ test('an unfinished planned block does not expire before its independent deadlin
 test('request workflow titles do not repeat the category', () => {
     assert.equal(plannerTaskTitle({kind:'request_workflow',title:'Рассмотреть заявку на выходной',type_label:'Заявка'}),'Рассмотреть заявку на выходной');
     assert.equal(plannerTaskTitle({kind:'request_workflow',title:'Ответить на обращение',type_label:'Обращение'}),'Ответить на обращение');
+});
+
+
+test('week pages use Monday to Sunday across month boundaries and restore today', () => {
+    const today='2027-01-01';
+    assert.deepEqual(plannerWeekPage(today,today),{start:'2026-12-28',target:today});
+    assert.deepEqual(plannerWeekPage(today,today,1),{start:'2027-01-04',target:'2027-01-04'});
+    assert.deepEqual(plannerWeekPage(today,today,-1),{start:'2026-12-21',target:'2026-12-27'});
+    assert.deepEqual(plannerWeekPage('2027-01-04',today,-1),{start:'2026-12-28',target:today});
+    assert.deepEqual(plannerWeekPage('2026-12-27',today,1),{start:'2026-12-28',target:today});
+    assert.deepEqual(plannerWeekPage('2027-03-28',today,1),{start:'2027-03-29',target:'2027-03-29'});
+});
+test('bottom navigation distinguishes taps, horizontal drags and swipes from either side', () => {
+    for(const sign of [-1,1]){
+        assert.equal(plannerDockAxis(sign*3,3),null);
+        assert.equal(plannerDockAxis(sign*8,-80),'y');
+        assert.equal(plannerDockAxis(sign*80,8),'x');
+        assert.equal(plannerDockAxis(sign*8,-80,'x'),'x');
+        assert.equal(plannerDockSwipe({dx:sign*8,dy:80,month:true,week:true}),'week');
+    }
+    assert.equal(plannerDockAxis(20,20),null);
+    assert.equal(plannerVerticalOwner({open:true,header:false,atTop:true,dy:80}),null);
 });

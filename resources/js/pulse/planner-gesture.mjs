@@ -13,7 +13,7 @@ export function plannerCalendarLabels(level) {
         week:clamp(level)*clamp(1-month/.4),
         month:clamp((month-.4)/.6),
         largeDate:clamp(1-level/.45),
-        compactDate:clamp((level-.45)/.55),
+        compactDate:month,
     };
 }
 
@@ -50,10 +50,37 @@ export function plannerWeekSwipe({dx,dy,elapsed,width}) {
     return distance>=threshold||flick ? (dx<0?1:-1) : 0;
 }
 
+/** A week is always Monday-Sunday; adjacent pages select the nearest edge,
+ * except the current week, which restores today. UTC avoids DST drift. */
+export function plannerWeekPage(selected,today,direction=0) {
+    const monday=value=>{
+        const date=new Date(value+'T12:00:00Z');
+        date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+        return date;
+    };
+    const start=monday(selected);
+    start.setUTCDate(start.getUTCDate()+direction*7);
+    const key=value=>value.toISOString().slice(0,10);
+    const current=key(start)===key(monday(today));
+    const end=new Date(start);
+    end.setUTCDate(end.getUTCDate()+6);
+    return {start:key(start),target:direction===0?selected:current?today:direction>0?key(start):key(end)};
+}
+
+/** Axis lock for the entire bottom navigation area. A horizontal drag is
+ * never promoted into a vertical navigation gesture. */
+export function plannerDockAxis(dx,dy,previous=null) {
+    if(previous)return previous;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<=8)return null;
+    if(Math.abs(dy)>Math.abs(dx)*1.25)return 'y';
+    if(Math.abs(dx)>Math.abs(dy)*1.25)return 'x';
+    return null;
+}
+
 /** Keep list scrolling native while allowing the header to reveal the timeline. */
 export function plannerVerticalOwner({open, header, atTop, dy}) {
     if (!dy) return null;
     if (open && dy<0 && header) return 'timeline';
-    if ((!open && dy<0) || (open && dy>0 && atTop)) return 'panel';
+    if ((!open && dy<0) || (open && dy>0 && header)) return 'panel';
     return null;
 }

@@ -10,7 +10,7 @@ import { claimBirthday } from './birthday.js';
 import { actionErrorMessage, networkActionError } from './action-errors.js';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerTaskTitle, plannerTaskContext, plannerTaskIconTone, plannerDateHeader } from './planner-live.mjs';
 import { readPlannerEntry, calendarEntryAllowed } from './planner-entry.mjs';
-import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerVerticalOwner } from './planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerVerticalOwner, plannerWeekPage, plannerDockAxis } from './planner-gesture.mjs';
 
 const props = defineProps({ endpoint: { type: String, required: true }, focusMode: Boolean, preludeVisible: Boolean, greeting: {type:Array, default:()=>[]}, initialSnapshot: Object, rememberSnapshot: Function, avatar: String, journalEndpoint: String, iconTemplates: {type:Object, default:()=>({})} });
 const snapshot = ref(props.initialSnapshot ?? null);
@@ -163,7 +163,7 @@ const timelineLevel = computed(()=>timelineDrag.value ?? stableTimelineLevel.val
 const weekStripMode = computed(()=>timelineLevel.value<=1.001 && !isFullMonth.value);
 const headerCompactProgress = computed(()=>expanded.value?clamp01(timelineLevel.value):0);
 const calendarLabels = computed(()=>plannerCalendarLabels(timelineLevel.value));
-const fullMonthProgress = computed(()=>fullMonthDrag.value ?? (isFullMonth.value?1:0));
+const fullMonthProgress = computed(()=>fullMonthDrag.value ?? (timelineDrag.value!==null&&!isHours.value?clamp01(timelineLevel.value-1):isFullMonth.value?1:0));
 const timelineMoving = computed(()=>timelineDrag.value!==null||fullMonthDrag.value!==null);
 let timelineScrollOrigin=null;
 function previewTimeline(level){
@@ -414,15 +414,10 @@ const weekDuration=ref(360);
 let weekGesture=null,weekSnapTimer;
 const weekLabels=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const weekPages=computed(()=>[-1,0,1].map(offset=>{
-    const target=shiftDay(selected.value,offset*7);
-    const start=parseDay(target);
-    const today=parseDay(todayKey.value);
-    const delta=Math.round((start-today)/86400000);
-    if(delta>=0 && delta<7) start.setTime(today.getTime());
-    else start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+    const {start,target}=plannerWeekPage(selected.value,todayKey.value,offset);
     const cells=Array.from({length:7},(_,i)=>{
-        const date=shiftDay(dateKey(start),i);
-        return {date,day:Number(date.slice(-2)),label:new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(parseDay(date))};
+        const date=shiftDay(start,i);
+        return {date,day:Number(date.slice(-2)),label:weekLabels[i]};
     });
     return {offset,target,cells};
 }));
@@ -452,7 +447,7 @@ function finishWeekPage(direction){
         // No vertical row animation when changing the selected week: the
         // neighbor that just arrived becomes the central page instantly.
         weekRecentering.value=true;
-        selectDate(shiftDay(selected.value,7*direction));
+        selectDate(plannerWeekPage(selected.value,todayKey.value,direction).target);
         nextTick(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{weekRecentering.value=false;})));
     }
     resetWeekGesture();
@@ -1237,7 +1232,7 @@ function openPlanner(showMonth=false) {
     }
 }
 function backPlanner(){
-    if(monthOpen.value)openPlanner(false);
+    if(monthOpen.value)revealWeek();
     else if(weekOpen.value)weekOpen.value=false;
     else closePlanner();
 }
@@ -1257,27 +1252,27 @@ function revealWeek(){
 let dockDrag = null;
 function startDockGesture(id,x,y){
     skipClickUntil=0;
-    dockDrag={id,x,y,claimed:false,level:stableTimelineLevel.value,fullMonth:isFullMonth.value};
+    dockDrag={id,x,y,axis:null,level:stableTimelineLevel.value};
 }
 function moveDockGesture(id,x,y){
     if(dockDrag?.id!==id)return false;
     const dx=x-dockDrag.x,dy=y-dockDrag.y;
-    if(!dockDrag.claimed && Math.abs(dy)>8 && Math.abs(dy)>Math.abs(dx)*1.25) dockDrag.claimed=true;
-    if(dockDrag.claimed){
-        if(dockDrag.fullMonth)fullMonthDrag.value=clamp01(1-dy/150);
-        else if(dockDrag.level>0||dy<0)previewTimeline(plannerTimelineProgress(dockDrag.level,dy));
-    }
-    return dockDrag.claimed;
+    dockDrag.axis=plannerDockAxis(dx,dy,dockDrag.axis);
+    if(dockDrag.axis==='y' && (dockDrag.level>0||dy<0))
+        previewTimeline(plannerTimelineProgress(dockDrag.level,dy));
+    return dockDrag.axis==='y';
 }
 function endDockGesture(id,x,y,cancelled=false){
     if(dockDrag?.id!==id)return false;
     const drag=dockDrag;dockDrag=null;
-    if(cancelled){settleTimeline(true);return drag.claimed;}
-    const target=plannerDockSwipe({dx:x-drag.x,dy:y-drag.y,month:monthOpen.value,week:weekOpen.value});
-    commitPlannerLevel(target);
+    const dx=x-drag.x,dy=y-drag.y;
+    const axis=plannerDockAxis(dx,dy,drag.axis);
+    const target=!cancelled&&axis==='y'?plannerDockSwipe({dx,dy,month:monthOpen.value,week:weekOpen.value}):null;
+    if(target)commitPlannerLevel(target);
     settleTimeline(!target);
-    if(target||drag.claimed)skipClickUntil=performance.now()+350;
-    return !!target||drag.claimed;
+    // A real drag must never activate the button where the gesture began.
+    if(axis)skipClickUntil=performance.now()+350;
+    return !!axis;
 }
 function beginDockDrag(event){
     if(event.pointerType==='touch'||!event.isPrimary||event.button!==0)return;
@@ -1671,7 +1666,7 @@ const icons = {
 <template>
     <div ref="frame" :class="{ 'tris-focus-frame': focusMode, 'is-focus-dragging':focusMode && dragTop!==null, 'is-focus-open':focusMode && motionProgress>.65, 'is-focus-entrance': entranceActive, 'is-focus-timeline-dragging':timelineDrag!==null }" :style="focusMode?{'--focus-open-progress':motionProgress,'--focus-calendar-progress':headerCompactProgress,'--focus-large-date-opacity':calendarLabels.largeDate}:undefined">
     <BirthdayConfetti v-if="confettiVisible" />
-    <header v-if="focusMode" class="tris-focus-shared-date" :data-no-page-swipe="expanded?'':undefined" :class="[headerMotion]" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
+    <header v-if="focusMode" class="tris-focus-shared-date" :data-no-page-swipe="expanded?'':undefined" :class="[headerMotion,{'is-compact-hidden':headerTimeline,'is-planner-header':expanded}]" :inert="headerTimeline" :aria-hidden="headerTimeline" :data-focus-date="returningShiftDate || (expanded ? selected : todayKey)" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)">
         <div class="tris-focus-date-group"><button type="button" class="tris-pulse-day tris-focus-date-button" data-guide-target="academy-planner" :aria-label="headerWeekday+', '+headerDayLabel+(showHeaderYear?' '+headerYear:'')+(monthOpen?', вернуться к задачам':!expanded?', открыть планер':weekOpen?', свернуть неделю':', раскрыть неделю')" :aria-expanded="weekOpen && !monthOpen" @click="togglePanel">
             <span class="tris-focus-date-number" aria-hidden="true">{{ headerDateNumber.padStart(2,'0') }}</span>
             </button>
@@ -1732,7 +1727,7 @@ const icons = {
     </section>
     <section v-if="focusMode" ref="panel" class="tris-focus-panel" :class="{'is-dragging':dragTop!==null,'is-expanded':expanded,'is-panel-resizing':panelResizing||dragTop!==null}" :style="{top:panelTop}" :data-no-page-swipe="expanded?'':undefined" aria-label="Планер" @click.capture="suppressPlannerClick" @pointerdown="beginDrag" @pointermove="moveDrag" @pointerup="finishDrag($event)" @pointercancel="finishDrag($event,true)" @lostpointercapture="finishDrag($event,true)" @touchstart.passive="plannerTouchStart" @touchmove="plannerTouchMove" @touchend="plannerTouchEnd($event)" @touchcancel="plannerTouchEnd($event,true)" @wheel="plannerWheel">
         <div class="tris-focus-panel-header">
-            <div class="tris-focus-compact-header" :style="{gridTemplateRows:headerCompactProgress+'fr',opacity:calendarLabels.compactDate}" :inert="!headerTimeline" :aria-hidden="!headerTimeline">
+            <div class="tris-focus-compact-header" :style="{gridTemplateRows:calendarLabels.compactDate+'fr',opacity:calendarLabels.compactDate}"  :inert="!monthOpen" :aria-hidden="!monthOpen">
                 <div class="tris-focus-compact-header-inner">
                     <button type="button" class="tris-focus-compact-month" :aria-label="headerMonth+' '+headerYear+(monthOpen?', вернуться к неделе':', открыть календарь')" :aria-expanded="monthOpen" @click="monthTap">
                         <span>{{ headerMonth }} <span v-if="showHeaderYear" class="tris-focus-compact-year">{{ headerYear }}</span></span>
@@ -1766,7 +1761,7 @@ const icons = {
                                 <div v-for="page in weekPages" :key="page.offset" class="tris-week-page" :class="{'tris-focus-date-grid is-month':page.offset===0&&timelineLevel>1.001}" :inert="page.offset!==0" :aria-hidden="page.offset!==0">
                                     <button v-for="(cell,dayIndex) in page.offset===0?week.days:page.cells" :key="cell.date" type="button" class="tris-week-day" :class="[page.offset===0&&timelineLevel>1.001?cell.state:null,{'is-selected':cell.date===page.target,'is-today':cell.date===todayKey,'selected':page.offset===0&&timelineLevel>1.001&&cell.date===page.target,'outside':page.offset===0&&timelineLevel>1.001&&!cell.inMonth,'not-completed':cell.date>=todayKey,'is-future':cell.date>todayKey,'request-declined':timelineLevel>1.001&&cell.request_declined,'has-team-load':timelineLevel>1.001&&!!cell.team}]" :aria-pressed="cell.date===page.target" :aria-current="cell.date===todayKey?'date':undefined" :aria-label="cell.date+(monthOpen&&cell.state?' · '+calendarStateLabel(cell):'')+(monthOpen&&cell.team?' · Состав смены '+cell.team.working+' из '+cell.team.total:'')+(monthOpen&&cell.request_declined?' · заявка отклонена или отменена':'')" @click="monthOpen?selectCalendarDay(cell.date):selectDate(cell.date)">
                                         <span class="tris-week-day-number">{{ cell.day }}</span>
-                                        <span class="tris-week-day-label" aria-hidden="true">{{ cell.label }}</span>
+                                        <span class="tris-week-day-label" aria-hidden="true">{{ weekLabels[dayIndex] }}</span>
                                         <span v-if="page.offset===0&&timelineLevel>1" class="tris-calendar-markers" aria-hidden="true"><span v-for="tone in monthPage.markers[cell.date]" :key="tone" :class="'marker-'+tone"></span></span>
                                         <span v-if="page.offset===0&&timelineLevel>1&&cell.team" class="tris-team-load" :class="'team-'+cell.team.level" :title="'Состав смены '+cell.team.working+' из '+cell.team.total" aria-hidden="true"></span>
                                     </button>
@@ -1929,13 +1924,13 @@ const icons = {
     </section>
     </div>
     <Teleport v-if="focusMode" to=".tris-app-shell">
-        <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null">
-            <div class="tris-page-actions-inner tris-focus-task-actions" data-no-page-swipe aria-label="Действия планера" @pointerdown="beginDockDrag" @pointermove="moveDockDrag" @pointerup="finishDockDrag($event)" @pointercancel="finishDockDrag($event,true)" @lostpointercapture="finishDockDrag($event,true)" @touchstart.passive="dockTouchStart" @touchmove="dockTouchMove" @touchend="dockTouchEnd($event)" @touchcancel="dockTouchEnd($event,true)" @click.capture="suppressPlannerClick">
+        <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null" data-no-page-swipe aria-label="Действия и жесты планера" @pointerdown="beginDockDrag" @pointermove="moveDockDrag" @pointerup="finishDockDrag($event)" @pointercancel="finishDockDrag($event,true)" @lostpointercapture="finishDockDrag($event,true)" @touchstart.passive="dockTouchStart" @touchmove="dockTouchMove" @touchend="dockTouchEnd($event)" @touchcancel="dockTouchEnd($event,true)" @click.capture="suppressPlannerClick">
+            <div class="tris-page-actions-inner tris-focus-task-actions">
                 <button v-if="monthOpen&&personalContext" type="button" class="tris-focus-dock-icon tris-focus-dock-left" :aria-label="isHours?'Месяц':'Расписание'" :title="isHours?'Месяц':'Расписание'" @click="togglePersonalView">
                     <svg v-if="isHours" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M8 3v3m8-3v3M9 12v6m6-6v6M6 15h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                     <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="currentColor" stroke-width="1.2"/><rect x="10" y="10" width="4" height="8" rx="1" fill="currentColor"/></svg>
                 </button>
-                <button v-else type="button" class="tris-focus-dock-icon tris-focus-dock-back tris-focus-dock-left" :aria-label="monthOpen?'Назад к задачам':weekOpen?'Свернуть неделю':'Назад на главную'" title="Назад" @click="backPlanner">
+                <button v-else type="button" class="tris-focus-dock-icon tris-focus-dock-back tris-focus-dock-left" :aria-label="monthOpen?'Назад к неделе':weekOpen?'Свернуть неделю':'Назад на главную'" title="Назад" @click="backPlanner">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <a v-if="taskCreateUrl && (!monthOpen || personalContext)" class="tris-action-primary tris-focus-create-task" :href="taskCreateUrl" aria-label="Создать задачу" title="Создать задачу" @click="go($event,taskCreateUrl)">
@@ -2812,4 +2807,34 @@ const icons = {
 .tris-calendar-context-switch button{min-height:37px;border:0;border-radius:10px;background:transparent;color:#777;font:inherit;font-size:13px;font-weight:550;touch-action:manipulation}
 .tris-calendar-context-switch button[aria-pressed=true]{background:white;color:#23272c;box-shadow:0 1px 4px #0000000b}
 .tris-calendar-context-switch button:focus-visible{outline:2px solid #317ab4;outline-offset:1px}
+/* The day heading gives its space to the same calendar rail. Keep the
+   main screen untouched; frost remains independent from date typography. */
+.tris-focus-shared-date.is-planner-header>.tris-focus-date-group,
+.tris-focus-shared-date.is-planner-header>.tris-focus-month-meta{
+    opacity:var(--focus-large-date-opacity,1);
+    transform:scale(calc(1 - .18 * var(--focus-calendar-progress,0)));
+    transition:opacity 220ms ease,transform var(--focus-motion);
+}
+.tris-focus-shared-date.is-planner-header>.tris-focus-date-group{transform-origin:left center}
+.tris-focus-shared-date.is-planner-header>.tris-focus-month-meta{transform-origin:right center}
+.tris-focus-shared-date.is-planner-header.is-compact-hidden{visibility:visible;pointer-events:none}
+.tris-focus-shared-date.is-planner-header.is-compact-hidden::before{pointer-events:none}
+.tris-focus-shared-date.is-planner-header .tris-focus-month-name span{font-size:clamp(14px,4.5vw,19px);font-weight:550}
+.tris-focus-frame.is-focus-timeline-dragging .tris-focus-shared-date.is-planner-header>*{transition:none}
+.tris-focus-frame.is-focus-timeline-dragging .tris-focus-panel-header{transition:none}
+.tris-focus-panel.is-expanded .tris-focus-panel-header{
+    padding-top:calc(var(--focus-date-bottom) - (var(--focus-date-bottom) - var(--focus-date-top)) * var(--focus-calendar-progress,0));
+}
+.tris-focus-panel .tris-focus-compact-header{display:grid}
+.tris-focus-task-action-reveal{
+    box-sizing:border-box;touch-action:none;user-select:none;
+    bottom:max(0px,calc(var(--tris-dock-bottom,40px) - 12px));
+    padding:12px 0;
+}
+.tris-focus-task-action-reveal.is-visible{pointer-events:auto}
+/* Keep the actual button positions: the extra transparent space is hit area. */
+.tris-focus-task-action-reveal .tris-focus-task-actions{box-sizing:border-box;min-height:var(--tris-nav-height,50px)}
+@media(prefers-reduced-motion:reduce){
+    .tris-focus-shared-date.is-planner-header>*{transition:none}
+}
 </style>
