@@ -530,20 +530,49 @@ final class FocusDayService
                 }
             })
             ->when($hasSubtasks, fn (Builder $query) => $query->with(['checklistItems' => fn ($q) => $inRange($q, 'deadline_at')]))
-            ->get(['id', 'title', 'starts_at', 'deadline_at']);
+            ->get(['id', 'title', 'starts_at', 'deadline_at', 'deadline_has_time', 'duration_minutes']);
         $first = $start->toDateString();
         $last = $end->toDateString();
 
         return $tasks->flatMap(function (Task $task) use ($first, $last, $hasSubtasks): array {
-            $dates = collect([$task->starts_at, $task->deadline_at]);
-            if ($hasSubtasks) {
-                $dates = $dates->concat($task->checklistItems->pluck('deadline_at'));
+            $start = $task->starts_at?->copy()->setTimezone('Europe/Rome');
+            $deadline = $task->deadline_at?->copy()->setTimezone('Europe/Rome');
+            $slots = [];
+            $url = route('page-tasks.show', ['task' => $task->id], false);
+            if ($start) {
+                $end = $task->duration_minutes > 0 ? $start->copy()->addMinutes($task->duration_minutes) : null;
+                $slots[$start->toDateString()][] = [
+                    'id' => 'task-'.$task->id.'-start', 'title' => $task->title, 'type' => 'tasks',
+                    'time_start' => $start->format('H:i'),
+                    'time_end' => $end && $end->isSameDay($start) ? $end->format('H:i') : null,
+                    'url' => $url,
+                ];
             }
-            return $dates->filter()->map(fn ($time) => $time->copy()->setTimezone('Europe/Rome')->toDateString())
-                ->unique()->filter(fn (string $date) => $date >= $first && $date <= $last)
-                ->map(fn (string $date) => [
+            if ($deadline && (! $start || ! $deadline->isSameDay($start))) {
+                $slots[$deadline->toDateString()][] = [
+                    'id' => 'task-'.$task->id.'-deadline', 'title' => $task->title, 'type' => 'tasks',
+                    'time_start' => $task->deadline_has_time === false ? null : $deadline->format('H:i'),
+                    'time_end' => null, 'url' => $url,
+                ];
+            }
+            if ($hasSubtasks) {
+                foreach ($task->checklistItems as $item) {
+                    if (! $item->deadline_at) {
+                        continue;
+                    }
+                    $time = $item->deadline_at->copy()->setTimezone('Europe/Rome');
+                    $slots[$time->toDateString()][] = [
+                        'id' => 'subtask-'.$item->id, 'title' => $item->title, 'type' => 'tasks',
+                        'time_start' => $time->format('H:i'),
+                        'time_end' => null, 'url' => $url,
+                    ];
+                }
+            }
+            return collect($slots)->filter(fn ($items, string $date) => $date >= $first && $date <= $last)
+                ->map(fn (array $items, string $date) => [
                     'id' => 'personal-task-'.$task->id.':'.$date,
                     'title' => $task->title, 'type' => 'tasks', 'start' => $date, 'end' => $date, 'priority' => 100,
+                    'schedule_items' => $items,
                 ])->values()->all();
         })->values()->all();
     }
@@ -572,6 +601,10 @@ final class FocusDayService
             $row = ['id' => (string) $event['id'], 'title' => $event['title'], 'type' => $event['type'],
                 'subtype' => $event['subtype'] ?? null, 'start' => $event['start']->toDateString(),
                 'end' => $event['end']->toDateString(), 'priority' => (int) ($event['priority'] ?? 0)];
+            if ($event['type'] === 'personal_work') {
+                $row['time_start'] = $event['meta']['time_start'];
+                $row['time_end'] = $event['meta']['time_end'];
+            }
             $month[] = $row;
             if ($date >= $row['start'] && $date <= $row['end']) {
                 $items[] = $row + ['description' => $event['description'] ?? null,

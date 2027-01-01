@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import BirthdayConfetti from './BirthdayConfetti.vue';
+import PlannerHours from './PlannerHours.vue';
+import { calendarEventVisible, calendarScheduleVisible } from './calendar-views.mjs';
 import RecommendationMediaPicker from '../focus-v2/RecommendationMediaPicker.vue';
 import RecommendationTextField from '../focus-v2/RecommendationTextField.vue';
 import { trisHaptics } from '../tris-haptics';
@@ -125,6 +127,9 @@ const employee = ref(null);
 const selectedDate = ref('');
 const monthOpen = ref(false);
 const calendarDisplay = ref('day');
+const calendarContext = ref('personal');
+const scheduleAnchor = ref(null);
+const personalContext = computed(()=>calendarContext.value==='personal');
 const calendarFiltersOpen = ref(false);
 const calendarFilterSheet = ref(null);
 const calendarPersonPickerOpen = ref(false);
@@ -147,8 +152,10 @@ function calendarFilterClosed(){
     calendarPersonPickerOpen.value=false;
     calendarPersonSearch.value='';
 }
-const calendarLayers = ref({tasks:true,schedule:true,work:true,personalWeek:true,team:false});
+const calendarLayers = ref({tasks:true,schedule:true,work:true,personalWeek:true,employeeSchedule:true,team:false});
 const isFullMonth = computed(()=>monthOpen.value && calendarDisplay.value==='month');
+const isHours = computed(()=>monthOpen.value&&personalContext.value&&calendarDisplay.value==='hours');
+const scheduleVisible = computed(()=>calendarScheduleVisible(calendarContext.value,scope.value,calendarLayers.value));
 const timelineDrag = ref(null);
 const fullMonthDrag = ref(null);
 const stableTimelineLevel = computed(()=>monthOpen.value?2:weekOpen.value?1:0);
@@ -181,11 +188,22 @@ function revealStyle(progress){return {gridTemplateRows:progress+'fr',opacity:pr
 let calendarHandleDrag=null;
 function setCalendarDisplay(value){
     if(value===calendarDisplay.value)return;
+    if(value==='hours')scheduleAnchor.value=selected.value;
     calendarDisplay.value=value;
     closeCalendarFilters();
     if(plannerScroll.value)plannerScroll.value.scrollTop=0;
 }
 function toggleCalendarDisplay(){setCalendarDisplay(isFullMonth.value?'day':'month');}
+function togglePersonalView(){setCalendarDisplay(isHours.value?'month':'hours');}
+function setCalendarContext(value){
+    if(value===calendarContext.value)return;
+    calendarContext.value=value;
+    setScope('mine');
+    setCalendarDisplay('month');
+    resetCalendarView();
+    closeCalendarFilters();
+    if(plannerScroll.value)plannerScroll.value.scrollTop=0;
+}
 function beginCalendarHandle(event){
     if(!event.isPrimary||event.button!==0)return;
     calendarHandleDrag={id:event.pointerId,y:event.clientY,from:isFullMonth.value?1:0};
@@ -210,7 +228,7 @@ function selectCalendarDay(date){
     selectDate(date);
     setCalendarDisplay('day');
 }
-watch(monthOpen,open=>{if(!open){calendarDisplay.value='day';closeCalendarFilters();}});
+watch(monthOpen,open=>{if(open){calendarDisplay.value='month';}else{calendarDisplay.value='day';calendarContext.value='personal';closeCalendarFilters();}},{flush:'sync'});
 
 const weekOpen = ref(false);
 const calendarLevelSettling = ref(false);
@@ -233,20 +251,20 @@ const daySaving = ref(false);
 const calendarPeople = computed(()=>snapshot.value?.focus?.calendar_people??[]);
 const calendarPerson = computed(()=>calendarPeople.value.find(p=>p.id===employee.value));
 const calendarOptions = computed(() => [
-    {id:'__mine__', name:'Мой календарь', thumbnail:currentAvatar.value},
+    {id:'__mine__', name:'Вся команда', thumbnail:null},
     ...calendarPeople.value.map(person => ({
         id: person.id, name: person.name, thumbnail: person.thumbnail || '',
         searchText: person.role === 'cleaner' ? 'Клинер' : 'Супервайзер',
     })),
 ]);
 const calendarSelection = computed(() => scope.value === 'mine' ? '__mine__' : employee.value);
-const selectedCalendarPersonName = computed(()=>scope.value==='mine'?'Мой календарь':calendarPerson.value?.name||currentPlanner.value?.employee?.name||'Сотрудник');
+const selectedCalendarPersonName = computed(()=>scope.value==='mine'?'Вся команда':calendarPerson.value?.name||currentPlanner.value?.employee?.name||'Сотрудник');
 const filteredCalendarPeople = computed(()=>{
     const term=calendarPersonSearch.value.trim().toLocaleLowerCase('ru');
     return calendarOptions.value.filter(person=>!term||person.name.toLocaleLowerCase('ru').includes(term));
 });
 function pickCalendar(id){
-    if (id === '__mine__') { closeCalendarFilters();openCalendar('mine'); return; }
+    if (id === '__mine__') { closeCalendarFilters();setScope('mine');setCalendarDisplay('month');resetCalendarView();return; }
     const person = calendarPeople.value.find(person => String(person.id) === String(id));
     if (person) {closeCalendarFilters();openCalendar('employee', person.id);}
 }
@@ -288,40 +306,43 @@ const monthRecentering=ref(false);
 const monthDuration=ref(360);
 let monthSnapTimer;
 const eventTone = event => event.type==='personal_work'?'personal':event.type==='strike'?'risk':event.type==='peak'?'attention':['holiday','vacation','day_off'].includes(event.type)?'personal':'work';
-const teamEnabled = computed(()=>scope.value==='mine' && canViewTeam.value && calendarLayers.value.team);
+const teamEnabled = computed(()=>!personalContext.value && scope.value==='mine' && canViewTeam.value && calendarLayers.value.team);
 const teamRequested = computed(()=>monthOpen.value && teamEnabled.value);
 const teamCalendar = computed(()=>teamEnabled.value?(calendarProjection.value?.team_overlay?.calendar??[]):[]);
 const teamSummary = computed(()=>teamEnabled.value?(currentPlanner.value?.team_overlay?.staff_summary??null):null);
 const teamSelectedDay = computed(()=>teamCalendar.value.find(day=>day.date===selected.value));
-const calendarLayerOptions = computed(()=>[
-    ...(scope.value==='mine'?[{key:'tasks',label:'Мои задачи'},{key:'personalWeek',label:'Моя рабочая неделя'}]:[]),
-    ...((calendarProjection.value?.calendar?.length || (scope.value==='mine' && snapshot.value?.focus?.calendar?.length))?[{key:'schedule',label:'Мой график'}]:[]),
+const calendarLayerOptions = computed(()=>personalContext.value?[
+    {key:'tasks',label:'Мои задачи'},
+    {key:'personalWeek',label:'Моя рабочая неделя'},
+    ...((calendarProjection.value?.calendar?.length||snapshot.value?.focus?.calendar?.length)?[{key:'schedule',label:'Мой график'}]:[]),
+]:[
     {key:'work',label:'Рабочие события'},
+    ...(scope.value==='employee'?[{key:'employeeSchedule',label:'График сотрудника'}]:[]),
 ]);
 function includesCalendarEvent(event){
-    if(event.type==='personal_work')return scope.value==='mine'&&calendarLayers.value.personalWeek;
-    if(event.type==='tasks')return scope.value==='mine'&&calendarLayers.value.tasks&&String(event.id).startsWith('personal-task-');
-    if(['vacation','day_off'].includes(event.type))return calendarLayers.value.schedule;
-    return calendarLayers.value.work;
+    return calendarEventVisible(event,calendarContext.value,scope.value,calendarLayers.value);
+}
+function includesTeamEvent(event){
+    return teamEnabled.value&&calendarEventVisible(event,calendarContext.value,scope.value,calendarLayers.value,true);
 }
 function monthEventsFor(projection){return [
     ...[
         ...(projection?.month_events??[]),
         ...(scope.value==='mine'?(projection?.personal_month_tasks??[]):[]),
     ].filter(includesCalendarEvent),
-    ...(teamEnabled.value?(projection?.team_overlay?.month_events??[]):[]),
+    ...(projection?.team_overlay?.month_events??[]).filter(includesTeamEvent),
 ];}
 const calendarMonthEvents = computed(()=>monthEventsFor(calendarProjection.value));
 const calendarDayEvents = computed(()=>[
     ...(currentPlanner.value?.events??[]).filter(event=>event.type!=='tasks' && !['vacation','day_off'].includes(event.type) && includesCalendarEvent(event)),
-    ...(teamEnabled.value?(currentPlanner.value?.team_overlay?.events??[]):[]),
+    ...(currentPlanner.value?.team_overlay?.events??[]).filter(includesTeamEvent),
 ]);
 function markersFor(cells,events,target,hasTasks=false){
     const result={};
     for(const cell of cells){
         const tones=new Set(events.filter(e=>e.start<=cell.date&&e.end>=cell.date)
             .map(e=>e.type==='tasks'?'task':eventTone(e)));
-        if(scope.value==='mine'&&calendarLayers.value.tasks&&cell.date===target&&hasTasks)tones.add('task');
+        if(personalContext.value&&scope.value==='mine'&&calendarLayers.value.tasks&&cell.date===target&&hasTasks)tones.add('task');
         result[cell.date]=[...tones];
     }
     return result;
@@ -348,9 +369,12 @@ function resetCalendarView(){expandedWeeks.value={};openDayEvents.value={};showP
 function openCalendar(value='mine',id=null){
     if(performance.now()<skipClickUntil)return;
     if(value!=='mine'&&!canViewTeam.value)return;
+    const company=value==='team'||value==='employee';
     if(value==='team'){calendarLayers.value.team=true;value='mine';id=null;}
     if(value==='employee'&&id===null)return;
     expanded.value=true;monthOpen.value=true;weekOpen.value=true;
+    calendarContext.value=company?'company':'personal';
+    setCalendarDisplay('month');
     if(value!=='team')lastPersonalEmployee.value=value==='employee'?id:null;
     setScope(value,id);resetCalendarView();
 }
@@ -714,10 +738,26 @@ function buildDateCells(month,target=selected.value,projection=calendarProjectio
     const count=month?Math.ceil(((last-value)/86400000+1)/7)*7:7;
     return Array.from({length:count},(_,i)=>{
         const key=shiftDay(dateKey(value),i);
-        return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===target.slice(0,7),...(calendarLayers.value.schedule?projection?.calendar?.find(d=>d.date===key):{}),team:teamEnabled.value?projection?.team_overlay?.calendar?.find(d=>d.date===key):undefined};
+        return {date:key,day:Number(key.slice(-2)),inMonth:key.slice(0,7)===target.slice(0,7),...(scheduleVisible.value?projection?.calendar?.find(d=>d.date===key):{}),team:teamEnabled.value?projection?.team_overlay?.calendar?.find(d=>d.date===key):undefined};
     });
 }
 const dateCells = computed(()=>buildDateCells(true));
+const scheduleDays = computed(()=>{
+    const cells=dateCells.value;
+    const anchorIndex=cells.findIndex(cell=>cell.date===scheduleAnchor.value);
+    const index=anchorIndex>=0?anchorIndex:Math.max(0,cells.findIndex(cell=>cell.date===selected.value));
+    const start=Math.max(0,Math.min(index,cells.length-3));
+    return cells.slice(start,start+3).map(cell=>({
+        ...cell,stateLabel:cell.state?calendarStateLabel(cell):null,
+        items:calendarMonthEvents.value.filter(event=>event.start<=cell.date&&event.end>=cell.date)
+            .flatMap(event=>event.type==='tasks'?(event.schedule_items??[{...event,url:null}]):event.type==='personal_work'?[event]:[]),
+    }));
+});
+const scheduleLoading=computed(()=>!Array.isArray(calendarProjection.value?.month_events)&&phase.value!=='error'&&phase.value!=='offline');
+function stepSchedule(direction){
+    const target=shiftDay(scheduleDays.value[0]?.date||selected.value,direction*3);
+    scheduleAnchor.value=target;selectDate(target);
+}
 const monthPages=computed(()=>{
     const center={offset:0,target:selected.value,weeks:weeks.value,markers:calendarMarkers.value};
     if(!monthOpen.value)return [center];
@@ -1078,7 +1118,7 @@ function startPlannerGesture(id,x,y,target) {
     if (gesture) endPlannerGesture(gesture.id,gesture.x,gesture.y,true);
     skipClickUntil=0;
     if (entrancePending || entranceActive.value || entranceAnimations.size) cancelEntrance();
-    if (target.closest('input,textarea,select,.tris-focus-calendar-field,.tris-subtasks,.tris-calendar-expand-handle,.tris-calendar-filters')) return;
+    if (target.closest('input,textarea,select,.tris-focus-calendar-field,.tris-subtasks,.tris-calendar-expand-handle,.tris-calendar-filters,.tris-calendar-context-switch,.planner-hours')) return;
     const row=target.closest('[data-planner-task]');
     const task=row ? visibleTasks.value.find(t=>String(t.id)===row.dataset.plannerTask) : null;
     const fromDate=!!target.closest('.tris-focus-shared-date');
@@ -1197,8 +1237,7 @@ function openPlanner(showMonth=false) {
     }
 }
 function backPlanner(){
-    if(isFullMonth.value)setCalendarDisplay('day');
-    else if(monthOpen.value)openPlanner(false);
+    if(monthOpen.value)openPlanner(false);
     else if(weekOpen.value)weekOpen.value=false;
     else closePlanner();
 }
@@ -1206,7 +1245,7 @@ function commitPlannerLevel(target){
     if(target==='week')revealWeek();
     else if(target==='hide-week')weekOpen.value=false;
     else if(target==='calendar')openCalendar('mine');
-    else if(target==='month')setCalendarDisplay('day');
+    else if(target==='month')openPlanner(false);
     else if(target==='tasks')openPlanner(false);
     else if(target==='home')backPlanner();
 }
@@ -1235,8 +1274,7 @@ function endDockGesture(id,x,y,cancelled=false){
     const drag=dockDrag;dockDrag=null;
     if(cancelled){settleTimeline(true);return drag.claimed;}
     const target=plannerDockSwipe({dx:x-drag.x,dy:y-drag.y,month:monthOpen.value,week:weekOpen.value});
-    if(target==='tasks'&&isFullMonth.value)commitPlannerLevel('month');
-    else commitPlannerLevel(target);
+    commitPlannerLevel(target);
     settleTimeline(!target);
     if(target||drag.claimed)skipClickUntil=performance.now()+350;
     return !!target||drag.claimed;
@@ -1280,7 +1318,7 @@ function onAcademyGuideTarget(event) {
     if (!['academy-focus','academy-focus-content','academy-planner','academy-tasks','academy-search','academy-requests','academy-checks','academy-base'].includes(target)) return;
     if (lastGuideTarget === target) return;
     lastGuideTarget = target;
-    if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, week:weekOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value};
+    if (guidePlannerState === null) guidePlannerState = {expanded:expanded.value, month:monthOpen.value, week:weekOpen.value, scope:scope.value, employee:employee.value, date:selectedDate.value, context:calendarContext.value, display:calendarDisplay.value};
     cancelEntrance();
     skipClickUntil = 0;
     if (target === 'academy-tasks') {
@@ -1301,6 +1339,7 @@ function onAcademyGuideClosed() {
     monthOpen.value=previous.month;weekOpen.value=previous.week;
     selectedDate.value=previous.date;
     setScope(previous.scope,previous.employee);
+    calendarContext.value=previous.context;calendarDisplay.value=previous.display;
 }
 function togglePanel() {
     if (performance.now()<skipClickUntil) return;
@@ -1701,9 +1740,19 @@ const icons = {
                     </button>
                 </div>
             </div>
+            <div class="tris-timeline-reveal tris-calendar-context-reveal" :style="revealStyle(clamp01(timelineLevel-1))" :inert="!monthOpen||timelineMoving" :aria-hidden="!monthOpen||timelineMoving">
+                <div class="tris-timeline-inner">
+                    <div class="tris-calendar-context-switch" role="group" aria-label="Календарь">
+                        <button type="button" :aria-pressed="personalContext" @click="setCalendarContext('personal')">Мой календарь</button>
+                        <button type="button" :aria-pressed="!personalContext" @click="setCalendarContext('company')">TRIS</button>
+                    </div>
+                <button v-if="!personalContext&&scope==='employee'" type="button" class="tris-calendar-person-context tris-calendar-filters" @click="openCalendarFilters">{{ selectedCalendarPersonName }} <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                </div>
+            </div>
         </div>
         <div ref="plannerScroll" :data-guide-target="expanded && !monthOpen?'academy-tasks':undefined" class="tris-focus-scroll" :class="{'is-task-list':!monthOpen,'has-task-action':expanded,'is-compact-list':!expanded && dragTop===null}" :style="{'--focus-fade-top':scrollFade.top+'px','--focus-fade-bottom':scrollFade.bottom+'px'}" @scroll.passive="measureScrollFade">
-        <div v-if="expanded" class="tris-focus-planner-calendar tris-calendar-morph" :class="{'is-timeline-moving':timelineMoving||weekRecentering||monthRecentering,'is-full-month':isFullMonth,'is-week-strip-mode':weekStripMode}" :style="{'--calendar-weeks':weeks.length,'--full-progress':fullMonthProgress,'--week-to-month':clamp01(timelineLevel-1),'--week-label-opacity':calendarLabels.week}">
+        <PlannerHours v-if="isHours" :days="scheduleDays" :selected="selected" :today="todayKey" :clock="clock" :loading="scheduleLoading" :error="!scheduleLoading&&!calendarProjection?.month_events?(phase==='offline'?'Нет сети':'Не удалось загрузить расписание'):null" :work-week-url="snapshot?.focus?.work_week_url" @step="stepSchedule" @select="selectDate" @navigate="go" />
+        <div v-if="expanded" v-show="!isHours" class="tris-focus-planner-calendar tris-calendar-morph" :class="{'is-timeline-moving':timelineMoving||weekRecentering||monthRecentering,'is-full-month':isFullMonth,'is-week-strip-mode':weekStripMode}" :style="{'--calendar-weeks':weeks.length,'--full-progress':fullMonthProgress,'--week-to-month':clamp01(timelineLevel-1),'--week-label-opacity':calendarLabels.week}">
             <div ref="monthViewport" class="tris-focus-month-swipe" :class="{'is-month-settling':monthSettling}" :style="{height:monthHeight===null?undefined:monthHeight+'px',transitionDuration:monthDuration+'ms'}" :inert="!weekOpen&&!monthOpen" :aria-hidden="!weekOpen&&!monthOpen" @touchstart.passive="monthTouchStart" @touchmove="monthTouchMove" @touchend="monthTouchEnd($event)" @touchcancel="monthTouchEnd($event,true)" @pointerdown="monthPointerDown" @pointermove="monthPointerMove" @pointerup="monthPointerUp($event)" @pointercancel="monthPointerUp($event,true)" @lostpointercapture="monthPointerUp($event,true)" @click.capture="suppressMonthClick" @keydown.left.prevent="stepDate(-1)" @keydown.right.prevent="stepDate(1)" :tabindex="weekOpen||monthOpen?0:-1" :aria-label="monthOpen?'Календарь. Свайп влево или вправо для смены месяца':'Неделя планера'">
                 <div class="tris-focus-month-grid" :class="{'is-settling':monthSettling}" :style="{transform:monthOffset?'translate3d('+monthOffset+'px,0,0)':undefined,transitionDuration:monthDuration+'ms'}">
                 <div v-for="monthPage in monthPages" :key="monthPage.offset" class="tris-focus-month-content" :data-month-offset="monthPage.offset" :class="{'is-adjacent-month':monthPage.offset!==0}" :style="{'--calendar-weeks':monthPage.weeks.length,'--month-page-offset':monthPage.offset*100+'%'}" :inert="monthPage.offset!==0" :aria-hidden="monthPage.offset!==0">
@@ -1742,13 +1791,13 @@ const icons = {
                 </div>
             </div>
             <div class="tris-timeline-reveal" :style="revealStyle(clamp01(timelineLevel-1))" :inert="!monthOpen||timelineDrag!==null" :aria-hidden="!monthOpen||timelineDrag!==null"><div class="tris-timeline-inner">
-                <div class="tris-calendar-tools">
+                <div v-if="!isFullMonth" class="tris-calendar-tools">
                     <button type="button" class="tris-calendar-expand-handle" :aria-expanded="isFullMonth" :aria-label="isFullMonth?'Свернуть до месяца и дня':'Развернуть месяц'" @pointerdown="beginCalendarHandle" @pointermove="moveCalendarHandle" @pointerup="endCalendarHandle($event)" @pointercancel="endCalendarHandle($event,true)" @lostpointercapture="endCalendarHandle($event,true)" @click="toggleCalendarDisplay"><span aria-hidden="true"></span></button>
                 </div>
-                <button v-if="scope==='employee'" type="button" class="tris-calendar-person-context tris-calendar-filters" @click="openCalendarFilters">{{ selectedCalendarPersonName }} <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+
             </div></div>
         </div>
-        <div ref="plannerContent" class="tris-calendar-day-reveal" :class="{'is-timeline-moving':timelineMoving}" :style="{gridTemplateRows:(1-fullMonthProgress)+'fr',opacity:1-fullMonthProgress}" :inert="isFullMonth" :aria-hidden="isFullMonth"><div class="tris-timeline-inner tris-focus-panel-content">
+        <div ref="plannerContent" v-show="!isHours" class="tris-calendar-day-reveal" :class="{'is-timeline-moving':timelineMoving}" :style="{gridTemplateRows:(1-fullMonthProgress)+'fr',opacity:1-fullMonthProgress}" :inert="isFullMonth" :aria-hidden="isFullMonth"><div class="tris-timeline-inner tris-focus-panel-content">
             <template v-if="expanded && monthOpen">
                 <p v-if="!currentPlanner" class="tris-focus-empty" role="status">{{ phase==='offline'?'Нет сети':phase==='error'?'Не удалось загрузить календарь':'Загрузка календаря…' }}</p>
                 <template v-if="currentPlanner">
@@ -1784,12 +1833,12 @@ const icons = {
                         </div>
                     </div>
 
-                    <component v-if="calendarLayers.schedule && selectedDay" :is="canEditSelectedDay?'button':'div'" :type="canEditSelectedDay?'button':undefined" class="tris-focus-day-status" :class="{'is-editable':canEditSelectedDay}" :aria-label="canEditSelectedDay?'Изменить день: '+calendarStateLabel(selectedDay):undefined" @click="canEditSelectedDay&&editDay()">
+                    <component v-if="scheduleVisible && selectedDay" :is="canEditSelectedDay?'button':'div'" :type="canEditSelectedDay?'button':undefined" class="tris-focus-day-status" :class="{'is-editable':canEditSelectedDay}" :aria-label="canEditSelectedDay?'Изменить день: '+calendarStateLabel(selectedDay):undefined" @click="canEditSelectedDay&&editDay()">
                         <span class="tris-focus-day-dot" :class="selectedDay.state" aria-hidden="true"></span>
                         <span class="tris-focus-day-label">{{ manualDayOff?'Внеплановый выходной':calendarStateLabel(selectedDay) }}</span>
                         <svg v-if="canEditSelectedDay" class="tris-focus-day-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </component>
-                    <section v-if="calendarLayers.schedule && requestHistory.length" class="tris-focus-request-history" aria-label="История заявок">
+                    <section v-if="scheduleVisible && requestHistory.length" class="tris-focus-request-history" aria-label="История заявок">
                         
                         <article v-for="item in requestHistory" :key="item.id" class="tris-focus-request-entry">
                             <div class="tris-focus-request-heading">
@@ -1820,7 +1869,7 @@ const icons = {
                     </template>
                 </template>
             </template>
-            <template v-if="!monthOpen || (scope==='mine' && calendarLayers.tasks)">
+            <template v-if="!monthOpen || (personalContext && scope==='mine' && calendarLayers.tasks)">
                 <div v-if="(expanded?currentPlanner:snapshot?.focus)?.shift_assignment" class="tris-focus-shift-assignment">
                     <span>{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.title }}<template v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.length"> · {{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.districts.join(', ') }}</template></span>
                     <small v-if="(expanded?currentPlanner:snapshot?.focus).shift_assignment.note">{{ (expanded?currentPlanner:snapshot?.focus).shift_assignment.note }}</small>
@@ -1882,10 +1931,14 @@ const icons = {
     <Teleport v-if="focusMode" to=".tris-app-shell">
         <div v-if="snapshot?.focus" class="tris-focus-task-action-reveal" :class="{'is-visible':expanded && dragTop===null}" :inert="!expanded || dragTop!=null" :aria-hidden="!expanded || dragTop!=null">
             <div class="tris-page-actions-inner tris-focus-task-actions" data-no-page-swipe aria-label="Действия планера" @pointerdown="beginDockDrag" @pointermove="moveDockDrag" @pointerup="finishDockDrag($event)" @pointercancel="finishDockDrag($event,true)" @lostpointercapture="finishDockDrag($event,true)" @touchstart.passive="dockTouchStart" @touchmove="dockTouchMove" @touchend="dockTouchEnd($event)" @touchcancel="dockTouchEnd($event,true)" @click.capture="suppressPlannerClick">
-                <button type="button" class="tris-focus-dock-icon tris-focus-dock-back tris-focus-dock-left" :aria-label="isFullMonth?'Свернуть месяц':monthOpen?'Назад к задачам':weekOpen?'Свернуть неделю':'Назад на главную'" title="Назад" @click="backPlanner">
+                <button v-if="monthOpen&&personalContext" type="button" class="tris-focus-dock-icon tris-focus-dock-left" :aria-label="isHours?'Месяц':'Расписание'" :title="isHours?'Месяц':'Расписание'" @click="togglePersonalView">
+                    <svg v-if="isHours" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M8 3v3m8-3v3M9 12v6m6-6v6M6 15h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="currentColor" stroke-width="1.2"/><rect x="10" y="10" width="4" height="8" rx="1" fill="currentColor"/></svg>
+                </button>
+                <button v-else type="button" class="tris-focus-dock-icon tris-focus-dock-back tris-focus-dock-left" :aria-label="monthOpen?'Назад к задачам':weekOpen?'Свернуть неделю':'Назад на главную'" title="Назад" @click="backPlanner">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
-                <a v-if="taskCreateUrl && (!monthOpen || scope==='mine')" class="tris-action-primary tris-focus-create-task" :href="taskCreateUrl" aria-label="Создать задачу" title="Создать задачу" @click="go($event,taskCreateUrl)">
+                <a v-if="taskCreateUrl && (!monthOpen || personalContext)" class="tris-action-primary tris-focus-create-task" :href="taskCreateUrl" aria-label="Создать задачу" title="Создать задачу" @click="go($event,taskCreateUrl)">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                 </a>
                 <button v-if="monthOpen" type="button" class="tris-focus-dock-icon tris-focus-dock-right" :aria-expanded="calendarFiltersOpen" aria-controls="tris-sheet-plannerFilters" aria-haspopup="dialog" aria-label="Фильтры календаря" title="Фильтры календаря" @click="openCalendarFilters">
@@ -1964,7 +2017,7 @@ const icons = {
                     <button type="button" data-sheet-close class="tris-calendar-sheet-done">Готово</button>
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(16px,env(safe-area-inset-bottom))]" data-sheet-scroll>
-                    <div v-if="canViewTeam" class="tris-calendar-person-picker">
+                    <div v-if="canViewTeam&&!personalContext" class="tris-calendar-person-picker">
                         <button type="button" class="tris-calendar-person-row" :aria-expanded="calendarPersonPickerOpen" @click="calendarPersonPickerOpen=!calendarPersonPickerOpen">
                             <span>{{ selectedCalendarPersonName }}</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
@@ -1976,11 +2029,11 @@ const icons = {
                         <a v-if="scope==='employee'&&calendarProjection?.profile_url" class="tris-calendar-profile-link" :href="calendarProjection.profile_url" @click="closeCalendarFilters();go($event,calendarProjection.profile_url)">Открыть профиль</a>
                     </div>
                     <div class="tris-calendar-sheet-layers" role="group" aria-label="Слои календаря">
-                        <button v-for="layer in calendarLayerOptions" :key="layer.key" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers[layer.key]" @click="calendarLayers[layer.key]=!calendarLayers[layer.key]">{{ layer.key==='schedule'&&scope==='employee'?'График сотрудника':layer.label }}</button>
-                        <button v-if="canViewTeam && scope==='mine'" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers.team" @click="calendarLayers.team=!calendarLayers.team">Загруженность команды</button>
+                        <button v-for="layer in calendarLayerOptions" :key="layer.key" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers[layer.key]" @click="calendarLayers[layer.key]=!calendarLayers[layer.key]">{{ layer.label }}</button>
+                        <button v-if="canViewTeam && !personalContext && scope==='mine'" type="button" class="tris-mobile-press tris-calendar-filter-chip" :aria-pressed="calendarLayers.team" @click="calendarLayers.team=!calendarLayers.team">Загруженность команды</button>
                     </div>
-                    <a v-if="scope==='mine'&&snapshot?.focus?.work_week_url" :href="snapshot.focus.work_week_url" class="tris-calendar-profile-link" @click="closeCalendarFilters();go($event,snapshot.focus.work_week_url)">Настроить рабочую неделю</a>
-                    <details v-if="calendarLayers.schedule && calendarStatistics" class="tris-calendar-stats-details" aria-label="Статистика графика">
+                    <a v-if="personalContext&&scope==='mine'&&snapshot?.focus?.work_week_url" :href="snapshot.focus.work_week_url" class="tris-calendar-profile-link" @click="closeCalendarFilters();go($event,snapshot.focus.work_week_url)">Настроить рабочую неделю</a>
+                    <details v-if="scheduleVisible && calendarStatistics" class="tris-calendar-stats-details" aria-label="Статистика графика">
                         <summary>Статистика графика <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
                         <div class="tris-focus-calendar-stats-period" role="group" aria-label="Период статистики">
                             <button v-for="period in [{key:'month',label:'Месяц'},{key:'quarter',label:'Квартал'},{key:'year',label:'Год'}]" :key="period.key" type="button" :aria-pressed="statsPeriod===period.key" :class="{selected:statsPeriod===period.key}" @click="setStatsPeriod(period.key)">{{ period.label }}</button>
@@ -2752,4 +2805,11 @@ const icons = {
 .tris-focus-date-button{font-size:clamp(48px,16vw,72px);line-height:1}
 .tris-focus-date-group{min-height:72px}
 .tris-focus-month-name span{text-transform:capitalize}
+/* Calendar context belongs to the planner header, not a separate page. */
+.tris-focus-panel-header{flex-direction:column;align-items:stretch}
+.tris-calendar-context-reveal{width:100%;min-width:0}
+.tris-calendar-context-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin:6px 0 9px;border-radius:13px;background:#f0f1f3;touch-action:manipulation}
+.tris-calendar-context-switch button{min-height:37px;border:0;border-radius:10px;background:transparent;color:#777;font:inherit;font-size:13px;font-weight:550;touch-action:manipulation}
+.tris-calendar-context-switch button[aria-pressed=true]{background:white;color:#23272c;box-shadow:0 1px 4px #0000000b}
+.tris-calendar-context-switch button:focus-visible{outline:2px solid #317ab4;outline-offset:1px}
 </style>

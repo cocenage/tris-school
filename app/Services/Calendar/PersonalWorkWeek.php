@@ -50,7 +50,7 @@ final class PersonalWorkWeek
                     'id' => 'personal-work-'.$block->id.'-'.$date, 'title' => $block->title,
                     'type' => 'personal_work', 'start' => $day->copy(), 'end' => $day->copy(),
                     'priority' => 0, 'description' => $start.'–'.$end,
-                    'meta' => ['display_time' => $start.'–'.$end],
+                    'meta' => ['display_time' => $start.'–'.$end, 'time_start' => $start, 'time_end' => $end],
                 ];
             }
         }

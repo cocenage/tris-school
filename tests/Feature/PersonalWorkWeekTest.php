@@ -37,6 +37,8 @@ it('keeps weeks private and projects local hours across a daylight saving change
     $events = $this->week->events($this->owner, Carbon::parse('2026-03-23', 'Europe/Rome'), Carbon::parse('2026-04-06', 'Europe/Rome'));
     expect(array_column($events, 'title'))->toBe(['Work', 'Work', 'Work'])
         ->and($events[0]['meta']['display_time'])->toBe('09:00–17:00')
+        ->and($events[1]['meta']['time_start'])->toBe('09:00')
+        ->and($events[1]['meta']['time_end'])->toBe('17:00')
         ->and($events[1]['start']->toDateString())->toBe('2026-03-30')
         ->and($events[1]['start']->format('P'))->toBe('+02:00');
 
