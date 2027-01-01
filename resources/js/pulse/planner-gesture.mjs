@@ -5,15 +5,34 @@ export function plannerSwipeTarget({expanded, direction, distance}) {
     return 'tasks';
 }
 
-/** Separate fixed label positions, with no phase where labels pass the dates. */
+/** Render the weekday labels in a single place at a time. During the
+ * first phase, the active date is carried by a shared moving glyph. */
 export function plannerCalendarLabels(level) {
     const clamp=value=>Math.max(0,Math.min(1,value));
-    const month=clamp(level-1);
+    const week=clamp(level),month=clamp(level-1);
     return {
-        week:clamp(level)*clamp(1-month/.4),
+        week:clamp((week-.55)/(1-.55))*clamp(1-month/.4),
         month:clamp((month-.4)/.6),
-        largeDate:clamp(1-level/.45),
+        largeDate:1-week,
         compactDate:month,
+        neighbors:clamp((week-.72)/(1-.72)),
+    };
+}
+
+/** The glyph follows the same center, size and color from day to week.
+ * Geometry is measured from the real rendered text, not viewport guesses. */
+export function plannerDateMorph(source,target,progress) {
+    const p=Math.max(0,Math.min(1,progress));
+    const travel=1-Math.pow(1-p,2);
+    const mix=(a,b)=>a+(b-a)*p;
+    return {
+        x:source.x+(target.x-source.x)*travel,
+        y:mix(source.y,target.y),
+        size:mix(source.size,target.size),
+        weight:mix(source.weight,target.weight),
+        spacing:mix(source.spacing,target.spacing),
+        line:mix(source.line,target.line),
+        color:'rgb('+[17,17,17].map((n,i)=>Math.round(mix(n,[36,104,161][i]))).join(',')+')',
     };
 }
 
@@ -28,17 +47,13 @@ export function plannerDateSwipe(dx, dy) {
     return Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.2 ? (dx<0 ? 1 : -1) : 0;
 }
 
-/** Interpolate the same grid through hidden (0), week (1), month (2).
- * The commit thresholds are separate; a cancelled gesture settles to its original level. */
+/** One deliberate swipe advances exactly one scale. There is no
+ * intermediate month/day stop, even during a very long gesture. */
 export function plannerTimelineProgress(from, dy) {
-    const clamp=value=>Math.max(0,Math.min(2,value));
-    if (from===0 && dy<0) {
-        const distance=-dy;
-        // A week occupies about 64 px; the additional month rows need much
-        // more space. Stretch the second phase to avoid a fast height jump.
-        return distance<=72 ? distance/72 : clamp(1+(distance-72)/160);
-    }
-    return clamp(from-dy/(from===2?120:dy<0?160:72));
+    const target=dy<0?Math.min(2,from+1):Math.max(0,from-1);
+    const distance=Math.min(from,target)===0?94:168;
+    const t=Math.max(0,Math.min(1,Math.abs(dy)/distance));
+    return from+(target-from)*t;
 }
 
 /** A deliberate page drag or quick horizontal flick traverses one week. */

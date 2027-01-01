@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plannerTaskState, groupPlannerTasks, compactPlannerTasks, plannerOverdueLabel, plannerDockSwipe, plannerTaskTitle, plannerTaskContext, plannerDateHeader, plannerTaskIconTone } from '../../resources/js/pulse/planner-live.mjs';
 
-import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerWeekPage, plannerDockAxis, plannerVerticalOwner } from '../../resources/js/pulse/planner-gesture.mjs';
+import { plannerSwipeTarget, plannerTimelineProgress, plannerWeekSwipe, plannerCalendarLabels, plannerWeekPage, plannerDockAxis, plannerVerticalOwner, plannerDateMorph } from '../../resources/js/pulse/planner-gesture.mjs';
 
 const now = Date.parse('2026-12-24T11:00:00+01:00');
 const task = (id, fields = {}) => ({id, ...fields});
@@ -39,7 +39,7 @@ test('carried task keeps its original date and relative label', () => {
 test('dock tap, short and long swipe, back and horizontal gesture', () => {
     assert.equal(plannerDockSwipe({dx:0,dy:-12,month:false}),null);
     assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false}),'week');
-    assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false}),'calendar');
+    assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:true}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false}),'home');
     assert.equal(plannerDockSwipe({dx:80,dy:-50,month:false}),null);
@@ -65,9 +65,9 @@ test('task labels keep important meaning but omit secondary context from the row
     assert.equal(plannerTaskTitle({kind:'shift_close',title:'Итоги дня',subtitle:'За вчера',archived:true,daily_state:'expired'}),'Итоги дня за вчера · Пропущено по сроку');
 });
 test('weekday labels fade at separate fixed positions and header typography uses staged opacity', () => {
-    assert.deepEqual(plannerCalendarLabels(0),{week:0,month:0,largeDate:1,compactDate:0});
-    assert.deepEqual(plannerCalendarLabels(1),{week:1,month:0,largeDate:0,compactDate:0});
-    assert.deepEqual(plannerCalendarLabels(2),{week:0,month:1,largeDate:0,compactDate:1});
+    assert.deepEqual(plannerCalendarLabels(0),{week:0,month:0,largeDate:1,compactDate:0,neighbors:0});
+    assert.deepEqual(plannerCalendarLabels(1),{week:1,month:0,largeDate:0,compactDate:0,neighbors:1});
+    assert.deepEqual(plannerCalendarLabels(2),{week:0,month:1,largeDate:0,compactDate:1,neighbors:1});
     for (let i=0;i<=200;i++) {
         const {week,month,largeDate,compactDate}=plannerCalendarLabels(i/100);
         assert.ok(week===0 || month===0);
@@ -75,17 +75,29 @@ test('weekday labels fade at separate fixed positions and header typography uses
     }
 });
 
-test('the calendar grid follows a short pull to week and a longer pull to month', () => {
+test('one continuous drag advances one calendar level and never skips the week', () => {
     assert.equal(plannerTimelineProgress(0,0),0);
-    assert.equal(plannerTimelineProgress(0,-36),0.5);
-    assert.equal(plannerTimelineProgress(0,-72),1);
-    assert.equal(plannerTimelineProgress(0,-152),1.5);
-    assert.ok(plannerTimelineProgress(0,-140)>1 && plannerTimelineProgress(0,-140)<2);
-    assert.equal(plannerTimelineProgress(0,-232),2);
-    assert.equal(plannerTimelineProgress(0,-300),2);
-    assert.equal(plannerTimelineProgress(2,120),1);
-    assert.equal(plannerTimelineProgress(2,240),0);
-    assert.equal(plannerTimelineProgress(1,-160),2);
+    assert.equal(plannerTimelineProgress(0,-47),0.5);
+    assert.equal(plannerTimelineProgress(0,-94),1);
+    assert.equal(plannerTimelineProgress(0,-300),1);
+    assert.equal(plannerTimelineProgress(1,-84),1.5);
+    assert.equal(plannerTimelineProgress(1,-300),2);
+    assert.equal(plannerTimelineProgress(2,84),1.5);
+    assert.equal(plannerTimelineProgress(2,300),1);
+    assert.equal(plannerTimelineProgress(1,47),.5);
+    assert.equal(plannerTimelineProgress(1,300),0);
+});
+test('date glyph morph reaches the actual source and destination and brings neighbors in late',()=>{
+    const source={x:33,y:80,size:72,weight:700,spacing:-4,line:1};
+    const target={x:260,y:85,size:20,weight:600,spacing:-.6,line:1.15};
+    const at0=plannerDateMorph(source,target,0),at1=plannerDateMorph(source,target,1);
+    for(const k of Object.keys(source)){assert.ok(Math.abs(at0[k]-source[k])<.00001);assert.ok(Math.abs(at1[k]-target[k])<.00001);}
+    const mid=plannerDateMorph(source,target,.5);
+    assert.ok(mid.x>source.x&&mid.x<target.x);
+    assert.ok(mid.size>target.size&&mid.size<source.size);
+    assert.equal(plannerCalendarLabels(.7).neighbors,0);
+    assert.equal(plannerCalendarLabels(1).neighbors,1);
+    assert.ok(plannerDateMorph(source,target,.75).x>source.x+(target.x-source.x)*.9);
 });
 test('a second short swipe expands the week and a downward swipe collapses it', () => {
     assert.equal(plannerDockSwipe({dx:0,dy:-70,month:false,week:true}),'calendar');

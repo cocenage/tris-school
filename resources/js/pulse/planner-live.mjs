@@ -77,7 +77,7 @@ export function plannerDockSwipe({dx, dy, month, week=false}) {
     if (Math.abs(dy) < 36 || Math.abs(dy) <= Math.abs(dx) * 1.25) return null;
     if (dy > 0) return month ? 'week' : week ? 'hide-week' : 'home';
     if (month) return null;
-    return week || dy <= -140 ? 'calendar' : 'week';
+    return week ? 'calendar' : 'week';
 }
 
 /** The selected date carries the exact date once; the calendar only needs its month. */

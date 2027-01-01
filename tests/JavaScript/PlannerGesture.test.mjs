@@ -23,7 +23,7 @@ test('expanded lists keep native scrolling even when at the top',()=>{
 });
 test('dock opens the timeline and can return from either calendar context without a scroll-top dependency',()=>{
     assert.equal(plannerDockSwipe({dx:0,dy:-80,month:false,week:false}),'week');
-    assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false,week:false}),'calendar');
+    assert.equal(plannerDockSwipe({dx:0,dy:-160,month:false,week:false}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:-80,month:false,week:true}),'calendar');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:true,week:true}),'week');
     assert.equal(plannerDockSwipe({dx:0,dy:80,month:false,week:true}),'hide-week');
