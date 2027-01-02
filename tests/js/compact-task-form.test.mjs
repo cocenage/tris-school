@@ -98,3 +98,12 @@ test('settings use the app bottom sheet, with only one task submit button', () =
     assert.match(creation, /wire:model="repeatWeekdays"/);
     assert.match(creation, /wire:model="subtasks\.\{\{ \$index \}\}\.deadline_at"/);
 });
+
+test('settings use stable scalar keys and ordinary HTML wrappers for reactive icons', () => {
+    const creation = template.slice(template.indexOf('<div wire:key="task-create-page">'), template.indexOf('    @else\n    <div class="min-h-0 flex-1', template.indexOf('<div wire:key="task-create-page">')));
+    assert.match(creation, /wire:key="task-setting-\{\{ \$settingId \}\}"/);
+    assert.doesNotMatch(creation, /<x-dynamic-component\b/);
+    assert.match(creation, /<div wire:key="task-settings-sheet">\s*<x-ui\.bottom-sheet x-model="settingsOpen">/);
+    assert.doesNotMatch(creation, /<x-[^>]+\bx-show="[^"]*@js\(/);
+    assert.doesNotMatch(creation, /\$setting\['key'\]/);
+});

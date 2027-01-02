@@ -132,3 +132,29 @@ it('processes a due reminder once and ignores completed tasks', function () {
     expect($task->fresh()->reminder_processed_at)->not->toBeNull()
         ->and($closed->fresh()->reminder_processed_at)->toBeNull();
 });
+
+it('opens the compact task creation form from the planner with the selected date', function () {
+    $admin = User::findOrFail(1)->forceFill(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin);
+
+    \Livewire\Livewire::withQueryParams(['create' => 1, 'planner' => 1, 'date' => '2027-01-03'])
+        ->test('tasks.page-tasks')
+        ->assertSet('createTaskOpen', true)
+        ->assertSet('deadlineDate', '2027-01-03')
+        ->assertSet('assigneeIds', [1])
+        ->assertSee('Что нужно сделать?')
+        ->assertSee('Создать задачу')
+        ->call('addSubtask')
+        ->assertSet('subtasks.0.title', '');
+});
+
+it('opens the compact task form from a planner URL without a date key', function () {
+    $admin = User::findOrFail(1)->forceFill(['role' => 'admin', 'status' => 'approved', 'is_active' => true]);
+    $this->actingAs($admin);
+
+    \Livewire\Livewire::withQueryParams(['create' => 1, 'planner' => 1])
+        ->test('tasks.page-tasks')
+        ->assertSet('createTaskOpen', true)
+        ->assertSet('deadlineDate', now('Europe/Rome')->toDateString())
+        ->assertSee('Создать задачу');
+});

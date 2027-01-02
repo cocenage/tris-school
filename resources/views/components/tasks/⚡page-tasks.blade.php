@@ -309,11 +309,11 @@ public function getMembersProperty()
 
         $this->assigneeIds = [Auth::id()];
         if (request()->boolean('planner')) {
-            $date = request()->validate([
-                'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
-            ])['date'];
+            $plannerDate = request()->validate([
+                'date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
+            ]);
 
-            $this->deadlineDate = $date;
+            $this->deadlineDate = $plannerDate['date'] ?? CarbonImmutable::now('Europe/Rome')->toDateString();
             $this->deadlineTime = '';
             $this->assigneeIds = [Auth::id()];
         }
@@ -868,16 +868,21 @@ public function getMembersProperty()
             $repeatOptions = ['none' => 'Не повторять'] + \App\Services\Tasks\TaskRecurrenceService::RULES;
             $reminderOptions = ['auto' => 'По времени задачи', 'none' => 'Не напоминать', 'custom' => 'Выбрать время'];
             $priorityOptions = ['normal' => 'Обычная', 'high' => 'Важная'];
-            $deadlineSetting = ['key' => 'deadline', 'label' => 'Срок', 'icon' => 'calendar-days', 'summary' => 'deadlineLabel()'];
-            $planningSetting = ['key' => 'planning', 'label' => $type === 'event' ? 'Когда' : 'Запланировать', 'icon' => 'clock', 'summary' => 'planningLabel()'];
             $settings = [
-                ...($type === 'event' ? [$planningSetting, $deadlineSetting] : [$deadlineSetting, $planningSetting]),
-                ['key' => 'assignees', 'label' => 'Исполнители', 'icon' => 'user', 'summary' => 'assigneeLabel()'],
-                ['key' => 'category', 'label' => 'Категория', 'icon' => 'tag', 'summary' => '$wire.category || "Нет"'],
-                ...($type === 'general' ? [['key' => 'repeat', 'label' => 'Повтор', 'icon' => 'arrow-path', 'summary' => 'repeatLabel()']] : []),
-                ['key' => 'reminder', 'label' => 'Напоминание', 'icon' => 'bell', 'summary' => 'reminderLabel()'],
-                ['key' => 'priority', 'label' => 'Приоритет', 'icon' => 'flag', 'summary' => '$wire.priority === "high" || $wire.priority === "urgent" ? "Важная" : "Обычная"'],
+                'deadline' => ['label' => 'Срок', 'summary' => 'deadlineLabel()'],
+                'planning' => ['label' => $type === 'event' ? 'Когда' : 'Запланировать', 'summary' => 'planningLabel()'],
+                'assignees' => ['label' => 'Исполнители', 'summary' => 'assigneeLabel()'],
+                'category' => ['label' => 'Категория', 'summary' => '$wire.category || "Нет"'],
+                'repeat' => ['label' => 'Повтор', 'summary' => 'repeatLabel()'],
+                'reminder' => ['label' => 'Напоминание', 'summary' => 'reminderLabel()'],
+                'priority' => ['label' => 'Приоритет', 'summary' => '$wire.priority === "high" || $wire.priority === "urgent" ? "Важная" : "Обычная"'],
             ];
+            $settingIds = $type === 'event'
+                ? ['planning', 'deadline', 'assignees', 'category', 'reminder', 'priority']
+                : ['deadline', 'planning', 'assignees', 'category', 'repeat', 'reminder', 'priority'];
+            if ($type !== 'general') {
+                $settingIds = array_values(array_diff($settingIds, ['repeat']));
+            }
             $subjectOptions = in_array($type, ['control', 'coaching'], true)
                 ? \App\Models\User::query()->activeStaff()->whereIn('role', $type === 'coaching' ? ['cleaner'] : ['cleaner', 'supervisor'])->orderBy('name')->get(['id', 'name'])
                 : collect();
@@ -1013,11 +1018,33 @@ public function getMembersProperty()
                         <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#B9B9B9]" />
                     </button>
                 @endif
-                @foreach($settings as $setting)
-                    <button type="button" wire:key="task-setting-{{ $setting['key'] }}" @click="openSetting(@js($setting['key']))" class="flex min-h-[52px] w-full items-center gap-3 text-left">
-                        <x-dynamic-component :component="'heroicon-o-'.$setting['icon']" class="size-5 shrink-0 text-[#858585]" />
-                        <span class="shrink-0 text-[16px] font-medium">{{ $setting['label'] }}</span>
-                        <span class="ml-auto min-w-0 truncate text-right text-[14px] text-[#777]" x-text="{{ $setting['summary'] }}"></span>
+                @foreach($settingIds as $settingId)
+                    <button type="button" wire:key="task-setting-{{ $settingId }}" @click="openSetting('{{ $settingId }}')" class="flex min-h-[52px] w-full items-center gap-3 text-left">
+                        @switch($settingId)
+                            @case('deadline')
+                                <x-heroicon-o-calendar-days class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('planning')
+                                <x-heroicon-o-clock class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('assignees')
+                                <x-heroicon-o-user class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('category')
+                                <x-heroicon-o-tag class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('repeat')
+                                <x-heroicon-o-arrow-path class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('reminder')
+                                <x-heroicon-o-bell class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                            @case('priority')
+                                <x-heroicon-o-flag class="size-5 shrink-0 text-[#858585]" />
+                                @break
+                        @endswitch
+                        <span class="shrink-0 text-[16px] font-medium">{{ $settings[$settingId]['label'] }}</span>
+                        <span class="ml-auto min-w-0 truncate text-right text-[14px] text-[#777]" x-text="{{ $settings[$settingId]['summary'] }}"></span>
                         <x-heroicon-o-chevron-right class="size-4 shrink-0 text-[#B9B9B9]" />
                     </button>
                 @endforeach
@@ -1042,7 +1069,8 @@ public function getMembersProperty()
                 </button>
             </section>
 
-            <x-ui.bottom-sheet x-model="settingsOpen" wire:key="task-settings-sheet">
+            <div wire:key="task-settings-sheet">
+            <x-ui.bottom-sheet x-model="settingsOpen">
                 <div role="dialog" aria-modal="true" aria-labelledby="task-setting-title" class="px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
                     <div class="mb-4 flex min-h-9 items-center justify-between gap-3">
                         <h2 id="task-setting-title" class="text-[22px] font-semibold tracking-[-0.025em]"
@@ -1052,12 +1080,12 @@ public function getMembersProperty()
                     {{-- Keep sheet dragging on its handle; scrolling and native pickers belong to this region. --}}
                     <div class="max-h-[55dvh] overflow-y-auto overscroll-contain" @keydown.enter.prevent @touchstart.stop @touchmove.stop @touchend.stop @touchcancel.stop>
                         <div x-show="activeSetting === 'type'" x-cloak class="divide-y divide-[#F1F1F1]">
-                            @foreach($taskTypes as $key => $label)
-                                @continue(in_array($key, ['general', 'event'], true))
-                                <button type="button" wire:click="$set('type', '{{ $key }}')" @click="closeSetting()" class="flex min-h-12 w-full items-center gap-3 py-2 text-left text-[16px]">
-                                    <x-mobile.task-icon :type="$key" class="size-6 shrink-0" />
+                            @foreach($taskTypes as $typeId => $label)
+                                @continue(in_array($typeId, ['general', 'event'], true))
+                                <button type="button" wire:click="$set('type', '{{ $typeId }}')" @click="closeSetting()" class="flex min-h-12 w-full items-center gap-3 py-2 text-left text-[16px]">
+                                    <x-mobile.task-icon :type="$typeId" class="size-6 shrink-0" />
                                     <span class="flex-1">{{ $label }}</span>
-                                    <x-heroicon-o-check x-show="$wire.type === @js($key)" class="size-5 text-[#317ab4]" />
+                                    <span x-show="$wire.type === @js($typeId)" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                 </button>
                             @endforeach
                         </div>
@@ -1122,22 +1150,22 @@ public function getMembersProperty()
                             <input type="text" wire:model="category" maxlength="60" placeholder="Название категории" aria-label="Категория" class="min-h-12 w-full rounded-xl border-0 bg-[#F4F4F4] px-3 text-[16px]">
                             <button type="button" @click="$wire.category = ''; closeSetting()" class="flex min-h-11 w-full items-center justify-between text-left text-[15px]">
                                 <span>Без категории</span>
-                                <x-heroicon-o-check x-show="!$wire.category" class="size-5 text-[#317ab4]" />
+                                <span x-show="!$wire.category" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                             </button>
                             @foreach($this->categorySuggestions as $suggestion)
                                 <button type="button" @click="$wire.category = @js($suggestion); closeSetting()" class="flex min-h-11 w-full items-center justify-between gap-3 border-t border-[#F1F1F1] text-left text-[15px]">
                                     <span class="min-w-0 truncate">{{ $suggestion }}</span>
-                                    <x-heroicon-o-check x-show="$wire.category === @js($suggestion)" class="size-5 shrink-0 text-[#317ab4]" />
+                                    <span x-show="$wire.category === @js($suggestion)" class="shrink-0"><x-heroicon-o-check class="size-5 shrink-0 text-[#317ab4]" /></span>
                                 </button>
                             @endforeach
                         </div>
 
                         <div x-show="activeSetting === 'repeat'" x-cloak>
                             <div class="divide-y divide-[#F1F1F1]">
-                                @foreach($repeatOptions as $key => $label)
-                                    <button type="button" @click="$wire.repeatRule = @js($key)" :aria-pressed="$wire.repeatRule === @js($key)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
+                                @foreach($repeatOptions as $repeatId => $label)
+                                    <button type="button" @click="$wire.repeatRule = @js($repeatId)" :aria-pressed="$wire.repeatRule === @js($repeatId)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
                                         <span>{{ $label }}</span>
-                                        <x-heroicon-o-check x-show="$wire.repeatRule === @js($key)" class="size-5 text-[#317ab4]" />
+                                        <span x-show="$wire.repeatRule === @js($repeatId)" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                     </button>
                                 @endforeach
                             </div>
@@ -1153,10 +1181,10 @@ public function getMembersProperty()
 
                         <div x-show="activeSetting === 'reminder'" x-cloak>
                             <div class="divide-y divide-[#F1F1F1]">
-                                @foreach($reminderOptions as $key => $label)
-                                    <button type="button" @click="$wire.reminderPolicy = @js($key)" :aria-pressed="$wire.reminderPolicy === @js($key)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
+                                @foreach($reminderOptions as $reminderId => $label)
+                                    <button type="button" @click="$wire.reminderPolicy = @js($reminderId)" :aria-pressed="$wire.reminderPolicy === @js($reminderId)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
                                         <span>{{ $label }}</span>
-                                        <x-heroicon-o-check x-show="$wire.reminderPolicy === @js($key)" class="size-5 text-[#317ab4]" />
+                                        <span x-show="$wire.reminderPolicy === @js($reminderId)" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                     </button>
                                 @endforeach
                             </div>
@@ -1168,10 +1196,10 @@ public function getMembersProperty()
                         </div>
 
                         <div x-show="activeSetting === 'priority'" x-cloak class="divide-y divide-[#F1F1F1]">
-                            @foreach($priorityOptions as $key => $label)
-                                <button type="button" @click="$wire.priority = @js($key); closeSetting()" :aria-pressed="$wire.priority === @js($key)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
+                            @foreach($priorityOptions as $priorityId => $label)
+                                <button type="button" @click="$wire.priority = @js($priorityId); closeSetting()" :aria-pressed="$wire.priority === @js($priorityId)" class="flex min-h-12 w-full items-center justify-between gap-3 text-left text-[16px]">
                                     <span>{{ $label }}</span>
-                                    <x-heroicon-o-check x-show="$wire.priority === @js($key)" class="size-5 text-[#317ab4]" />
+                                    <span x-show="$wire.priority === @js($priorityId)" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                 </button>
                             @endforeach
                         </div>
@@ -1183,7 +1211,7 @@ public function getMembersProperty()
                                 @foreach($subjectOptions as $person)
                                     <button type="button" x-show="matches(@js($person->name))" wire:click="selectTaskSubject({{ $person->id }})" @click="closeSetting()" class="flex min-h-12 w-full items-center justify-between gap-3 border-t border-[#F1F1F1] text-left text-[16px]">
                                         <span>{{ $person->name }}</span>
-                                        <x-heroicon-o-check x-show="Number($wire.subjectEmployeeId) === {{ $person->id }}" class="size-5 text-[#317ab4]" />
+                                        <span x-show="Number($wire.subjectEmployeeId) === {{ $person->id }}" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                     </button>
                                 @endforeach
                             </div>
@@ -1195,7 +1223,7 @@ public function getMembersProperty()
                                 @foreach($apartmentOptions as $apartment)
                                     <button type="button" x-show="matches(@js($apartment['name']))" wire:click="selectTaskApartment({{ $apartment['id'] }})" @click="closeSetting()" class="flex min-h-12 w-full items-center justify-between gap-3 border-t border-[#F1F1F1] text-left text-[16px]">
                                         <span>{{ $apartment['name'] }}</span>
-                                        <x-heroicon-o-check x-show="Number($wire.apartmentId) === {{ $apartment['id'] }}" class="size-5 text-[#317ab4]" />
+                                        <span x-show="Number($wire.apartmentId) === {{ $apartment['id'] }}" class="shrink-0"><x-heroicon-o-check class="size-5 text-[#317ab4]" /></span>
                                     </button>
                                 @endforeach
                             </div>
@@ -1216,6 +1244,7 @@ public function getMembersProperty()
                     <button type="button" @click="closeSetting()" class="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl bg-[#2A1F1A] text-[16px] font-semibold text-white">Готово</button>
                 </div>
             </x-ui.bottom-sheet>
+            </div>
 
             <x-mobile.page-action-bar class="tris-form-actions" :back="route('page-home')">
                 <button type="submit" class="tris-action-primary" wire:loading.attr="disabled" wire:target="createTask">
